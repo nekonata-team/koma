@@ -387,7 +387,7 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
         .ipc(IpcCommand::Terminal(TerminalCommand::New(
             TerminalNewArgs {
                 cwd: None,
-                run: Some("printf '%s-%s\\n' FIRST CHECK".into()),
+                run: Some("echo FIRST-CHECK".into()),
                 ..Default::default()
             },
         )))
@@ -446,19 +446,20 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
         koma_id: Some(koma_id.clone()),
         text: text.into(),
     };
-    app.wait_for_text(Some(&koma_id), "FIRST-CHECK");
+    // Match at the start of an output line so the echoed command cannot satisfy the check.
+    app.wait_for_text(Some(&koma_id), "\nFIRST-CHECK");
     app.ipc(IpcCommand::Terminal(TerminalCommand::Send(input(
-        "printf '%s-%s\\n' SECOND CHECK",
+        "echo SECOND-CHECK",
     ))))
     .unwrap();
     app.ipc(IpcCommand::Terminal(TerminalCommand::Press(input("Enter"))))
         .unwrap();
-    app.wait_for_text(Some(&koma_id), "SECOND-CHECK");
+    app.wait_for_text(Some(&koma_id), "\nSECOND-CHECK");
     app.ipc(IpcCommand::Terminal(TerminalCommand::Run(input(
-        "printf '%s-%s\\n' THIRD CHECK",
+        "echo THIRD-CHECK",
     ))))
     .unwrap();
-    app.wait_for_text(Some(&koma_id), "THIRD-CHECK");
+    app.wait_for_text(Some(&koma_id), "\nTHIRD-CHECK");
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
