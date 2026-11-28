@@ -17,7 +17,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace.dependencies]
 # Keep every Makepad crate on the same reviewed fork commit.
