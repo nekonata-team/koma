@@ -97,6 +97,16 @@ pub fn resolve_web_url_with_engine(
         return Ok((url, label));
     }
 
+    if matches!(
+        trimmed.as_bytes(),
+        [b'A'..=b'Z' | b'a'..=b'z', b':', b'/' | b'\\', ..]
+    ) {
+        let path = percent_encode(&trimmed[2..], true);
+        let url = format!("file:///{}:{path}", &trimmed[..1]);
+        let label = derive_url_label(&url);
+        return Ok((url, label));
+    }
+
     if trimmed == "~" || trimmed.starts_with("~/") || trimmed.starts_with('/') {
         let expanded = expand_tilde(trimmed, home_dir);
         let encoded_path = expanded.replace(' ', "%20");
@@ -120,7 +130,7 @@ pub fn resolve_web_url_with_engine(
         }
     }
 
-    let encoded = percent_encode_query(trimmed);
+    let encoded = percent_encode(trimmed, false);
     let url = engine.search_url(&encoded);
     let label = truncate_label(trimmed, 24);
     Ok((url, label))
@@ -270,14 +280,15 @@ fn is_ipv4(host: &str) -> bool {
     count == 4 && parts.next().is_none()
 }
 
-fn percent_encode_query(s: &str) -> String {
+fn percent_encode(s: &str, file_path: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for byte in s.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 out.push(byte as char);
             }
-            b' ' => out.push('+'),
+            b'/' | b'\\' if file_path => out.push('/'),
+            b' ' if !file_path => out.push('+'),
             _ => {
                 out.push('%');
                 out.push(hex_digit(byte >> 4));
@@ -386,6 +397,16 @@ mod tests {
                 label: "rust makepad".into(),
             }
         );
+    }
+
+    #[test]
+    fn resolves_windows_drive_paths_as_file_urls() {
+        for path in [r"C:\Temp\zoom #1%.html", "C:/Temp/zoom #1%.html"] {
+            let (url, _) = resolve_web_url(path, None).unwrap();
+            assert_eq!(url, "file:///C:/Temp/zoom%20%231%25.html");
+        }
+        let (url, _) = resolve_web_url("C:zoom.html", None).unwrap();
+        assert!(url.starts_with("https://duckduckgo.com/?q="));
     }
 
     #[test]
