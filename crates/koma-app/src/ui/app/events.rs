@@ -676,19 +676,14 @@ impl AppMain for App {
             }
         }
 
-        let actions = cx.capture_actions(|cx| {
-            self.ui.handle_event(cx, event, &mut Scope::empty());
-        });
+        // Let Makepad dispatch widget actions so Window can handle its caption buttons.
+        self.ui.handle_event(cx, event, &mut Scope::empty());
 
         if self.pending_focus_sync {
             self.try_flush_pending_focus(cx);
         }
 
         self.pump_web_runtime(cx, event);
-
-        if !actions.is_empty() {
-            self.handle_actions(cx, &actions);
-        }
 
         self.sync_focus_from_ui(cx);
         self.sync_caption_bar_overview(cx);
