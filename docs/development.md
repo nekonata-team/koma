@@ -57,7 +57,13 @@ xcrun notarytool store-credentials "koma-notary" \
   --team-id "F79C2UJ844"
 ```
 
-リリース時は `main` ブランチで `prepare`（検査・ビルド・署名・公証・`.zip` 作成）を実行し、動作確認後に `publish`（コミット・タグ付け・GitHub Releases 公開）を実行します。
+リリース時は `main` ブランチで `ship` を実行します。開始時の確認に同意すると、準備（検査・ビルド・署名・公証・`.zip` 作成）から公開（コミット・タグ付け・push・GitHub Releases 公開）まで続けて実行します。
+
+```sh
+just release ship 0.1.0
+```
+
+公開前に手動で動作確認する場合は、`prepare` と `publish` を個別に実行します。
 
 ```sh
 just release prepare 0.1.0

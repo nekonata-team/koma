@@ -11,12 +11,19 @@ macos:
 # バージョン更新・検査・ビルド・署名・公証・zip 化を行う
 [macos]
 [no-cd]
-prepare version:
-    cargo run --locked -p xtask -- prepare "{{version}}"
+prepare $version:
+    cargo run --locked -p xtask -- prepare "$version"
 
 # prepare 済みのリリースをコミット・タグ付け・GitHub Releases へ公開する
 [macos]
 [no-cd]
 [confirm("Publish prepared release to GitHub Releases?")]
-publish version:
-    cargo run --locked -p xtask -- publish "{{version}}"
+publish $version:
+    cargo run --locked -p xtask -- publish "$version"
+
+# 開始時に確認し、macOS リリースの準備から GitHub Releases への公開まで実行する
+[macos]
+[no-cd]
+[confirm("Prepare and publish the macOS release to GitHub Releases?")]
+ship $version: (prepare version)
+    just --yes release publish "$version"
