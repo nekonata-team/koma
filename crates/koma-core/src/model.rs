@@ -11,7 +11,7 @@ pub use ids::{KomaId, SheetId};
 
 pub const DEFAULT_KOMA_WIDTH: f64 = 640.0;
 pub const MIN_KOMA_WIDTH: f64 = 320.0;
-pub const MAX_KOMA_WIDTH: f64 = 1200.0;
+pub const MAX_KOMA_WIDTH: f64 = 4096.0;
 pub const KOMA_WIDTH_STEP: f64 = 80.0;
 pub const MIN_PROPORTIONAL_WIDTH: f64 = 200.0;
 pub const DEFAULT_WIDTH_PRESETS: [f64; 4] = [1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0];
@@ -1194,6 +1194,24 @@ mod tests {
         );
         assert_eq!(state.current_sheet().label, "Work");
         assert!(state.rename_sheet(&"sheet-1".into(), "").is_err());
+    }
+
+    #[test]
+    fn width_clamps_within_min_and_max_bounds() {
+        let mut state = WorkspaceState::new();
+        let id = state
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None))
+            .id;
+
+        assert_eq!(state.set_koma_width(&id, 2000.0).unwrap(), 2000.0);
+        assert_eq!(
+            state.set_koma_width(&id, MAX_KOMA_WIDTH + 500.0).unwrap(),
+            MAX_KOMA_WIDTH
+        );
+        assert_eq!(
+            state.set_koma_width(&id, MIN_KOMA_WIDTH - 100.0).unwrap(),
+            MIN_KOMA_WIDTH
+        );
     }
 
     #[test]
