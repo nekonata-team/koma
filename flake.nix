@@ -9,8 +9,8 @@
     let
       darwinPkgs = nixpkgs.legacyPackages.aarch64-darwin;
       linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
-      version = "0.2.0";
-      hash = "sha256-yuo9RoDKhVnWKoiPMqZE+WvWtHsqjQZYC6V31ZUP9EI=";
+      version = "0.3.0";
+      hash = "sha256-ySG3Mgz9m83OciKb6OROCk/IXqUxz8dbNPvs6ULQL7o=";
       koma = darwinPkgs.stdenvNoCC.mkDerivation {
         pname = "koma";
         inherit version;
