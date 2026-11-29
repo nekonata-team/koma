@@ -55,6 +55,15 @@ fn run_settings(path_only: bool, json: bool) -> Result<(), String> {
             .map_err(|e| format!("Failed to create {}: {e}", path.display()))?;
     }
 
+    let metadata = std::fs::metadata(&path)
+        .map_err(|e| format!("Failed to inspect {}: {e}", path.display()))?;
+    if metadata.permissions().readonly() {
+        return Err(format!(
+            "Configuration file is read-only: {}",
+            path.display()
+        ));
+    }
+
     let visual = std::env::var("VISUAL").ok();
     let editor = std::env::var("EDITOR").ok();
     let editor_cmd = resolve_editor(visual.as_deref(), editor.as_deref());

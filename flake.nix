@@ -88,6 +88,8 @@
       ];
     in
     {
+      homeModules.koma = import ./nix/home-manager.nix { inherit self; };
+
       packages.aarch64-darwin = {
         default = koma;
         inherit koma;

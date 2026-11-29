@@ -22,6 +22,18 @@ environment.systemPackages = [
 ];
 ```
 
+Home Manager で `programs.koma.settings` を指定すると、Koma の設定を Nix で管理できます。
+
+```nix
+{
+  imports = [ inputs.koma.homeModules.koma ];
+  programs.koma = {
+    enable = true;
+    settings.aliases.zmx = ":terminal ~ zmx attach {}";
+  };
+}
+```
+
 ## 基本操作
 
 | 操作 | キー |
