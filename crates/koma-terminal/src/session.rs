@@ -1,6 +1,6 @@
 //! PTY + `libghostty-vt` session lifecycle and OSC 99 notification scanning.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -14,6 +14,7 @@ use libghostty_vt::effect::{
 };
 use libghostty_vt::mode::Mode;
 use libghostty_vt::render::{CellIterator, ImageIterator, RowIterator};
+use libghostty_vt::report::{SizeReport, SizeReportSize};
 use libghostty_vt::{key, mouse, RenderState, Terminal};
 use makepad_app_terminal::pty::{Pty, PtyWriter};
 use makepad_widgets::makepad_platform::thread::SignalToUI;
@@ -161,6 +162,7 @@ pub(crate) struct GhosttySession {
     writer: PtyWriter,
     rx: Receiver<Vec<u8>>,
     pending_actions: Rc<RefCell<Vec<KomaTermAction>>>,
+    reported_size: Rc<Cell<SizeReportSize>>,
     focused: Option<bool>,
     pub(crate) cols: u16,
     pub(crate) rows: u16,
@@ -277,6 +279,13 @@ impl GhosttySession {
                     .push(KomaTermAction::Notification { title, body });
             });
         }
+        let reported_size = Rc::new(Cell::new(SizeReportSize {
+            rows,
+            columns: cols,
+            cell_width: cell_px_w.max(1),
+            cell_height: cell_px_h.max(1),
+        }));
+        register_size_report(&mut terminal, Rc::clone(&reported_size));
         register_device_attributes(&mut terminal);
         {
             let actions = Rc::clone(&pending_actions);
@@ -319,6 +328,7 @@ impl GhosttySession {
             writer,
             rx,
             pending_actions,
+            reported_size,
             focused: None,
             cols,
             rows,
@@ -389,8 +399,21 @@ impl GhosttySession {
         self.rows = rows;
         self.cell_px_w = cell_px_w;
         self.cell_px_h = cell_px_h;
+        let size = SizeReportSize {
+            rows,
+            columns: cols,
+            cell_width: cell_px_w,
+            cell_height: cell_px_h,
+        };
+        self.reported_size.set(size);
         let _ = self.terminal.resize(cols, rows, cell_px_w, cell_px_h);
         let _ = self.pty.resize(cols, rows);
+        if self.terminal.mode(Mode::IN_BAND_RESIZE).unwrap_or(false) {
+            let mut buf = [0u8; 64];
+            if let Ok(len) = SizeReport::Mode2048.encode(&size, &mut buf) {
+                self.write(&buf[..len]);
+            }
+        }
     }
 
     pub(crate) fn report_focus(&mut self, focused: bool) {
@@ -405,6 +428,10 @@ impl GhosttySession {
     pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
         !self.exited && !bytes.is_empty() && self.writer.send(bytes.to_vec()).is_ok()
     }
+}
+
+fn register_size_report(terminal: &mut Terminal<'_, '_>, size: Rc<Cell<SizeReportSize>>) {
+    let _ = terminal.on_size(move |_| Some(size.get()));
 }
 
 fn register_device_attributes(terminal: &mut Terminal<'_, '_>) {
@@ -505,5 +532,37 @@ mod tests {
         register_device_attributes(&mut terminal);
         terminal.vt_write(b"\x1b[c");
         assert_eq!(replies.borrow().as_slice(), b"\x1b[?62;22;52c");
+    }
+
+    #[test]
+    fn size_report_answers_csi_14_and_16_t() {
+        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
+        let mut terminal = Terminal::new(80, 24).unwrap();
+        {
+            let replies = Rc::clone(&replies);
+            terminal
+                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
+                .unwrap();
+        }
+        let size = Rc::new(Cell::new(SizeReportSize {
+            rows: 24,
+            columns: 80,
+            cell_width: 16,
+            cell_height: 32,
+        }));
+        register_size_report(&mut terminal, Rc::clone(&size));
+
+        terminal.vt_write(b"\x1b[16t");
+        assert_eq!(replies.borrow().as_slice(), b"\x1b[6;32;16t");
+
+        replies.borrow_mut().clear();
+        size.set(SizeReportSize {
+            rows: 30,
+            columns: 100,
+            cell_width: 18,
+            cell_height: 36,
+        });
+        terminal.vt_write(b"\x1b[14t");
+        assert_eq!(replies.borrow().as_slice(), b"\x1b[4;1080;1800t");
     }
 }

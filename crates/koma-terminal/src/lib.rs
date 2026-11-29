@@ -552,22 +552,29 @@ impl KomaTerm {
             self.run_cache.clear();
             self.glyph_cache_key = key;
         }
+        let dpi = cx.current_dpi_factor().max(1.0);
+        let mut glyph_metrics = None;
         if let Some(run) = self.draw_text.prepare_single_line_run(cx, "M") {
             let g = &run.glyphs[0];
             self.cell_w = g.advance_in_lpxs as f64;
             let glyph_h = (run.ascender_in_lpxs - run.descender_in_lpxs) as f64;
             let (scale, pixels) = self.cell_height_adjustment;
             let base_h = glyph_h * self.draw_text.text_style.line_spacing as f64;
-            self.cell_h = (base_h * scale + pixels / cx.current_dpi_factor().max(1.0)).max(1.0);
-            self.cell_baseline = (self.cell_h - glyph_h) * 0.5 + run.ascender_in_lpxs as f64;
+            self.cell_h = (base_h * scale + pixels / dpi).max(1.0);
+            glyph_metrics = Some((glyph_h, run.ascender_in_lpxs as f64));
         }
         if self.cell_w <= 0.0 {
             self.cell_w = font_size * 0.6;
         }
         if self.cell_h <= 0.0 {
             self.cell_h = font_size * 1.35;
-            self.cell_baseline = font_size;
         }
+        self.cell_w = snap_to_pixel(self.cell_w, dpi);
+        self.cell_h = snap_to_pixel(self.cell_h, dpi);
+        self.cell_baseline = match glyph_metrics {
+            Some((glyph_h, ascender)) => (self.cell_h - glyph_h) * 0.5 + ascender,
+            None => font_size,
+        };
     }
 
     fn cached_glyph(
@@ -1951,6 +1958,11 @@ impl Widget for KomaTerm {
     }
 }
 
+fn snap_to_pixel(value: f64, dpi: f64) -> f64 {
+    let dpi = dpi.max(1.0);
+    (value * dpi).round().max(1.0) / dpi
+}
+
 fn link_modifier(mods: &KeyModifiers) -> bool {
     if cfg!(target_os = "macos") {
         mods.logo && !mods.control && !mods.shift && !mods.alt
@@ -2087,6 +2099,14 @@ fn preedit_layout_measures_cells_shifts_left_and_clips_from_start() {
             .collect::<Vec<_>>(),
         ["い", "う"]
     );
+}
+
+#[cfg(test)]
+#[test]
+fn snap_to_pixel_aligns_cell_size_with_device_pixels() {
+    assert_eq!(snap_to_pixel(17.24, 2.0), 17.0);
+    assert_eq!(snap_to_pixel(17.26, 2.0), 17.5);
+    assert_eq!(snap_to_pixel(0.1, 2.0), 0.5);
 }
 
 fn system_font_family<'a>(
