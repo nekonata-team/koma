@@ -12,6 +12,7 @@ pub fn copy_rgba_to_clipboard(width: usize, height: usize, rgba: Vec<u8>) -> Res
         .map_err(|e| format!("Failed to copy screenshot to clipboard: {e}"))
 }
 
+#[cfg(not(target_os = "windows"))]
 pub fn open_external_app_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut cmd = {
@@ -25,15 +26,16 @@ pub fn open_external_app_url(url: &str) -> Result<(), String> {
         c.arg(url);
         c
     };
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", "", url]);
-        c
-    };
     cmd.spawn()
         .map(|_| ())
         .map_err(|err| format!("Failed to open external URL {url}: {err}"))
+}
+
+#[cfg(target_os = "windows")]
+pub fn open_external_app_url(url: &str) -> Result<(), String> {
+    makepad_widgets::makepad_hal::open_url(url)
+        .then_some(())
+        .ok_or_else(|| format!("Failed to open external URL {url}"))
 }
 
 #[cfg(target_os = "macos")]

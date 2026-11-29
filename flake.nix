@@ -106,11 +106,13 @@
           pkg-config
           rustc
           rustfmt
+          zig
         ];
 
         buildInputs = linuxLibs;
 
         LD_LIBRARY_PATH = linuxPkgs.lib.makeLibraryPath linuxLibs;
+        LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast";
       };
     };
 }

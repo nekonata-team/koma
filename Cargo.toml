@@ -5,6 +5,7 @@ members = [
     "crates/koma-cli",
     "crates/koma-core",
     "crates/koma-ipc",
+    "crates/koma-terminal",
     "crates/koma-browser-host",
     "crates/koma-cef-fetch",
     "xtask",
@@ -14,12 +15,14 @@ default-members = [
     "crates/koma-cli",
     "crates/koma-core",
     "crates/koma-ipc",
+    "crates/koma-terminal",
 ]
 
 [workspace.package]
 version = "0.2.0"
 
 [workspace.dependencies]
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = ["kitty-graphics", "png"] }
 # Keep every Makepad crate on the same reviewed fork commit.
 makepad-app-browser-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "29b8b61aa579bf93b0dc8463ae5a51d981b93e7d" }
 makepad-app-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "29b8b61aa579bf93b0dc8463ae5a51d981b93e7d" }

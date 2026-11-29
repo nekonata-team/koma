@@ -1,0 +1,9 @@
+[package]
+name = "koma-terminal"
+version.workspace = true
+edition = "2021"
+
+[dependencies]
+libghostty-vt.workspace = true
+makepad-widgets.workspace = true
+makepad-app-terminal.workspace = true

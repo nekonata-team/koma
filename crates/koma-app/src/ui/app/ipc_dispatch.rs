@@ -18,7 +18,7 @@ use koma_ipc::protocol::{
     WebCommand, WebEvalArgs, WebFillArgs, WebKomaData, WebNavigateArgs, WebNewArgs, WebReadArgs,
     WebReloadArgs, WebSnapshotArgs, WorkspaceCommand, WorkspaceEndpoint,
 };
-use makepad_app_terminal::widget::MpTerm;
+use koma_terminal::KomaTerm;
 use makepad_widgets::*;
 use makepad_zune_png::{
     makepad_zune_core::{bit_depth::BitDepth, colorspace::ColorSpace, options::EncoderOptions},
@@ -591,10 +591,10 @@ impl App {
                 })
             }
             TerminalCommand::Run(args) => {
-                self.terminal_input(cx, args, caller, MpTerm::run_command)
+                self.terminal_input(cx, args, caller, KomaTerm::run_command)
             }
             TerminalCommand::Press(args) => {
-                self.terminal_input(cx, args, caller, MpTerm::press_key)
+                self.terminal_input(cx, args, caller, KomaTerm::press_key)
             }
             TerminalCommand::Kill(args) => {
                 self.terminal_input(cx, args, caller, |term, _, signal| {
@@ -920,7 +920,7 @@ impl App {
         cx: &mut Cx,
         args: KomaTextArgs,
         caller: Option<&KomaId>,
-        operation: impl FnOnce(&mut MpTerm, &mut Cx, &str) -> Result<(), String>,
+        operation: impl FnOnce(&mut KomaTerm, &mut Cx, &str) -> Result<(), String>,
     ) -> Result<IpcPayload, String> {
         let koma = self
             .state
@@ -935,7 +935,7 @@ impl App {
         &self,
         cx: &mut Cx,
         koma_id: &KomaId,
-        operation: impl FnOnce(&mut Cx, &mut MpTerm) -> Result<(), String>,
+        operation: impl FnOnce(&mut Cx, &mut KomaTerm) -> Result<(), String>,
     ) -> Result<(), String> {
         self.with_strip(cx, |strip, cx| {
             strip.with_terminal(koma_id, |term| operation(cx, term))

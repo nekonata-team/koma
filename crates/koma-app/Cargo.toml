@@ -6,6 +6,7 @@ edition = "2021"
 [dependencies]
 koma-core = { path = "../koma-core" }
 koma-ipc = { path = "../koma-ipc" }
+koma-terminal = { path = "../koma-terminal" }
 makepad-widgets.workspace = true
 makepad-zune-png.workspace = true
 makepad-browser-view.workspace = true

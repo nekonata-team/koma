@@ -8,8 +8,7 @@ use std::rc::Rc;
 use koma_app::config::{CenterFocused, ScaleConfig};
 use koma_app::ghostty_config::{CellHeight, TerminalSettings};
 use koma_core::model::{InputMode, Koma, KomaContent, KomaId, SheetId, WorkspaceState};
-use makepad_app_terminal::term::color::Rgb;
-use makepad_app_terminal::widget::{MpTerm, TerminalColors};
+use koma_terminal::{KomaTerm, Rgb, TerminalColors};
 use makepad_widgets::makepad_platform::os::{ReadbackRequest, ReadbackTicket};
 use makepad_widgets::*;
 
@@ -41,16 +40,16 @@ impl KomaWidget {
         matches!(self, Self::Terminal(_))
     }
 
-    pub(super) fn terminal(&self) -> Option<Ref<'_, MpTerm>> {
+    pub(super) fn terminal(&self) -> Option<Ref<'_, KomaTerm>> {
         match self {
-            Self::Terminal(w) => w.borrow::<MpTerm>(),
+            Self::Terminal(w) => w.borrow::<KomaTerm>(),
             Self::Web(_) => None,
         }
     }
 
-    pub(super) fn terminal_mut(&self) -> Option<RefMut<'_, MpTerm>> {
+    pub(super) fn terminal_mut(&self) -> Option<RefMut<'_, KomaTerm>> {
         match self {
-            Self::Terminal(w) => w.borrow_mut::<MpTerm>(),
+            Self::Terminal(w) => w.borrow_mut::<KomaTerm>(),
             Self::Web(_) => None,
         }
     }
@@ -547,7 +546,7 @@ impl SheetStrip {
             KomaContent::Terminal { cwd, command } => {
                 let template = self.term_template.clone();
                 let widget = cx.with_vm(|vm| WidgetRef::script_from_value(vm, template.into()));
-                if let Some(mut term) = widget.borrow_mut::<MpTerm>() {
+                if let Some(mut term) = widget.borrow_mut::<KomaTerm>() {
                     let settings = &self.terminal_settings;
                     let (height_scale, height_pixels) = match settings.cell_height {
                         Some(CellHeight::Pixels(px)) => (1.0, f64::from(px)),
@@ -938,7 +937,7 @@ impl SheetStrip {
     pub fn with_terminal<T>(
         &self,
         koma_id: &KomaId,
-        operation: impl FnOnce(&mut MpTerm) -> Result<T, String>,
+        operation: impl FnOnce(&mut KomaTerm) -> Result<T, String>,
     ) -> Result<T, String> {
         let mut term = self
             .koma_widgets

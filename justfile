@@ -4,7 +4,7 @@ mod makepad 'just/makepad.just'
 mod release 'just/release.just'
 mod test 'just/test.just'
 
-_koma_packages := "-p koma-app -p koma-cli -p koma-core -p koma-ipc -p koma-browser-host -p koma-cef-fetch -p xtask"
+_koma_packages := "-p koma-app -p koma-cli -p koma-core -p koma-ipc -p koma-terminal -p koma-browser-host -p koma-cef-fetch -p xtask"
 
 # レシピ一覧を表示する
 default:
@@ -90,6 +90,7 @@ deny:
     cargo deny --locked --all-features --manifest-path crates/koma-cli/Cargo.toml --config checks/deny-headless.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-ipc/Cargo.toml --config checks/deny-headless.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-app/Cargo.toml --config checks/deny-app.toml check bans
+    cargo deny --locked --all-features --manifest-path crates/koma-terminal/Cargo.toml --config checks/deny-app.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-browser-host/Cargo.toml --config checks/deny-browser-host.toml check bans
     cargo deny --locked --all-features check sources
 

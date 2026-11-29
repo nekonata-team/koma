@@ -12,8 +12,10 @@ Koma のアプリと CLI は4つのパッケージに分かれる。`koma-browse
 flowchart TD
     App["koma-app<br/>GUI と実行時の接続"] --> Core["koma-core<br/>Workspace の状態と操作"]
     App --> IPC["koma-ipc<br/>通信形式とクライアント通信"]
+    App --> Term["koma-terminal<br/>libghostty-vt ベースの端末 Widget"]
     CLI["koma-cli<br/>実行ファイル: koma"] --> IPC
-    App --> GUI["makepad-widgets / makepad-app-terminal / makepad-browser-view"]
+    App --> GUI["makepad-widgets / makepad-browser-view"]
+    Term --> VT["libghostty-vt / makepad-app-terminal (PTY)"]
     Host["makepad-app-browser-host"] --> CEF["makepad-cef"]
 ```
 
@@ -36,6 +38,6 @@ flowchart LR
 - **Profile**：永続 Profile ごとに GUI プロセスを持ち、状態とブラウザデータを分離する。[Profile の保存先](crates/koma-app/src/runtime/profiles.rs) のロックで二重起動を防ぎ、起動済みの Profile には専用の IPC エンドポイントで前面表示を依頼する。
 - **CLI**：[IPC クライアント](crates/koma-ipc/src/transport.rs) がリクエストを送り、GUI 側の [IPC サーバー](crates/koma-app/src/runtime/ipc_server.rs) が受け取る。サーバーはキューと `SignalToUI` で UI スレッドに処理を渡す。
 - **Web Koma**：[WebViewRuntime](crates/koma-app/src/runtime/web_views.rs) が `makepad-browser-view` を使う。`makepad-browser-view` は最初のビューを開くときに別プロセスの Browser Host を起動し、共有テクスチャ経由でフレームを受け取る。
-- **Terminal Koma**：[SheetStrip](crates/koma-app/src/ui/sheet_strip.rs) が GUI プロセス内に `MpTerm` を持つ。`makepad-app-terminal` のターミナルセッション はシェルまたはコマンドを子プロセスとして起動し、PTY 経由で入出力する。
+- **Terminal Koma**：[SheetStrip](crates/koma-app/src/ui/sheet_strip.rs) が GUI プロセス内に [`KomaTerm`](crates/koma-terminal/src/lib.rs) を持つ。`koma-terminal` は `libghostty-vt` で VT エミュレーション（Kitty Keyboard / Kitty Graphics 含む）を行い、PTY 経由でシェルまたはコマンドと入出力する。
 
 GUI の起動は [`main.rs`](crates/koma-app/src/main.rs) の `app_main!(App)` から [`App`](crates/koma-app/src/ui/app/mod.rs) を経由して、[初期化処理](crates/koma-app/src/ui/app/lifecycle.rs) に進む。

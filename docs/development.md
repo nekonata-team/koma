@@ -1,7 +1,9 @@
 # 開発環境
 
-ソースから起動するには Rust（rustup）と `just` が必要です。
-NixOS ではリポジトリルートで `nix develop` に入ると、Rust・`just`・必要なシステムライブラリが揃います。
+ソースから起動するには Rust、Zig、`just` が必要です。
+Rust のバージョンは `rust-toolchain.toml`、Zig のバージョンは `mise.toml` を参照してください。
+`mise exec -- just run` は、libghostty-vt を `ReleaseFast` でビルドして起動します。
+NixOS では `nix develop` に入ると、これらのツールとシステムライブラリが揃い、libghostty-vt も `ReleaseFast` でビルドされます。
 リポジトリのルートで次のコマンドを実行します。
 `just setup` は約 300 MB の CEF ランタイムを取得します。
 

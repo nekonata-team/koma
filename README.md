@@ -40,6 +40,7 @@ Home Manager で `programs.koma.settings` を指定すると、Koma の設定を
 | --- | --- |
 | Palette を開く | `Cmd+T` |
 | ターミナルを開く | `Cmd+Shift+T` |
+| ターミナルの HTTP(S) リンクを既定ブラウザで開く | `Cmd+クリック` |
 | Web Koma の URL を編集 | `Cmd+L` |
 | 隣の Koma に移動 | `Cmd+Opt+←` / `Cmd+Opt+→` |
 | 前後の Sheet に移動 | `Cmd+Opt+↑` / `Cmd+Opt+↓` |

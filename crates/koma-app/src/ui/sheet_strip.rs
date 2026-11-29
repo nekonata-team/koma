@@ -41,7 +41,7 @@ script_mod! {
             show_scroll_x: true
             show_scroll_y: false
         }
-        term_template: MpTerm{
+        term_template: KomaTerm{
             focus_on_first_draw: false
         }
         web_template: WebKoma{}

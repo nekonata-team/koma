@@ -4,7 +4,7 @@ use std::path::Path;
 
 use koma_app::domain::router::{route_key_with_bindings, OverlayKind, RouteDecision};
 use koma_core::model::InputMode;
-use makepad_app_terminal::widget::MpTermAction;
+use koma_terminal::KomaTermAction;
 use makepad_widgets::makepad_platform::file_dialogs::{FileDialog, FileDialogAction};
 use makepad_widgets::*;
 
@@ -122,10 +122,10 @@ impl App {
         &mut self,
         cx: &mut Cx,
         widget_uid: WidgetUid,
-        action: MpTermAction,
+        action: KomaTermAction,
     ) -> bool {
         match action {
-            MpTermAction::Bell => {
+            KomaTermAction::Bell => {
                 let source_id = self
                     .with_strip(cx, |strip, _| strip.koma_id_for_widget_uid(widget_uid))
                     .flatten()
@@ -139,7 +139,7 @@ impl App {
                 self.show_notification_toast(cx, &entry);
                 false
             }
-            MpTermAction::Notification { title, body } => {
+            KomaTermAction::Notification { title, body } => {
                 let source_id = self
                     .with_strip(cx, |strip, _| strip.koma_id_for_widget_uid(widget_uid))
                     .flatten()
@@ -151,10 +151,20 @@ impl App {
                 self.show_notification_toast(cx, &entry);
                 false
             }
-            action @ (MpTermAction::TitleChanged(_) | MpTermAction::PwdChanged(_)) => {
+            KomaTermAction::ClipboardWrite(text) => {
+                cx.copy_to_clipboard(&text);
+                false
+            }
+            KomaTermAction::OpenLink(url) => {
+                if let Err(err) = platform::open_external_app_url(&url) {
+                    self.show_toast(cx, err);
+                }
+                false
+            }
+            action @ (KomaTermAction::TitleChanged(_) | KomaTermAction::PwdChanged(_)) => {
                 let (label, cwd) = match action {
-                    MpTermAction::TitleChanged(title) => (Some(title), None),
-                    MpTermAction::PwdChanged(cwd) => {
+                    KomaTermAction::TitleChanged(title) => (Some(title), None),
+                    KomaTermAction::PwdChanged(cwd) => {
                         let path = Path::new(&cwd);
                         if !path.is_absolute() || !path.is_dir() {
                             return false;
@@ -171,7 +181,7 @@ impl App {
                 }
                 false
             }
-            MpTermAction::Exited => {
+            KomaTermAction::Exited => {
                 let exited_id = self
                     .with_strip(cx, |strip, _| strip.koma_id_for_widget_uid(widget_uid))
                     .flatten();
@@ -560,7 +570,7 @@ impl MatchEvent for App {
             terminal_metadata_changed |= self.handle_terminal_action(
                 cx,
                 widget_action.widget_uid,
-                widget_action.cast::<MpTermAction>(),
+                widget_action.cast::<KomaTermAction>(),
             );
             self.handle_sheet_strip_action(cx, widget_action.cast::<SheetStripAction>());
             match widget_action.cast::<WebKomaAction>() {
@@ -590,7 +600,8 @@ impl MatchEvent for App {
 impl AppMain for App {
     fn script_mod(vm: &mut ScriptVm) -> ScriptValue {
         crate::makepad_widgets::script_mod(vm);
-        makepad_app_terminal::widget::script_mod(vm);
+        koma_terminal::init_png_decoder();
+        koma_terminal::script_mod(vm);
         web_koma::script_mod(vm);
         sheet_strip::script_mod(vm);
         overlay_list::script_mod(vm);
