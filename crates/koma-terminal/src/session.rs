@@ -7,7 +7,11 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use libghostty_vt::color::Palette;
-use libghostty_vt::effect::{ClipboardLocation, ClipboardWriteError};
+use libghostty_vt::effect::{
+    ClipboardLocation, ClipboardWriteError, ConformanceLevel, DeviceAttributeFeature,
+    DeviceAttributes, DeviceType, PrimaryDeviceAttributes, SecondaryDeviceAttributes,
+    TertiaryDeviceAttributes,
+};
 use libghostty_vt::mode::Mode;
 use libghostty_vt::render::{CellIterator, ImageIterator, RowIterator};
 use libghostty_vt::{key, mouse, RenderState, Terminal};
@@ -273,14 +277,14 @@ impl GhosttySession {
                     .push(KomaTermAction::Notification { title, body });
             });
         }
+        register_device_attributes(&mut terminal);
         {
             let actions = Rc::clone(&pending_actions);
             let _ = terminal.on_clipboard_write(move |_, write| {
                 let contents = write.contents().collect::<Vec<_>>();
-                let text = match contents
-                    .iter()
-                    .find(|content| content.mime == b"text/plain")
-                {
+                let text = match contents.iter().find(|content| {
+                    content.mime == b"text/plain" || content.mime.starts_with(b"text/plain;")
+                }) {
                     Some(content) => String::from_utf8(content.data.to_vec()).ok(),
                     None if contents.is_empty() => Some(String::new()),
                     None => None,
@@ -403,6 +407,24 @@ impl GhosttySession {
     }
 }
 
+fn register_device_attributes(terminal: &mut Terminal<'_, '_>) {
+    const FEATURES: [DeviceAttributeFeature; 2] = [
+        DeviceAttributeFeature::ANSI_COLOR,
+        DeviceAttributeFeature::CLIPBOARD,
+    ];
+    let _ = terminal.on_device_attributes(|_| {
+        Some(DeviceAttributes {
+            primary: PrimaryDeviceAttributes::new(ConformanceLevel::VT220, &FEATURES),
+            secondary: SecondaryDeviceAttributes {
+                device_type: DeviceType::VT220,
+                firmware_version: 10,
+                rom_cartridge: 0,
+            },
+            tertiary: TertiaryDeviceAttributes::default(),
+        })
+    });
+}
+
 pub(crate) fn apply_colors_to_terminal(terminal: &mut Terminal<'_, '_>, colors: &TerminalColors) {
     let default_fg = colors.foreground.unwrap_or(Rgb::new(0xa9, 0xb1, 0xd6));
     let default_bg = colors.background.unwrap_or(Rgb::new(0x1a, 0x1b, 0x26));
@@ -468,5 +490,20 @@ mod tests {
             }
             other => panic!("unexpected action: {other:?}"),
         }
+    }
+
+    #[test]
+    fn device_attributes_advertises_osc52_clipboard() {
+        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
+        let mut terminal = Terminal::new(80, 24).unwrap();
+        {
+            let replies = Rc::clone(&replies);
+            terminal
+                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
+                .unwrap();
+        }
+        register_device_attributes(&mut terminal);
+        terminal.vt_write(b"\x1b[c");
+        assert_eq!(replies.borrow().as_slice(), b"\x1b[?62;22;52c");
     }
 }

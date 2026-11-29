@@ -22,6 +22,7 @@ use libghostty_vt::render::{ImageLayer, ImageProtocol};
 use libghostty_vt::screen::CellWide;
 use libghostty_vt::style::{StyleColor, Underline};
 use libghostty_vt::terminal::{CursorStyle, ScrollViewport};
+use libghostty_vt::unicode;
 use makepad_widgets::event::ScrollPhase;
 use makepad_widgets::makepad_draw::shader::draw_text::{FontFamily, PreparedGlyph};
 use makepad_widgets::makepad_platform::thread::SignalToUI;
@@ -1026,7 +1027,7 @@ impl KomaTerm {
         let mut glyphs: Vec<GlyphDraw> = Vec::with_capacity(2048);
         let mut decos: Vec<DecoDraw> = Vec::new();
 
-        let (default_bg, default_bg_opaque, cursor_info) = {
+        let (default_bg, default_bg_opaque, cursor_info, preedit_origin) = {
             let snapshot = match session.render_state.update(&session.terminal) {
                 Ok(s) => s,
                 Err(_) => {
@@ -1058,6 +1059,23 @@ impl KomaTerm {
                 .flatten()
                 .map(|c| Self::rgb_to_vec4(c.r, c.g, c.b, 0.9))
                 .unwrap_or_else(|| vec4(def_fg.x, def_fg.y, def_fg.z, 0.9));
+            let preedit = (!self.ime_preedit.is_empty())
+                .then(|| {
+                    cursor.and_then(|c| c.viewport).and_then(|vp| {
+                        let start_col = if vp.at_wide_tail {
+                            (vp.x as usize).saturating_sub(1)
+                        } else {
+                            vp.x as usize
+                        };
+                        build_preedit_layout(
+                            &self.ime_preedit,
+                            start_col,
+                            vp.y as usize,
+                            session.cols as usize,
+                        )
+                    })
+                })
+                .flatten();
 
             if let Ok(mut rows) = session.row_iter.update(&snapshot) {
                 let mut grapheme_buf = String::new();
@@ -1074,6 +1092,9 @@ impl KomaTerm {
                         let mut col = 0usize;
                         let mut run: Option<(usize, usize, Vec4f)> = None;
                         while let Some(cell) = cells.next() {
+                            let in_preedit = preedit.as_ref().is_some_and(|p| {
+                                p.row == row_idx && (p.start_col..=p.end_col).contains(&col)
+                            });
                             let style = cell.style().unwrap_or_default();
                             let wide = cell
                                 .raw_cell()
@@ -1098,7 +1119,9 @@ impl KomaTerm {
                                 bg_opt = Some(old_fg);
                             }
 
-                            let bg_vec = if selected.is_some_and(|range| {
+                            let bg_vec = if in_preedit {
+                                None
+                            } else if selected.is_some_and(|range| {
                                 (usize::from(range.start_x)..=usize::from(range.end_x))
                                     .contains(&col)
                             }) {
@@ -1125,6 +1148,16 @@ impl KomaTerm {
                                         *prev = Some((col, col + 1, c));
                                     }
                                 }
+                            }
+
+                            if in_preedit
+                                || (wide == CellWide::Wide
+                                    && preedit.as_ref().is_some_and(|p| {
+                                        p.row == row_idx && p.start_col == col + 1
+                                    }))
+                            {
+                                col += 1;
+                                continue;
                             }
 
                             let is_spacer =
@@ -1297,8 +1330,45 @@ impl KomaTerm {
                 }
             }
 
+            if let Some(layout) = &preedit {
+                let y = origin_y + layout.row as f64 * cell_h;
+                let mut col = layout.start_col;
+                for cluster in &layout.clusters[layout.cluster_offset..] {
+                    let x = origin_x + col as f64 * cell_w;
+                    if let Some(ch) = cluster.text.chars().next() {
+                        glyphs.push(GlyphDraw {
+                            col,
+                            row: layout.row,
+                            x,
+                            y,
+                            ch,
+                            cluster: (ch.len_utf8() != cluster.text.len())
+                                .then(|| cluster.text.clone()),
+                            color: def_fg,
+                            bold: false,
+                            columns: cluster.width,
+                        });
+                    }
+                    decos.push(DecoDraw {
+                        x,
+                        y,
+                        w: cluster.width as f64 * cell_w,
+                        color: def_fg,
+                        kind: 1.0,
+                        strike: false,
+                        overline: false,
+                    });
+                    col += usize::from(cluster.width);
+                }
+            }
+
             let _ = snapshot.clean();
-            (def_bg, def_bg_opaque, cursor.map(|c| (c, cursor_color)))
+            (
+                def_bg,
+                def_bg_opaque,
+                cursor.map(|c| (c, cursor_color)),
+                preedit.map(|p| (p.start_col, p.row)),
+            )
         };
 
         self.texture_cache.retain(|k, _| active_keys.contains(k));
@@ -1318,7 +1388,8 @@ impl KomaTerm {
         self.draw_image_layer(cx, &placements, ImageLayer::BelowText);
 
         let block_cursor_cell = cursor_info.and_then(|(cursor, _)| {
-            if cursor.visible
+            if preedit_origin.is_none()
+                && cursor.visible
                 && has_focus
                 && !matches!(
                     cursor.visual_style,
@@ -1343,13 +1414,18 @@ impl KomaTerm {
         });
 
         if let Some((cursor, cursor_color)) = cursor_info {
-            if let Some(vp) = cursor.viewport {
+            if let Some((col, row)) = preedit_origin {
+                self.cursor_ime_pos = dvec2(
+                    PAD_X + col as f64 * cell_w,
+                    PAD_Y + (row + 1) as f64 * cell_h,
+                );
+            } else if let Some(vp) = cursor.viewport {
                 self.cursor_ime_pos = dvec2(
                     PAD_X + vp.x as f64 * cell_w,
                     PAD_Y + (vp.y as f64 + 1.0) * cell_h,
                 );
             }
-            if cursor.visible {
+            if preedit_origin.is_none() && cursor.visible {
                 if let Some(vp) = cursor.viewport {
                     let cursor_col = if vp.at_wide_tail {
                         (vp.x as usize).saturating_sub(1)
@@ -1480,23 +1556,6 @@ impl KomaTerm {
         }
 
         self.draw_image_layer(cx, &placements, ImageLayer::AboveText);
-
-        if !self.ime_preedit.is_empty() {
-            let x = self.rect.pos.x + self.cursor_ime_pos.x;
-            let y = self.rect.pos.y + (self.cursor_ime_pos.y - cell_h).max(PAD_Y);
-            let w = (self.ime_preedit.chars().count() as f64 * cell_w * 1.8).max(cell_w);
-            self.draw_bg.new_draw_call(cx);
-            self.draw_bg.color = vec4(0.22, 0.25, 0.36, 0.95);
-            self.draw_bg.draw_abs(
-                cx,
-                Rect {
-                    pos: dvec2(x, y),
-                    size: dvec2(w, cell_h),
-                },
-            );
-            self.draw_text.color = vec4(1.0, 1.0, 1.0, 1.0);
-            self.draw_text.draw_abs(cx, dvec2(x, y), &self.ime_preedit);
-        }
 
         self.session = Some(session);
     }
@@ -1839,8 +1898,7 @@ impl Widget for KomaTerm {
                     .as_ref()
                     .and_then(|s| s.terminal.kitty_keyboard_flags().ok())
                     .unwrap_or_else(KittyKeyFlags::empty);
-                let kitty_handles_plain_keys = kitty_flags
-                    .intersects(KittyKeyFlags::REPORT_ALL | KittyKeyFlags::REPORT_EVENTS);
+                let kitty_handles_plain_keys = kitty_flags.contains(KittyKeyFlags::REPORT_ALL);
                 let is_special = is_special_key(e.key_code);
                 let should_encode = is_special
                     || e.modifiers.control
@@ -1876,9 +1934,7 @@ impl Widget for KomaTerm {
                     .as_ref()
                     .and_then(|s| s.terminal.kitty_keyboard_flags().ok())
                     .unwrap_or_else(KittyKeyFlags::empty);
-                if kitty_flags.intersects(KittyKeyFlags::REPORT_ALL | KittyKeyFlags::REPORT_EVENTS)
-                    && !committed_ime
-                {
+                if kitty_flags.contains(KittyKeyFlags::REPORT_ALL) && !committed_ime {
                     return;
                 }
                 let filtered: String = e.input.chars().filter(|c| !c.is_control()).collect();
@@ -1901,6 +1957,77 @@ fn link_modifier(mods: &KeyModifiers) -> bool {
     } else {
         mods.control && !mods.logo && !mods.shift && !mods.alt
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PreeditCluster {
+    text: String,
+    width: u8,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PreeditLayout {
+    start_col: usize,
+    end_col: usize,
+    row: usize,
+    cluster_offset: usize,
+    clusters: Vec<PreeditCluster>,
+}
+
+fn build_preedit_layout(
+    preedit: &str,
+    cursor_col: usize,
+    cursor_row: usize,
+    total_cols: usize,
+) -> Option<PreeditLayout> {
+    if preedit.is_empty() || total_cols == 0 {
+        return None;
+    }
+    let chars: Vec<char> = preedit.chars().collect();
+    let mut clusters = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let (consumed, width) = unicode::grapheme_width(&chars[i..]);
+        let consumed = consumed.max(1);
+        if width > 0 {
+            let text: String = chars[i..i + consumed].iter().collect();
+            clusters.push(PreeditCluster { text, width });
+        }
+        i += consumed;
+    }
+    if clusters.is_empty() {
+        return None;
+    }
+
+    let mut width = 0usize;
+    let mut cluster_offset = clusters.len();
+    for idx in (0..clusters.len()).rev() {
+        let cw = usize::from(clusters[idx].width);
+        if width + cw > total_cols {
+            break;
+        }
+        width += cw;
+        cluster_offset = idx;
+    }
+    if width == 0 {
+        return None;
+    }
+
+    let max_col = total_cols - 1;
+    let mut start_col = cursor_col.min(max_col);
+    let mut end_col = start_col + width - 1;
+    if end_col > max_col {
+        let shift = end_col - max_col;
+        start_col -= shift;
+        end_col -= shift;
+    }
+    Some(PreeditLayout {
+        start_col,
+        end_col,
+        row: cursor_row,
+        cluster_offset,
+        clusters,
+    })
 }
 
 fn format_selection(term: &libghostty_vt::Terminal<'_, '_>) -> Option<String> {
@@ -1929,6 +2056,37 @@ fn copied_selection_follows_cells_outside_viewport() {
     assert_eq!(format_selection(&term).as_deref(), Some("a"));
     term.scroll_viewport(ScrollViewport::Top).unwrap();
     assert_eq!(format_selection(&term).as_deref(), Some("a"));
+}
+
+#[cfg(test)]
+#[test]
+fn preedit_layout_measures_cells_shifts_left_and_clips_from_start() {
+    let layout = build_preedit_layout("aあb", 2, 1, 10).unwrap();
+    assert_eq!((layout.start_col, layout.end_col, layout.row), (2, 5, 1));
+    assert_eq!(layout.cluster_offset, 0);
+    assert_eq!(
+        layout
+            .clusters
+            .iter()
+            .map(|c| (c.text.as_str(), c.width))
+            .collect::<Vec<_>>(),
+        [("a", 1), ("あ", 2), ("b", 1)]
+    );
+
+    let shifted = build_preedit_layout("あいう", 8, 0, 10).unwrap();
+    assert_eq!((shifted.start_col, shifted.end_col), (4, 9));
+    assert_eq!(shifted.cluster_offset, 0);
+
+    let clipped = build_preedit_layout("あいう", 0, 0, 4).unwrap();
+    assert_eq!((clipped.start_col, clipped.end_col), (0, 3));
+    assert_eq!(clipped.cluster_offset, 1);
+    assert_eq!(
+        clipped.clusters[clipped.cluster_offset..]
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<Vec<_>>(),
+        ["い", "う"]
+    );
 }
 
 fn system_font_family<'a>(

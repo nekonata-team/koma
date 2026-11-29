@@ -60,11 +60,15 @@ pub(crate) fn encode_key(
         .set_key(key)
         .set_mods(map_mods(mods));
     if !is_special_key(code) {
-        if let Some(ch) = code.to_char(false).filter(|ch| !ch.is_control()) {
+        let unshifted = code.to_char(false).filter(|ch| !ch.is_control());
+        if let Some(ch) = unshifted {
             event.set_unshifted_codepoint(ch);
         }
         if action != key::Action::Release && !mods.control && !mods.logo {
             if let Some(ch) = code.to_char(mods.shift).filter(|ch| !ch.is_control()) {
+                if mods.shift && !mods.alt && unshifted != Some(ch) {
+                    event.set_consumed_mods(key::Mods::SHIFT);
+                }
                 event.set_utf8(Some(ch.to_string()));
             }
         }
@@ -224,4 +228,17 @@ fn terminal_chord_encodes_keys_instead_of_literal_chord_text() {
     }
     assert!(parse_key_chord("Shift+Shift+Tab").is_err());
     assert!(parse_key_chord("not-a-key").is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn kitty_disambiguate_and_report_events_encodes_shifted_text() {
+    let mut encoder = key::Encoder::new().unwrap();
+    encoder.set_kitty_flags(key::KittyKeyFlags::DISAMBIGUATE | key::KittyKeyFlags::REPORT_EVENTS);
+    for (chord, expected) in [(":", b":".as_slice()), ("Shift+;", b":"), ("Shift+a", b"A")] {
+        let (code, mods) = parse_key_chord(chord).unwrap();
+        let mut bytes = Vec::new();
+        encode_key(&mut encoder, code, &mods, key::Action::Press, &mut bytes).unwrap();
+        assert_eq!(bytes, expected, "{chord}");
+    }
 }
