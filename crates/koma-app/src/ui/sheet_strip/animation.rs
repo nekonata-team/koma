@@ -181,6 +181,12 @@ impl SheetStrip {
         let k = 1.0 - (-18.0 * dt).exp();
 
         if let Some(target_sx) = self.anim.scroll_target_x {
+            let view_w = self.scroll_bars.get_scroll_view_visible().x;
+            let target_sx = if view_w > 1.0 {
+                target_sx.min(self.max_scroll_x(view_w))
+            } else {
+                target_sx
+            };
             let cur_sx = self.scroll_bars.get_scroll_pos().x;
             let next_sx = cur_sx + (target_sx - cur_sx) * k;
             if (next_sx - target_sx).abs() < 1.0 {

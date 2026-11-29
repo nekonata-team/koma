@@ -489,6 +489,15 @@ impl SheetStrip {
         }
     }
 
+    pub(super) fn max_scroll_x(&self, view_w: f64) -> f64 {
+        if view_w <= 1.0 {
+            return 0.0;
+        }
+        self.sheets.get(self.active_sheet).map_or(0.0, |sheet| {
+            (sheet.total_width(self.koma_gap) - view_w).max(0.0)
+        })
+    }
+
     fn target_scroll_x_for_koma(&self, koma_id: &KomaId, view_w: f64) -> Option<f64> {
         if view_w <= 1.0 {
             return None;
@@ -498,18 +507,14 @@ impl SheetStrip {
         let (start_x, end_x) = sheet.koma_x_span(target_idx, self.koma_gap);
         let want_left = (start_x - self.koma_gap).max(0.0);
         let want_right = end_x + self.koma_gap;
+        let max_scroll = self.max_scroll_x(view_w);
         let cur_x = self
             .anim
             .scroll_target_x
-            .unwrap_or_else(|| self.scroll_bars.get_scroll_pos().x);
+            .unwrap_or_else(|| self.scroll_bars.get_scroll_pos().x)
+            .min(max_scroll);
 
-        if want_left < cur_x {
-            Some(want_left)
-        } else if want_right > cur_x + view_w {
-            Some((want_right - view_w).max(0.0))
-        } else {
-            None
-        }
+        reveal_scroll_x(want_left, want_right, cur_x, view_w).map(|x| x.min(max_scroll))
     }
 
     fn target_center_scroll_x_for_koma(&self, koma_id: &KomaId, view_w: f64) -> Option<f64> {
@@ -847,5 +852,33 @@ impl Widget for SheetStrip {
         }
 
         DrawStep::done()
+    }
+}
+
+fn reveal_scroll_x(want_left: f64, want_right: f64, cur_x: f64, view_w: f64) -> Option<f64> {
+    let right_aligned = (want_right - view_w).max(0.0);
+    let clamped = cur_x.clamp(want_left.min(right_aligned), want_left.max(right_aligned));
+    (clamped != cur_x).then_some(clamped)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reveal_scroll_x;
+
+    #[test]
+    fn reveal_scroll_x_fits_standard_koma_and_avoids_jitter_when_wider_than_viewport() {
+        // Fits within viewport: scrolls only when clipped on either side.
+        assert_eq!(reveal_scroll_x(200.0, 800.0, 300.0, 1000.0), Some(200.0));
+        assert_eq!(reveal_scroll_x(800.0, 1400.0, 200.0, 1000.0), Some(400.0));
+        assert_eq!(reveal_scroll_x(200.0, 800.0, 100.0, 1000.0), None);
+
+        // Wider than viewport (e.g. 2000px koma in 1000px viewport): stays settled once aligned.
+        let left_aligned = reveal_scroll_x(500.0, 2500.0, 0.0, 1000.0).unwrap();
+        assert_eq!(left_aligned, 500.0);
+        assert_eq!(reveal_scroll_x(500.0, 2500.0, left_aligned, 1000.0), None);
+
+        let right_aligned = reveal_scroll_x(500.0, 2500.0, 2000.0, 1000.0).unwrap();
+        assert_eq!(right_aligned, 1500.0);
+        assert_eq!(reveal_scroll_x(500.0, 2500.0, right_aligned, 1000.0), None);
     }
 }
