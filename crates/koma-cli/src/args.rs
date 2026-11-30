@@ -116,6 +116,7 @@ pub(super) enum CliAction {
 #[derive(Debug, Parser)]
 #[command(
     name = "koma",
+    version,
     about = "Control a running Koma workspace",
     args_override_self = true
 )]
