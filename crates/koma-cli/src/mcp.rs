@@ -96,7 +96,7 @@ impl ServerHandler for KomaMcp {
     }
 
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
-        Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
+        Cow::Borrowed(&[ProtocolVersion::V_2026_07_28, ProtocolVersion::V_2025_11_25])
     }
 }
 
@@ -146,7 +146,6 @@ fn format_payload(payload: IpcPayload) -> Result<Value, String> {
 
 fn router(socket: Option<String>, profile_id: Option<String>) -> axum::Router {
     let config = StreamableHttpServerConfig::default()
-        .with_legacy_session_mode(false)
         .with_stateless_protocol_metadata_required(true)
         .with_json_response(true)
         .enforce_origin_validation();

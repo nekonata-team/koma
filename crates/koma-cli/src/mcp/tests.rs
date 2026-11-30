@@ -3,7 +3,8 @@ use std::os::unix::net::UnixListener;
 use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
-use axum::http::{Request, StatusCode};
+use axum::http::{HeaderValue, Request, StatusCode};
+use axum::response::Response;
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
 use makepad_micro_serde::{DeJson, SerJson};
 use tower::ServiceExt;
@@ -11,6 +12,20 @@ use tower::ServiceExt;
 use super::*;
 
 const VERSION: &str = "2026-07-28";
+const LEGACY_VERSION: &str = "2025-11-25";
+
+fn legacy_post(message: Value, session_id: Option<&HeaderValue>) -> Request<Body> {
+    let mut request = Request::post("/mcp")
+        .header("host", "127.0.0.1")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream");
+    if let Some(session_id) = session_id {
+        request = request
+            .header("mcp-protocol-version", LEGACY_VERSION)
+            .header("mcp-session-id", session_id);
+    }
+    request.body(Body::from(message.to_string())).unwrap()
+}
 
 fn post(method: &str, name: Option<&str>, arguments: Value) -> Request<Body> {
     let mut params = json!({
@@ -42,14 +57,17 @@ fn post(method: &str, name: Option<&str>, arguments: Value) -> Request<Body> {
 }
 
 #[tokio::test]
-async fn stateless_http_lists_and_calls_tools_over_ipc() {
+async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     let socket = std::env::temp_dir().join(format!("koma-mcp-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&socket).unwrap();
     let _socket_cleanup = SocketCleanup(socket.clone());
     let app = router(Some(socket.to_string_lossy().into_owned()), None);
 
     let discovery = result(&app, post("server/discover", None, Value::Null)).await;
-    assert_eq!(discovery["supportedVersions"], json!([VERSION]));
+    assert_eq!(
+        discovery["supportedVersions"],
+        json!([VERSION, LEGACY_VERSION])
+    );
     let tools = result(&app, post("tools/list", None, Value::Null)).await;
     let mut names: Vec<_> = tools["tools"]
         .as_array()
@@ -76,48 +94,131 @@ async fn stateless_http_lists_and_calls_tools_over_ipc() {
         StatusCode::FORBIDDEN
     );
 
-    let worker = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        let mut request = String::new();
-        BufReader::new(&stream).read_line(&mut request).unwrap();
+    let initialize = legacy_post(
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": LEGACY_VERSION,
+                "clientInfo": { "name": "test", "version": "1" },
+                "capabilities": {},
+            },
+        }),
+        None,
+    );
+    let response = app.clone().oneshot(initialize).await.unwrap();
+    let session_id = response.headers()["mcp-session-id"].clone();
+    assert_eq!(
+        response_result(response).await["protocolVersion"],
+        LEGACY_VERSION
+    );
+    let initialized = legacy_post(
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        Some(&session_id),
+    );
+    assert_eq!(
+        app.clone().oneshot(initialized).await.unwrap().status(),
+        StatusCode::ACCEPTED
+    );
+    let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
+    let response = app
+        .clone()
+        .oneshot(legacy_post(list.clone(), Some(&session_id)))
+        .await
+        .unwrap();
+    let legacy_tools = response_result(response).await;
+    assert_eq!(legacy_tools["tools"], tools["tools"]);
+
+    for version in [VERSION, LEGACY_VERSION, "2025-06-18"] {
+        let mut request = legacy_post(list.clone(), None);
+        request
+            .headers_mut()
+            .insert("mcp-protocol-version", version.parse().unwrap());
         assert_eq!(
-            IpcRequest::deserialize_json(&request).unwrap(),
-            IpcRequest::new(IpcCommand::Terminal(TerminalCommand::Text(
-                TerminalTextArgs {
-                    koma_id: Some("koma-1".into()),
-                    lines: Some(50),
-                }
-            ))),
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
         );
-        let response = IpcResponse::Ok(IpcPayload::Text {
-            koma_id: "koma-1".into(),
-            text: "first\nsecond".into(),
-        });
-        writeln!(stream, "{}", response.serialize_json()).unwrap();
+    }
+
+    let worker = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = String::new();
+            BufReader::new(&stream).read_line(&mut request).unwrap();
+            assert_eq!(
+                IpcRequest::deserialize_json(&request).unwrap(),
+                IpcRequest::new(IpcCommand::Terminal(TerminalCommand::Text(
+                    TerminalTextArgs {
+                        koma_id: Some("koma-1".into()),
+                        lines: Some(50),
+                    }
+                ))),
+            );
+            let response = IpcResponse::Ok(IpcPayload::Text {
+                koma_id: "koma-1".into(),
+                text: "first\nsecond".into(),
+            });
+            writeln!(stream, "{}", response.serialize_json()).unwrap();
+        }
     });
     let read = post(
         "tools/call",
         Some("read_terminal"),
         json!({"koma_id": "koma-1", "lines": 50}),
     );
-    let response = result(&app, read).await;
-    assert_eq!(
-        response["structuredContent"],
-        json!({"koma_id": "koma-1", "text": "first\nsecond"})
+    let legacy_read = legacy_post(
+        json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": "read_terminal", "arguments": { "koma_id": "koma-1", "lines": 50 } },
+        }),
+        Some(&session_id),
     );
+    let modern_result = result(&app, read).await;
+    let legacy_result = response_result(app.oneshot(legacy_read).await.unwrap()).await;
+    for response in [modern_result, legacy_result] {
+        assert_eq!(
+            response["structuredContent"],
+            json!({"koma_id": "koma-1", "text": "first\nsecond"})
+        );
+    }
     worker.join().unwrap();
 }
 
 async fn result(app: &axum::Router, request: Request<Body>) -> Value {
     let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
     assert!(!response.headers().contains_key("mcp-session-id"));
-    let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    let message: Value = serde_json::from_slice(&body).unwrap();
+    response_result(response).await
+}
+
+async fn response_result(response: Response) -> Value {
+    let status = response.status();
+    let is_sse = response
+        .headers()
+        .get("content-type")
+        .is_some_and(|value| value == "text/event-stream");
+    let body = tokio::time::timeout(
+        Duration::from_secs(5),
+        to_bytes(response.into_body(), 256 * 1024),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let body = std::str::from_utf8(&body).unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let json = if is_sse {
+        body.lines()
+            .find_map(|line| {
+                line.strip_prefix("data:")
+                    .map(str::trim)
+                    .filter(|data| !data.is_empty())
+            })
+            .expect("SSE stream must contain a response")
+    } else {
+        body
+    };
+    let message: Value = serde_json::from_str(json).unwrap();
     assert!(message.get("error").is_none(), "{message}");
     message["result"].clone()
 }

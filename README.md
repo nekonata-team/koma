@@ -145,7 +145,7 @@ Private Workspace も個別に表示されます。選んだパスを `koma --so
 ### MCP で接続する
 
 Koma を起動したマシンで `koma mcp --http` を実行し、MCP クライアントに `http://127.0.0.1:8765/mcp` を登録します。
-クライアントは MCP `2026-07-28` の Streamable HTTP に対応している必要があります。
+クライアントは MCP `2026-07-28` または `2025-11-25` の Streamable HTTP に対応している必要があります。
 `overview` で Sheet と Koma を一覧し、得られた Koma ID を `read_page` や `read_terminal` に渡せます。
 
 接続先の Workspace を選ぶには `koma workspace list` でソケットパスを確認し、`--socket` で指定します。
