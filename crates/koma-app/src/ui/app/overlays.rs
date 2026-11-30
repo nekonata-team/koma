@@ -224,6 +224,7 @@ impl App {
     pub(super) fn open_prompt(&mut self, cx: &mut Cx, mode: PromptMode) {
         let (label_text, initial_text) = match &mode {
             PromptMode::OpenKoma => ("Palette:", String::new()),
+            PromptMode::NewSheet => ("New Sheet:", String::new()),
             PromptMode::NewProfile => ("New Profile:", String::new()),
             PromptMode::SwitchProfile => ("Switch Profile:", String::new()),
             PromptMode::SaveSheetPreset => (
@@ -259,6 +260,10 @@ impl App {
         self.state.notifications_open = false;
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
+        let empty_text = match mode {
+            PromptMode::NewSheet => "Name (optional)",
+            _ => "URL, search, :terminal [path], or command",
+        };
         self.prompt_mode = Some(mode);
         self.apply_focus(cx);
 
@@ -270,6 +275,7 @@ impl App {
             .set_visible(cx, true);
 
         let input = self.ui.text_input(cx, ids!(prompt_input));
+        input.set_empty_text(cx, empty_text.into());
         input.set_text(cx, &initial_text);
         self.refresh_palette_candidates(cx, &initial_text);
         self.pending_focus_sync = true;
@@ -455,6 +461,20 @@ impl App {
                 }
                 Err(err) => self.show_toast(cx, err),
             },
+            PromptMode::NewSheet => {
+                self.state.mode = InputMode::ContentInput;
+                if raw.trim().is_empty() {
+                    self.add_sheet(cx);
+                    return;
+                }
+                match self.state.add_named_sheet(raw, true) {
+                    Ok(_) => {
+                        self.sync_after_mutation(cx, true);
+                        return;
+                    }
+                    Err(err) => self.show_toast(cx, err),
+                }
+            }
             PromptMode::RenameSheet(sheet_id) => match self.state.rename_sheet(&sheet_id, raw) {
                 Ok(_) => {
                     self.state.mode = InputMode::ContentInput;

@@ -371,6 +371,58 @@ fn startup_profile_isolation_and_keyboard_flows() {
 }
 
 #[test]
+fn palette_creates_sheet_with_optional_name() {
+    let app = TestApp::spawn("new-sheet", |_| {});
+    let text = |input: &str| {
+        StudioToApp::TextInput(TextInputEvent {
+            input: input.into(),
+            ..Default::default()
+        })
+    };
+    let press = |key_code, time| {
+        let event = KeyEvent {
+            key_code,
+            time,
+            ..Default::default()
+        };
+        [StudioToApp::KeyDown(event), StudioToApp::KeyUp(event)]
+    };
+    let open_new_sheet = |time| {
+        app.send_primary_key(KeyCode::KeyT, time);
+        for _ in 0..3 {
+            std::thread::sleep(POLL_INTERVAL);
+            app.tick();
+        }
+        let mut events = vec![text("> new sheet")];
+        events.extend(press(KeyCode::ReturnKey, time + 0.05));
+        events.push(StudioToApp::Tick);
+        app.send_batch(events);
+    };
+    let wait_for_sheet = |count, label: &str| {
+        app.wait_until(Duration::from_secs(5), label, || {
+            matches!(
+                app.ipc(IpcCommand::Sheet(SheetCommand::Overview)),
+                Ok(IpcPayload::Overview { sheets })
+                    if sheets.len() == count
+                        && sheets.last().is_some_and(|sheet| sheet.is_active && sheet.label == label)
+            )
+        });
+    };
+
+    open_new_sheet(1.0);
+    app.send_batch(press(KeyCode::Escape, 1.1).to_vec());
+    open_new_sheet(2.0);
+    let mut events = vec![text("調査メモ")];
+    events.extend(press(KeyCode::ReturnKey, 2.1));
+    app.send_batch(events);
+    wait_for_sheet(2, "調査メモ");
+
+    open_new_sheet(3.0);
+    app.send_batch(press(KeyCode::ReturnKey, 3.1).to_vec());
+    wait_for_sheet(3, "Sheet 3");
+}
+
+#[test]
 fn ipc_sheet_koma_and_pty_lifecycle() {
     let app = TestApp::spawn("ipc-pty", write_test_ghostty_config);
 

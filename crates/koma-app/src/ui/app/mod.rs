@@ -106,7 +106,6 @@ script_mod! {
                                 prompt_input := TextInputFlat{
                                     width: Fill
                                     height: Fit
-                                    empty_text: "URL, search, :terminal [path], or command"
                                 }
 
                                 btn_prompt_cancel := ButtonFlat{
@@ -235,6 +234,7 @@ script_mod! {
 #[derive(Clone, Debug)]
 enum PromptMode {
     OpenKoma,
+    NewSheet,
     SaveSheetPreset,
     EditKomaUrl(KomaId),
     RenameKoma(KomaId),

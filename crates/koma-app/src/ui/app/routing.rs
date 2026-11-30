@@ -282,6 +282,7 @@ impl App {
                 self.switch_sheet_relative(cx, delta, wrap)
             }
             RouteDecision::AddSheet => self.add_sheet(cx),
+            RouteDecision::OpenNewSheetPrompt => self.open_prompt(cx, PromptMode::NewSheet),
             RouteDecision::CloseCurrentSheet => {
                 if let Err(err) = self.request_close_current_sheet(cx) {
                     self.show_toast(cx, err);

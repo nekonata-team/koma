@@ -29,7 +29,7 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Toggle overview", RouteDecision::ToggleOverview),
     ("New terminal", RouteDecision::CreateTerminal),
     ("Duplicate koma", RouteDecision::DuplicateFocusedKoma),
-    ("New sheet", RouteDecision::AddSheet),
+    ("New sheet", RouteDecision::OpenNewSheetPrompt),
     ("Close sheet", RouteDecision::CloseCurrentSheet),
     (
         "Save sheet as preset",

@@ -95,6 +95,7 @@ pub enum RouteDecision {
     SwitchSheet(usize),
     SwitchSheetRelative(isize, bool),
     AddSheet,
+    OpenNewSheetPrompt,
     CloseCurrentSheet,
     OpenKomaPrompt,
     OpenSaveSheetPresetPrompt,
