@@ -37,6 +37,7 @@ flowchart LR
 
 - **Profile**：永続 Profile ごとに GUI プロセスを持ち、状態とブラウザデータを分離する。[Profile の保存先](crates/koma-app/src/runtime/profiles.rs) のロックで二重起動を防ぎ、起動済みの Profile には専用の IPC エンドポイントで前面表示を依頼する。
 - **CLI**：[IPC クライアント](crates/koma-ipc/src/transport.rs) がリクエストを送り、GUI 側の [IPC サーバー](crates/koma-app/src/runtime/ipc_server.rs) が受け取る。サーバーはキューと `SignalToUI` で UI スレッドに処理を渡す。
+- **MCP**：`koma mcp --http` がループバックで Streamable HTTP を受け付け、読み取りツールを CLI と同じ IPC クライアントに接続する。
 - **Web Koma**：[WebViewRuntime](crates/koma-app/src/runtime/web_views.rs) が `makepad-browser-view` を使う。`makepad-browser-view` は最初のビューを開くときに別プロセスの Browser Host を起動し、共有テクスチャ経由でフレームを受け取る。
 - **Terminal Koma**：[SheetStrip](crates/koma-app/src/ui/sheet_strip.rs) が GUI プロセス内に [`KomaTerm`](crates/koma-terminal/src/lib.rs) を持つ。`koma-terminal` は `libghostty-vt` で VT エミュレーション（Kitty Keyboard / Kitty Graphics 含む）を行い、PTY 経由でシェルまたはコマンドと入出力する。
 

@@ -12,6 +12,7 @@ use koma_ipc::transport::{resolve_socket_path, send_request};
 use makepad_micro_serde::SerJson;
 
 mod args;
+mod mcp;
 mod web_screenshot;
 mod web_script;
 mod workspace;
@@ -100,6 +101,7 @@ fn run(args: Args) -> Result<(), String> {
     match args.into_action(CliEnv::from_process())? {
         CliAction::Settings { path_only } => run_settings(path_only, json),
         CliAction::WorkspaceList => workspace::list(json),
+        CliAction::Mcp { port, profile_id } => mcp::run(port, socket_override, profile_id),
         CliAction::WebScript {
             request,
             file,

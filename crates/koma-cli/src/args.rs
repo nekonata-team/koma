@@ -86,7 +86,7 @@ impl CliEnv {
         }
     }
 
-    fn request(self, command: IpcCommand) -> IpcRequest {
+    pub(super) fn request(self, command: IpcCommand) -> IpcRequest {
         IpcRequest {
             caller_koma_id: self.caller_koma_id,
             profile_id: self.profile_id,
@@ -101,6 +101,10 @@ pub(super) enum CliAction {
         path_only: bool,
     },
     WorkspaceList,
+    Mcp {
+        port: u16,
+        profile_id: Option<String>,
+    },
     WebScript {
         request: IpcRequest,
         file: PathBuf,
@@ -133,6 +137,15 @@ pub(super) struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Serve read-only Workspace tools over MCP Streamable HTTP.
+    Mcp {
+        /// Use Streamable HTTP on the loopback interface.
+        #[arg(long = "http", required = true)]
+        _http: bool,
+        /// Loopback port to listen on.
+        #[arg(long, default_value_t = 8765)]
+        port: u16,
+    },
     /// Check whether Koma responds to IPC.
     Health,
     /// Open a Private Workspace.
@@ -533,6 +546,12 @@ impl Args {
                 command: None,
             } => return Ok(CliAction::Settings { path_only: path }),
             Command::Workspace(Workspace::List) => return Ok(CliAction::WorkspaceList),
+            Command::Mcp { port, .. } => {
+                return Ok(CliAction::Mcp {
+                    port,
+                    profile_id: env.profile_id,
+                });
+            }
             Command::Web(Web::Script {
                 target,
                 file,

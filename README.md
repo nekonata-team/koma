@@ -142,6 +142,21 @@ Private Workspace も個別に表示されます。選んだパスを `koma --so
 スクリプトでは `koma workspace list --json` の `workspaces` 配列から `id`、`is_private`、`socket` を取得できます。
 コマンドの一覧は `koma --help`、個別の使い方は `koma web script --help` のように確認できます。
 
+### MCP で接続する
+
+Koma を起動したマシンで `koma mcp --http` を実行し、MCP クライアントに `http://127.0.0.1:8765/mcp` を登録します。
+クライアントは MCP `2026-07-28` の Streamable HTTP に対応している必要があります。
+`overview` で Sheet と Koma を一覧し、得られた Koma ID を `read_page` や `read_terminal` に渡せます。
+
+接続先の Workspace を選ぶには `koma workspace list` でソケットパスを確認し、`--socket` で指定します。
+待ち受けポートは `--port` で変更できます。別マシンのクライアントからは、クライアント側で以下を実行してから同じ URL に接続します。
+
+```sh
+ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@koma-host
+```
+
+MCP サーバーはループバックで待ち受けます。接続できるローカルプロセスはページと端末の内容を読めるため、信頼できる環境で実行してください。
+
 ### Web Koma のスクリプト実行
 
 `koma web script --koma koma-3 task.mjs` は、開いている Web Koma で Node.js のモジュールを実行します。
