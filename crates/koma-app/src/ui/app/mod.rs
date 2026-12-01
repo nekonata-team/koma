@@ -689,22 +689,6 @@ impl App {
         Ok(koma)
     }
 
-    pub(super) fn spawn_private_workspace(&mut self, cx: &mut Cx) -> Result<(), String> {
-        let exe =
-            std::env::current_exe().map_err(|e| format!("Failed to locate executable: {e}"))?;
-        let mut cmd = std::process::Command::new(exe);
-        cmd.arg("--private")
-            .env("KOMA_PRIVATE", "1")
-            .env_remove("KOMA_SOCKET")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        cmd.spawn()
-            .map_err(|e| format!("Failed to launch Private Workspace: {e}"))?;
-        self.show_toast(cx, "Opened Private Workspace");
-        Ok(())
-    }
-
     pub(super) fn request_close_current_sheet(&mut self, cx: &mut Cx) -> Result<(), String> {
         if self.state.sheets().len() <= 1 {
             return Err("Cannot close the last sheet".into());

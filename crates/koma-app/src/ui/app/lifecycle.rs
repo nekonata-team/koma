@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use koma_app::config::{self, Config};
 use koma_app::{ghostty_config, persistence};
+use koma_ipc::protocol::WorkspaceEndpoint;
 use koma_ipc::transport::resolve_socket_path;
 use makepad_widgets::*;
 
@@ -48,30 +49,85 @@ fn startup_error(err: String) -> ! {
 #[derive(Debug)]
 pub(super) struct ProfileOpenError(pub String);
 
-fn launch_profile(id: &str, create: bool) -> Result<(), String> {
-    let root = profiles::root()?;
-    let profile = if create {
-        Profile::create(&root, id)?
+fn launch_profile(
+    id: &str,
+    create: bool,
+    complete: impl FnOnce(Result<WorkspaceEndpoint, String>),
+) {
+    let root = match profiles::root() {
+        Ok(root) => root,
+        Err(err) => return complete(Err(err)),
+    };
+    let profile = match if create {
+        Profile::create(&root, id)
     } else {
-        Profile::find(&root, id)?
+        Profile::find(&root, id)
+    } {
+        Ok(profile) => profile,
+        Err(err) => return complete(Err(err)),
     };
-    let Some(probe) = profile.try_lock()? else {
-        return profile.activate();
+    let probe = match profile.try_lock() {
+        Ok(Some(probe)) => probe,
+        Ok(None) => return complete(profile.activate()),
+        Err(err) => return complete(Err(err)),
     };
+    let endpoint_path = koma_ipc::workspaces::profile_endpoint_path(&profile.dir);
+    if let Err(err) = std::fs::remove_file(&endpoint_path) {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            return complete(Err(format!(
+                "Could not clear {}: {err}",
+                endpoint_path.display()
+            )));
+        }
+    }
     drop(probe);
-    let exe = std::env::current_exe().map_err(|e| format!("Failed to locate executable: {e}"))?;
-    let mut child = std::process::Command::new(exe)
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(err) => return complete(Err(format!("Failed to locate executable: {err}"))),
+    };
+    let mut child = match std::process::Command::new(exe)
         .args(["--profile", &profile.id])
         .env_remove("KOMA_SOCKET")
         .env_remove("KOMA_PRIVATE")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("Failed to open Profile {}: {e}", profile.id))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    {
+        Ok(child) => child,
+        Err(err) => return complete(Err(format!("Failed to open Profile {}: {err}", profile.id))),
+    };
+    let result =
+        profiles::wait_for_workspace_endpoint(&endpoint_path, &profile.id, false, &mut child);
+    complete(result);
+    let _ = child.wait();
+}
+
+fn launch_private_workspace(complete: impl FnOnce(Result<WorkspaceEndpoint, String>)) {
+    let root = match profiles::root() {
+        Ok(root) => root,
+        Err(err) => return complete(Err(err)),
+    };
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(err) => return complete(Err(format!("Failed to locate executable: {err}"))),
+    };
+    let mut child = match std::process::Command::new(exe)
+        .arg("--private")
+        .env("KOMA_PRIVATE", "1")
+        .env_remove("KOMA_SOCKET")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) => return complete(Err(format!("Failed to launch Private Workspace: {err}"))),
+    };
+    let id = format!("private-{}", child.id());
+    let marker = koma_ipc::workspaces::private_endpoint_path(&root, &id);
+    let result = profiles::wait_for_workspace_endpoint(&marker, &id, true, &mut child);
+    complete(result);
+    let _ = child.wait();
 }
 
 impl App {
@@ -80,15 +136,28 @@ impl App {
         cx: &mut Cx,
         id: String,
         create: bool,
-        complete: impl FnOnce(Result<(), String>) + Send + 'static,
+        complete: impl FnOnce(Result<WorkspaceEndpoint, String>) + Send + 'static,
     ) {
         if !create && !self.is_private && id.trim().eq_ignore_ascii_case(&self.state.profile_id) {
             self.ui.window(cx, ids!(main_window)).show(cx);
-            complete(Ok(()));
+            complete(Ok(WorkspaceEndpoint {
+                id: self.state.profile_id.clone(),
+                is_private: false,
+                socket: self.sock_path.clone(),
+            }));
         } else {
             // Two Profiles can ask to switch to each other at the same time.
-            std::thread::spawn(move || complete(launch_profile(&id, create)));
+            std::thread::spawn(move || launch_profile(&id, create, complete));
         }
+    }
+
+    pub(super) fn spawn_private_workspace(
+        &mut self,
+        cx: &mut Cx,
+        complete: impl FnOnce(Result<WorkspaceEndpoint, String>) + Send + 'static,
+    ) {
+        self.show_toast(cx, "Opened Private Workspace");
+        std::thread::spawn(move || launch_private_workspace(complete));
     }
 
     pub(super) fn init_runtime(&mut self, cx: &mut Cx) {
@@ -102,7 +171,7 @@ impl App {
             match profile.try_lock() {
                 Ok(Some(lock)) => self.profile_lock = Some(lock),
                 Ok(None) => match profile.activate() {
-                    Ok(()) => std::process::exit(0),
+                    Ok(_) => std::process::exit(0),
                     Err(err) => startup_error(err),
                 },
                 Err(err) => startup_error(err),

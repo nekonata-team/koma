@@ -867,12 +867,12 @@ impl App {
             }
             WorkspaceCommand::ProfileOpen { id } => {
                 self.open_profile(cx, id, false, move |result| {
-                    send_result(reply, result.map(|()| IpcPayload::Ack));
+                    send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileNew { id } => {
                 self.open_profile(cx, id, true, move |result| {
-                    send_result(reply, result.map(|()| IpcPayload::Ack));
+                    send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileActivate { id } => {
@@ -885,10 +885,9 @@ impl App {
                 send_result(reply, result);
             }
             WorkspaceCommand::Private => {
-                send_result(
-                    reply,
-                    self.spawn_private_workspace(cx).map(|()| IpcPayload::Ack),
-                );
+                self.spawn_private_workspace(cx, move |result| {
+                    send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
+                });
             }
             WorkspaceCommand::SettingsReload => {
                 let result = self.reload_configs(cx).map(|()| {

@@ -295,9 +295,11 @@ impl App {
                 self.open_prompt(cx, PromptMode::SaveSheetPreset)
             }
             RouteDecision::OpenPrivateWorkspace => {
-                if let Err(err) = self.spawn_private_workspace(cx) {
-                    self.show_toast(cx, err);
-                }
+                self.spawn_private_workspace(cx, |result| {
+                    if let Err(err) = result {
+                        Cx::post_action(super::lifecycle::ProfileOpenError(err));
+                    }
+                });
             }
             RouteDecision::OpenDevTools => {
                 if let Err(err) = self.open_devtools_for_focused_web(cx) {

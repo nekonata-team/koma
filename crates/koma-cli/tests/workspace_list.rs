@@ -97,3 +97,75 @@ fn discovers_live_workspaces_without_default_and_routes_to_selected_socket() {
         server.join().unwrap();
     }
 }
+
+#[test]
+fn private_and_profile_open_return_workspace_endpoint_json() {
+    let root = TestDir(std::env::temp_dir().join(format!("koma-ws-open-{}", std::process::id())));
+    fs::create_dir_all(&root.0).unwrap();
+    let sock = root.0.join("parent.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let sock_str = sock.to_str().unwrap().to_owned();
+
+    let cases = [
+        (
+            vec!["private", "--json"],
+            WorkspaceCommand::Private,
+            WorkspaceEndpoint {
+                id: "private-99".into(),
+                is_private: true,
+                socket: "/tmp/koma-private-99.sock".into(),
+            },
+        ),
+        (
+            vec!["profile", "open", "work", "--json"],
+            WorkspaceCommand::ProfileOpen { id: "work".into() },
+            WorkspaceEndpoint {
+                id: "work".into(),
+                is_private: false,
+                socket: "/tmp/koma-profile-100.sock".into(),
+            },
+        ),
+        (
+            vec!["profile", "new", "docs", "--json"],
+            WorkspaceCommand::ProfileNew { id: "docs".into() },
+            WorkspaceEndpoint {
+                id: "docs".into(),
+                is_private: false,
+                socket: "/tmp/koma-profile-101.sock".into(),
+            },
+        ),
+    ];
+
+    let expected_server: Vec<_> = cases
+        .iter()
+        .map(|(_, cmd, ep)| (cmd.clone(), ep.clone()))
+        .collect();
+    let server = thread::spawn(move || {
+        for (expected_cmd, endpoint) in expected_server {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let req = IpcRequest::deserialize_json(line.trim()).unwrap();
+            assert_eq!(req.command, IpcCommand::Workspace(expected_cmd));
+            let resp = IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(endpoint));
+            writeln!(stream, "{}", resp.serialize_json()).unwrap();
+        }
+    });
+
+    for (args, _, endpoint) in cases {
+        let output = Command::new(env!("CARGO_BIN_EXE_koma"))
+            .env("KOMA_SOCKET", &sock_str)
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let expected_json =
+            IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(endpoint)).serialize_json();
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().trim(),
+            expected_json
+        );
+    }
+
+    server.join().unwrap();
+}

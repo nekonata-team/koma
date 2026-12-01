@@ -158,7 +158,7 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
                 println!("{id}");
             }
         }
-        IpcPayload::WorkspaceEndpoint(_) => return Err("Unexpected Workspace endpoint".into()),
+        IpcPayload::WorkspaceEndpoint(endpoint) => println!("{}", endpoint.socket),
         IpcPayload::Overview { sheets } => {
             for sheet in sheets {
                 let mark = if sheet.is_active { "*" } else { " " };

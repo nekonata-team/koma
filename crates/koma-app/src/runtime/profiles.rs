@@ -1,16 +1,20 @@
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Child, ExitStatus};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use koma_ipc::protocol::{IpcCommand, IpcRequest, WorkspaceCommand};
-use koma_ipc::transport::send_request;
+use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
+use koma_ipc::transport::{send_request, send_request_with_timeout};
 use koma_ipc::workspaces;
 
 pub const DEFAULT_PROFILE: &str = "default";
 const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
 const ACTIVATE_RETRY_DELAY: Duration = Duration::from_millis(50);
+const LAUNCH_READY_TIMEOUT: Duration = Duration::from_secs(8);
+const LAUNCH_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const INSPECT_TIMEOUT: Duration = Duration::from_millis(500);
 
 pub fn home() -> Option<String> {
     workspaces::home_dir().map(|p| p.to_string_lossy().into_owned())
@@ -110,7 +114,7 @@ impl Profile {
         try_lock(&workspaces::profile_lock_path(&self.dir))
     }
 
-    pub fn activate(&self) -> Result<(), String> {
+    pub fn activate(&self) -> Result<WorkspaceEndpoint, String> {
         let endpoint_path = workspaces::profile_endpoint_path(&self.dir);
         let request = IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::ProfileActivate {
             id: self.id.clone(),
@@ -123,8 +127,107 @@ impl Profile {
                 return Err(format!("Profile {} has an empty IPC endpoint", self.id));
             }
             send_request(socket, &request)?.into_result()?;
-            Ok(())
+            Ok(WorkspaceEndpoint {
+                id: self.id.clone(),
+                is_private: false,
+                socket: socket.to_owned(),
+            })
         })
+    }
+}
+
+pub fn wait_for_workspace_endpoint(
+    marker: &Path,
+    expected_id: &str,
+    is_private: bool,
+    child: &mut Child,
+) -> Result<WorkspaceEndpoint, String> {
+    wait_for_endpoint_with(
+        marker,
+        expected_id,
+        is_private,
+        LAUNCH_READY_TIMEOUT,
+        LAUNCH_POLL_INTERVAL,
+        INSPECT_TIMEOUT,
+        || {
+            child
+                .try_wait()
+                .map_err(|e| format!("Failed to check Workspace {expected_id} status: {e}"))
+        },
+    )
+}
+
+fn wait_for_endpoint_with<F>(
+    marker: &Path,
+    expected_id: &str,
+    is_private: bool,
+    timeout: Duration,
+    poll_interval: Duration,
+    inspect_timeout: Duration,
+    mut check_child: F,
+) -> Result<WorkspaceEndpoint, String>
+where
+    F: FnMut() -> Result<Option<ExitStatus>, String>,
+{
+    let request = IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::Inspect));
+    let deadline = Instant::now() + timeout;
+    let mut last_err = format!("Workspace {expected_id} has no ready IPC endpoint");
+
+    loop {
+        match probe_workspace_endpoint(marker, expected_id, is_private, &request, inspect_timeout) {
+            Ok(endpoint) => return Ok(endpoint),
+            Err(err) => last_err = err,
+        }
+
+        if let Some(status) = check_child()? {
+            if is_private || !status.success() {
+                return Err(format!(
+                    "Workspace {expected_id} exited before IPC became ready ({status})"
+                ));
+            }
+        }
+
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "Timed out waiting for Workspace {expected_id} to become ready: {last_err}"
+            ));
+        }
+
+        if !poll_interval.is_zero() {
+            thread::sleep(poll_interval);
+        }
+    }
+}
+
+fn probe_workspace_endpoint(
+    marker: &Path,
+    expected_id: &str,
+    is_private: bool,
+    request: &IpcRequest,
+    inspect_timeout: Duration,
+) -> Result<WorkspaceEndpoint, String> {
+    let socket = fs::read_to_string(marker)
+        .map_err(|e| format!("Workspace {expected_id} endpoint not published yet: {e}"))?;
+    let socket = socket.trim();
+    if socket.is_empty() {
+        return Err(format!("Workspace {expected_id} has an empty IPC endpoint"));
+    }
+    let response = send_request_with_timeout(socket, request, inspect_timeout)?;
+    match response.into_result()? {
+        IpcPayload::WorkspaceEndpoint(endpoint)
+            if endpoint.id == expected_id
+                && endpoint.is_private == is_private
+                && endpoint.socket == socket =>
+        {
+            Ok(endpoint)
+        }
+        IpcPayload::WorkspaceEndpoint(endpoint) => Err(format!(
+            "Workspace endpoint mismatch: expected {expected_id} (private={is_private}) at {socket}, got {} (private={}) at {}",
+            endpoint.id, endpoint.is_private, endpoint.socket
+        )),
+        _ => Err(format!(
+            "Unexpected IPC payload while inspecting Workspace {expected_id}"
+        )),
     }
 }
 
@@ -223,5 +326,117 @@ mod tests {
         });
         assert_eq!(err, Err("err-3".into()));
         assert_eq!(fail_calls, 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_for_endpoint_verifies_inspect_and_handles_early_exit() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        use std::os::unix::process::ExitStatusExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("koma-wait-endpoint-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("endpoint");
+        let sock_path = dir.join("test.sock");
+        let listener = UnixListener::bind(&sock_path).unwrap();
+        let sock_str = sock_path.to_str().unwrap().to_owned();
+
+        let server_sock = sock_str.clone();
+        let server_marker = marker.clone();
+        let server = thread::spawn(move || {
+            fs::write(&server_marker, &server_sock).unwrap();
+            // 1st attempt: wrong workspace ID (should retry)
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let wrong = koma_ipc::protocol::IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(
+                WorkspaceEndpoint {
+                    id: "other".into(),
+                    is_private: true,
+                    socket: server_sock.clone(),
+                },
+            ));
+            writeln!(
+                stream,
+                "{}",
+                makepad_micro_serde::SerJson::serialize_json(&wrong)
+            )
+            .unwrap();
+
+            // 2nd attempt: matching endpoint
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let ok = koma_ipc::protocol::IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(
+                WorkspaceEndpoint {
+                    id: "private-42".into(),
+                    is_private: true,
+                    socket: server_sock,
+                },
+            ));
+            writeln!(
+                stream,
+                "{}",
+                makepad_micro_serde::SerJson::serialize_json(&ok)
+            )
+            .unwrap();
+        });
+
+        let endpoint = wait_for_endpoint_with(
+            &marker,
+            "private-42",
+            true,
+            Duration::from_secs(2),
+            Duration::from_millis(10),
+            Duration::from_millis(500),
+            || Ok(None),
+        )
+        .unwrap();
+        assert_eq!(
+            endpoint,
+            WorkspaceEndpoint {
+                id: "private-42".into(),
+                is_private: true,
+                socket: sock_str,
+            }
+        );
+        server.join().unwrap();
+
+        // Non-zero child exit fails immediately without waiting for timeout.
+        let missing_marker = dir.join("missing");
+        let start = Instant::now();
+        let err = wait_for_endpoint_with(
+            &missing_marker,
+            "work",
+            false,
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            Duration::from_millis(100),
+            || Ok(Some(ExitStatus::from_raw(1 << 8))),
+        )
+        .unwrap_err();
+        assert!(err.contains("exited before IPC became ready"), "{err}");
+        assert!(start.elapsed() < Duration::from_secs(1));
+
+        // Timeout returns error when endpoint never appears.
+        let err = wait_for_endpoint_with(
+            &missing_marker,
+            "work",
+            false,
+            Duration::from_millis(30),
+            Duration::from_millis(10),
+            Duration::from_millis(50),
+            || Ok(None),
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("Timed out waiting for Workspace work"),
+            "{err}"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

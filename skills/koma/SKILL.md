@@ -13,6 +13,7 @@ description: >
 - **JSON 出力**: `--json` 指定時、および標準出力が非 TTY のときは自動で JSON（`{"Ok":{...}}` / `{"Err":"..."}`）を返す。スクリプトでは `--json` を明示して `Ok` を読む。
 - **Ambient Targeting**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE`・`KOMA_SOCKET` が自動設定され、対象指定を省略できる。
 - **明示指定**: 別 Koma を操作する場合や `exists` / `focus` / `move` / `resize` / `close` には `--koma <ID>` を指定する。
+- **別 Workspace の起動と接続**: `koma private` / `koma profile open <name>` / `koma profile new <name>` は起動完了を待って接続先ソケットを返す（`--json` 時は `Ok.WorkspaceEndpoint.socket`）。返ったパスを `--socket <path>` または `KOMA_SOCKET` に渡して操作する。
 
 ## Web Koma
 
