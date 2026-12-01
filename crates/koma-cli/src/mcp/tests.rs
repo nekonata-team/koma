@@ -76,7 +76,10 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
     names.sort_unstable();
-    assert_eq!(names, ["overview", "read_page", "read_terminal"]);
+    assert_eq!(
+        names,
+        ["overview", "read_page", "read_terminal", "snapshot_page"]
+    );
 
     let mut missing_version = post("tools/list", None, Value::Null);
     missing_version.headers_mut().remove("mcp-protocol-version");
@@ -194,6 +197,94 @@ async fn failed_tool_call_returns_mcp_error() {
     let response = result(&app, post("tools/call", Some("overview"), json!({}))).await;
     assert_eq!(response["isError"], json!(true));
     assert!(!response["content"][0]["text"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn read_page_within_and_snapshot_page_forward_args() {
+    let socket = std::env::temp_dir().join(format!("koma-mcp-web-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&socket).unwrap();
+    let _socket_cleanup = SocketCleanup(socket.clone());
+    let app = router(Some(socket.to_string_lossy().into_owned()), None);
+
+    let worker = std::thread::spawn(move || {
+        let expected = [
+            (
+                IpcCommand::Web(WebCommand::Read(WebReadArgs {
+                    koma_id: Some("koma-2".into()),
+                    within: Some("main".into()),
+                })),
+                IpcResponse::Ok(IpcPayload::WebRead(koma_ipc::protocol::WebReadData {
+                    koma_id: "koma-2".into(),
+                    title: Some("Title".into()),
+                    url: Some("https://example.test".into()),
+                    markdown: Some("# Body".into()),
+                })),
+            ),
+            (
+                IpcCommand::Web(WebCommand::Snapshot(WebSnapshotArgs {
+                    koma_id: Some("koma-2".into()),
+                    within: Some("@e1".into()),
+                    full: true,
+                })),
+                IpcResponse::Ok(IpcPayload::WebSnapshot(
+                    koma_ipc::protocol::WebSnapshotData {
+                        koma_id: "koma-2".into(),
+                        snapshot: Some("link \"Home\" @e2".into()),
+                    },
+                )),
+            ),
+        ];
+        for (expected_cmd, response) in expected {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = String::new();
+            BufReader::new(&stream).read_line(&mut request).unwrap();
+            assert_eq!(
+                IpcRequest::deserialize_json(&request).unwrap(),
+                IpcRequest::new(expected_cmd),
+            );
+            writeln!(stream, "{}", response.serialize_json()).unwrap();
+        }
+    });
+
+    let read_res = result(
+        &app,
+        post(
+            "tools/call",
+            Some("read_page"),
+            json!({"koma_id": "koma-2", "within": "main"}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        read_res["structuredContent"],
+        json!({
+            "koma_id": "koma-2",
+            "title": "Title",
+            "url": "https://example.test",
+            "markdown": "# Body",
+        })
+    );
+
+    let snap_res = result(
+        &app,
+        post(
+            "tools/call",
+            Some("snapshot_page"),
+            json!({"koma_id": "koma-2", "within": "@e1", "full": true}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        snap_res["structuredContent"],
+        json!({
+            "koma_id": "koma-2",
+            "snapshot": "link \"Home\" @e2",
+        })
+    );
+    worker.join().unwrap();
 }
 
 async fn result(app: &axum::Router, request: Request<Body>) -> Value {

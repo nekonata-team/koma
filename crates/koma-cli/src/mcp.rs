@@ -2,7 +2,7 @@ use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, KomaSummaryContent, SheetCommand, TerminalCommand, TerminalTextArgs,
-    WebCommand, WebReadArgs,
+    WebCommand, WebReadArgs, WebSnapshotArgs,
 };
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
@@ -24,6 +24,18 @@ mod tests;
 struct PageArgs {
     /// Web Koma ID from overview.
     koma_id: String,
+    /// CSS selector or @eN ref to limit the read scope.
+    within: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct SnapshotArgs {
+    /// Web Koma ID from overview.
+    koma_id: String,
+    /// CSS selector or @eN ref to limit the snapshot scope.
+    within: Option<String>,
+    /// Include off-screen elements instead of only the visible viewport.
+    full: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -49,13 +61,30 @@ impl KomaMcp {
             .await
     }
 
-    #[tool(description = "Read the title, URL and Markdown of an open Web Koma.")]
+    #[tool(
+        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref."
+    )]
     async fn read_page(&self, Parameters(args): Parameters<PageArgs>) -> CallToolResult {
         self.read(
             "read_page",
             IpcCommand::Web(WebCommand::Read(WebReadArgs {
                 koma_id: Some(args.koma_id),
-                within: None,
+                within: args.within,
+            })),
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Capture a structured snapshot (headings, links, buttons, inputs with @eN refs) of an open Web Koma."
+    )]
+    async fn snapshot_page(&self, Parameters(args): Parameters<SnapshotArgs>) -> CallToolResult {
+        self.read(
+            "snapshot_page",
+            IpcCommand::Web(WebCommand::Snapshot(WebSnapshotArgs {
+                koma_id: Some(args.koma_id),
+                within: args.within,
+                full: args.full.unwrap_or(false),
             })),
         )
         .await
@@ -145,6 +174,10 @@ fn format_payload(payload: IpcPayload) -> Result<Value, String> {
             "title": page.title,
             "url": page.url,
             "markdown": page.markdown,
+        })),
+        IpcPayload::WebSnapshot(page) => Ok(json!({
+            "koma_id": page.koma_id,
+            "snapshot": page.snapshot,
         })),
         IpcPayload::Text { koma_id, text } => Ok(json!({ "koma_id": koma_id, "text": text })),
         _ => Err("Unexpected response from Koma".into()),
