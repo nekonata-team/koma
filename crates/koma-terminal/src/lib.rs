@@ -34,6 +34,9 @@ use crate::session::{apply_colors_to_terminal, GhosttySession};
 
 const PAD_X: f64 = 6.0;
 const PAD_Y: f64 = 4.0;
+const FACE_BOLD: u8 = 1;
+const FACE_ITALIC: u8 = 2;
+
 const SELECTION_COLOR: Vec4f = Vec4f {
     x: 0x29 as f32 / 255.0,
     y: 0x2e as f32 / 255.0,
@@ -243,6 +246,10 @@ pub struct KomaTerm {
     draw_text: DrawText,
     #[live]
     bold_text_style: TextStyle,
+    #[rust]
+    italic_family: Option<FontFamily>,
+    #[rust]
+    bold_italic_family: Option<FontFamily>,
     #[live]
     draw_underline: DrawTermUnderline,
     #[live]
@@ -283,9 +290,9 @@ pub struct KomaTerm {
     #[rust]
     texture_cache: HashMap<(u32, u64), Texture>,
     #[rust]
-    glyph_cache: HashMap<(char, bool, u8), Option<CachedGlyph>>,
+    glyph_cache: HashMap<(char, u8, u8), Option<CachedGlyph>>,
     #[rust]
-    run_cache: HashMap<(String, bool, Option<u8>), Option<Vec<CachedGlyph>>>,
+    run_cache: HashMap<(String, u8, Option<u8>), Option<Vec<CachedGlyph>>>,
     #[rust]
     glyph_cache_key: (u64, u64, u64, u64),
     #[rust]
@@ -330,12 +337,21 @@ impl KomaTerm {
                     .and_then(|draw| vm.value(draw, id!(text_style)).as_object())
                 {
                     self.draw_text.text_style.font_family =
-                        system_font_family(vm, style, regular.iter(), 400.0);
+                        system_font_family(vm, style, regular.iter(), 400.0, false);
+                    self.italic_family =
+                        Some(system_font_family(vm, style, regular.iter(), 400.0, true));
                 }
             }
             if let Some(style) = vm.value(source, id!(bold_text_style)).as_object() {
                 self.bold_text_style.font_family =
-                    system_font_family(vm, style, bold.iter().chain(regular), bold_weight);
+                    system_font_family(vm, style, bold.iter().chain(regular), bold_weight, false);
+                self.bold_italic_family = Some(system_font_family(
+                    vm,
+                    style,
+                    bold.iter().chain(regular),
+                    bold_weight,
+                    true,
+                ));
                 self.system_fonts_configured = true;
             }
         });
@@ -359,6 +375,10 @@ impl KomaTerm {
                 .bold_text_style
                 .font_family
                 .with_axes(&[(u32::from_be_bytes(*b"wght"), weight)]);
+            if let Some(family) = self.bold_italic_family.take() {
+                self.bold_italic_family =
+                    Some(family.with_axes(&[(u32::from_be_bytes(*b"wght"), weight)]));
+            }
         }
         self.cell_height_adjustment = (height_scale, height_pixels);
         self.glyph_cache.clear();
@@ -577,21 +597,33 @@ impl KomaTerm {
         };
     }
 
+    fn face_family(&self, face: u8) -> Option<FontFamily> {
+        if !self.system_fonts_configured {
+            return None;
+        }
+        match face {
+            FACE_BOLD => Some(self.bold_text_style.font_family.clone()),
+            FACE_ITALIC => self.italic_family.clone(),
+            f if f == FACE_BOLD | FACE_ITALIC => self.bold_italic_family.clone(),
+            _ => None,
+        }
+    }
+
     fn cached_glyph(
         &mut self,
         cx: &mut Cx2d,
         ch: char,
-        bold: bool,
+        face: u8,
         columns: u8,
     ) -> Option<CachedGlyph> {
-        if let Some(hit) = self.glyph_cache.get(&(ch, bold, columns)) {
+        if let Some(hit) = self.glyph_cache.get(&(ch, face, columns)) {
             return *hit;
         }
         let mut buf = [0u8; 4];
         let text = ch.encode_utf8(&mut buf);
         let saved_style = self.draw_text.text_style.clone();
-        if bold && self.system_fonts_configured {
-            self.draw_text.text_style.font_family = self.bold_text_style.font_family.clone();
+        if let Some(family) = self.face_family(face) {
+            self.draw_text.text_style.font_family = family;
         }
         let prepared = self.draw_text.prepare_single_line_run(cx, text);
         self.draw_text.text_style = saved_style;
@@ -599,7 +631,7 @@ impl KomaTerm {
             run.glyphs.first().map(|g| {
                 let available = self.cell_w as f32 * columns.max(1) as f32;
                 let advance = run.width_in_lpxs;
-                let fit = if advance > available * 1.05 {
+                let fit = if advance > available {
                     available / advance
                 } else {
                     1.0
@@ -615,7 +647,7 @@ impl KomaTerm {
             })
         });
         if cached.is_some_and(|g| !g.glyph.is_pending()) {
-            self.glyph_cache.insert((ch, bold, columns), cached);
+            self.glyph_cache.insert((ch, face, columns), cached);
         }
         cached
     }
@@ -624,16 +656,16 @@ impl KomaTerm {
         &mut self,
         cx: &mut Cx2d,
         text: &str,
-        bold: bool,
+        face: u8,
         columns: Option<u8>,
     ) -> Option<Vec<CachedGlyph>> {
-        let key = (text.to_string(), bold, columns);
+        let key = (text.to_string(), face, columns);
         if let Some(hit) = self.run_cache.get(&key) {
             return hit.clone();
         }
         let saved_style = self.draw_text.text_style.clone();
-        if bold && self.system_fonts_configured {
-            self.draw_text.text_style.font_family = self.bold_text_style.font_family.clone();
+        if let Some(family) = self.face_family(face) {
+            self.draw_text.text_style.font_family = family;
         }
         let prepared = self.draw_text.prepare_single_line_run(cx, text);
         self.draw_text.text_style = saved_style;
@@ -641,7 +673,7 @@ impl KomaTerm {
         let cached = prepared.map(|run| {
             let fit = columns
                 .map(|columns| columns as f32 * self.cell_w as f32)
-                .filter(|available| run.width_in_lpxs > available * 1.05)
+                .filter(|available| run.width_in_lpxs > *available)
                 .map_or(1.0, |available| available / run.width_in_lpxs);
             // Ligature runs (no fixed column count) use the font's natural advance,
             // while single glyphs sit on the pixel-snapped cell grid. Rescale x so a run
@@ -1032,7 +1064,7 @@ impl KomaTerm {
             ch: char,
             cluster: Option<String>,
             color: Vec4f,
-            bold: bool,
+            face: u8,
             columns: u8,
         }
         struct DecoDraw {
@@ -1265,7 +1297,8 @@ impl KomaTerm {
                                         cluster: (ch.len_utf8() != grapheme_buf.len())
                                             .then(|| grapheme_buf.clone()),
                                         color: fg_vec,
-                                        bold: style.bold,
+                                        face: (u8::from(style.bold) * FACE_BOLD)
+                                            | (u8::from(style.italic) * FACE_ITALIC),
                                         columns,
                                     });
                                 }
@@ -1366,7 +1399,7 @@ impl KomaTerm {
                             cluster: (ch.len_utf8() != cluster.text.len())
                                 .then(|| cluster.text.clone()),
                             color: def_fg,
-                            bold: false,
+                            face: 0,
                             columns: cluster.width,
                         });
                     }
@@ -1503,7 +1536,7 @@ impl KomaTerm {
             let color = effective_color(g);
             let pos = dvec2(g.x, g.y + baseline);
             if let Some(cluster) = &g.cluster {
-                if let Some(shaped) = self.cached_run(cx, cluster, g.bold, Some(g.columns)) {
+                if let Some(shaped) = self.cached_run(cx, cluster, g.face, Some(g.columns)) {
                     for glyph in shaped {
                         self.draw_cached_glyph(cx, pos, glyph, color);
                     }
@@ -1521,7 +1554,7 @@ impl KomaTerm {
                     if next.columns != 1
                         || next.cluster.is_some()
                         || !next.ch.is_ascii_graphic()
-                        || next.bold != g.bold
+                        || next.face != g.face
                         || next.row != g.row
                         || next.col != prev.col + 1
                         || effective_color(next) != color
@@ -1532,7 +1565,7 @@ impl KomaTerm {
                     end += 1;
                 }
                 if end - i >= 2 {
-                    if let Some(shaped) = self.cached_run(cx, &run_text, g.bold, None) {
+                    if let Some(shaped) = self.cached_run(cx, &run_text, g.face, None) {
                         for sg in shaped {
                             self.draw_cached_glyph(cx, pos, sg, color);
                         }
@@ -1542,7 +1575,7 @@ impl KomaTerm {
                 }
             }
 
-            if let Some(glyph) = self.cached_glyph(cx, g.ch, g.bold, g.columns) {
+            if let Some(glyph) = self.cached_glyph(cx, g.ch, g.face, g.columns) {
                 self.draw_cached_glyph(cx, pos, glyph, color);
             }
             i += 1;
@@ -2128,6 +2161,7 @@ fn system_font_family<'a>(
     style: ScriptObject,
     names: impl Iterator<Item = &'a String>,
     weight: f32,
+    italic: bool,
 ) -> FontFamily {
     let family = vm.new_object();
     for name in names {
@@ -2135,6 +2169,7 @@ fn system_font_family<'a>(
         let system = vm.new_string(name);
         vm.set_value_def(member, id!(system), system);
         vm.set_value_def(member, id!(weight), weight);
+        vm.set_value_def(member, id!(italic), italic);
         vm.vec_push(family, NIL, member);
     }
     if let Some(fallback) = vm.value(style, id!(font_family)).as_object() {
