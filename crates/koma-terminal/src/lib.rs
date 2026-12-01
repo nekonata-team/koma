@@ -643,6 +643,20 @@ impl KomaTerm {
                 .map(|columns| columns as f32 * self.cell_w as f32)
                 .filter(|available| run.width_in_lpxs > available * 1.05)
                 .map_or(1.0, |available| available / run.width_in_lpxs);
+            // Ligature runs (no fixed column count) use the font's natural advance,
+            // while single glyphs sit on the pixel-snapped cell grid. Rescale x so a run
+            // lands on the same grid regardless of where color/style changes split it.
+            let x_scale = if columns.is_none() {
+                let cells = text.chars().count() as f32 * self.cell_w as f32;
+                let ratio = cells / run.width_in_lpxs;
+                if run.width_in_lpxs > 0.0 && (0.9..=1.1).contains(&ratio) {
+                    ratio
+                } else {
+                    1.0
+                }
+            } else {
+                1.0
+            };
             run.glyphs
                 .iter()
                 .map(|g| {
@@ -653,7 +667,7 @@ impl KomaTerm {
                     CachedGlyph {
                         glyph: g.glyph,
                         font_size_in_lpxs: g.font_size_in_lpxs * fit,
-                        x_offset_in_lpxs: (g.pen_x_in_lpxs + g.offset_x_in_lpxs) * fit,
+                        x_offset_in_lpxs: (g.pen_x_in_lpxs + g.offset_x_in_lpxs) * fit * x_scale,
                         y_offset_in_lpxs: g.offset_y_in_lpxs * fit + center_y * (1.0 - fit),
                     }
                 })
