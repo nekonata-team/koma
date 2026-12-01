@@ -56,6 +56,11 @@ impl IpcServer {
                             Ok((stream, _)) => {
                                 let tx = tx.clone();
                                 std::thread::spawn(move || {
+                                    // macOS inherits nonblocking mode from the listener.
+                                    // Wait for buffer space when sending large responses.
+                                    if stream.set_nonblocking(false).is_err() {
+                                        return;
+                                    }
                                     let timeout = Duration::from_secs(10);
                                     let _ = stream.set_read_timeout(Some(timeout));
                                     let _ = stream.set_write_timeout(Some(timeout));
@@ -191,5 +196,52 @@ impl Drop for IpcServer {
             let _ = std::fs::remove_file(marker);
         }
         let _ = std::fs::remove_file(&self.socket_path);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use koma_ipc::protocol::{IpcCommand, IpcPayload, WebCommand, WebReadArgs, WebReadData};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn ipc_sends_complete_large_web_read() {
+        let socket = std::env::temp_dir().join(format!("koma-ipc-{}.sock", std::process::id()));
+        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
+        let mut client = UnixStream::connect(socket).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+
+        let request = IpcRequest::new(IpcCommand::Web(WebCommand::Read(WebReadArgs {
+            koma_id: Some("web-1".into()),
+            within: None,
+        })));
+        writeln!(client, "{}", request.serialize_json()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let pending = loop {
+            if let Some(pending) = server.try_recv() {
+                break pending;
+            }
+            assert!(Instant::now() < deadline, "IPC request did not arrive");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(pending.req, request);
+
+        let response = IpcResponse::Ok(IpcPayload::WebRead(WebReadData {
+            koma_id: "web-1".into(),
+            markdown: Some("Markdown と改行\n".repeat(64 * 1024)),
+            title: None,
+            url: None,
+        }));
+        let expected = format!("{}\n", response.serialize_json());
+        pending.reply.send(response).unwrap();
+        let mut actual = String::new();
+        BufReader::new(client).read_line(&mut actual).unwrap();
+        assert_eq!(actual.len(), expected.len());
+        assert!(actual == expected, "IPC response changed");
     }
 }
