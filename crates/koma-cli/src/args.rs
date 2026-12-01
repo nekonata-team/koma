@@ -143,7 +143,7 @@ enum Command {
         #[arg(long = "http", required = true)]
         _http: bool,
         /// Loopback port to listen on.
-        #[arg(long, default_value_t = 8765)]
+        #[arg(long, default_value_t = 55662)]
         port: u16,
     },
     /// Check whether Koma responds to IPC.
