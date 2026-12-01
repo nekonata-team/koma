@@ -101,6 +101,7 @@
           cargo-deny
           cargo-nextest
           clippy
+          kache
           just
           lefthook
           pkg-config
@@ -112,6 +113,7 @@
         buildInputs = linuxLibs;
 
         LD_LIBRARY_PATH = linuxPkgs.lib.makeLibraryPath linuxLibs;
+        RUSTC_WRAPPER = "kache";
         LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast";
       };
     };
