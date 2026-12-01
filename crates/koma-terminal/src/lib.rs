@@ -631,11 +631,7 @@ impl KomaTerm {
             run.glyphs.first().map(|g| {
                 let available = self.cell_w as f32 * columns.max(1) as f32;
                 let advance = run.width_in_lpxs;
-                let fit = if advance > available {
-                    available / advance
-                } else {
-                    1.0
-                };
+                let fit = fit_scale(advance, available);
                 let font_size = g.font_size_in_lpxs;
                 let center_y = g.glyph.center_y_in_ems() * font_size;
                 CachedGlyph {
@@ -671,21 +667,14 @@ impl KomaTerm {
         self.draw_text.text_style = saved_style;
         let mut pending = false;
         let cached = prepared.map(|run| {
-            let fit = columns
-                .map(|columns| columns as f32 * self.cell_w as f32)
-                .filter(|available| run.width_in_lpxs > *available)
-                .map_or(1.0, |available| available / run.width_in_lpxs);
+            let fit = columns.map_or(1.0, |columns| {
+                fit_scale(run.width_in_lpxs, columns as f32 * self.cell_w as f32)
+            });
             // Ligature runs (no fixed column count) use the font's natural advance,
             // while single glyphs sit on the pixel-snapped cell grid. Rescale x so a run
             // lands on the same grid regardless of where color/style changes split it.
             let x_scale = if columns.is_none() {
-                let cells = text.chars().count() as f32 * self.cell_w as f32;
-                let ratio = cells / run.width_in_lpxs;
-                if run.width_in_lpxs > 0.0 && (0.9..=1.1).contains(&ratio) {
-                    ratio
-                } else {
-                    1.0
-                }
+                run_x_scale(text.chars().count(), self.cell_w as f32, run.width_in_lpxs)
             } else {
                 1.0
             };
@@ -1297,8 +1286,7 @@ impl KomaTerm {
                                         cluster: (ch.len_utf8() != grapheme_buf.len())
                                             .then(|| grapheme_buf.clone()),
                                         color: fg_vec,
-                                        face: (u8::from(style.bold) * FACE_BOLD)
-                                            | (u8::from(style.italic) * FACE_ITALIC),
+                                        face: face_of(style.bold, style.italic),
                                         columns,
                                     });
                                 }
@@ -2156,6 +2144,33 @@ fn snap_to_pixel_aligns_cell_size_with_device_pixels() {
     assert_eq!(snap_to_pixel(0.1, 2.0), 0.5);
 }
 
+/// Shrink factor so a glyph of `advance` fits in `available`; never enlarges.
+fn fit_scale(advance: f32, available: f32) -> f32 {
+    if advance > available {
+        available / advance
+    } else {
+        1.0
+    }
+}
+
+/// Horizontal rescale that puts a shaped run of `chars` cells on the cell grid.
+/// Returns 1.0 when the natural width is too far from the grid to be a monospace run.
+fn run_x_scale(chars: usize, cell_w: f32, run_width: f32) -> f32 {
+    if run_width <= 0.0 {
+        return 1.0;
+    }
+    let ratio = chars as f32 * cell_w / run_width;
+    if (0.9..=1.1).contains(&ratio) {
+        ratio
+    } else {
+        1.0
+    }
+}
+
+fn face_of(bold: bool, italic: bool) -> u8 {
+    (u8::from(bold) * FACE_BOLD) | (u8::from(italic) * FACE_ITALIC)
+}
+
 fn system_font_family<'a>(
     vm: &mut ScriptVm,
     style: ScriptObject,
@@ -2176,4 +2191,54 @@ fn system_font_family<'a>(
         vm.heap_mut().vec_push_vec(family, fallback, NoTrap);
     }
     FontFamily::script_from_value(vm, family.into())
+}
+
+#[cfg(test)]
+#[test]
+fn fit_scale_only_shrinks() {
+    assert_eq!(fit_scale(8.0, 8.0), 1.0);
+    assert_eq!(fit_scale(6.0, 8.0), 1.0);
+    assert_eq!(fit_scale(10.0, 8.0), 0.8);
+}
+
+#[cfg(test)]
+#[test]
+fn run_x_scale_lands_on_cell_grid() {
+    // 5 cells of 8.0 shaped with a natural advance of 7.8 each.
+    let scale = run_x_scale(5, 8.0, 5.0 * 7.8);
+    assert!((7.8 * 5.0 * scale - 40.0).abs() < 1e-4);
+}
+
+#[cfg(test)]
+#[test]
+fn run_x_scale_ignores_non_monospace_runs() {
+    assert_eq!(run_x_scale(3, 8.0, 0.0), 1.0);
+    assert_eq!(run_x_scale(3, 8.0, 40.0), 1.0);
+    assert_eq!(run_x_scale(3, 8.0, 10.0), 1.0);
+}
+
+/// Splitting a run (selection, color change) must not move glyphs: the i-th glyph of a
+/// whole run and the same glyph drawn alone at its cell land at the same x.
+#[cfg(test)]
+#[test]
+fn split_run_keeps_glyph_positions() {
+    let (cell_w, advance, chars) = (8.0_f32, 7.83_f32, 6usize);
+    let scale = run_x_scale(chars, cell_w, advance * chars as f32);
+    for i in 0..chars {
+        let in_run = i as f32 * advance * scale;
+        let alone = i as f32 * cell_w;
+        assert!(
+            (in_run - alone).abs() < 0.01,
+            "glyph {i}: {in_run} vs {alone}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn face_of_combines_bold_and_italic() {
+    assert_eq!(face_of(false, false), 0);
+    assert_eq!(face_of(true, false), FACE_BOLD);
+    assert_eq!(face_of(false, true), FACE_ITALIC);
+    assert_eq!(face_of(true, true), FACE_BOLD | FACE_ITALIC);
 }
