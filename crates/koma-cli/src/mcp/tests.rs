@@ -186,6 +186,16 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     worker.join().unwrap();
 }
 
+#[tokio::test]
+async fn failed_tool_call_returns_mcp_error() {
+    let missing =
+        std::env::temp_dir().join(format!("koma-mcp-missing-{}.sock", std::process::id()));
+    let app = router(Some(missing.to_string_lossy().into_owned()), None);
+    let response = result(&app, post("tools/call", Some("overview"), json!({}))).await;
+    assert_eq!(response["isError"], json!(true));
+    assert!(!response["content"][0]["text"].as_str().unwrap().is_empty());
+}
+
 async fn result(app: &axum::Router, request: Request<Body>) -> Value {
     let response = app.clone().oneshot(request).await.unwrap();
     assert!(!response.headers().contains_key("mcp-session-id"));

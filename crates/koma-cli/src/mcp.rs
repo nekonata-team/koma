@@ -45,30 +45,35 @@ impl KomaMcp {
         description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet."
     )]
     async fn overview(&self) -> CallToolResult {
-        self.read(IpcCommand::Sheet(SheetCommand::Overview)).await
+        self.read("overview", IpcCommand::Sheet(SheetCommand::Overview))
+            .await
     }
 
     #[tool(description = "Read the title, URL and Markdown of an open Web Koma.")]
     async fn read_page(&self, Parameters(args): Parameters<PageArgs>) -> CallToolResult {
-        self.read(IpcCommand::Web(WebCommand::Read(WebReadArgs {
-            koma_id: Some(args.koma_id),
-            within: None,
-        })))
+        self.read(
+            "read_page",
+            IpcCommand::Web(WebCommand::Read(WebReadArgs {
+                koma_id: Some(args.koma_id),
+                within: None,
+            })),
+        )
         .await
     }
 
     #[tool(description = "Read screen text or trailing lines from an open Terminal Koma.")]
     async fn read_terminal(&self, Parameters(args): Parameters<TerminalArgs>) -> CallToolResult {
-        self.read(IpcCommand::Terminal(TerminalCommand::Text(
-            TerminalTextArgs {
+        self.read(
+            "read_terminal",
+            IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: Some(args.koma_id),
                 lines: args.lines.map(NonZeroUsize::get),
-            },
-        )))
+            })),
+        )
         .await
     }
 
-    async fn read(&self, command: IpcCommand) -> CallToolResult {
+    async fn read(&self, tool: &str, command: IpcCommand) -> CallToolResult {
         let socket = self.socket.clone();
         let env = CliEnv {
             caller_koma_id: None,
@@ -80,11 +85,13 @@ impl KomaMcp {
         })
         .await;
 
-        match result {
-            Ok(Ok(value)) => CallToolResult::structured(value),
-            Ok(Err(error)) => CallToolResult::error(vec![ContentBlock::text(error)]),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
-        }
+        let error = match result {
+            Ok(Ok(value)) => return CallToolResult::structured(value),
+            Ok(Err(error)) => error,
+            Err(error) => error.to_string(),
+        };
+        eprintln!("MCP tool '{tool}' failed: {error}");
+        CallToolResult::error(vec![ContentBlock::text(error)])
     }
 }
 
@@ -144,6 +151,32 @@ fn format_payload(payload: IpcPayload) -> Result<Value, String> {
     }
 }
 
+async fn log_http_error(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let method = req.method().clone();
+    let uri = req.uri().clone();
+    let res = next.run(req).await;
+    let status = res.status();
+    if status.is_client_error() || status.is_server_error() {
+        let (parts, body) = res.into_parts();
+        let bytes = axum::body::to_bytes(body, 64 * 1024)
+            .await
+            .unwrap_or_default();
+        let msg = String::from_utf8_lossy(&bytes)
+            .trim()
+            .replace(['\r', '\n'], " ");
+        if msg.is_empty() {
+            eprintln!("MCP HTTP {method} {uri} -> {status}");
+        } else {
+            eprintln!("MCP HTTP {method} {uri} -> {status}: {msg}");
+        }
+        return axum::response::Response::from_parts(parts, axum::body::Body::from(bytes));
+    }
+    res
+}
+
 fn router(socket: Option<String>, profile_id: Option<String>) -> axum::Router {
     let config = StreamableHttpServerConfig::default()
         .with_stateless_protocol_metadata_required(true)
@@ -159,7 +192,9 @@ fn router(socket: Option<String>, profile_id: Option<String>) -> axum::Router {
         LocalSessionManager::default().into(),
         config,
     );
-    axum::Router::new().route_service("/mcp", service)
+    axum::Router::new()
+        .route_service("/mcp", service)
+        .layer(axum::middleware::from_fn(log_http_error))
 }
 
 pub(super) fn run(
