@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 clap = { version = "4.6", features = ["derive"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 koma-ipc = { path = "../koma-ipc" }
 makepad-micro-serde.workspace = true
 rmcp = { version = "3.12", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }

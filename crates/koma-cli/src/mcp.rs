@@ -119,7 +119,7 @@ impl KomaMcp {
             Ok(Err(error)) => error,
             Err(error) => error.to_string(),
         };
-        eprintln!("MCP tool '{tool}' failed: {error}");
+        eprintln!("{} MCP tool '{tool}' failed: {error}", utc_timestamp());
         CallToolResult::error(vec![ContentBlock::text(error)])
     }
 }
@@ -184,6 +184,12 @@ fn format_payload(payload: IpcPayload) -> Result<Value, String> {
     }
 }
 
+fn utc_timestamp() -> String {
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
 async fn log_http_error(
     req: axum::extract::Request,
     next: axum::middleware::Next,
@@ -200,11 +206,15 @@ async fn log_http_error(
         let msg = String::from_utf8_lossy(&bytes)
             .trim()
             .replace(['\r', '\n'], " ");
-        if msg.is_empty() {
-            eprintln!("MCP HTTP {method} {uri} -> {status}");
+        let suffix = if msg.is_empty() {
+            String::new()
         } else {
-            eprintln!("MCP HTTP {method} {uri} -> {status}: {msg}");
-        }
+            format!(": {msg}")
+        };
+        eprintln!(
+            "{} MCP HTTP {method} {uri} -> {status}{suffix}",
+            utc_timestamp()
+        );
         return axum::response::Response::from_parts(parts, axum::body::Body::from(bytes));
     }
     res
