@@ -4,10 +4,26 @@ version.workspace = true
 edition = "2021"
 
 [features]
-bench = []
+bench = ["koma-terminal/bench"]
 
 [[test]]
 name = "bench_sheet_scroll"
+required-features = ["bench"]
+
+[[test]]
+name = "bench_terminal"
+required-features = ["bench"]
+
+[[test]]
+name = "bench_web"
+required-features = ["bench"]
+
+[[test]]
+name = "bench_persistence"
+required-features = ["bench"]
+
+[[test]]
+name = "bench_startup"
 required-features = ["bench"]
 
 [dependencies]

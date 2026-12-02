@@ -761,6 +761,8 @@ impl WebViewRuntime {
             }
         }
 
+        #[cfg(feature = "bench")]
+        let started = crate::bench::measure(crate::bench::Metric::WebPump);
         let mut changed = self.views.handle_event(cx, event);
         let ids: Vec<ViewId> = self.view_to_koma.keys().copied().collect();
 
@@ -952,6 +954,10 @@ impl WebViewRuntime {
             self.pending_script_targets = requests;
         }
         self.last_event = Some((event_id, changed));
+        #[cfg(feature = "bench")]
+        if let Some(started) = started {
+            crate::bench::record(started.elapsed(), u64::from(changed));
+        }
         changed
     }
 

@@ -380,7 +380,14 @@ impl App {
         let Some(dir) = self.state_dir.clone() else {
             return;
         };
-        if let Err(err) = persistence::save(&dir, &self.state) {
+        #[cfg(feature = "bench")]
+        let started = crate::bench::measure(crate::bench::Metric::StateSave);
+        let result = persistence::save(&dir, &self.state);
+        #[cfg(feature = "bench")]
+        if let Some(started) = started {
+            crate::bench::record(started.elapsed(), u64::from(result.is_ok()));
+        }
+        if let Err(err) = result {
             self.show_toast(cx, err);
         }
     }

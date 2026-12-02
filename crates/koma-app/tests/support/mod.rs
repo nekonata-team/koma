@@ -33,7 +33,14 @@ impl Drop for TestApp {
 }
 
 impl TestApp {
+    #[allow(dead_code)] // The startup benchmark measures launch and readiness separately.
     pub(super) fn spawn_configured(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> Self {
+        let (app, _) = Self::launch(name, prepare);
+        app.wait_ready();
+        app
+    }
+
+    pub(super) fn launch(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> (Self, Instant) {
         let cx = Cx::new(Box::new(|_, _| {}));
         let hub = AppHub::start(cx.thread_spawner()).expect("start AppHub");
 
@@ -57,6 +64,7 @@ impl TestApp {
         prepare(&tmp, &mut cmd);
         launch::configure(&mut cmd, hub.port, 1, "koma-app");
 
+        let started = Instant::now();
         let child = cmd.spawn().expect("spawn koma-app");
         let deadline = Instant::now() + Duration::from_secs(15);
         let sender = loop {
@@ -93,20 +101,22 @@ impl TestApp {
             StudioToApp::Tick,
         ]);
 
-        app.wait_until(
+        (app, started)
+    }
+
+    pub(super) fn wait_ready(&self) {
+        self.wait_until(
             Duration::from_secs(15),
             "IPC server did not become ready in time",
             || {
-                sock_path.exists()
+                Path::new(&self.sock_str).exists()
                     && send_request(
-                        &app.sock_str,
+                        &self.sock_str,
                         &IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::Health)),
                     )
                     .is_ok_and(|r| r.is_ok())
             },
         );
-
-        app
     }
 
     pub(super) fn send_batch(&self, msgs: Vec<StudioToApp>) {
@@ -145,6 +155,7 @@ impl TestApp {
         }
     }
 
+    #[allow(dead_code)] // Only the terminal scenarios use this.
     pub(super) fn wait_for_text(&self, koma_id: Option<&str>, expected: &str) -> String {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

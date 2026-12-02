@@ -609,6 +609,10 @@ impl AppMain for App {
     }
 
     fn handle_event(&mut self, cx: &mut Cx, event: &Event) {
+        #[cfg(feature = "bench")]
+        if crate::bench::handle(event) {
+            return;
+        }
         if let Event::Shutdown = event {
             self.shutdown_runtime(cx, event);
             return;

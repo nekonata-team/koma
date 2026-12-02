@@ -1,3 +1,5 @@
+#[cfg(feature = "bench")]
+mod bench;
 mod runtime;
 mod ui;
 

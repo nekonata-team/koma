@@ -585,8 +585,22 @@ impl SheetStrip {
 impl Widget for SheetStrip {
     fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
         if matches!(event, Event::Signal | Event::Shutdown) {
+            #[cfg(feature = "bench")]
+            let measure = matches!(event, Event::Signal)
+                && crate::bench::active(crate::bench::Metric::TerminalSignal);
+            #[cfg(feature = "bench")]
+            if measure {
+                koma_terminal::bench::begin_signal();
+            }
             for widget in self.koma_widgets.values_mut() {
                 widget.as_widget_mut().handle_event(cx, event, scope);
+            }
+            #[cfg(feature = "bench")]
+            if measure {
+                let (elapsed, bytes) = koma_terminal::bench::finish_signal();
+                if bytes > 0 {
+                    crate::bench::record(elapsed, bytes as u64);
+                }
             }
             if matches!(event, Event::Signal) {
                 self.poll_in_flight_captures(cx);

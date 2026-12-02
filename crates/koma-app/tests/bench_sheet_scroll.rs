@@ -1,16 +1,16 @@
 //! Headless benchmark for horizontal Sheet scrolling.
 #![cfg(unix)]
 
-use std::time::{Duration, Instant};
-
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, KomaPlacement, SheetCommand, TerminalCommand, TerminalNewArgs,
 };
-use makepad_app_host::hub::HubEvent;
 use makepad_studio_protocol::{AppToStudio, RemoteScroll, StudioToApp};
 
+#[path = "support/bench.rs"]
+mod bench;
 mod support;
 
+use bench::percentiles_us;
 use support::{write_test_ghostty_config, TestApp};
 
 const WARMUP_DRAWS: usize = 12;
@@ -68,15 +68,7 @@ fn start_sheet_with_terminals(terminal_count: u64) -> TestApp {
 }
 
 fn replay_horizontal_scroll(app: &TestApp) {
-    // This reply follows the setup ticks already sent on this connection.
-    app.send_batch(vec![StudioToApp::A11yRead {
-        req: 1,
-        window: 0,
-        present: false,
-    }]);
-    app.wait_for_host_reply("setup barrier", |msg| {
-        matches!(msg, AppToStudio::A11yReadDone { req: 1, .. })
-    });
+    app.flush_setup_ticks();
 
     for step in 0..(WARMUP_DRAWS + MEASURED_DRAWS) {
         app.send_batch(vec![
@@ -113,32 +105,14 @@ fn print_draw_summary(app: &TestApp, terminal_count: u64) {
         assert!((visible..=terminal_count).contains(&drawn));
         drawn_total += drawn;
     }
-    times.sort_unstable();
     let n = times.len();
     assert_eq!(
         n, MEASURED_DRAWS,
         "expected a sample for every measured draw"
     );
+    let (p50, p95) = percentiles_us(times);
     println!(
-        "sheet-scroll terminals={terminal_count} samples={n} visible={VISIBLE_TERMINALS} drawn_mean={:.2} p50_us={:.1} p95_us={:.1}",
+        "sheet-scroll terminals={terminal_count} samples={n} visible={VISIBLE_TERMINALS} drawn_mean={:.2} p50_us={p50:.1} p95_us={p95:.1}",
         drawn_total as f64 / n as f64,
-        times[n.div_ceil(2) - 1] as f64 / 1000.0,
-        times[(n * 95).div_ceil(100) - 1] as f64 / 1000.0,
     );
-}
-
-impl TestApp {
-    fn wait_for_host_reply(&self, expected: &str, matches: impl Fn(&AppToStudio) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(!remaining.is_zero(), "timed out waiting for {expected}");
-            match self.hub.rx.recv_timeout(remaining) {
-                Ok(HubEvent::FromApp { msgs, .. }) if msgs.iter().any(&matches) => return,
-                Ok(HubEvent::Disconnected { .. }) => panic!("app disconnected before {expected}"),
-                Ok(_) => {}
-                Err(err) => panic!("waiting for {expected}: {err}"),
-            }
-        }
-    }
 }

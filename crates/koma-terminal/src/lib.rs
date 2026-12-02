@@ -1,5 +1,7 @@
 //! Koma terminal widget backed by `libghostty-vt` (Kitty Keyboard + Kitty Graphics).
 
+#[cfg(feature = "bench")]
+pub mod bench;
 mod input;
 mod links;
 mod session;
