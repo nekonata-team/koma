@@ -34,7 +34,7 @@ struct SnapshotArgs {
     koma_id: String,
     /// CSS selector or @eN ref to limit the snapshot scope.
     within: Option<String>,
-    /// Include off-screen elements instead of only the visible viewport.
+    /// Include non-interactive visible semantic elements.
     full: Option<bool>,
 }
 

@@ -173,7 +173,7 @@ export default async ({ snapshot }) => {
 戻り値は標準出力に JSON で出力し、`console` のログは標準エラー出力に送ります。
 スクリプトは CLI を実行したユーザーの権限で動きます。
 
-`koma web eval` には末尾のセミコロンを省いた JavaScript 式を渡してください。
+`koma web eval` には JavaScript 式を渡してください。
 `Promise` の完了を待つ処理には `koma web script` を使えます。
 
 同梱コードの出典とライセンスは [依存ライブラリの出典](./docs/development.md#依存ライブラリの出典) を参照してください。

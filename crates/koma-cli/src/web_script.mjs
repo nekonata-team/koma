@@ -6,8 +6,8 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [file, port, targetId] = process.argv.slice(1);
-const snapshotExpression = process.env.KOMA_SCRIPT_SNAPSHOT;
-delete process.env.KOMA_SCRIPT_SNAPSHOT;
+const webDomJs = process.env.KOMA_WEB_DOM_JS;
+delete process.env.KOMA_WEB_DOM_JS;
 const playwrightCorePath = process.env.KOMA_PLAYWRIGHT_CORE;
 delete process.env.KOMA_PLAYWRIGHT_CORE;
 globalThis.console = new Console(process.stderr, process.stderr);
@@ -64,8 +64,11 @@ async function run() {
     // CEF pauses animation frames for hidden Komas. Playwright waits for
     // stable geometry, so keep only this target active for this CDP session.
     await session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    const snapshot = async () => {
-      const result = await page.evaluate(snapshotExpression);
+    const snapshot = async ({ within = null, full = false } = {}) => {
+      const withinJson = within == null ? "null" : JSON.stringify(String(within));
+      const interactiveOnly = full ? "false" : "true";
+      const expr = `(() => {\n${webDomJs}\nreturn window.__komaWebDOM.komaSnapshot(${withinJson}, undefined, ${interactiveOnly});\n})()`;
+      const result = await page.evaluate(expr);
       if (!result.ok) throw new Error(result.error ?? "Web Koma snapshot failed");
       return result.snapshot;
     };
