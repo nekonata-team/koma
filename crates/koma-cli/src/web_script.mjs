@@ -1,13 +1,15 @@
 import { Console } from "node:console";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { inspect } from "node:util";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [file, port, targetId] = process.argv.slice(1);
 const snapshotExpression = process.env.KOMA_SCRIPT_SNAPSHOT;
 delete process.env.KOMA_SCRIPT_SNAPSHOT;
+const playwrightCorePath = process.env.KOMA_PLAYWRIGHT_CORE;
+delete process.env.KOMA_PLAYWRIGHT_CORE;
 globalThis.console = new Console(process.stderr, process.stderr);
 
 async function matchesTarget(page) {
@@ -24,24 +26,27 @@ async function matchesTarget(page) {
   }
 }
 
-async function run() {
-  const scriptUrl = pathToFileURL(resolve(file));
-  const require = createRequire(scriptUrl);
-  let playwrightPath;
-  try {
-    playwrightPath = require.resolve("playwright-core");
-  } catch (error) {
-    if (error.code !== "MODULE_NOT_FOUND") throw error;
-    throw new Error("Install playwright-core (1.60 or newer) in the script's project");
+function loadPlaywright(entryPath) {
+  if (!entryPath) {
+    throw new Error("KOMA_PLAYWRIGHT_CORE is not set");
   }
-  const [major, minor] = require("playwright-core/package.json").version.split(".").map(Number);
-  if (major === 1 && minor < 60) {
+  const resolved = resolve(entryPath);
+  const pkgDir = statSync(resolved).isDirectory() ? resolved : dirname(resolved);
+  const pkgPath = resolve(pkgDir, "package.json");
+  const { version } = JSON.parse(readFileSync(pkgPath, "utf8"));
+  const [major, minor] = String(version ?? "").split(".").map((part) => Number.parseInt(part, 10));
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || major < 1 || (major === 1 && minor < 60)) {
     throw new Error("koma web script requires playwright-core 1.60 or newer");
   }
-  const { chromium } = require(playwrightPath);
+  const require = createRequire(pathToFileURL(pkgPath));
+  return require(resolved);
+}
+
+async function run() {
+  const { chromium } = loadPlaywright(playwrightCorePath);
   const source = file === "-"
     ? `data:text/javascript;base64,${readFileSync(0).toString("base64")}`
-    : scriptUrl.href;
+    : pathToFileURL(resolve(file)).href;
   const { default: script } = await import(source);
   if (typeof script !== "function") {
     throw new Error("Expected a default export of a function in the Web Koma script");

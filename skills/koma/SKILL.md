@@ -19,7 +19,7 @@ description: >
 
 - **観測の使い分け**: 本文の Markdown は `koma web read`（`--within <selector|ref>` で範囲限定）、プレーンテキストや API 応答は `koma web text`、操作対象と `@eN` 参照の取得は `koma web snapshot` を使う。
 - **JS 評価**: `koma web eval <expr>` には末尾セミコロンなしの式を渡す。
-- **待機・複数ステップ操作**: 条件待機や Playwright 操作には `koma web script <file|->` を使う（Node.js 20+ と実行元プロジェクトの `playwright-core` 1.60+ が必要）。
+- **待機・複数ステップ操作**: 条件待機や Playwright 操作には `koma web script <file|->` を使う（Node.js 20+ が必要。`playwright-core` 1.60+ は初回実行時にキャッシュへ自動導入される）。
   - `export default async ({ page, snapshot }) => ...` の戻り値が標準出力に JSON 出力され、`console` は標準エラー出力に出る。
 - **KomaAPI**: `web new` / `web reload` / `drawer keep` に `--koma-api` を付けると `window.koma.komas.focus(id)` と `window.koma.toast.show(msg)` が使える。
 

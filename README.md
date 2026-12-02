@@ -160,7 +160,7 @@ MCP サーバーはループバックで待ち受けます。接続できるロ�
 ### Web Koma のスクリプト実行
 
 `koma web script --koma koma-3 task.mjs` は、開いている Web Koma で Node.js のモジュールを実行します。
-Node.js 20 以上と、スクリプトのプロジェクトに `playwright-core` 1.60 以上が必要です。
+Node.js 20 以上が必要です。`playwright-core`（1.60 以上）は初回実行時に `npm` でキャッシュ（`~/.cache/koma/web-script`）へ自動導入されます（オフライン環境では `KOMA_PLAYWRIGHT_CORE` に導入済みパスを指定できます）。
 Playwright 用ブラウザの追加インストールは不要です。
 
 ```js
