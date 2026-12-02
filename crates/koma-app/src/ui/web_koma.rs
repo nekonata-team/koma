@@ -45,9 +45,9 @@ pub struct WebKoma {
     source: ScriptObjectRef,
     #[walk]
     walk: Walk,
-    #[redraw]
     #[live]
     draw_bg: DrawImage,
+    #[redraw]
     #[live]
     draw_empty: DrawColor,
     #[rust]
@@ -113,15 +113,15 @@ impl WebKoma {
     }
 
     pub fn focus(&mut self, cx: &mut Cx) -> bool {
-        let ready = self.draw_bg.area().is_valid(cx);
-        cx.set_key_focus(self.draw_bg.area());
+        let ready = self.draw_empty.area().is_valid(cx);
+        cx.set_key_focus(self.draw_empty.area());
         self.with_runtime(|rt| rt.focus_koma(cx, self.koma_id.as_ref()));
         self.redraw(cx);
         ready
     }
 
     pub fn blur(&mut self, cx: &mut Cx) {
-        if cx.has_key_focus(self.draw_bg.area()) {
+        if cx.has_key_focus(self.draw_empty.area()) {
             cx.set_key_focus(Area::Empty);
             cx.hide_text_ime();
         }
@@ -134,8 +134,31 @@ impl WebKoma {
     }
 
     pub fn has_input_focus(&self, cx: &Cx) -> bool {
-        cx.has_key_focus(self.draw_bg.area())
+        cx.has_key_focus(self.draw_empty.area())
     }
+}
+
+/// Computes pixel-1:1 draw size and UV scale so a stale frame during resize is clipped
+/// instead of stretched across the new widget bounds.
+fn frame_draw_geometry(
+    rect_size: Vec2d,
+    dpi: f64,
+    frame_px: [u32; 2],
+    alloc_px: [u32; 2],
+) -> (Vec2d, Vec2f) {
+    let dpi = dpi.max(1.0);
+    let alloc_w = f64::from(alloc_px[0].max(1));
+    let alloc_h = f64::from(alloc_px[1].max(1));
+    let frame_w_px = f64::from(frame_px[0]);
+    let frame_h_px = f64::from(frame_px[1]);
+    let draw_w = rect_size.x.min(frame_w_px / dpi).max(0.0);
+    let draw_h = rect_size.y.min(frame_h_px / dpi).max(0.0);
+    let vis_w_px = (draw_w * dpi).min(frame_w_px);
+    let vis_h_px = (draw_h * dpi).min(frame_h_px);
+    (
+        dvec2(draw_w, draw_h),
+        vec2((vis_w_px / alloc_w) as f32, (vis_h_px / alloc_h) as f32),
+    )
 }
 
 impl Widget for WebKoma {
@@ -161,7 +184,7 @@ impl Widget for WebKoma {
             return;
         };
 
-        let area = self.draw_bg.area();
+        let area = self.draw_empty.area();
         if !area.is_valid(cx) {
             return;
         }
@@ -239,7 +262,7 @@ impl Widget for WebKoma {
     }
 
     fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
-        let rect = cx.peek_walk_turtle(walk);
+        let rect = cx.walk_turtle(walk);
         let dpi = cx.current_dpi_factor();
         let bid = self.koma_id.as_ref();
 
@@ -257,12 +280,24 @@ impl Widget for WebKoma {
         self.draw_empty.draw_abs(cx, rect);
         match shown {
             Some(frame) if frame.info.width > 0 && frame.info.height > 0 => {
-                self.draw_bg.image_scale = vec2(
-                    frame.info.width as f32 / frame.alloc[0] as f32,
-                    frame.info.height as f32 / frame.alloc[1] as f32,
+                let (draw_size, image_scale) = frame_draw_geometry(
+                    rect.size,
+                    dpi,
+                    [frame.info.width, frame.info.height],
+                    frame.alloc,
                 );
-                self.draw_bg.draw_vars.set_texture(0, &frame.texture);
-                self.draw_bg.opacity = 1.0;
+                if draw_size.x > 0.0 && draw_size.y > 0.0 {
+                    self.draw_bg.image_scale = image_scale;
+                    self.draw_bg.draw_vars.set_texture(0, &frame.texture);
+                    self.draw_bg.opacity = 1.0;
+                    self.draw_bg.draw_abs(
+                        cx,
+                        Rect {
+                            pos: rect.pos,
+                            size: draw_size,
+                        },
+                    );
+                }
             }
             _ => {
                 self.draw_bg.image_scale = vec2(1.0, 1.0);
@@ -270,7 +305,6 @@ impl Widget for WebKoma {
                 self.draw_bg.opacity = 0.0;
             }
         }
-        self.draw_bg.draw_walk(cx, walk);
         if self.has_input_focus(cx) {
             let ime_caret =
                 bid.and_then(|bid| self.with_runtime(|rt| rt.koma_ime_caret(bid)).flatten());
@@ -282,9 +316,35 @@ impl Widget for WebKoma {
                 raw_pos.x.clamp(0.0, rect.size.x.max(1.0)),
                 raw_pos.y.clamp(0.0, rect.size.y.max(1.0)),
             );
-            cx.show_text_ime(self.draw_bg.area(), pos);
+            cx.show_text_ime(self.draw_empty.area(), pos);
         }
-        cx.add_nav_stop(self.draw_bg.area(), NavRole::TextInput, Inset::default());
+        cx.add_nav_stop(self.draw_empty.area(), NavRole::TextInput, Inset::default());
         DrawStep::done()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_draw_geometry_clips_instead_of_stretching_on_resize() {
+        // Exact match: 400x300 pt @ 2x = 800x600 px inside 1024x768 ring texture.
+        let (size, scale) = frame_draw_geometry(dvec2(400.0, 300.0), 2.0, [800, 600], [1024, 768]);
+        assert_eq!(size, dvec2(400.0, 300.0));
+        assert!((scale.x - 800.0 / 1024.0).abs() < 1e-6);
+        assert!((scale.y - 600.0 / 768.0).abs() < 1e-6);
+
+        // Widget grew wider before new frame arrived: keep frame's own 400pt width.
+        let (size, scale) = frame_draw_geometry(dvec2(520.0, 300.0), 2.0, [800, 600], [1024, 768]);
+        assert_eq!(size, dvec2(400.0, 300.0));
+        assert!((scale.x - 800.0 / 1024.0).abs() < 1e-6);
+        assert!((scale.y - 600.0 / 768.0).abs() < 1e-6);
+
+        // Widget shrank narrower before new frame arrived: clip to 250pt (500px).
+        let (size, scale) = frame_draw_geometry(dvec2(250.0, 200.0), 2.0, [800, 600], [1024, 768]);
+        assert_eq!(size, dvec2(250.0, 200.0));
+        assert!((scale.x - 500.0 / 1024.0).abs() < 1e-6);
+        assert!((scale.y - 400.0 / 768.0).abs() < 1e-6);
     }
 }

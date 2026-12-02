@@ -27,6 +27,7 @@
     let helpOverlay = null;
     let reduceMotion = false;
     let selectedScrollTarget = null;
+    let activeScroll = null;
     const supportedWebProtocols = new Set(["http:", "https:", "file:"]);
     const interactiveRoleSelector = [
       '[role="button"]',
@@ -123,7 +124,7 @@
       resetCommand();
       return count;
     }
-    function isRenderedAndEnabled(element) {
+    function isRenderedAndEnabled(element, precomputedRect) {
       if (element.matches(":disabled") || element.getAttribute("aria-disabled") === "true")
         return false;
       if (typeof element.checkVisibility === "function") {
@@ -138,14 +139,14 @@
           ancestor = ancestor.parentElement;
         }
       }
-      const rect = element.getBoundingClientRect();
+      const rect = precomputedRect ?? element.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     }
     function isVisibleAndEnabled(element) {
       const rect = element.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth)
         return false;
-      return isRenderedAndEnabled(element);
+      return isRenderedAndEnabled(element, rect);
     }
     function isActivateTarget(element) {
       const isNativeTarget = element.matches(nativeActionableSelector);
@@ -213,7 +214,9 @@
         return configuration.accepts(target);
       });
       const scrollableTargets = action === "activate" ? Array.from(document.querySelectorAll("*")).filter((target) => {
-        return target !== document.scrollingElement && (target.scrollHeight > target.clientHeight || target.scrollWidth > target.clientWidth) && !target.matches(actionableSelector) && isVisibleAndEnabled(target) && (isScrollableElement(target, "x") || isScrollableElement(target, "y"));
+        if (target === document.scrollingElement || !(target instanceof HTMLElement) || target.childElementCount === 0)
+          return false;
+        return (target.scrollHeight > target.clientHeight || target.scrollWidth > target.clientWidth) && !target.matches(actionableSelector) && isVisibleAndEnabled(target) && (isScrollableElement(target, "x") || isScrollableElement(target, "y"));
       }) : [];
       const scrollableSet = new Set(scrollableTargets);
       targets.push(...scrollableTargets);
@@ -311,18 +314,93 @@
     function documentScrollTarget() {
       return document.scrollingElement;
     }
-    function scrollRelative(axis, direction, amount, count = 1, instant = false) {
-      const target = scrollTarget(axis);
+    function cancelSmoothScroll() {
+      if (activeScroll) {
+        cancelAnimationFrame(activeScroll.rafId);
+        activeScroll = null;
+      }
+    }
+    function readScrollPos(target, axis) {
+      if (target === document.scrollingElement) {
+        return axis === "x" ? window.scrollX : window.scrollY;
+      }
+      return axis === "x" ? target.scrollLeft : target.scrollTop;
+    }
+    function writeScrollPos(target, axis, pos) {
+      const options = { behavior: "instant" };
+      if (axis === "x") {
+        options.left = pos;
+      } else {
+        options.top = pos;
+      }
+      target.scrollTo(options);
+    }
+    function maxScrollPos(target, axis) {
+      return Math.max(0, axis === "x" ? target.scrollWidth - target.clientWidth : target.scrollHeight - target.clientHeight);
+    }
+    function stepSmoothScroll(now) {
+      const state = activeScroll;
+      if (!state || !state.target.isConnected) {
+        activeScroll = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - state.lastTime) / 1000));
+      state.lastTime = now;
+      const maxPos = maxScrollPos(state.target, state.axis);
+      state.targetPos = Math.min(maxPos, Math.max(0, state.targetPos));
+      const remaining = state.targetPos - state.currentPos;
+      if (Math.abs(remaining) < 0.5) {
+        writeScrollPos(state.target, state.axis, state.targetPos);
+        activeScroll = null;
+        return;
+      }
+      const factor = 1 - Math.exp(-dt * 18);
+      state.currentPos += remaining * factor;
+      writeScrollPos(state.target, state.axis, state.currentPos);
+      state.rafId = requestAnimationFrame(stepSmoothScroll);
+    }
+    function scrollRelative(axis, direction, amount, count = 1, _instant = false) {
+      const reusableTarget = activeScroll && activeScroll.axis === axis && activeScroll.target.isConnected ? activeScroll.target : null;
+      const target = reusableTarget ?? scrollTarget(axis);
       if (!target)
         return;
       const distance = amount === "half" ? (axis === "x" ? target.clientWidth : target.clientHeight) / 2 * count : amount;
-      target.scrollBy({
-        left: axis === "x" ? direction * distance : 0,
-        top: axis === "y" ? direction * distance : 0,
-        behavior: instant || reduceMotion ? "auto" : "smooth"
-      });
+      if (reduceMotion) {
+        cancelSmoothScroll();
+        target.scrollBy({
+          left: axis === "x" ? direction * distance : 0,
+          top: axis === "y" ? direction * distance : 0,
+          behavior: "instant"
+        });
+        return;
+      }
+      const maxPos = maxScrollPos(target, axis);
+      const current = readScrollPos(target, axis);
+      if (activeScroll && activeScroll.target === target && activeScroll.axis === axis) {
+        const sameDirection = Math.sign(activeScroll.targetPos - activeScroll.currentPos) === direction || activeScroll.direction === direction;
+        const base = sameDirection ? activeScroll.targetPos : current;
+        activeScroll.currentPos = current;
+        activeScroll.direction = direction;
+        activeScroll.targetPos = Math.min(maxPos, Math.max(0, base + direction * distance));
+        return;
+      }
+      cancelSmoothScroll();
+      const targetPos = Math.min(maxPos, Math.max(0, current + direction * distance));
+      if (Math.abs(targetPos - current) < 0.5)
+        return;
+      activeScroll = {
+        target,
+        axis,
+        direction,
+        currentPos: current,
+        targetPos,
+        lastTime: performance.now(),
+        rafId: 0
+      };
+      activeScroll.rafId = requestAnimationFrame(stepSmoothScroll);
     }
     function scrollToEdge(axis, end) {
+      cancelSmoothScroll();
       const target = scrollTarget(axis);
       if (!target)
         return;
@@ -331,7 +409,7 @@
       const currentLeft = isDocument ? window.scrollX : target.scrollLeft;
       const currentTop = isDocument ? window.scrollY : target.scrollTop;
       const options = {
-        behavior: reduceMotion ? "auto" : "smooth",
+        behavior: reduceMotion ? "instant" : "smooth",
         left: axis === "x" ? position : currentLeft,
         top: axis === "y" ? position : currentTop
       };
@@ -909,6 +987,9 @@
       }
       runCommand(event.key, event);
     }
+    window.addEventListener("wheel", cancelSmoothScroll, { passive: true, capture: true });
+    window.addEventListener("mousedown", cancelSmoothScroll, { passive: true, capture: true });
+    window.addEventListener("touchstart", cancelSmoothScroll, { passive: true, capture: true });
     window.addEventListener("click", onClick, true);
     document.addEventListener("keydown", onKeyDown, true);
     window.__komaWebNavigation = {
@@ -920,6 +1001,7 @@
         ignored = configuration.ignoredHosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
         paused = configuration.paused === true;
         if (!enabled || ignored || paused) {
+          cancelSmoothScroll();
           selectedScrollTarget = null;
           closeTransientUI();
           resetCommand();
