@@ -14,11 +14,15 @@ use makepad_widgets::*;
 use crate::runtime::web_views::WebViewRuntime;
 
 mod animation;
+#[cfg(feature = "bench")]
+mod bench;
 mod input;
 mod overview;
 mod widgets;
 
 use animation::{CloseGap, StripAnimation};
+#[cfg(feature = "bench")]
+use bench::SheetDrawMetrics;
 use input::{is_horizontal_scroll, PinchTarget, StripDrag};
 use overview::OverviewState;
 use widgets::KomaWidget;
@@ -418,6 +422,9 @@ pub struct SheetStrip {
     sheet_scroll_x: HashMap<SheetId, f64>,
     #[rust]
     card_rects: Vec<(KomaId, Rect)>,
+    #[cfg(feature = "bench")]
+    #[rust(SheetDrawMetrics::from_env())]
+    draw_metrics: Option<SheetDrawMetrics>,
     #[rust]
     content_pinch: Option<PinchTarget>,
     #[rust(InputMode::ContentInput)]
@@ -654,8 +661,17 @@ impl Widget for SheetStrip {
         cx.end_scroll_container([strip_claims_x, false]);
 
         if !is_scroll || horiz_scroll {
+            #[cfg(feature = "bench")]
+            let previous_x = (horiz_scroll && self.draw_metrics.is_some())
+                .then(|| self.scroll_bars.get_scroll_pos().x);
             self.scroll_bars
                 .handle_scroll_event(cx, event, scope, &mut actions);
+            #[cfg(feature = "bench")]
+            if previous_x.is_some_and(|x| x != self.scroll_bars.get_scroll_pos().x) {
+                if let Some(metrics) = &mut self.draw_metrics {
+                    metrics.pending = true;
+                }
+            }
         }
         if !actions.is_empty() {
             cx.redraw_area_and_children(self.scroll_bars.area());
@@ -749,6 +765,11 @@ impl Widget for SheetStrip {
             return DrawStep::done();
         }
 
+        #[cfg(feature = "bench")]
+        let mut sample = self
+            .draw_metrics
+            .as_mut()
+            .and_then(SheetDrawMetrics::begin_draw);
         self.scroll_bars.begin(
             cx,
             walk,
@@ -803,6 +824,10 @@ impl Widget for SheetStrip {
                     Walk::new(Size::Fixed(slot.width), Size::fill()).with_margin_left(gap + offset);
                 // Translate the Koma without changing the row's scroll extent.
                 card_walk.margin.right = -offset;
+                #[cfg(feature = "bench")]
+                if let Some((_, drawn)) = &mut sample {
+                    *drawn += 1;
+                }
                 let drawn_rect = drawer.draw_card(
                     cx,
                     scope,
@@ -825,6 +850,13 @@ impl Widget for SheetStrip {
         }
 
         self.scroll_bars.end(cx);
+        #[cfg(feature = "bench")]
+        if sample
+            .zip(self.draw_metrics.as_mut())
+            .is_some_and(|(sample, metrics)| metrics.record(sample, outer_rect, &self.card_rects))
+        {
+            self.draw_metrics = None;
+        }
 
         if let Some(drag) = &self.strip_drag {
             if drag.active {

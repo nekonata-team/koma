@@ -1,5 +1,6 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
+mod bench 'just/bench.just'
 mod makepad 'just/makepad.just'
 mod release 'just/release.just'
 mod test 'just/test.just'

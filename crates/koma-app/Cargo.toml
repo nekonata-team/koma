@@ -3,6 +3,13 @@ name = "koma-app"
 version.workspace = true
 edition = "2021"
 
+[features]
+bench = []
+
+[[test]]
+name = "bench_sheet_scroll"
+required-features = ["bench"]
+
 [dependencies]
 koma-core = { path = "../koma-core" }
 koma-ipc = { path = "../koma-ipc" }

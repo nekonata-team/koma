@@ -1,139 +1,27 @@
 //! Headless E2E tests driving `koma-app` over Makepad's `--stdin-loop` protocol + UDS IPC.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use koma_ipc::protocol::{
-    DrawerCommand, IpcCommand, IpcPayload, IpcRequest, KomaCommand, KomaListArgs, KomaPlacement,
-    KomaTextArgs, SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs, WebCommand,
-    WebEvalArgs, WebNewArgs, WorkspaceCommand,
+    DrawerCommand, IpcCommand, IpcPayload, KomaCommand, KomaListArgs, KomaPlacement, KomaTextArgs,
+    SheetCommand, TerminalCommand, TerminalNewArgs, WebCommand, WebEvalArgs, WebNewArgs,
+    WorkspaceCommand,
 };
-use koma_ipc::transport::send_request;
-use makepad_app_host::hub::{send_to_app, AppHub, HubEvent};
-use makepad_app_host::launch;
-use makepad_platform::Cx;
+use makepad_app_host::hub::send_to_app;
 use makepad_studio_protocol::{KeyCode, KeyEvent, KeyModifiers, StudioToApp, TextInputEvent};
 
-const POLL_INTERVAL: Duration = Duration::from_millis(15);
+mod support;
 
-struct TestApp {
-    _cx: Cx,
-    hub: AppHub,
-    sender: Sender<Vec<u8>>,
-    child: Child,
-    tmp: PathBuf,
-    sock_str: String,
-}
-
-impl Drop for TestApp {
-    fn drop(&mut self) {
-        send_to_app(&self.sender, vec![StudioToApp::Kill]);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.tmp);
-    }
-}
+use support::{write_test_ghostty_config, TestApp, POLL_INTERVAL};
 
 impl TestApp {
     fn spawn(name: &str, prepare: impl FnOnce(&Path)) -> Self {
-        let cx = Cx::new(Box::new(|_, _| {}));
-        let hub = AppHub::start(cx.thread_spawner()).expect("start AppHub");
-
-        let tmp = std::env::temp_dir().join(format!("koma-e2e-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
-        prepare(&tmp);
-
-        let sock_path = tmp.join("koma.sock");
-        let sock_str = sock_path.display().to_string();
-
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_koma-app"));
-        cmd.arg("--stdin-loop")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::inherit())
-            .env("MAKEPAD_HIDE_WINDOWS", "1")
-            .env("KOMA_GHOSTTY_CONFIG", tmp.join("config.ghostty"))
-            .env("KOMA_CONFIG", tmp.join("config.toml"))
-            .env("KOMA_STATE_DIR", &tmp)
-            .env("KOMA_SOCKET", &sock_str);
-        launch::configure(&mut cmd, hub.port, 1, "koma-app");
-
-        let child = cmd.spawn().expect("spawn koma-app");
-        let deadline = Instant::now() + Duration::from_secs(15);
-        let sender = loop {
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for --stdin-loop connect"
-            );
-            if let Ok(HubEvent::Connected { sender, .. }) =
-                hub.rx.recv_timeout(Duration::from_millis(200))
-            {
-                break sender;
-            }
-        };
-
-        let app = Self {
-            _cx: cx,
-            hub,
-            sender,
-            child,
-            tmp,
-            sock_str,
-        };
-
-        app.send_batch(vec![
-            StudioToApp::WindowGeomChange {
-                screen_origin: None,
-                dpi_factor: 1.0,
-                window_id: 0,
-                left: 0.0,
-                top: 0.0,
-                width: 1280.0,
-                height: 760.0,
-            },
-            StudioToApp::Tick,
-        ]);
-
-        app.wait_until(
-            Duration::from_secs(15),
-            "IPC server did not become ready in time",
-            || {
-                sock_path.exists()
-                    && send_request(
-                        &app.sock_str,
-                        &IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::Health)),
-                    )
-                    .is_ok_and(|r| r.is_ok())
-            },
-        );
-
-        app
+        Self::spawn_configured(name, |tmp, _| prepare(tmp))
     }
 
     fn profile_dir(&self) -> PathBuf {
         self.tmp.join("profiles/default")
-    }
-
-    fn send_batch(&self, msgs: Vec<StudioToApp>) {
-        send_to_app(&self.sender, msgs);
-    }
-
-    fn drain_hub(&self) {
-        while self.hub.rx.try_recv().is_ok() {}
-    }
-
-    fn tick(&self) {
-        self.send_batch(vec![StudioToApp::Tick]);
-        self.drain_hub();
-    }
-
-    fn ipc(&self, command: IpcCommand) -> Result<IpcPayload, String> {
-        send_request(&self.sock_str, &IpcRequest::new(command))
-            .unwrap()
-            .into_result()
     }
 
     fn send_primary_key(&self, key_code: KeyCode, time: f64) {
@@ -178,54 +66,6 @@ impl TestApp {
             StudioToApp::Tick,
         ]);
     }
-
-    fn wait_until(&self, timeout: Duration, message: &str, mut predicate: impl FnMut() -> bool) {
-        let deadline = Instant::now() + timeout;
-        loop {
-            self.tick();
-            if predicate() {
-                return;
-            }
-            assert!(Instant::now() < deadline, "{message}");
-            std::thread::sleep(POLL_INTERVAL);
-        }
-    }
-
-    fn wait_for_text(&self, koma_id: Option<&str>, expected: &str) -> String {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            self.tick();
-            let outcome = self.ipc(IpcCommand::Terminal(TerminalCommand::Text(
-                TerminalTextArgs {
-                    koma_id: koma_id.map(str::to_owned),
-                    lines: Some(100),
-                },
-            )));
-            if let Ok(IpcPayload::Text { text, .. }) = outcome {
-                if text.contains(expected) {
-                    return text;
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "missing terminal output {expected:?}: {text}"
-                );
-            } else {
-                assert!(
-                    Instant::now() < deadline,
-                    "missing terminal output {expected:?}: {outcome:?}"
-                );
-            }
-            std::thread::sleep(POLL_INTERVAL);
-        }
-    }
-}
-
-fn write_test_ghostty_config(tmp: &Path) {
-    std::fs::write(
-        tmp.join("config.ghostty"),
-        "font-size = 13\nfont-variation-bold = wght=700\nadjust-cell-height = 25%\nbackground = 223344",
-    )
-    .unwrap();
 }
 
 #[test]
