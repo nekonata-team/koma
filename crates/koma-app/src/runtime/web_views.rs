@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use koma_core::model::KomaId;
-use koma_ipc::protocol::{IpcPayload, IpcResponse, WebScriptTargetData};
+use koma_ipc::protocol::{IpcPayload, IpcResponse, WebKomaData, WebScriptTargetData};
 use makepad_browser_view::{
     AuthRequestEvent, BrowserViews, DownloadRequestEvent, DownloadUpdateEvent, FileDialogEvent,
     JsDialogEvent, RingShown, SitePermissionEvent, ViewId, ViewOp,
@@ -28,6 +28,7 @@ use js_bridge::{
 };
 
 const SCRIPT_TARGET_WAIT: Duration = Duration::from_secs(8);
+const LOAD_WAIT: Duration = Duration::from_secs(8);
 
 enum PendingEval {
     Raw {
@@ -85,6 +86,24 @@ struct PendingScriptTarget {
     reply: mpsc::SyncSender<IpcResponse>,
 }
 
+struct PendingLoad {
+    koma_id: KomaId,
+    start_epoch: u64,
+    seen_loading: bool,
+    started: Instant,
+    fallback_url: Option<String>,
+    is_reload: bool,
+    reply: mpsc::SyncSender<IpcResponse>,
+}
+
+fn load_wait_step(seen_loading: &mut bool, start_epoch: u64, loading: bool, epoch: u64) -> bool {
+    if loading {
+        *seen_loading = true;
+        return false;
+    }
+    *seen_loading || epoch > start_epoch
+}
+
 #[derive(Default)]
 struct KomaViewState {
     size: Option<(Vec2d, f64)>,
@@ -121,6 +140,7 @@ pub struct WebViewRuntime {
     focused_koma: Option<KomaId>,
     pending_evals: HashMap<u64, PendingEval>,
     pending_script_targets: Vec<PendingScriptTarget>,
+    pending_loads: Vec<PendingLoad>,
     pending: PendingWebEvents,
     notification_bridges: HashMap<ViewId, NotificationBridge>,
     bridge_tokens: HashMap<ViewId, String>,
@@ -139,6 +159,7 @@ impl WebViewRuntime {
             focused_koma: None,
             pending_evals: HashMap::new(),
             pending_script_targets: Vec::new(),
+            pending_loads: Vec::new(),
             pending: PendingWebEvents::default(),
             notification_bridges: HashMap::new(),
             bridge_tokens: HashMap::new(),
@@ -291,6 +312,15 @@ impl WebViewRuntime {
                 .send(IpcResponse::err(format!("Web Koma closed: {koma_id}")));
             false
         });
+        self.pending_loads.retain(|pending| {
+            if &pending.koma_id != koma_id {
+                return true;
+            }
+            let _ = pending
+                .reply
+                .send(IpcResponse::err(format!("Web Koma closed: {koma_id}")));
+            false
+        });
         let eval_ids: Vec<u64> = self
             .pending_evals
             .iter()
@@ -347,6 +377,29 @@ impl WebViewRuntime {
                 reply,
             });
         }
+    }
+
+    pub fn wait_for_load_for_ipc(
+        &mut self,
+        cx: &mut Cx,
+        koma_id: KomaId,
+        fallback_url: Option<String>,
+        is_reload: bool,
+        reply: mpsc::SyncSender<IpcResponse>,
+    ) {
+        let state = self.view_id(&koma_id).and_then(|id| self.views.state(id));
+        let start_epoch = state.map_or(0, |s| s.navigation_epoch);
+        let seen_loading = !is_reload || state.is_some_and(|s| s.loading);
+        cx.start_timeout(LOAD_WAIT.as_secs_f64());
+        self.pending_loads.push(PendingLoad {
+            koma_id,
+            start_epoch,
+            seen_loading,
+            started: Instant::now(),
+            fallback_url,
+            is_reload,
+            reply,
+        });
     }
 
     pub fn set_koma_hidden(&mut self, cx: &mut Cx, koma_id: &KomaId, hidden: bool) {
@@ -953,6 +1006,56 @@ impl WebViewRuntime {
             });
             self.pending_script_targets = requests;
         }
+        if !self.pending_loads.is_empty() {
+            let mut requests = std::mem::take(&mut self.pending_loads);
+            requests.retain_mut(|pending| {
+                let response = self
+                    .view_id(&pending.koma_id)
+                    .and_then(|id| self.views.state(id))
+                    .and_then(|state| {
+                        if let Some(error) = &state.error {
+                            return Some(IpcResponse::err(error));
+                        }
+                        if !load_wait_step(
+                            &mut pending.seen_loading,
+                            pending.start_epoch,
+                            state.loading,
+                            state.navigation_epoch,
+                        ) {
+                            return None;
+                        }
+                        if pending.is_reload {
+                            Some(IpcResponse::Ok(IpcPayload::KomaId {
+                                koma_id: pending.koma_id.to_string(),
+                            }))
+                        } else {
+                            let url = if !state.url.is_empty() {
+                                Some(state.url.clone())
+                            } else {
+                                pending.fallback_url.clone()
+                            };
+                            Some(IpcResponse::Ok(IpcPayload::WebKoma(WebKomaData {
+                                koma_id: pending.koma_id.to_string(),
+                                url,
+                            })))
+                        }
+                    })
+                    .or_else(|| {
+                        (pending.started.elapsed() >= LOAD_WAIT).then(|| {
+                            IpcResponse::err(format!(
+                                "Timed out waiting for page load: {}",
+                                pending.koma_id
+                            ))
+                        })
+                    });
+                let Some(response) = response else {
+                    return true;
+                };
+                let _ = pending.reply.send(response);
+                false
+            });
+            self.pending_loads = requests;
+        }
         self.last_event = Some((event_id, changed));
         #[cfg(feature = "bench")]
         if let Some(started) = started {
@@ -972,6 +1075,11 @@ impl WebViewRuntime {
             pending.fail("Browser host is shutting down");
         }
         for pending in self.pending_script_targets.drain(..) {
+            let _ = pending
+                .reply
+                .send(IpcResponse::err("Browser host is shutting down"));
+        }
+        for pending in self.pending_loads.drain(..) {
             let _ = pending
                 .reply
                 .send(IpcResponse::err("Browser host is shutting down"));
@@ -1015,5 +1123,22 @@ mod tests {
             Some("https://example.com/"),
             "https://example.com/next"
         ));
+    }
+
+    #[test]
+    fn load_wait_step_handles_reload_and_fast_epoch_advance() {
+        let mut seen = false;
+        assert!(!load_wait_step(&mut seen, 3, false, 3));
+        assert!(!seen);
+        assert!(!load_wait_step(&mut seen, 3, true, 3));
+        assert!(seen);
+        assert!(load_wait_step(&mut seen, 3, false, 4));
+
+        let mut fast = false;
+        assert!(load_wait_step(&mut fast, 3, false, 4));
+
+        let mut created = true;
+        assert!(!load_wait_step(&mut created, 0, true, 0));
+        assert!(load_wait_step(&mut created, 0, false, 1));
     }
 }

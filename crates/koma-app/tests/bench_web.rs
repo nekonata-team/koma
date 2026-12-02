@@ -35,6 +35,7 @@ fn web_update() {
         app.ipc(IpcCommand::Web(WebCommand::Navigate(WebNavigateArgs {
             koma_id: Some(ids[0].clone()),
             url: format!("{url}#animate"),
+            wait: false,
         })))
         .unwrap();
         app.wait_for_pages(&ids[..1], DONE_TITLE);

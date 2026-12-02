@@ -288,6 +288,9 @@ enum Web {
         /// Enable KomaAPI for the Web Koma.
         #[arg(long)]
         koma_api: bool,
+        /// Wait until the page finishes loading.
+        #[arg(long)]
+        wait: bool,
         #[command(flatten)]
         placement: CreatePlacement,
     },
@@ -296,6 +299,9 @@ enum Web {
         #[command(flatten)]
         target: OptionalKoma,
         url: String,
+        /// Wait until the page finishes loading.
+        #[arg(long)]
+        wait: bool,
     },
     /// Navigate back in browsing history.
     Back {
@@ -321,6 +327,9 @@ enum Web {
         /// Disable KomaAPI for the Web Koma.
         #[arg(long)]
         no_koma_api: bool,
+        /// Wait until the page finishes loading.
+        #[arg(long)]
+        wait: bool,
     },
     Eval {
         #[command(flatten)]
@@ -632,6 +641,7 @@ impl Args {
             Command::Web(Web::New {
                 url,
                 koma_api,
+                wait,
                 placement,
             }) => IpcCommand::Web(WebCommand::New(WebNewArgs {
                 url,
@@ -639,11 +649,13 @@ impl Args {
                 placement: placement.placement.into_placement(),
                 width: placement.width,
                 focus: placement.focus,
+                wait,
             })),
-            Command::Web(Web::Navigate { target, url }) => {
+            Command::Web(Web::Navigate { target, url, wait }) => {
                 IpcCommand::Web(WebCommand::Navigate(WebNavigateArgs {
                     koma_id: target.koma,
                     url,
+                    wait,
                 }))
             }
             Command::Web(Web::Back { target }) => IpcCommand::Web(WebCommand::Back(KomaTarget {
@@ -662,6 +674,7 @@ impl Args {
                 target,
                 koma_api,
                 no_koma_api,
+                wait,
             }) => {
                 let koma_api = match (koma_api, no_koma_api) {
                     (true, _) => Some(true),
@@ -671,6 +684,7 @@ impl Args {
                 IpcCommand::Web(WebCommand::Reload(WebReloadArgs {
                     koma_id: target.koma,
                     koma_api,
+                    wait,
                 }))
             }
             Command::Web(Web::Eval { target, expr }) => {
@@ -897,10 +911,18 @@ mod tests {
                 })),
             ),
             (
-                &["web", "navigate", "https://example.com", "--koma", "k1"],
+                &[
+                    "web",
+                    "navigate",
+                    "https://example.com",
+                    "--koma",
+                    "k1",
+                    "--wait",
+                ],
                 IpcCommand::Web(WebCommand::Navigate(WebNavigateArgs {
                     koma_id: Some("k1".into()),
                     url: "https://example.com".into(),
+                    wait: true,
                 })),
             ),
             (
@@ -945,6 +967,7 @@ mod tests {
                     "--width",
                     "900",
                     "--focus",
+                    "--wait",
                 ],
                 IpcCommand::Web(WebCommand::New(WebNewArgs {
                     url: "https://example.com".into(),
@@ -952,6 +975,7 @@ mod tests {
                     placement: Some(KomaPlacement::EndOf("s2".into())),
                     width: Some(900.0),
                     focus: true,
+                    wait: true,
                 })),
             ),
             (

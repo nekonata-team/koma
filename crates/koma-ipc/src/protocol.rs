@@ -32,12 +32,14 @@ pub struct WebNewArgs {
     pub placement: Option<KomaPlacement>,
     pub width: Option<f64>,
     pub focus: bool,
+    pub wait: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
 pub struct WebNavigateArgs {
     pub koma_id: Option<String>,
     pub url: String,
+    pub wait: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
@@ -51,6 +53,7 @@ pub struct WebSnapshotArgs {
 pub struct WebReloadArgs {
     pub koma_id: Option<String>,
     pub koma_api: Option<bool>,
+    pub wait: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
@@ -533,14 +536,17 @@ mod tests {
                 placement: Some(KomaPlacement::EndOf("s-2".into())),
                 width: Some(800.0),
                 focus: true,
+                wait: true,
             })),
             IpcCommand::Web(WebCommand::Navigate(WebNavigateArgs {
                 koma_id: None,
                 url: "https://example.com".into(),
+                wait: false,
             })),
             IpcCommand::Web(WebCommand::Navigate(WebNavigateArgs {
                 koma_id: Some("k-1".into()),
                 url: "https://example.com".into(),
+                wait: true,
             })),
             IpcCommand::Web(WebCommand::Back(KomaTarget::default())),
             IpcCommand::Web(WebCommand::Back(KomaTarget {
@@ -552,10 +558,12 @@ mod tests {
             IpcCommand::Web(WebCommand::Reload(WebReloadArgs {
                 koma_id: None,
                 koma_api: None,
+                wait: false,
             })),
             IpcCommand::Web(WebCommand::Reload(WebReloadArgs {
                 koma_id: Some("k-1".into()),
                 koma_api: Some(true),
+                wait: true,
             })),
             IpcCommand::Web(WebCommand::Eval(WebEvalArgs {
                 koma_id: None,

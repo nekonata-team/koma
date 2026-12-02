@@ -17,6 +17,7 @@ description: >
 
 ## Web Koma
 
+- **読み込み完了の待機**: `koma web new` / `navigate` / `reload` に `--wait` を付けると、ページ読み込み完了まで待ってから返る（最大 8 秒）。
 - **観測の使い分け**: 本文の Markdown は `koma web read`（`--within <selector|ref>` で範囲限定）、プレーンテキストや API 応答は `koma web text`、操作対象と `@eN` 参照の取得は `koma web snapshot` を使う。
 - **JS 評価**: `koma web eval <expr>` で JavaScript 式を評価する。
 - **待機・複数ステップ操作**: 条件待機や Playwright 操作には `koma web script <file|->` を使う（Node.js 20+ が必要。`playwright-core` 1.60+ は初回実行時にキャッシュへ自動導入される）。

@@ -317,6 +317,7 @@ impl App {
                 placement,
                 width,
                 focus,
+                wait,
             }) => {
                 let result = (|| {
                     let home_dir = home_dir_string();
@@ -352,16 +353,32 @@ impl App {
                             .set_koma_api_enabled(cx, &koma.id, true);
                         self.save_state(cx);
                     }
-                    Ok(IpcPayload::WebKoma(WebKomaData {
-                        koma_id: koma.id.into_string(),
-                        url: Some(url),
-                    }))
+                    Ok((koma.id, url))
                 })();
-                send_result(reply, result);
+                match result {
+                    Ok((koma_id, url)) if wait => {
+                        self.web_runtime().borrow_mut().wait_for_load_for_ipc(
+                            cx,
+                            koma_id,
+                            Some(url),
+                            false,
+                            reply,
+                        );
+                    }
+                    Ok((koma_id, url)) => send_result(
+                        reply,
+                        Ok(IpcPayload::WebKoma(WebKomaData {
+                            koma_id: koma_id.into_string(),
+                            url: Some(url),
+                        })),
+                    ),
+                    Err(err) => send_result(reply, Err(err)),
+                }
             }
             WebCommand::Navigate(WebNavigateArgs {
                 koma_id,
                 url: raw_url,
+                wait,
             }) => {
                 let result = (|| {
                     let koma_id = self.resolve_web_koma(koma_id, caller)?;
@@ -377,12 +394,27 @@ impl App {
                     self.state
                         .update_koma_url(&koma_id, url.clone(), Some(label));
                     self.sync_after_mutation(cx, false);
-                    Ok(IpcPayload::WebKoma(WebKomaData {
-                        koma_id: koma_id.into_string(),
-                        url: Some(url),
-                    }))
+                    Ok((koma_id, url))
                 })();
-                send_result(reply, result);
+                match result {
+                    Ok((koma_id, url)) if wait => {
+                        self.web_runtime().borrow_mut().wait_for_load_for_ipc(
+                            cx,
+                            koma_id,
+                            Some(url),
+                            false,
+                            reply,
+                        );
+                    }
+                    Ok((koma_id, url)) => send_result(
+                        reply,
+                        Ok(IpcPayload::WebKoma(WebKomaData {
+                            koma_id: koma_id.into_string(),
+                            url: Some(url),
+                        })),
+                    ),
+                    Err(err) => send_result(reply, Err(err)),
+                }
             }
             WebCommand::Back(KomaTarget { koma_id }) => {
                 let result = self.resolve_web_koma(koma_id, caller).and_then(|koma_id| {
@@ -406,7 +438,11 @@ impl App {
                 });
                 send_result(reply, result);
             }
-            WebCommand::Reload(WebReloadArgs { koma_id, koma_api }) => {
+            WebCommand::Reload(WebReloadArgs {
+                koma_id,
+                koma_api,
+                wait,
+            }) => {
                 let result = (|| {
                     let koma_id = self.resolve_web_koma(koma_id, caller)?;
                     if let Some(enable) = koma_api {
@@ -418,12 +454,25 @@ impl App {
                             .set_koma_api_enabled(cx, &koma_id, enable);
                         self.save_state(cx);
                     }
-                    self.web_runtime().borrow_mut().reload(cx, &koma_id);
-                    Ok(IpcPayload::KomaId {
-                        koma_id: koma_id.into_string(),
-                    })
+                    if !self.web_runtime().borrow_mut().reload(cx, &koma_id) {
+                        return Err(format!("Web view not open: {koma_id}"));
+                    }
+                    Ok(koma_id)
                 })();
-                send_result(reply, result);
+                match result {
+                    Ok(koma_id) if wait => {
+                        self.web_runtime()
+                            .borrow_mut()
+                            .wait_for_load_for_ipc(cx, koma_id, None, true, reply);
+                    }
+                    Ok(koma_id) => send_result(
+                        reply,
+                        Ok(IpcPayload::KomaId {
+                            koma_id: koma_id.into_string(),
+                        }),
+                    ),
+                    Err(err) => send_result(reply, Err(err)),
+                }
             }
             WebCommand::Read(WebReadArgs { koma_id, within }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
