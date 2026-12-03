@@ -542,6 +542,10 @@ impl App {
 
     pub(super) fn sync_after_mutation(&mut self, cx: &mut Cx, reveal_focused: bool) {
         self.save_state(cx);
+        self.sync_workspace_ui(cx, reveal_focused);
+    }
+
+    fn sync_workspace_ui(&mut self, cx: &mut Cx, reveal_focused: bool) {
         self.sync_strip(cx, reveal_focused);
         self.sync_sheet_line_menu(cx);
         self.render_drawer_overlay(cx);

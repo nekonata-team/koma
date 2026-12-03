@@ -200,19 +200,23 @@ impl App {
                 koma_id,
                 enter_content_input,
             } => {
-                let mut changed = self.state.focus_koma_by_id(&koma_id);
-                if enter_content_input && self.state.mode != InputMode::ContentInput {
+                let focus_changed = self.state.focus_koma_by_id(&koma_id);
+                let mode_changed =
+                    enter_content_input && self.state.mode != InputMode::ContentInput;
+                if mode_changed {
                     self.state.mode = InputMode::ContentInput;
-                    changed = true;
                 }
-                if changed {
+                if focus_changed {
                     self.sync_after_mutation(cx, false);
+                } else if mode_changed {
+                    self.sync_workspace_ui(cx, false);
                 }
             }
             SheetStripAction::EnterOverviewTarget { sheet_idx, koma_id } => {
-                let _ = self.state.switch_sheet(sheet_idx);
-                if let Some(id) = koma_id {
-                    let _ = self.state.focus_koma_by_id(&id);
+                let sheet_changed = self.state.switch_sheet(sheet_idx);
+                let focus_changed = koma_id.is_some_and(|id| self.state.focus_koma_by_id(&id));
+                if sheet_changed || focus_changed {
+                    self.save_state(cx);
                 }
                 self.set_mode(cx, InputMode::ContentInput, true);
             }

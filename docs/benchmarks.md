@@ -20,7 +20,7 @@
 
 ## モード切り替え時の状態保存
 
-端末8個を含む Workspace で Overview を64回切り替え、同期保存の回数と経過時間を測る。
+端末8個を含む Workspace で Overview と KomaMode をそれぞれ64回切り替え、同期保存の回数と経過時間を測る。
 
 `just bench::state-save`
 

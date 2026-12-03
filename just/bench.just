@@ -19,7 +19,7 @@ terminal-output:
 web-update: _browser-host
     cargo test -p koma-app --test bench_web --release --features bench --locked --offline -- --ignored --nocapture
 
-# Overview 切り替え時の同期保存を計測する
+# Overview と KomaMode の切り替え時の同期保存を計測する
 [no-cd]
 [macos]
 [linux]

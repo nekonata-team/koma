@@ -1,7 +1,8 @@
-//! Measures synchronous workspace saves during Overview mode toggles.
+//! Measures synchronous workspace saves during mode toggles.
 #![cfg(unix)]
 
 use koma_ipc::protocol::{IpcCommand, IpcPayload, SheetCommand};
+use makepad_studio_protocol::{KeyCode, KeyEvent, KeyModifiers, StudioToApp};
 
 #[path = "support/bench.rs"]
 mod bench;
@@ -19,32 +20,46 @@ fn state_save() {
         let state = workspace_with_terminals(8);
         koma_app::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
     });
-    toggle_overview(&app, 4);
-
-    app.start_measurement("save");
-    toggle_overview(&app, 64);
-    let samples = app.finish_measurement();
-    let saves: u64 = samples.entries.iter().map(|&(_, saved)| saved).sum();
-    assert_eq!(saves as usize, samples.entries.len(), "a save failed");
-
-    print_save_summary(saves, samples.entries);
-}
-
-fn toggle_overview(app: &TestApp, times: usize) {
-    for _ in 0..times {
+    measure_toggles(&app, "overview", |app, _| {
         assert_eq!(
             app.ipc(IpcCommand::Sheet(SheetCommand::OverviewToggle))
                 .unwrap(),
             IpcPayload::Ack
         );
         app.tick();
-    }
+    });
+    measure_toggles(&app, "koma-mode", |app, index| {
+        let key = KeyEvent {
+            key_code: KeyCode::Comma,
+            modifiers: KeyModifiers {
+                control: true,
+                ..Default::default()
+            },
+            time: f64::from(index + 1),
+            ..Default::default()
+        };
+        app.send_batch(vec![StudioToApp::KeyDown(key), StudioToApp::KeyUp(key)]);
+        app.tick();
+    });
 }
 
-fn print_save_summary(saves: u64, samples: Vec<(u64, u64)>) {
-    print!("state-save toggles=64 saves={saves}");
+fn measure_toggles(app: &TestApp, mode: &str, toggle: impl Fn(&TestApp, u32)) {
+    const WARMUP: u32 = 4;
+    const TOGGLES: u32 = 64;
+    for index in 0..WARMUP {
+        toggle(app, index);
+    }
+    app.start_measurement("save");
+    for index in WARMUP..WARMUP + TOGGLES {
+        toggle(app, index);
+    }
+    let samples = app.finish_measurement();
+    let saves: u64 = samples.entries.iter().map(|&(_, saved)| saved).sum();
+    assert_eq!(saves as usize, samples.entries.len(), "a save failed");
+
+    print!("state-save mode={mode} toggles={TOGGLES} saves={saves}");
     if saves > 0 {
-        let (p50, p95) = percentiles_us(samples.into_iter().map(|(ns, _)| ns));
+        let (p50, p95) = percentiles_us(samples.entries.into_iter().map(|(ns, _)| ns));
         print!(" p50_us={p50:.1} p95_us={p95:.1}");
     }
     println!();

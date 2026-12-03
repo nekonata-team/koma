@@ -114,7 +114,7 @@ impl App {
             self.sheet_menu_open = false;
         }
         self.state.mode = next;
-        self.sync_after_mutation(cx, reveal);
+        self.sync_workspace_ui(cx, reveal);
     }
 
     pub(super) fn toggle_overview(&mut self, cx: &mut Cx) {

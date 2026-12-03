@@ -162,8 +162,11 @@ impl App {
                 self.state.drawer_open = false;
                 self.state.notifications_open = false;
                 self.width_mode_open = false;
-                self.state.focus_koma_by_id(&koma_id);
+                let focus_changed = self.state.focus_koma_by_id(&koma_id);
                 self.close_prompt(cx);
+                if focus_changed {
+                    self.save_state(cx);
+                }
                 self.set_mode(cx, koma_core::model::InputMode::ContentInput, true);
                 Ok(IpcPayload::KomaId {
                     koma_id: koma_id.into_string(),

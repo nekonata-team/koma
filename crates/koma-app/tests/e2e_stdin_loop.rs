@@ -333,6 +333,11 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
     };
     assert_eq!(focused.sheet_id, sheet_id);
     assert_eq!(focused.koma.unwrap().id, koma_id);
+    let saved = koma_app::persistence::load(&app.profile_dir())
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.current_sheet().id.as_str(), sheet_id);
+    assert_eq!(saved.focused_koma().unwrap().id.as_str(), koma_id);
 
     let input = |text: &str| KomaTextArgs {
         koma_id: Some(koma_id.clone()),
