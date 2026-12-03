@@ -308,22 +308,15 @@ impl KomaPainter<'_> {
 
         if let Some(widget) = self.koma_widgets.get_mut(&slot.koma_id) {
             let walk = Walk::fill();
-            if style.is_some() {
-                widget.as_widget_mut().draw_walk_all(cx, scope, walk);
-            } else {
-                // Keep input areas and content sizes current while omitting paint.
-                match widget {
-                    KomaWidget::Terminal(_) => {
-                        if let Some(mut term) = widget.terminal_mut() {
-                            term.draw_content(cx, walk, false);
-                        }
-                    }
-                    KomaWidget::Web(_) => {
-                        if let Some(mut web) = widget.web_mut() {
-                            web.draw_content(cx, walk, false);
-                        }
-                    }
+            if matches!(widget, KomaWidget::Web(_)) {
+                if let Some(mut web) = widget.web_mut() {
+                    web.draw_in_sheet(cx, walk, style.is_some());
                 }
+            } else if style.is_some() {
+                widget.as_widget_mut().draw_walk_all(cx, scope, walk);
+            } else if let Some(mut term) = widget.terminal_mut() {
+                // Keep input areas and content sizes current while omitting paint.
+                term.draw_content(cx, walk, false);
             }
         }
 

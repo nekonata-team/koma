@@ -446,10 +446,6 @@ impl SheetStrip {
                     }
                 } else if !is_active && !is_sliding_prev {
                     self.deactivate_hidden_koma(cx, koma);
-                } else if koma.is_web() {
-                    if let Some(rt) = &self.shared_web_runtime {
-                        rt.borrow_mut().set_koma_hidden(cx, &koma.id, false);
-                    }
                 }
             }
         }

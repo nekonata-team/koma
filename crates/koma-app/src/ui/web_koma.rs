@@ -265,13 +265,19 @@ impl Widget for WebKoma {
     }
 
     fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
-        self.draw_content(cx, walk, true);
+        self.draw_content(cx, walk, true, None);
         DrawStep::done()
     }
 }
 
 impl WebKoma {
-    pub(super) fn draw_content(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool) {
+    pub(super) fn draw_in_sheet(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool) {
+        // A horizontally scrolled-out widget can still receive keyboard input.
+        let visible = paint || self.has_input_focus(cx);
+        self.draw_content(cx, walk, paint, Some(visible));
+    }
+
+    fn draw_content(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool, visible: Option<bool>) {
         let rect = cx.walk_turtle_with_area(&mut self.area, walk);
         let dpi = cx.current_dpi_factor();
         let bid = self.koma_id.as_ref();
@@ -279,8 +285,18 @@ impl WebKoma {
         let shown = bid.and_then(|bid| {
             self.with_runtime(|rt| {
                 if rect.size.x > 0.0 && rect.size.y > 0.0 {
-                    rt.ensure_koma(cx, bid, &self.initial_url, true, rect.size, dpi);
+                    rt.ensure_koma(
+                        cx,
+                        bid,
+                        &self.initial_url,
+                        visible.unwrap_or(true),
+                        rect.size,
+                        dpi,
+                    );
                     rt.set_koma_size(cx, bid, rect.size, dpi);
+                    if let Some(visible) = visible {
+                        rt.set_koma_hidden(cx, bid, !visible);
+                    }
                 }
                 if paint {
                     rt.koma_frame(bid)
