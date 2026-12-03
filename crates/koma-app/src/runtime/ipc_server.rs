@@ -1,12 +1,27 @@
-//! Background Unix Domain Socket IPC server waking the Makepad UI thread via `SignalToUI`.
+//! Background IPC server waking the Makepad UI thread via `SignalToUI`.
 
+use std::io::ErrorKind;
+#[cfg(not(unix))]
+use std::net::{SocketAddr, TcpStream as IpcStream};
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as IpcStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
 use makepad_micro_serde::*;
 use makepad_widgets::makepad_platform::thread::SignalToUI;
+#[cfg(not(unix))]
+use mio::net::TcpListener as IpcListener;
+#[cfg(unix)]
+use mio::net::UnixListener as IpcListener;
+use mio::{Events, Interest, Poll, Token, Waker};
+
+const LISTENER: Token = Token(0);
+const SHUTDOWN: Token = Token(1);
 
 pub struct PendingIpc {
     pub req: IpcRequest,
@@ -17,6 +32,8 @@ pub struct IpcServer {
     rx: mpsc::Receiver<PendingIpc>,
     socket_path: String,
     stop: Arc<AtomicBool>,
+    shutdown_waker: Waker,
+    accept_thread: Option<JoinHandle<()>>,
     _endpoint_lock: Option<std::fs::File>,
     private_marker: Option<PathBuf>,
 }
@@ -32,103 +49,89 @@ impl IpcServer {
         } else {
             None
         };
-        let (tx, rx) = mpsc::channel::<PendingIpc>();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_flag = Arc::clone(&stop);
+        let mut poll = Poll::new().map_err(|e| format!("Failed to initialize IPC polling: {e}"))?;
+        let shutdown_waker = Waker::new(poll.registry(), SHUTDOWN)
+            .map_err(|e| format!("Failed to initialize IPC wakeup: {e}"))?;
 
         #[cfg(unix)]
-        {
-            use std::os::unix::net::UnixListener;
-            use std::time::Duration;
-
+        let mut listener = {
             let _ = std::fs::remove_file(&socket_path);
-            let listener = UnixListener::bind(&socket_path)
-                .map_err(|e| format!("Failed to bind IPC socket {socket_path}: {e}"))?;
-            listener
-                .set_nonblocking(true)
-                .map_err(|e| format!("Failed to configure IPC socket: {e}"))?;
+            IpcListener::bind(&socket_path)
+                .map_err(|e| format!("Failed to bind IPC socket {socket_path}: {e}"))?
+        };
 
-            std::thread::Builder::new()
-                .name("koma-ipc-server".into())
-                .spawn(move || {
-                    while !stop_flag.load(Ordering::Relaxed) {
-                        match listener.accept() {
-                            Ok((stream, _)) => {
-                                let tx = tx.clone();
-                                std::thread::spawn(move || {
-                                    // macOS inherits nonblocking mode from the listener.
-                                    // Wait for buffer space when sending large responses.
-                                    if stream.set_nonblocking(false).is_err() {
-                                        return;
-                                    }
-                                    let timeout = Duration::from_secs(10);
-                                    let _ = stream.set_read_timeout(Some(timeout));
-                                    let _ = stream.set_write_timeout(Some(timeout));
-                                    if let Ok(cloned) = stream.try_clone() {
-                                        handle_client(cloned, stream, tx);
-                                    }
-                                });
-                            }
-                            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                                std::thread::sleep(Duration::from_millis(25));
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                })
-                .map_err(|e| format!("Failed to spawn IPC accept thread: {e}"))?;
-        }
+        #[cfg(not(unix))]
+        let mut listener = IpcListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+            .map_err(|e| format!("Failed to bind IPC TCP listener: {e}"))?;
+
+        let (tx, rx) = mpsc::channel::<PendingIpc>();
+        let mut server = Self {
+            rx,
+            socket_path,
+            stop: Arc::new(AtomicBool::new(false)),
+            shutdown_waker,
+            accept_thread: None,
+            _endpoint_lock: endpoint_lock,
+            private_marker: None,
+        };
+        poll.registry()
+            .register(&mut listener, LISTENER, Interest::READABLE)
+            .map_err(|e| format!("Failed to register IPC listener: {e}"))?;
 
         #[cfg(not(unix))]
         {
-            use std::net::TcpListener;
-            use std::time::Duration;
-
-            let listener = TcpListener::bind("127.0.0.1:0")
-                .map_err(|e| format!("Failed to bind IPC TCP listener: {e}"))?;
             let port = listener
                 .local_addr()
                 .map_err(|e| format!("Failed to inspect IPC TCP port: {e}"))?
                 .port();
-            std::fs::write(&socket_path, port.to_string())
-                .map_err(|e| format!("Failed to write IPC port file {socket_path}: {e}"))?;
-            listener
-                .set_nonblocking(true)
-                .map_err(|e| format!("Failed to configure IPC TCP listener: {e}"))?;
-
-            std::thread::Builder::new()
-                .name("koma-ipc-server".into())
-                .spawn(move || {
-                    while !stop_flag.load(Ordering::Relaxed) {
-                        match listener.accept() {
-                            Ok((stream, _)) => {
-                                let tx = tx.clone();
-                                std::thread::spawn(move || {
-                                    let timeout = Duration::from_secs(10);
-                                    let _ = stream.set_read_timeout(Some(timeout));
-                                    let _ = stream.set_write_timeout(Some(timeout));
-                                    if let Ok(cloned) = stream.try_clone() {
-                                        handle_client(cloned, stream, tx);
-                                    }
-                                });
-                            }
-                            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                                std::thread::sleep(Duration::from_millis(25));
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                })
-                .map_err(|e| format!("Failed to spawn IPC accept thread: {e}"))?;
+            std::fs::write(&server.socket_path, port.to_string()).map_err(|e| {
+                format!("Failed to write IPC port file {}: {e}", server.socket_path)
+            })?;
         }
 
-        Ok(Self {
-            rx,
-            socket_path,
-            stop,
-            _endpoint_lock: endpoint_lock,
-            private_marker: None,
-        })
+        let stop_flag = Arc::clone(&server.stop);
+        let accept_thread = std::thread::Builder::new()
+            .name("koma-ipc-server".into())
+            .spawn(move || {
+                let mut events = Events::with_capacity(2);
+                while !stop_flag.load(Ordering::Relaxed) {
+                    match poll.poll(&mut events, None) {
+                        Ok(()) => {}
+                        Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+                        Err(_) => break,
+                    }
+                    if events.iter().any(|event| event.token() == SHUTDOWN) {
+                        break;
+                    }
+                    while !stop_flag.load(Ordering::Relaxed) {
+                        let stream: IpcStream = match listener.accept() {
+                            Ok((stream, _)) => stream.into(),
+                            Err(err) => match err.kind() {
+                                ErrorKind::WouldBlock => break,
+                                ErrorKind::Interrupted | ErrorKind::ConnectionAborted => continue,
+                                _ => return,
+                            },
+                        };
+                        let tx = tx.clone();
+                        std::thread::spawn(move || {
+                            // Client workers use blocking I/O with timeouts.
+                            if stream.set_nonblocking(false).is_err() {
+                                return;
+                            }
+                            let timeout = Duration::from_secs(10);
+                            let _ = stream.set_read_timeout(Some(timeout));
+                            let _ = stream.set_write_timeout(Some(timeout));
+                            if let Ok(cloned) = stream.try_clone() {
+                                handle_client(cloned, stream, tx);
+                            }
+                        });
+                    }
+                }
+            })
+            .map_err(|e| format!("Failed to spawn IPC accept thread: {e}"))?;
+
+        server.accept_thread = Some(accept_thread);
+        Ok(server)
     }
 
     pub fn publish_private_endpoint(&mut self, id: &str) -> Result<(), String> {
@@ -156,7 +159,6 @@ fn handle_client<R: std::io::Read, W: std::io::Write>(
     tx: mpsc::Sender<PendingIpc>,
 ) {
     use std::io::{BufRead, BufReader};
-    use std::time::Duration;
 
     let mut line = String::new();
     let resp = match BufReader::new(reader).read_line(&mut line) {
@@ -191,7 +193,12 @@ fn handle_client<R: std::io::Read, W: std::io::Write>(
 
 impl Drop for IpcServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.accept_thread.take() {
+            self.stop.store(true, Ordering::Relaxed);
+            if self.shutdown_waker.wake().is_ok() {
+                let _ = thread.join();
+            }
+        }
         if let Some(marker) = &self.private_marker {
             let _ = std::fs::remove_file(marker);
         }
@@ -199,22 +206,55 @@ impl Drop for IpcServer {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use koma_ipc::protocol::{IpcCommand, IpcPayload, WebCommand, WebReadArgs, WebReadData};
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-    use std::time::{Duration, Instant};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::Shutdown;
+    use std::time::Instant;
 
-    #[test]
-    fn ipc_sends_complete_large_web_read() {
-        let socket = std::env::temp_dir().join(format!("koma-ipc-{}.sock", std::process::id()));
-        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
-        let mut client = UnixStream::connect(socket).unwrap();
+    fn test_socket(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("koma-ipc-{name}-{}.sock", std::process::id()))
+    }
+
+    fn connect(socket: &Path) -> IpcStream {
+        #[cfg(unix)]
+        let client = IpcStream::connect(socket).unwrap();
+        #[cfg(not(unix))]
+        let client = {
+            let port: u16 = std::fs::read_to_string(socket).unwrap().parse().unwrap();
+            IpcStream::connect(SocketAddr::from(([127, 0, 0, 1], port))).unwrap()
+        };
         client
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
+        client
+    }
+
+    #[test]
+    fn ipc_drop_stops_idle_listener() {
+        let socket = test_socket("drop");
+        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
+        let mut client = connect(&socket);
+        client.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(client.read(&mut [0]).unwrap(), 0);
+
+        let stop = Arc::clone(&server.stop);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            drop(server);
+            tx.send(Arc::strong_count(&stop)).unwrap();
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 1);
+        assert!(!socket.exists());
+    }
+
+    #[test]
+    fn ipc_sends_complete_large_web_read() {
+        let socket = test_socket("large");
+        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
+        let mut client = connect(&socket);
 
         let request = IpcRequest::new(IpcCommand::Web(WebCommand::Read(WebReadArgs {
             koma_id: Some("web-1".into()),
