@@ -37,6 +37,24 @@ script_mod! {
     use mod.prelude.widgets_internal.*
     use mod.widgets.*
 
+    set_type_default() do #(DrawKomaFrame::script_shader(vm)) {
+        ..mod.draw.DrawQuad
+        border_color: #0000
+        bg_color: #0000
+        border_radius: 0.0
+        border_size: 2.0
+        pixel: fn() {
+            // Sdf2d.box uses 2*r as the visual corner radius.
+            let sdf = Sdf2d.viewport(self.pos * self.rect_size)
+            sdf.box(0.0, 0.0, self.rect_size.x, self.rect_size.y, self.border_radius * 0.5)
+            let outer_a = 1.0 - smoothstep(-0.5, 0.5, sdf.dist)
+            let inner_a = 1.0 - smoothstep(-0.5, 0.5, sdf.dist + self.border_size)
+            let b = vec4(self.border_color.rgb * self.border_color.a, self.border_color.a)
+            let bg = vec4(self.bg_color.rgb * self.bg_color.a, self.bg_color.a)
+            return b * clamp(outer_a - inner_a, 0.0, 1.0) + bg * (1.0 - outer_a)
+        }
+    }
+
     mod.widgets.SheetStripBase = #(SheetStrip::register_widget(vm))
     mod.widgets.SheetStrip = set_type_default() do mod.widgets.SheetStripBase{
         width: Fill
@@ -192,6 +210,21 @@ impl StripThemeColors {
     }
 }
 
+#[derive(Script, ScriptHook)]
+#[repr(C)]
+struct DrawKomaFrame {
+    #[deref]
+    draw_super: DrawQuad,
+    #[live]
+    border_color: Vec4f,
+    #[live]
+    bg_color: Vec4f,
+    #[live]
+    border_radius: f32,
+    #[live]
+    border_size: f32,
+}
+
 #[derive(Clone, Copy)]
 struct CardStyle {
     focused: bool,
@@ -204,7 +237,10 @@ struct CardDrawer<'a> {
     theme_colors: StripThemeColors,
     accent_color: Vec4f,
     koma_gap: f64,
+    koma_radius: f64,
+    strip_bg: Vec4f,
     draw_border: &'a mut DrawColor,
+    draw_koma_frame: &'a mut DrawKomaFrame,
     draw_header: &'a mut DrawColor,
     draw_title: &'a mut DrawText,
     koma_widgets: &'a mut HashMap<KomaId, KomaWidget>,
@@ -236,7 +272,8 @@ impl CardDrawer<'_> {
         card_walk: Walk,
         style: Option<CardStyle>,
     ) -> Rect {
-        if let Some(style) = style {
+        let radius = self.koma_radius as f32;
+        if let Some(style) = style.filter(|_| radius <= 0.0) {
             let preview = cx.peek_walk_turtle(card_walk);
             let border = if style.highlight_glow {
                 preview.add_margin(dvec2(4.0, 4.0))
@@ -290,7 +327,26 @@ impl CardDrawer<'_> {
             }
         }
 
-        cx.end_turtle()
+        let rect = cx.end_turtle();
+        if let Some(style) = style.filter(|_| radius > 0.0) {
+            // shortcut: masks corners with strip_bg, so translucent terminal backgrounds show strip_bg at the clipped corners.
+            let (frame_rect, border_radius, border_size, bg_color) = if style.highlight_glow {
+                (
+                    rect.add_margin(dvec2(4.0, 4.0)),
+                    radius + 4.0,
+                    6.0,
+                    vec4(0.0, 0.0, 0.0, 0.0),
+                )
+            } else {
+                (rect, radius, 2.0, self.strip_bg)
+            };
+            self.draw_koma_frame.border_color = style.colors.0;
+            self.draw_koma_frame.bg_color = bg_color;
+            self.draw_koma_frame.border_radius = border_radius;
+            self.draw_koma_frame.border_size = border_size;
+            self.draw_koma_frame.draw_abs(cx, frame_rect);
+        }
+        rect
     }
 
     fn draw_card_header(
@@ -421,6 +477,8 @@ pub struct SheetStrip {
     #[live]
     draw_border: DrawColor,
     #[live]
+    draw_koma_frame: DrawKomaFrame,
+    #[live]
     draw_header: DrawColor,
     #[live]
     draw_drop_bar: DrawColor,
@@ -469,6 +527,8 @@ pub struct SheetStrip {
     theme_colors: StripThemeColors,
     #[rust(STRIP_SPACING)]
     koma_gap: f64,
+    #[rust]
+    koma_radius: f64,
     #[rust]
     strip_drag: Option<StripDrag>,
     #[rust]
@@ -768,7 +828,10 @@ impl Widget for SheetStrip {
                 theme_colors: self.theme_colors,
                 accent_color: self.draw_drop_bar.color,
                 koma_gap: self.koma_gap,
+                koma_radius: self.koma_radius,
+                strip_bg: self.draw_strip_bg.color,
                 draw_border: &mut self.draw_border,
+                draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
                 koma_widgets: &mut self.koma_widgets,
@@ -852,7 +915,10 @@ impl Widget for SheetStrip {
                 theme_colors: self.theme_colors,
                 accent_color: self.draw_drop_bar.color,
                 koma_gap: self.koma_gap,
+                koma_radius: self.koma_radius,
+                strip_bg: self.draw_strip_bg.color,
                 draw_border: &mut self.draw_border,
+                draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
                 koma_widgets: &mut self.koma_widgets,

@@ -318,6 +318,10 @@ impl SheetStrip {
         self.refresh_slot_widths(viewport_w);
     }
 
+    pub fn set_koma_radius(&mut self, radius: f64) {
+        self.koma_radius = radius.max(0.0);
+    }
+
     pub fn sync_sheet_view(
         &mut self,
         cx: &mut Cx,

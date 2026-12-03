@@ -134,6 +134,8 @@ pub struct Config {
     pub width_step: f64,
     /// Horizontal gap in logical pixels between adjacent komas.
     pub koma_gap: f64,
+    /// Corner radius in logical pixels for komas.
+    pub koma_radius: f64,
     pub center_focused: CenterFocused,
     pub aliases: BTreeMap<String, String>,
     pub sheet_presets: Vec<SheetPresetConfig>,
@@ -150,6 +152,7 @@ impl Default for Config {
             width_presets: DEFAULT_WIDTH_PRESETS.to_vec(),
             width_step: KOMA_WIDTH_STEP,
             koma_gap: 10.0,
+            koma_radius: 0.0,
             center_focused: CenterFocused::default(),
             aliases: BTreeMap::new(),
             sheet_presets: Vec::new(),
@@ -246,6 +249,12 @@ impl Config {
                                     .filter(|g| g.is_finite() && *g >= 0.0)
                                     .ok_or("layout.gap must be a non-negative number")?;
                                 config.koma_gap = gap;
+                            }
+                            "radius" => {
+                                let radius = parse_number(val)
+                                    .filter(|r| r.is_finite() && *r >= 0.0)
+                                    .ok_or("layout.radius must be a non-negative number")?;
+                                config.koma_radius = radius;
                             }
                             "center_focused" => {
                                 let raw = val
@@ -499,12 +508,13 @@ mod tests {
     fn parses_layout_and_falls_back_to_defaults() {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         let config = Config::parse(
-            "[layout]\nwidth_presets = [0.5, 1]\nwidth_step = 40\ngap = 16\ncenter_focused = \"on-overflow\"",
+            "[layout]\nwidth_presets = [0.5, 1]\nwidth_step = 40\ngap = 16\nradius = 8\ncenter_focused = \"on-overflow\"",
         )
         .unwrap();
         assert_eq!(config.width_presets, vec![0.5, 1.0]);
         assert_eq!(config.width_step, 40.0);
         assert_eq!(config.koma_gap, 16.0);
+        assert_eq!(config.koma_radius, 8.0);
         assert_eq!(config.center_focused, CenterFocused::OnOverflow);
         assert!(Config::parse("[layout]\ncenter_focused = \"maybe\"").is_err());
     }
@@ -515,6 +525,7 @@ mod tests {
         assert!(Config::parse("[layout]\nwidth_presets = [1.5]").is_err());
         assert!(Config::parse("[layout]\nwidth_step = -1").is_err());
         assert!(Config::parse("[layout]\ngap = -2").is_err());
+        assert!(Config::parse("[layout]\nradius = -1").is_err());
         assert!(Config::parse("not toml =").is_err());
     }
 
@@ -704,6 +715,7 @@ accent = "#112233cc"
         assert!(Config::parse("[layout]\nwidth_step = inf").is_err());
         assert!(Config::parse("[layout]\nwidth_step = nan").is_err());
         assert!(Config::parse("[layout]\ngap = inf").is_err());
+        assert!(Config::parse("[layout]\nradius = inf").is_err());
         assert!(Config::parse("[layout]\nwidth_presets = [nan]").is_err());
         assert!(Config::parse("[scale]\nweb = inf").is_err());
     }

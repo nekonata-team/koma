@@ -302,6 +302,7 @@ impl App {
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);
+            strip.set_koma_radius(self.config.koma_radius);
         });
         {
             let mut rt = web_runtime.borrow_mut();
@@ -371,6 +372,7 @@ impl App {
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);
+            strip.set_koma_radius(self.config.koma_radius);
         });
         self.apply_theme(cx);
         if let Some(first_err) = diagnostics.into_iter().next() {

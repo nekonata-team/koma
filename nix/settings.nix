@@ -21,6 +21,7 @@ in
       (types.addCheck types.number (n: n > 0 && n <= 1))) "Width presets as fractions of the available width.";
     width_step = optional (types.addCheck types.number (n: n > 0)) "Resize increment in logical pixels.";
     gap = optional (types.addCheck types.number (n: n >= 0)) "Gap between panels in logical pixels.";
+    radius = optional (types.addCheck types.number (n: n >= 0)) "Corner radius of komas in logical pixels.";
     center_focused = optional (types.enum [ "never" "always" "on-overflow" "on_overflow" ]) "When to center the focused panel.";
   } "Panel layout.";
 
