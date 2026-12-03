@@ -5,8 +5,8 @@ use makepad_widgets::makepad_draw::DrawList2d;
 use makepad_widgets::*;
 
 use super::{
-    CardDrawer, CardStyle, SheetStrip, SheetStripAction, DEFAULT_OVERVIEW_SCALE, DRAG_THRESHOLD_PX,
-    OVERVIEW_RENDER_EPS,
+    KomaPainter, KomaStyle, SheetStrip, SheetStripAction, DEFAULT_OVERVIEW_SCALE,
+    DRAG_THRESHOLD_PX, OVERVIEW_RENDER_EPS,
 };
 
 const SHEET_GAP: f64 = 72.0;
@@ -20,7 +20,7 @@ const OVERVIEW_SCALE_STEP: f64 = 0.08;
 pub(super) const OVERVIEW_SNAP_T_EPS: f64 = 0.004;
 
 #[derive(Clone, Debug)]
-struct OverviewCardHit {
+struct OverviewKomaHit {
     sheet_idx: usize,
     koma_id: KomaId,
     world_rect: Rect,
@@ -58,7 +58,7 @@ pub(super) struct OverviewState {
     pub(super) cam_y: f64,
     pub(super) cam_pan_offset: Vec2d,
     last_transform: (f64, f64, f64),
-    card_rects: Vec<OverviewCardHit>,
+    koma_rects: Vec<OverviewKomaHit>,
     sheet_rects: Vec<(usize, Rect)>,
     hovered_koma: Option<KomaId>,
     drag: Option<OverviewDrag>,
@@ -76,7 +76,7 @@ impl Default for OverviewState {
             cam_y: 0.0,
             cam_pan_offset: dvec2(0.0, 0.0),
             last_transform: (1.0, 0.0, 0.0),
-            card_rects: Vec::new(),
+            koma_rects: Vec::new(),
             sheet_rects: Vec::new(),
             hovered_koma: None,
             drag: None,
@@ -94,7 +94,7 @@ impl OverviewState {
     }
 
     pub(super) fn remove_koma(&mut self, koma_id: &KomaId) {
-        self.card_rects.retain(|c| &c.koma_id != koma_id);
+        self.koma_rects.retain(|c| &c.koma_id != koma_id);
         if self.hovered_koma.as_ref() == Some(koma_id) {
             self.hovered_koma = None;
         }
@@ -228,7 +228,7 @@ impl SheetStrip {
         let viewport = cx.walk_turtle(walk);
         self.last_viewport = viewport;
         self.draw_overview_bg.draw_abs(cx, viewport);
-        self.overview.card_rects.clear();
+        self.overview.koma_rects.clear();
         self.overview.sheet_rects.clear();
 
         if viewport.size.x <= 1.0 || viewport.size.y <= 1.0 {
@@ -269,7 +269,7 @@ impl SheetStrip {
         );
         cx.push_clip_rect(local_clip);
 
-        let card_h = (viewport.size.y - 2.0 * self.koma_gap).max(160.0);
+        let koma_h = (viewport.size.y - 2.0 * self.koma_gap).max(160.0);
         let active_drop = self
             .overview
             .drag
@@ -286,7 +286,7 @@ impl SheetStrip {
         let hover_border = header * 0.5 + accent * 0.5;
         let koma_gap = self.koma_gap;
         let active_sheet = self.active_sheet;
-        let mut drawer = CardDrawer {
+        let mut painter = KomaPainter {
             mode: self.mode,
             theme_colors: self.theme_colors,
             accent_color: accent,
@@ -328,8 +328,8 @@ impl SheetStrip {
                     pos: sheet_local_rect.pos - dvec2(4.0, 4.0),
                     size: sheet_local_rect.size + dvec2(8.0, 8.0),
                 };
-                drawer.draw_border.color = accent;
-                drawer.draw_border.draw_abs(cx, frame);
+                painter.draw_border.color = accent;
+                painter.draw_border.draw_abs(cx, frame);
             }
             self.draw_strip_bg.draw_abs(cx, sheet_local_rect);
 
@@ -358,25 +358,25 @@ impl SheetStrip {
                 {
                     continue;
                 }
-                let card_local_rect = Rect {
+                let koma_local_rect = Rect {
                     pos: dvec2(CANVAS_ORIGIN + bx, CANVAS_ORIGIN + sheet_y + koma_gap),
-                    size: dvec2(slot.width, card_h),
+                    size: dvec2(slot.width, koma_h),
                 };
-                let card_clip = intersect_rect(
+                let koma_clip = intersect_rect(
                     local_clip,
                     Rect {
-                        pos: card_local_rect.pos - dvec2(5.0, 5.0),
-                        size: card_local_rect.size + dvec2(10.0, 10.0),
+                        pos: koma_local_rect.pos - dvec2(5.0, 5.0),
+                        size: koma_local_rect.size + dvec2(10.0, 10.0),
                     },
                 );
-                if card_clip.size.x > 0.0 && card_clip.size.y > 0.0 {
-                    cx.push_clip_rect(card_clip);
-                    let card_walk =
-                        Walk::fixed(slot.width, card_h).with_abs_pos(card_local_rect.pos);
+                if koma_clip.size.x > 0.0 && koma_clip.size.y > 0.0 {
+                    cx.push_clip_rect(koma_clip);
+                    let koma_walk =
+                        Walk::fixed(slot.width, koma_h).with_abs_pos(koma_local_rect.pos);
                     let is_hovered = hovered_id == Some(&slot.koma_id);
                     let is_selected = is_active_sheet && slot.focused;
                     let colors = if self.mode != InputMode::Overview {
-                        drawer.slot_colors(is_selected)
+                        painter.slot_colors(is_selected)
                     } else if is_selected {
                         (accent, selected_header)
                     } else if is_hovered {
@@ -384,12 +384,12 @@ impl SheetStrip {
                     } else {
                         (border, header)
                     };
-                    let _ = drawer.draw_card(
+                    let _ = painter.draw_koma(
                         cx,
                         scope,
                         slot,
-                        card_walk,
-                        Some(CardStyle {
+                        koma_walk,
+                        Some(KomaStyle {
                             focused: is_selected,
                             highlight_glow: overview_t > 0.05 && (is_selected || is_hovered),
                             colors,
@@ -400,12 +400,12 @@ impl SheetStrip {
                     }
                     cx.pop_clip_rect();
                 }
-                self.overview.card_rects.push(OverviewCardHit {
+                self.overview.koma_rects.push(OverviewKomaHit {
                     sheet_idx,
                     koma_id: slot.koma_id.clone(),
                     world_rect: Rect {
                         pos: dvec2(bx, sheet_y + koma_gap),
-                        size: dvec2(slot.width, card_h),
+                        size: dvec2(slot.width, koma_h),
                     },
                 });
             }
@@ -418,7 +418,7 @@ impl SheetStrip {
                             CANVAS_ORIGIN + gap_x - 3.0,
                             CANVAS_ORIGIN + sheet_y + koma_gap - 6.0,
                         ),
-                        size: dvec2(6.0, card_h + 12.0),
+                        size: dvec2(6.0, koma_h + 12.0),
                     };
                     self.draw_drop_bar.draw_abs(cx, bar_rect);
                 }
@@ -494,7 +494,7 @@ impl SheetStrip {
                     let world = self.screen_to_world(me.abs);
                     let next_hover = self
                         .overview
-                        .card_rects
+                        .koma_rects
                         .iter()
                         .find(|c| c.world_rect.contains(world))
                         .map(|c| c.koma_id.clone());
@@ -517,15 +517,15 @@ impl SheetStrip {
                     });
                     return;
                 }
-                if let Some(card) = self
+                if let Some(koma) = self
                     .overview
-                    .card_rects
+                    .koma_rects
                     .iter()
                     .find(|c| c.world_rect.contains(world))
                 {
                     self.overview.drag = Some(OverviewDrag {
-                        koma_id: card.koma_id.clone(),
-                        origin_sheet: card.sheet_idx,
+                        koma_id: koma.koma_id.clone(),
+                        origin_sheet: koma.sheet_idx,
                         start_abs: me.abs,
                         active: false,
                         drop_target: None,
@@ -565,7 +565,7 @@ impl SheetStrip {
                     let world = self.screen_to_world(me.abs);
                     if let Some(hit) = self
                         .overview
-                        .card_rects
+                        .koma_rects
                         .iter()
                         .find(|c| c.world_rect.contains(world))
                     {

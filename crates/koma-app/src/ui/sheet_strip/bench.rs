@@ -38,10 +38,10 @@ impl SheetDrawMetrics {
         &mut self,
         (start, drawn): (Instant, usize),
         viewport: Rect,
-        cards: &[(KomaId, Rect)],
+        komas: &[(KomaId, Rect)],
     ) -> bool {
         let elapsed_ns = start.elapsed().as_nanos();
-        let visible = cards
+        let visible = komas
             .iter()
             .filter(|(_, rect)| viewport.intersects(*rect))
             .count();

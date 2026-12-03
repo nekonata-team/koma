@@ -432,7 +432,7 @@ fn sheet_scroll_preserves_focus_and_drag_indices() {
     ]);
     app.wait_for_text(Some(&ids[0]), "FOCUS-AFTER-SCROLL");
 
-    // The last card is now on the right. Drop it before the third card.
+    // The last koma is now on the right. Drop it before the third koma.
     let y = 18.0;
     app.send_batch(vec![
         StudioToApp::MouseDown(RemoteMouseDown {
@@ -457,7 +457,7 @@ fn sheet_scroll_preserves_focus_and_drag_indices() {
         }),
         StudioToApp::Tick,
     ]);
-    app.wait_until(Duration::from_secs(5), "drag did not reorder cards", || {
+    app.wait_until(Duration::from_secs(5), "drag did not reorder komas", || {
         matches!(
             app.ipc(IpcCommand::Koma(KomaCommand::List(KomaListArgs { sheet_id: None }))),
             Ok(IpcPayload::KomaList { komas, .. })

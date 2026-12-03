@@ -226,13 +226,13 @@ struct DrawKomaFrame {
 }
 
 #[derive(Clone, Copy)]
-struct CardStyle {
+struct KomaStyle {
     focused: bool,
     highlight_glow: bool,
     colors: (Vec4f, Vec4f),
 }
 
-struct CardDrawer<'a> {
+struct KomaPainter<'a> {
     mode: InputMode,
     theme_colors: StripThemeColors,
     accent_color: Vec4f,
@@ -246,7 +246,7 @@ struct CardDrawer<'a> {
     koma_widgets: &'a mut HashMap<KomaId, KomaWidget>,
 }
 
-impl CardDrawer<'_> {
+impl KomaPainter<'_> {
     fn slot_colors(&self, focused: bool) -> (Vec4f, Vec4f) {
         let t = &self.theme_colors;
         if !focused {
@@ -264,17 +264,17 @@ impl CardDrawer<'_> {
         }
     }
 
-    fn draw_card(
+    fn draw_koma(
         &mut self,
         cx: &mut Cx2d,
         scope: &mut Scope,
         slot: &KomaSlot,
-        card_walk: Walk,
-        style: Option<CardStyle>,
+        koma_walk: Walk,
+        style: Option<KomaStyle>,
     ) -> Rect {
         let radius = self.koma_radius as f32;
         if let Some(style) = style.filter(|_| radius <= 0.0) {
-            let preview = cx.peek_walk_turtle(card_walk);
+            let preview = cx.peek_walk_turtle(koma_walk);
             let border = if style.highlight_glow {
                 preview.add_margin(dvec2(4.0, 4.0))
             } else {
@@ -285,7 +285,7 @@ impl CardDrawer<'_> {
         }
 
         cx.begin_turtle(
-            card_walk,
+            koma_walk,
             Layout {
                 flow: Flow::Down,
                 padding: Inset {
@@ -301,7 +301,7 @@ impl CardDrawer<'_> {
 
         let header_walk = Walk::new(Size::fill(), Size::Fixed(HEADER_HEIGHT));
         if let Some(style) = style {
-            self.draw_card_header(cx, slot, header_walk, style);
+            self.draw_koma_header(cx, slot, header_walk, style);
         } else {
             cx.walk_turtle(header_walk);
         }
@@ -349,12 +349,12 @@ impl CardDrawer<'_> {
         rect
     }
 
-    fn draw_card_header(
+    fn draw_koma_header(
         &mut self,
         cx: &mut Cx2d,
         slot: &KomaSlot,
         header_walk: Walk,
-        style: CardStyle,
+        style: KomaStyle,
     ) {
         let header_rect = cx.peek_walk_turtle(header_walk);
         self.draw_header.color = style.colors.1;
@@ -412,7 +412,7 @@ impl CardDrawer<'_> {
         slots: &[KomaSlot],
         origin: Vec2d,
         row_height: f64,
-        mut card_rects: Option<&mut Vec<(KomaId, Rect)>>,
+        mut koma_rects: Option<&mut Vec<(KomaId, Rect)>>,
     ) {
         cx.begin_turtle(
             Walk::new(Size::fit(), Size::Fixed(row_height)).with_abs_pos(origin),
@@ -434,19 +434,19 @@ impl CardDrawer<'_> {
             );
         } else {
             for slot in slots {
-                let card_walk = Walk::new(Size::Fixed(slot.width), Size::Fixed(row_height));
-                let drawn_rect = self.draw_card(
+                let koma_walk = Walk::new(Size::Fixed(slot.width), Size::Fixed(row_height));
+                let drawn_rect = self.draw_koma(
                     cx,
                     scope,
                     slot,
-                    card_walk,
-                    Some(CardStyle {
+                    koma_walk,
+                    Some(KomaStyle {
                         focused: slot.focused,
                         highlight_glow: false,
                         colors: self.slot_colors(slot.focused),
                     }),
                 );
-                if let Some(rects) = card_rects.as_deref_mut() {
+                if let Some(rects) = koma_rects.as_deref_mut() {
                     rects.push((slot.koma_id.clone(), drawn_rect));
                 }
             }
@@ -505,7 +505,7 @@ pub struct SheetStrip {
     #[rust]
     sheet_scroll_x: HashMap<SheetId, f64>,
     #[rust]
-    card_rects: Vec<(KomaId, Rect)>,
+    koma_rects: Vec<(KomaId, Rect)>,
     #[cfg(feature = "bench")]
     #[rust(SheetDrawMetrics::from_env())]
     draw_metrics: Option<SheetDrawMetrics>,
@@ -807,7 +807,7 @@ impl Widget for SheetStrip {
             }
         }
 
-        self.card_rects.clear();
+        self.koma_rects.clear();
         if let Some(slide) = &self.anim.sheet_slide {
             let prev_scroll_x = slide.prev_scroll_x;
             let offset_y = slide.offset_y;
@@ -823,7 +823,7 @@ impl Widget for SheetStrip {
                 .map_or(&[][..], |d| d.komas.as_slice());
             let cur_scroll_x = self.scroll_bars.get_scroll_pos().x;
             let row_h = (outer_rect.size.y - 2.0 * self.koma_gap).max(40.0);
-            let mut drawer = CardDrawer {
+            let mut painter = KomaPainter {
                 mode: self.mode,
                 theme_colors: self.theme_colors,
                 accent_color: self.draw_drop_bar.color,
@@ -847,7 +847,7 @@ impl Widget for SheetStrip {
             );
             let prev_y =
                 outer_rect.pos.y + self.koma_gap + offset_y - direction * outer_rect.size.y;
-            drawer.draw_sheet_row_at(
+            painter.draw_sheet_row_at(
                 cx,
                 scope,
                 prev_slots,
@@ -856,13 +856,13 @@ impl Widget for SheetStrip {
                 None,
             );
             let cur_y = outer_rect.pos.y + self.koma_gap + offset_y;
-            drawer.draw_sheet_row_at(
+            painter.draw_sheet_row_at(
                 cx,
                 scope,
                 cur_slots,
                 dvec2(outer_rect.pos.x + self.koma_gap - cur_scroll_x, cur_y),
                 row_h,
-                Some(&mut self.card_rects),
+                Some(&mut self.koma_rects),
             );
             cx.end_turtle();
             return DrawStep::done();
@@ -910,7 +910,7 @@ impl Widget for SheetStrip {
             );
             self.draw_title.color = color;
         } else {
-            let mut drawer = CardDrawer {
+            let mut painter = KomaPainter {
                 mode: self.mode,
                 theme_colors: self.theme_colors,
                 accent_color: self.draw_drop_bar.color,
@@ -926,27 +926,27 @@ impl Widget for SheetStrip {
             for slot in slots {
                 let gap = self.anim.close_gap_width(&slot.koma_id);
                 let offset = self.anim.reorder_offset(&slot.koma_id);
-                let mut card_walk =
+                let mut koma_walk =
                     Walk::new(Size::Fixed(slot.width), Size::fill()).with_margin_left(gap + offset);
                 // Translate the Koma without changing the row's scroll extent.
-                card_walk.margin.right = -offset;
-                let visible = outer_rect.intersects(cx.peek_walk_turtle(card_walk));
+                koma_walk.margin.right = -offset;
+                let visible = outer_rect.intersects(cx.peek_walk_turtle(koma_walk));
                 #[cfg(feature = "bench")]
                 if let Some((_, drawn)) = &mut sample {
                     *drawn += usize::from(visible);
                 }
-                let drawn_rect = drawer.draw_card(
+                let drawn_rect = painter.draw_koma(
                     cx,
                     scope,
                     slot,
-                    card_walk,
-                    visible.then(|| CardStyle {
+                    koma_walk,
+                    visible.then(|| KomaStyle {
                         focused: slot.focused,
                         highlight_glow: false,
-                        colors: drawer.slot_colors(slot.focused),
+                        colors: painter.slot_colors(slot.focused),
                     }),
                 );
-                self.card_rects.push((slot.koma_id.clone(), drawn_rect));
+                self.koma_rects.push((slot.koma_id.clone(), drawn_rect));
             }
             let trailing = self
                 .anim
@@ -960,7 +960,7 @@ impl Widget for SheetStrip {
         #[cfg(feature = "bench")]
         if sample
             .zip(self.draw_metrics.as_mut())
-            .is_some_and(|(sample, metrics)| metrics.record(sample, outer_rect, &self.card_rects))
+            .is_some_and(|(sample, metrics)| metrics.record(sample, outer_rect, &self.koma_rects))
         {
             self.draw_metrics = None;
         }

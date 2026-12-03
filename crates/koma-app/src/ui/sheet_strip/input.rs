@@ -180,13 +180,13 @@ impl SheetStrip {
                     }
                     if drag.active {
                         let index = self
-                            .card_rects
+                            .koma_rects
                             .iter()
                             .position(|(id, rect)| {
                                 let offset = self.anim.reorder_offset(id);
                                 me.abs.x < rect.pos.x - offset + rect.size.x * 0.5
                             })
-                            .unwrap_or(self.card_rects.len());
+                            .unwrap_or(self.koma_rects.len());
                         drag.drop_index = Some(index);
                         self.redraw(cx);
                         self.strip_drag = Some(drag);
@@ -216,8 +216,8 @@ impl SheetStrip {
             Event::MouseDown(me) => {
                 let strip_rect = self.draw_strip_bg.area().rect(cx);
                 if strip_rect.contains(me.abs) {
-                    if let Some((clicked_id, card_rect)) = self
-                        .card_rects
+                    if let Some((clicked_id, koma_rect)) = self
+                        .koma_rects
                         .iter()
                         .rev()
                         .find(|(_, rect)| rect.contains(me.abs))
@@ -228,7 +228,7 @@ impl SheetStrip {
                             .get(self.active_sheet)
                             .and_then(|d| d.focused_koma_id.as_ref())
                             == Some(&clicked_id);
-                        let in_header = me.abs.y <= card_rect.pos.y + HEADER_HEIGHT + 4.0;
+                        let in_header = me.abs.y <= koma_rect.pos.y + HEADER_HEIGHT + 4.0;
                         if in_header && !me.button.is_secondary() {
                             self.strip_drag = Some(StripDrag {
                                 koma_id: clicked_id.clone(),

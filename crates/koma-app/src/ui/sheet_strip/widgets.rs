@@ -682,7 +682,7 @@ impl SheetStrip {
         for sheet in &mut self.sheets {
             sheet.komas.retain(|s| &s.koma_id != koma_id);
         }
-        self.card_rects.retain(|(id, _)| id != koma_id);
+        self.koma_rects.retain(|(id, _)| id != koma_id);
         if self
             .content_pinch
             .as_ref()
