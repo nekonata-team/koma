@@ -511,17 +511,18 @@ impl MatchEvent for App {
         }
 
         if let Some(sheet_live_id) = self.ui.line_menu(cx, ids!(sheet_line_menu)).jumped(actions) {
-            if let Some(idx) = self
+            self.sheet_menu_open = false;
+            let switched = self
                 .state
                 .sheets()
                 .iter()
                 .position(|sheet| LiveId::from_str(sheet.id.as_str()) == sheet_live_id)
-            {
-                if self.state.switch_sheet(idx) {
-                    self.sync_after_mutation(cx, true);
-                } else {
-                    self.apply_focus(cx);
-                }
+                .is_some_and(|idx| self.state.switch_sheet(idx));
+            if switched {
+                self.sync_after_mutation(cx, true);
+            } else {
+                self.apply_focus(cx);
+                self.update_status(cx);
             }
         }
 
@@ -637,6 +638,7 @@ impl AppMain for App {
                 self.handled_keys.clear();
                 if self.ui.window(cx, ids!(main_window)).window_id() == Some(*id) {
                     self.window_focused = false;
+                    self.close_sheet_menu(cx);
                 }
             }
             Event::KeyUp(key) => {
@@ -693,6 +695,20 @@ impl AppMain for App {
 
         // Let Makepad dispatch widget actions so Window can handle its caption buttons.
         self.ui.handle_event(cx, event, &mut Scope::empty());
+
+        if self.sheet_menu_open {
+            let menu_area = self.ui.line_menu(cx, ids!(sheet_line_menu)).area();
+            match event {
+                Event::MouseDown(me) if me.handled.get() == menu_area => {
+                    self.close_sheet_menu(cx);
+                }
+                Event::KeyFocus(kf) if kf.prev == menu_area && kf.focus != menu_area => {
+                    self.sheet_menu_open = false;
+                    self.update_status(cx);
+                }
+                _ => {}
+            }
+        }
 
         if self.pending_focus_sync {
             self.try_flush_pending_focus(cx);

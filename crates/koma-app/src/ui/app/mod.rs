@@ -271,6 +271,8 @@ pub struct App {
     #[rust]
     width_mode_open: bool,
     #[rust]
+    sheet_menu_open: bool,
+    #[rust]
     suppress_text_input: bool,
     #[rust]
     handled_keys: Vec<KeyCode>,
@@ -429,6 +431,8 @@ impl App {
             OverlayKind::Notifications
         } else if self.width_mode_open {
             OverlayKind::Width
+        } else if self.sheet_menu_open {
+            OverlayKind::SheetMenu
         } else {
             OverlayKind::None
         }
@@ -441,6 +445,7 @@ impl App {
             OverlayKind::Drawer => "DRAWER",
             OverlayKind::Notifications => "NOTIFICATIONS",
             OverlayKind::Width => "WIDTH",
+            OverlayKind::SheetMenu => "SHEETS",
             OverlayKind::None => match self.state.mode {
                 InputMode::KomaMode => "KOMA MODE",
                 InputMode::Overview => "OVERVIEW",
@@ -471,7 +476,7 @@ impl App {
             {
                 return;
             }
-            if self.prompt_mode.is_none() {
+            if self.prompt_mode.is_none() && !self.sheet_menu_open {
                 cx.set_key_focus(Area::Empty);
             }
             return;
@@ -483,6 +488,33 @@ impl App {
             self.pending_focus_sync = true;
             cx.new_next_frame();
         }
+    }
+
+    pub(super) fn toggle_sheet_menu(&mut self, cx: &mut Cx) {
+        if self.sheet_menu_open {
+            self.close_sheet_menu(cx);
+            return;
+        }
+        if self.state.mode == InputMode::Overview {
+            return;
+        }
+        let menu_area = self.ui.line_menu(cx, ids!(sheet_line_menu)).area();
+        if menu_area.is_empty() {
+            return;
+        }
+        self.sheet_menu_open = true;
+        self.with_strip_mut(cx, |strip, cx| strip.blur_all(cx));
+        cx.set_key_focus(menu_area);
+        self.update_status(cx);
+    }
+
+    pub(super) fn close_sheet_menu(&mut self, cx: &mut Cx) {
+        if !self.sheet_menu_open {
+            return;
+        }
+        self.sheet_menu_open = false;
+        self.apply_focus(cx);
+        self.update_status(cx);
     }
 
     pub(super) fn sync_sheet_line_menu(&self, cx: &mut Cx) {
@@ -832,6 +864,7 @@ impl App {
     fn sync_focus_from_ui(&mut self, cx: &mut Cx) {
         if self.pending_focus_sync
             || self.prompt_mode.is_some()
+            || self.sheet_menu_open
             || self.state.mode != InputMode::ContentInput
         {
             return;

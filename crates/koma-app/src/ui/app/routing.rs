@@ -60,6 +60,8 @@ impl App {
             KeyCode::ArrowRight => Key::Right,
             KeyCode::ArrowUp => Key::Up,
             KeyCode::ArrowDown => Key::Down,
+            KeyCode::Home => Key::Home,
+            KeyCode::End => Key::End,
             KeyCode::Key0 => Key::Digit(0),
             KeyCode::Key1 => Key::Digit(1),
             KeyCode::Key2 => Key::Digit(2),
@@ -108,6 +110,9 @@ impl App {
     }
 
     pub(super) fn set_mode(&mut self, cx: &mut Cx, next: InputMode, reveal: bool) {
+        if next == InputMode::Overview {
+            self.sheet_menu_open = false;
+        }
         self.state.mode = next;
         self.sync_after_mutation(cx, reveal);
     }
@@ -352,6 +357,25 @@ impl App {
             RouteDecision::ToggleDrawer => self.toggle_drawer(cx),
             RouteDecision::StowFocusedToDrawer => self.stow_focused_to_drawer(cx),
             RouteDecision::ToggleNotifications => self.toggle_notifications(cx),
+            RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
+            RouteDecision::SheetMenuSelect(delta) => {
+                let key_code = if delta > 0 {
+                    KeyCode::ArrowDown
+                } else {
+                    KeyCode::ArrowUp
+                };
+                let event = Event::KeyDown(KeyEvent {
+                    key_code,
+                    is_repeat: false,
+                    modifiers: KeyModifiers::default(),
+                    time: 0.0,
+                });
+                self.ui.line_menu(cx, ids!(sheet_line_menu)).handle_event(
+                    cx,
+                    &event,
+                    &mut Scope::empty(),
+                );
+            }
             RouteDecision::DrawerSelect(delta) => {
                 self.state.select_drawer_relative(delta);
                 self.render_drawer_overlay(cx);

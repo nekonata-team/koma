@@ -47,6 +47,7 @@ Home Manager で `programs.koma.settings` を指定すると、Koma の設定を
 | Koma を左右に並べ替え | `Cmd+Opt+Shift+←` / `Cmd+Opt+Shift+→` |
 | Koma を前後の Sheet へ移動 | `Cmd+Opt+Shift+↑` / `Cmd+Opt+Shift+↓` |
 | Overview で全体を見渡す | `Cmd+Shift+O` |
+| Sheet 一覧を開閉する | `Cmd+Shift+S` |
 | 表示を拡大・縮小 | `Cmd+=` / `Cmd+-` |
 | 表示倍率をリセット | `Cmd+0` |
 | Koma を閉じる | `Cmd+W` |

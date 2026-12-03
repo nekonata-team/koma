@@ -21,6 +21,8 @@ pub enum Key {
     Right,
     Up,
     Down,
+    Home,
+    End,
     Digit(u8),
     A,
     B,
@@ -59,6 +61,7 @@ pub enum OverlayKind {
     Drawer,
     Notifications,
     Width,
+    SheetMenu,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -124,6 +127,8 @@ pub enum RouteDecision {
     ToggleDrawer,
     StowFocusedToDrawer,
     ToggleNotifications,
+    ToggleSheetMenu,
+    SheetMenuSelect(isize),
     DrawerSelect(isize),
     DrawerPlace,
     DrawerDiscard,
@@ -196,6 +201,8 @@ pub fn parse_key_stroke_with_primary(
         "right" => Key::Right,
         "up" => Key::Up,
         "down" => Key::Down,
+        "home" => Key::Home,
+        "end" => Key::End,
         "0" => Key::Digit(0),
         "1" => Key::Digit(1),
         "2" => Key::Digit(2),
@@ -296,6 +303,7 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "stow_drawer" => RouteDecision::StowFocusedToDrawer,
         "restore_drawer" => RouteDecision::DrawerRestore,
         "toggle_notifications" => RouteDecision::ToggleNotifications,
+        "toggle_sheet_menu" => RouteDecision::ToggleSheetMenu,
         other => return Err(format!("Unknown keybinding action '{other}'")),
     };
     Ok(Some(decision))
@@ -335,6 +343,7 @@ pub fn route_key_with_bindings(
         OverlayKind::Drawer => return route_drawer_overlay(stroke),
         OverlayKind::Notifications => return route_notifications_overlay(stroke),
         OverlayKind::Width => return route_width_mode(stroke),
+        OverlayKind::SheetMenu => return route_sheet_menu_overlay(stroke, bindings),
         OverlayKind::None => {}
     }
 
@@ -343,7 +352,11 @@ pub fn route_key_with_bindings(
         Some(None) => {}
         None => {
             if let Some(global) = route_global(stroke).filter(|action| {
-                mode != InputMode::Overview || !matches!(action, RouteDecision::ContentZoom(_))
+                mode != InputMode::Overview
+                    || !matches!(
+                        action,
+                        RouteDecision::ContentZoom(_) | RouteDecision::ToggleSheetMenu
+                    )
             }) {
                 return global;
             }
@@ -402,6 +415,31 @@ fn route_width_mode(stroke: KeyStroke) -> RouteDecision {
         Key::Return | Key::I => RouteDecision::EnterContentInput,
         _ => RouteDecision::Consume,
     }
+}
+
+fn route_sheet_menu_overlay(stroke: KeyStroke, bindings: &Keybindings) -> RouteDecision {
+    if stroke.key == Key::Escape {
+        return RouteDecision::ToggleSheetMenu;
+    }
+    let is_toggle = match bindings.global.get(&stroke) {
+        Some(Some(RouteDecision::ToggleSheetMenu)) => true,
+        Some(_) => false,
+        None => route_global(stroke) == Some(RouteDecision::ToggleSheetMenu),
+    };
+    if is_toggle {
+        return RouteDecision::ToggleSheetMenu;
+    }
+    if !stroke.ctrl && !stroke.alt && !stroke.logo && !stroke.shift {
+        match stroke.key {
+            Key::J => return RouteDecision::SheetMenuSelect(1),
+            Key::K => return RouteDecision::SheetMenuSelect(-1),
+            Key::Up | Key::Down | Key::Home | Key::End | Key::Return | Key::Space => {
+                return RouteDecision::Forward;
+            }
+            _ => {}
+        }
+    }
+    RouteDecision::Consume
 }
 
 fn route_koma_or_sheet_nav(stroke: KeyStroke) -> Option<RouteDecision> {
@@ -554,6 +592,7 @@ fn route_global_with_primary(stroke: KeyStroke, primary_is_logo: bool) -> Option
                 RouteDecision::CloseFocusedKoma
             }),
             Key::R => Some(RouteDecision::ReloadFocusedWeb),
+            Key::S if stroke.shift => Some(RouteDecision::ToggleSheetMenu),
             Key::BracketLeft => Some(RouteDecision::HistoryBackFocusedWeb),
             Key::BracketRight => Some(RouteDecision::HistoryForwardFocusedWeb),
             _ => None,
@@ -1122,6 +1161,78 @@ mod tests {
         assert_eq!(
             route_key(InputMode::KomaMode, false, ctrl_s),
             RouteDecision::CopyFocusedKomaScreenshot
+        );
+    }
+
+    #[test]
+    fn sheet_menu_toggle_and_overlay_routing() {
+        let primary_shift_s = KeyStroke {
+            shift: true,
+            ..primary(Key::S)
+        };
+        assert_eq!(
+            parse_action("toggle_sheet_menu"),
+            Ok(Some(RouteDecision::ToggleSheetMenu))
+        );
+        assert_eq!(
+            route_key(InputMode::ContentInput, false, primary(Key::S)),
+            RouteDecision::Forward
+        );
+        assert_eq!(
+            route_key(InputMode::ContentInput, false, primary_shift_s),
+            RouteDecision::ToggleSheetMenu
+        );
+        assert_eq!(
+            route_key(InputMode::KomaMode, false, primary_shift_s),
+            RouteDecision::ToggleSheetMenu
+        );
+        assert_eq!(
+            route_key(InputMode::Overview, false, primary_shift_s),
+            RouteDecision::Consume
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                primary_shift_s
+            ),
+            RouteDecision::ToggleSheetMenu
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::Escape)
+            ),
+            RouteDecision::ToggleSheetMenu
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::Down)
+            ),
+            RouteDecision::Forward
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::Return)
+            ),
+            RouteDecision::Forward
+        );
+        assert_eq!(
+            route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::J)),
+            RouteDecision::SheetMenuSelect(1)
+        );
+        assert_eq!(
+            route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::K)),
+            RouteDecision::SheetMenuSelect(-1)
+        );
+        assert_eq!(
+            route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::A)),
+            RouteDecision::Consume
         );
     }
 }
