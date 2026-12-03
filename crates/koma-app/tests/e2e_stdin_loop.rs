@@ -383,6 +383,85 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
+fn sheet_scroll_preserves_focus_and_drag_indices() {
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseMove, RemoteMouseUp, RemoteScroll};
+
+    let app = TestApp::spawn("sheet-scroll-drag", write_test_ghostty_config);
+    let ids: Vec<_> = (0..4)
+        .map(|index| {
+            let IpcPayload::KomaId { koma_id } = app
+                .ipc(IpcCommand::Terminal(TerminalCommand::New(
+                    TerminalNewArgs {
+                        placement: Some(KomaPlacement::EndOf("sheet-1".into())),
+                        width: Some(700.0),
+                        run: Some("echo SHEET-READY".into()),
+                        focus: index == 0,
+                        ..Default::default()
+                    },
+                )))
+                .unwrap()
+            else {
+                panic!("expected terminal Koma ID");
+            };
+            koma_id
+        })
+        .collect();
+    app.wait_for_text(Some(&ids[0]), "\nSHEET-READY");
+
+    app.send_batch(vec![
+        StudioToApp::Tick,
+        StudioToApp::Scroll(RemoteScroll {
+            time: 1.0,
+            sx: 4000.0,
+            x: 320.0,
+            y: 300.0,
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+        StudioToApp::TextInput(TextInputEvent {
+            input: "FOCUS-AFTER-SCROLL".into(),
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+    ]);
+    app.wait_for_text(Some(&ids[0]), "FOCUS-AFTER-SCROLL");
+
+    // The last card is now on the right. Drop it before the third card.
+    let y = 18.0;
+    app.send_batch(vec![
+        StudioToApp::MouseDown(RemoteMouseDown {
+            time: 2.0,
+            button_raw_bits: 1,
+            x: 1000.0,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::MouseMove(RemoteMouseMove {
+            time: 2.1,
+            x: 120.0,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::MouseUp(RemoteMouseUp {
+            time: 2.2,
+            button_raw_bits: 1,
+            x: 120.0,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+    ]);
+    app.wait_until(Duration::from_secs(5), "drag did not reorder cards", || {
+        matches!(
+            app.ipc(IpcCommand::Koma(KomaCommand::List(KomaListArgs { sheet_id: None }))),
+            Ok(IpcPayload::KomaList { komas, .. })
+                if komas.iter().map(|k| &k.id).eq([&ids[0], &ids[1], &ids[3], &ids[2]])
+        )
+    });
+}
+
+#[test]
 fn terminal_zoom_and_reopen() {
     let app = TestApp::spawn("zoom-reopen", write_test_ghostty_config);
 

@@ -234,20 +234,17 @@ impl CardDrawer<'_> {
         scope: &mut Scope,
         slot: &KomaSlot,
         card_walk: Walk,
-        style: CardStyle,
+        style: Option<CardStyle>,
     ) -> Rect {
-        let (border_color, header_color) = style.colors;
-        let card_preview = cx.peek_walk_turtle(card_walk);
-        if style.highlight_glow {
-            let glow_rect = Rect {
-                pos: card_preview.pos - dvec2(4.0, 4.0),
-                size: card_preview.size + dvec2(8.0, 8.0),
+        if let Some(style) = style {
+            let preview = cx.peek_walk_turtle(card_walk);
+            let border = if style.highlight_glow {
+                preview.add_margin(dvec2(4.0, 4.0))
+            } else {
+                preview
             };
-            self.draw_border.color = border_color;
-            self.draw_border.draw_abs(cx, glow_rect);
-        } else {
-            self.draw_border.color = border_color;
-            self.draw_border.draw_abs(cx, card_preview);
+            self.draw_border.color = style.colors.0;
+            self.draw_border.draw_abs(cx, border);
         }
 
         cx.begin_turtle(
@@ -266,8 +263,45 @@ impl CardDrawer<'_> {
         );
 
         let header_walk = Walk::new(Size::fill(), Size::Fixed(HEADER_HEIGHT));
+        if let Some(style) = style {
+            self.draw_card_header(cx, slot, header_walk, style);
+        } else {
+            cx.walk_turtle(header_walk);
+        }
+
+        if let Some(widget) = self.koma_widgets.get_mut(&slot.koma_id) {
+            let walk = Walk::fill();
+            if style.is_some() {
+                widget.as_widget_mut().draw_walk_all(cx, scope, walk);
+            } else {
+                // Keep input areas and content sizes current while omitting paint.
+                match widget {
+                    KomaWidget::Terminal(_) => {
+                        if let Some(mut term) = widget.terminal_mut() {
+                            term.draw_content(cx, walk, false);
+                        }
+                    }
+                    KomaWidget::Web(_) => {
+                        if let Some(mut web) = widget.web_mut() {
+                            web.draw_content(cx, walk, false);
+                        }
+                    }
+                }
+            }
+        }
+
+        cx.end_turtle()
+    }
+
+    fn draw_card_header(
+        &mut self,
+        cx: &mut Cx2d,
+        slot: &KomaSlot,
+        header_walk: Walk,
+        style: CardStyle,
+    ) {
         let header_rect = cx.peek_walk_turtle(header_walk);
-        self.draw_header.color = header_color;
+        self.draw_header.color = style.colors.1;
         self.draw_header.draw_abs(cx, header_rect);
 
         cx.begin_turtle(
@@ -313,14 +347,6 @@ impl CardDrawer<'_> {
         self.draw_title
             .draw_walk(cx, Walk::fit(), Align::default(), &title);
         cx.end_turtle();
-
-        if let Some(widget) = self.koma_widgets.get_mut(&slot.koma_id) {
-            widget
-                .as_widget_mut()
-                .draw_walk_all(cx, scope, Walk::new(Size::fill(), Size::fill()));
-        }
-
-        cx.end_turtle()
     }
 
     fn draw_sheet_row_at(
@@ -358,11 +384,11 @@ impl CardDrawer<'_> {
                     scope,
                     slot,
                     card_walk,
-                    CardStyle {
+                    Some(CardStyle {
                         focused: slot.focused,
                         highlight_glow: false,
                         colors: self.slot_colors(slot.focused),
-                    },
+                    }),
                 );
                 if let Some(rects) = card_rects.as_deref_mut() {
                     rects.push((slot.koma_id.clone(), drawn_rect));
@@ -838,20 +864,21 @@ impl Widget for SheetStrip {
                     Walk::new(Size::Fixed(slot.width), Size::fill()).with_margin_left(gap + offset);
                 // Translate the Koma without changing the row's scroll extent.
                 card_walk.margin.right = -offset;
+                let visible = outer_rect.intersects(cx.peek_walk_turtle(card_walk));
                 #[cfg(feature = "bench")]
                 if let Some((_, drawn)) = &mut sample {
-                    *drawn += 1;
+                    *drawn += usize::from(visible);
                 }
                 let drawn_rect = drawer.draw_card(
                     cx,
                     scope,
                     slot,
                     card_walk,
-                    CardStyle {
+                    visible.then(|| CardStyle {
                         focused: slot.focused,
                         highlight_glow: false,
                         colors: drawer.slot_colors(slot.focused),
-                    },
+                    }),
                 );
                 self.card_rects.push((slot.koma_id.clone(), drawn_rect));
             }

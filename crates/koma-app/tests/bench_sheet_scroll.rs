@@ -102,7 +102,7 @@ fn print_draw_summary(app: &TestApp, terminal_count: u64) {
             visible, VISIBLE_TERMINALS,
             "expected the same two visible Komas"
         );
-        assert!((visible..=terminal_count).contains(&drawn));
+        assert_eq!(drawn, visible, "only visible Komas should be painted");
         drawn_total += drawn;
     }
     let n = times.len();

@@ -47,9 +47,12 @@ pub struct WebKoma {
     walk: Walk,
     #[live]
     draw_bg: DrawImage,
-    #[redraw]
     #[live]
     draw_empty: DrawColor,
+    #[redraw]
+    #[area]
+    #[rust]
+    area: Area,
     #[rust]
     shared_runtime: Option<Rc<RefCell<WebViewRuntime>>>,
     #[rust]
@@ -113,15 +116,15 @@ impl WebKoma {
     }
 
     pub fn focus(&mut self, cx: &mut Cx) -> bool {
-        let ready = self.draw_empty.area().is_valid(cx);
-        cx.set_key_focus(self.draw_empty.area());
+        let ready = self.area.is_valid(cx);
+        cx.set_key_focus(self.area);
         self.with_runtime(|rt| rt.focus_koma(cx, self.koma_id.as_ref()));
         self.redraw(cx);
         ready
     }
 
     pub fn blur(&mut self, cx: &mut Cx) {
-        if cx.has_key_focus(self.draw_empty.area()) {
+        if cx.has_key_focus(self.area) {
             cx.set_key_focus(Area::Empty);
             cx.hide_text_ime();
         }
@@ -134,7 +137,7 @@ impl WebKoma {
     }
 
     pub fn has_input_focus(&self, cx: &Cx) -> bool {
-        cx.has_key_focus(self.draw_empty.area())
+        cx.has_key_focus(self.area)
     }
 }
 
@@ -184,7 +187,7 @@ impl Widget for WebKoma {
             return;
         };
 
-        let area = self.draw_empty.area();
+        let area = self.area;
         if !area.is_valid(cx) {
             return;
         }
@@ -262,7 +265,14 @@ impl Widget for WebKoma {
     }
 
     fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
-        let rect = cx.walk_turtle(walk);
+        self.draw_content(cx, walk, true);
+        DrawStep::done()
+    }
+}
+
+impl WebKoma {
+    pub(super) fn draw_content(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool) {
+        let rect = cx.walk_turtle_with_area(&mut self.area, walk);
         let dpi = cx.current_dpi_factor();
         let bid = self.koma_id.as_ref();
 
@@ -272,12 +282,18 @@ impl Widget for WebKoma {
                     rt.ensure_koma(cx, bid, &self.initial_url, true, rect.size, dpi);
                     rt.set_koma_size(cx, bid, rect.size, dpi);
                 }
-                rt.koma_frame(bid)
+                if paint {
+                    rt.koma_frame(bid)
+                } else {
+                    None
+                }
             })
             .flatten()
         });
 
-        self.draw_empty.draw_abs(cx, rect);
+        if paint {
+            self.draw_empty.draw_abs(cx, rect);
+        }
         match shown {
             Some(frame) if frame.info.width > 0 && frame.info.height > 0 => {
                 let (draw_size, image_scale) = frame_draw_geometry(
@@ -299,11 +315,12 @@ impl Widget for WebKoma {
                     );
                 }
             }
-            _ => {
+            _ if paint => {
                 self.draw_bg.image_scale = vec2(1.0, 1.0);
                 self.draw_bg.draw_vars.empty_texture(0);
                 self.draw_bg.opacity = 0.0;
             }
+            _ => {}
         }
         if self.has_input_focus(cx) {
             let ime_caret =
@@ -316,10 +333,9 @@ impl Widget for WebKoma {
                 raw_pos.x.clamp(0.0, rect.size.x.max(1.0)),
                 raw_pos.y.clamp(0.0, rect.size.y.max(1.0)),
             );
-            cx.show_text_ime(self.draw_empty.area(), pos);
+            cx.show_text_ime(self.area, pos);
         }
-        cx.add_nav_stop(self.draw_empty.area(), NavRole::TextInput, Inset::default());
-        DrawStep::done()
+        cx.add_nav_stop(self.area, NavRole::TextInput, Inset::default());
     }
 }
 

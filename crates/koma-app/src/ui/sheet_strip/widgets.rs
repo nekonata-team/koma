@@ -4,6 +4,7 @@ use std::cell::{Ref, RefCell, RefMut};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use koma_app::config::{CenterFocused, ScaleConfig};
 use koma_app::ghostty_config::{CellHeight, TerminalSettings};
@@ -795,6 +796,7 @@ pub(super) type CaptureCallback = Box<dyn FnOnce(Result<(u32, u32, Vec<u8>), Str
 pub(super) struct PendingCaptureRequest {
     koma_id: KomaId,
     on_done: CaptureCallback,
+    queued_at: Instant,
 }
 
 pub(super) struct InFlightCapture {
@@ -815,8 +817,11 @@ impl SheetStrip {
         if !self.koma_widgets.contains_key(&koma_id) {
             return Err(format!("Koma not ready: {koma_id}"));
         }
-        self.pending_captures
-            .push(PendingCaptureRequest { koma_id, on_done });
+        self.pending_captures.push(PendingCaptureRequest {
+            koma_id,
+            on_done,
+            queued_at: Instant::now(),
+        });
         self.redraw(cx);
         Ok(())
     }
@@ -886,6 +891,18 @@ impl SheetStrip {
             cx.end_pass_sized_turtle();
             draw_list.end(cx);
             cx.end_pass(&pass);
+            // A terminal drawn for the first time can still be waiting for glyph rasters.
+            if widget.is_terminal() && cx.fonts.borrow().pending_glyph_rasters() != 0 {
+                if req.queued_at.elapsed() >= Duration::from_secs(1) {
+                    (req.on_done)(Err(
+                        "Terminal screenshot timed out waiting for glyphs".into()
+                    ));
+                } else {
+                    self.pending_captures.push(req);
+                    cx.redraw_all();
+                }
+                continue;
+            }
             match texture.read_back(cx, ReadbackRequest { next_render: true }) {
                 Ok(ticket) => {
                     self.in_flight_captures.push(InFlightCapture {

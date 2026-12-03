@@ -386,11 +386,11 @@ impl SheetStrip {
                         scope,
                         slot,
                         card_walk,
-                        CardStyle {
+                        Some(CardStyle {
                             focused: is_selected,
                             highlight_glow: overview_t > 0.05 && (is_selected || is_hovered),
                             colors,
-                        },
+                        }),
                     );
                     if slot.content.is_web() {
                         visible_web_ids.insert(&slot.koma_id);

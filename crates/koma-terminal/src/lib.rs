@@ -1627,10 +1627,7 @@ impl KomaTerm {
             && !out.is_empty()
             && self.send_key_bytes(cx, &out).is_ok()
     }
-}
-
-impl Widget for KomaTerm {
-    fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
+    pub fn draw_content(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool) {
         cx.begin_turtle(walk, self.layout);
         self.rect = cx.turtle().rect();
         self.dpi_factor = cx.current_dpi_factor().max(1.0);
@@ -1649,7 +1646,9 @@ impl Widget for KomaTerm {
             }
         }
 
-        self.draw_terminal(cx);
+        if paint {
+            self.draw_terminal(cx);
+        }
         cx.end_turtle_with_area(&mut self.area);
 
         if !self.took_focus {
@@ -1666,6 +1665,12 @@ impl Widget for KomaTerm {
             };
             cx.show_text_ime(self.area, ime);
         }
+    }
+}
+
+impl Widget for KomaTerm {
+    fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
+        self.draw_content(cx, walk, true);
         DrawStep::done()
     }
 
