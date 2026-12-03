@@ -43,6 +43,8 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     #[cfg(target_os = "macos")]
     ("Set as default browser", RouteDecision::SetDefaultBrowser),
     ("Open DevTools", RouteDecision::OpenDevTools),
+    ("Open notifications", RouteDecision::ToggleNotifications),
+    ("Open drawer", RouteDecision::ToggleDrawer),
     ("Close koma", RouteDecision::CloseFocusedKoma),
     ("Reopen closed Koma", RouteDecision::ReopenClosedKoma),
     ("Cycle width preset", RouteDecision::CycleWidthPreset),
@@ -276,5 +278,24 @@ komas = [":terminal", ":terminal /tmp"]
             &i.action,
             PaletteAction::ApplyPreset(name) if name == "Review"
         )));
+    }
+
+    #[test]
+    fn open_overlay_commands_match_notifications_and_drawer() {
+        let notif = candidates("> open notif", &WorkspaceState::new(), &Config::default());
+        assert_eq!(notif.len(), 1);
+        assert_eq!(notif[0].label, "> Open notifications");
+        assert_eq!(
+            notif[0].action,
+            PaletteAction::Run(RouteDecision::ToggleNotifications)
+        );
+
+        let drawer = candidates("> open drawer", &WorkspaceState::new(), &Config::default());
+        assert_eq!(drawer.len(), 1);
+        assert_eq!(drawer[0].label, "> Open drawer");
+        assert_eq!(
+            drawer[0].action,
+            PaletteAction::Run(RouteDecision::ToggleDrawer)
+        );
     }
 }
