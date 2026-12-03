@@ -10,16 +10,116 @@
     function komaNormalize(value) {
       return String(value || "").trim().replace(/\s+/g, " ");
     }
+    function komaWindowFor(el) {
+      return el?.ownerDocument?.defaultView || window;
+    }
+    function komaParentElement(el) {
+      if (!el)
+        return null;
+      if (el.parentElement)
+        return el.parentElement;
+      const root = typeof el.getRootNode === "function" ? el.getRootNode() : null;
+      if (root && root.host)
+        return root.host;
+      try {
+        return el.ownerDocument?.defaultView?.frameElement ?? null;
+      } catch {
+        return null;
+      }
+    }
     function komaIsVisible(el) {
       if (!el || el.nodeType !== 1 || !el.isConnected)
         return false;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0)
         return false;
-      const style = window.getComputedStyle(el);
+      const style = komaWindowFor(el).getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || style.opacity === "0")
         return false;
       return true;
+    }
+    function komaIframeDocument(el) {
+      if (!el || el.nodeType !== 1 || el.tagName.toLowerCase() !== "iframe")
+        return null;
+      try {
+        const doc = el.contentDocument;
+        return doc && doc.documentElement ? doc : null;
+      } catch {
+        return null;
+      }
+    }
+    function komaWalkElements(scope) {
+      const elements = [];
+      const visited = new Set();
+      const visit = (node) => {
+        if (!node || visited.has(node))
+          return;
+        visited.add(node);
+        if (node.nodeType === 1) {
+          elements.push(node);
+          if (node.shadowRoot) {
+            for (const child of Array.from(node.shadowRoot.children))
+              visit(child);
+          }
+          const iframeDoc = komaIsVisible(node) ? komaIframeDocument(node) : null;
+          if (iframeDoc)
+            visit(iframeDoc.documentElement);
+          for (const child of Array.from(node.children))
+            visit(child);
+          return;
+        }
+        const children = node.children ? Array.from(node.children) : node.documentElement ? [node.documentElement] : [];
+        for (const child of children)
+          visit(child);
+      };
+      visit(scope);
+      return elements;
+    }
+    function komaCollectRoots(scope) {
+      const roots = [];
+      const seen = new Set();
+      const addRoot = (root) => {
+        if (!root || seen.has(root) || typeof root.querySelectorAll !== "function")
+          return;
+        seen.add(root);
+        roots.push(root);
+      };
+      addRoot(scope);
+      for (const el of komaWalkElements(scope)) {
+        if (el.shadowRoot)
+          addRoot(el.shadowRoot);
+        const iframeDoc = komaIsVisible(el) ? komaIframeDocument(el) : null;
+        if (iframeDoc)
+          addRoot(iframeDoc);
+      }
+      return roots;
+    }
+    function komaQueryAll(scope, selector) {
+      const results = [];
+      const seen = new Set();
+      if (scope?.nodeType === 1 && typeof scope.matches === "function" && scope.matches(selector)) {
+        seen.add(scope);
+        results.push(scope);
+      }
+      for (const root of komaCollectRoots(scope)) {
+        for (const el of Array.from(root.querySelectorAll(selector))) {
+          if (!seen.has(el)) {
+            seen.add(el);
+            results.push(el);
+          }
+        }
+      }
+      return results;
+    }
+    function komaQueryOne(scope, selector) {
+      if (scope?.nodeType === 1 && typeof scope.matches === "function" && scope.matches(selector))
+        return scope;
+      for (const root of komaCollectRoots(scope)) {
+        const match = root.querySelector(selector);
+        if (match)
+          return match;
+      }
+      return null;
     }
     function komaElementForRef(ref) {
       const entry = komaRefStore.elements.get(ref);
@@ -57,7 +157,7 @@
       const mapped = komaElementForRef(target);
       if (mapped?.isConnected)
         return mapped;
-      const fallback = Array.from(document.querySelectorAll("[data-koma-ref]")).find((el) => el.getAttribute("data-koma-ref") === target) ?? null;
+      const fallback = komaQueryAll(document, "[data-koma-ref]").find((el) => el.getAttribute("data-koma-ref") === target) ?? null;
       if (fallback) {
         komaRefStore.elements.set(target, new WeakRef(fallback));
         return fallback;
@@ -68,7 +168,7 @@
     function komaResolveTarget(target) {
       if (target.startsWith("@"))
         return komaResolveRef(target);
-      return document.querySelector(target);
+      return komaQueryOne(document, target);
     }
     function komaRole(el) {
       const explicit = komaNormalize(el.getAttribute("role")).toLowerCase();
@@ -79,7 +179,7 @@
         return "link";
       if (tag === "button" || tag === "summary")
         return "button";
-      if (tag === "textarea" || el instanceof HTMLElement && el.isContentEditable)
+      if (tag === "textarea" || Boolean(el.isContentEditable))
         return "textbox";
       if (tag === "select")
         return "combobox";
@@ -129,13 +229,16 @@
       return tag;
     }
     function komaText(el) {
-      const innerText = el instanceof HTMLElement ? el.innerText : "";
+      const innerText = typeof el.innerText === "string" ? el.innerText : "";
       return komaNormalize(innerText || el.textContent || "");
     }
     function komaAccessibleName(el) {
       const labelledBy = el.getAttribute("aria-labelledby");
       if (labelledBy) {
-        const labelledText = labelledBy.split(/\s+/).map((id) => document.getElementById(id)).filter((node) => node !== null).map((node) => komaText(node)).filter(Boolean).join(" ");
+        const root = typeof el.getRootNode === "function" ? el.getRootNode() : null;
+        const doc = el.ownerDocument || document;
+        const lookup = (id) => (root && typeof root.getElementById === "function" ? root.getElementById(id) : null) ?? doc.getElementById(id);
+        const labelledText = labelledBy.split(/\s+/).map(lookup).filter((node) => node !== null).map((node) => komaText(node)).filter(Boolean).join(" ");
         if (labelledText)
           return labelledText;
       }
@@ -170,8 +273,8 @@
         return null;
       if ("value" in el && typeof el.value === "string")
         return el.value;
-      if (el instanceof HTMLElement && el.isContentEditable || ["textbox", "searchbox", "combobox"].includes(komaRole(el))) {
-        const innerText = el instanceof HTMLElement ? el.innerText : "";
+      if (Boolean(el.isContentEditable) || ["textbox", "searchbox", "combobox"].includes(komaRole(el))) {
+        const innerText = typeof el.innerText === "string" ? el.innerText : "";
         const text = innerText || el.textContent || "";
         return text === `
 ` ? "" : text;
@@ -265,10 +368,11 @@
         if (node !== el && node.matches(interactiveSelector))
           return;
         const rect = node.getBoundingClientRect();
-        if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth)
+        const win = komaWindowFor(node);
+        if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= win.innerHeight || rect.left >= win.innerWidth)
           return;
         for (const child of Array.from(node.childNodes)) {
-          if (child.nodeType === Node.TEXT_NODE) {
+          if (child.nodeType === 3) {
             const text = komaNormalize(child.textContent);
             if (text && characterCount < 80) {
               const remaining = 80 - characterCount;
@@ -325,7 +429,7 @@
               return { ok: false, error: "Scope not found: " + within };
             scope = target;
           } else {
-            const scopes = Array.from(document.querySelectorAll(within));
+            const scopes = komaQueryAll(document, within);
             if (scopes.length === 0)
               return { ok: false, error: "Scope not found: " + within };
             if (scopes.length > 1)
@@ -337,29 +441,31 @@
         }
       }
       const interactiveSelector = selectors.join(",");
-      const interactiveElements = scope instanceof Element ? [scope, ...Array.from(scope.querySelectorAll(interactiveSelector))] : Array.from(scope.querySelectorAll(interactiveSelector));
-      const elements = interactiveOnly ? new Set(interactiveElements.filter((el) => komaIsVisible(el) && komaSnapshotEligible(el, selectors) && el.matches(interactiveSelector))) : new Set((scope instanceof Element ? [scope, ...Array.from(scope.querySelectorAll("*"))] : Array.from(scope.querySelectorAll("*"))).filter((el) => komaIsVisible(el) && komaSnapshotEligible(el, selectors)));
+      const allElements = komaWalkElements(scope);
+      const order = new Map(allElements.map((el, index) => [el, index]));
+      const scopeParent = scope?.nodeType === 1 ? komaParentElement(scope) : null;
+      const interactiveElements = allElements.filter((el) => el.matches(interactiveSelector));
+      const elements = interactiveOnly
+        ? new Set(interactiveElements.filter((el) => komaIsVisible(el) && komaSnapshotEligible(el, selectors)))
+        : new Set(allElements.filter((el) => komaIsVisible(el) && komaSnapshotEligible(el, selectors)));
       if (interactiveOnly) {
         for (const el of interactiveElements) {
           if (!elements.has(el) || !komaIsVisible(el))
             continue;
-          let parent = el.parentElement;
-          while (parent && (!(scope instanceof Element) || parent !== scope.parentElement)) {
+          let parent = komaParentElement(el);
+          while (parent && (scope?.nodeType !== 1 || parent !== scopeParent)) {
             if (komaSnapshotContextRole(parent) && komaIsVisible(parent) && komaSnapshotEligible(parent, selectors)) {
               elements.add(parent);
             }
             if (parent === scope)
               break;
-            parent = parent.parentElement;
+            parent = komaParentElement(parent);
           }
         }
       }
       const elementSet = new Set(elements);
       const lines = [];
-      const orderedElements = Array.from(elements).sort((a, b) => {
-        const position = a.compareDocumentPosition(b);
-        return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : position & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
-      });
+      const orderedElements = Array.from(elements).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
       for (const el of orderedElements) {
         const ref = komaRefFor(el);
         const role = komaRole(el);
@@ -367,11 +473,11 @@
         const name = komaSnapshotName(el, role);
         const truncatedName = name.length > 80 ? name.slice(0, 77) + "..." : name;
         let depth = 0;
-        let parent = el.parentElement;
+        let parent = komaParentElement(el);
         while (parent) {
           if (elementSet.has(parent))
             depth++;
-          parent = parent.parentElement;
+          parent = komaParentElement(parent);
         }
         let line = "  ".repeat(depth) + ref + " [" + role;
         if (level !== null)
@@ -395,10 +501,19 @@
       return { ok: true, snapshot: lines.join(`
 `) };
     }
+    function komaIsAriaHidden(el) {
+      let current = el;
+      while (current) {
+        if (current.getAttribute?.("aria-hidden") === "true")
+          return true;
+        current = komaParentElement(current);
+      }
+      return false;
+    }
     function komaSnapshotEligible(el, selectors) {
       const tag = el.tagName.toLowerCase();
       const explicitRole = komaNormalize(el.getAttribute("role")).toLowerCase();
-      if (el.closest('[aria-hidden="true"]') || ["none", "presentation"].includes(explicitRole)) {
+      if (komaIsAriaHidden(el) || ["none", "presentation"].includes(explicitRole)) {
         return false;
       }
       if (el.hasAttribute("role") || el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby")) {
@@ -472,13 +587,16 @@
       return null;
     }
     function komaDispatchInput(el, value, isDelete = false) {
-      el.dispatchEvent(new InputEvent("input", {
+      const win = komaWindowFor(el);
+      const InputEventCtor = win.InputEvent || InputEvent;
+      const EventCtor = win.Event || Event;
+      el.dispatchEvent(new InputEventCtor("input", {
         bubbles: true,
         cancelable: true,
         inputType: isDelete ? "deleteContentBackward" : "insertText",
         data: isDelete ? null : value
       }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new EventCtor("change", { bubbles: true }));
     }
     function komaSetValue(el, value) {
       if (!el)
@@ -490,13 +608,15 @@
         komaDispatchInput(el, value);
         return true;
       }
-      if (el instanceof HTMLElement && el.isContentEditable || ["textbox", "searchbox"].includes(komaRole(el))) {
+      if (Boolean(el.isContentEditable) || ["textbox", "searchbox"].includes(komaRole(el))) {
         if ("focus" in el && typeof el.focus === "function")
           el.focus();
+        const doc = el.ownerDocument || document;
+        const win = komaWindowFor(el);
         try {
-          window.getSelection()?.selectAllChildren(el);
+          win.getSelection()?.selectAllChildren(el);
         } catch (_) {}
-        const ok = value ? document.execCommand("insertText", false, value) : document.execCommand("delete", false);
+        const ok = value ? doc.execCommand("insertText", false, value) : doc.execCommand("delete", false);
         if (!ok || !value)
           el.textContent = value;
         komaDispatchInput(el, value, !value);
