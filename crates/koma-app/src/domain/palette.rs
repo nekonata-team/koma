@@ -45,6 +45,7 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Open DevTools", RouteDecision::OpenDevTools),
     ("Open notifications", RouteDecision::ToggleNotifications),
     ("Open drawer", RouteDecision::ToggleDrawer),
+    ("Open sheet menu", RouteDecision::ToggleSheetMenu),
     ("Close koma", RouteDecision::CloseFocusedKoma),
     ("Reopen closed Koma", RouteDecision::ReopenClosedKoma),
     ("Cycle width preset", RouteDecision::CycleWidthPreset),
@@ -296,6 +297,14 @@ komas = [":terminal", ":terminal /tmp"]
         assert_eq!(
             drawer[0].action,
             PaletteAction::Run(RouteDecision::ToggleDrawer)
+        );
+
+        let sheet_menu = candidates("> open sheet", &WorkspaceState::new(), &Config::default());
+        assert_eq!(sheet_menu.len(), 1);
+        assert_eq!(sheet_menu[0].label, "> Open sheet menu");
+        assert_eq!(
+            sheet_menu[0].action,
+            PaletteAction::Run(RouteDecision::ToggleSheetMenu)
         );
     }
 }
