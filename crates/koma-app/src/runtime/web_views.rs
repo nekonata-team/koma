@@ -296,7 +296,7 @@ impl WebViewRuntime {
         }
         let id =
             self.views
-                .open_with_document_script(url, true, 0xff10_1521, Some(document_script))?;
+                .open_with_document_script(url, true, 0xffff_ffff, Some(document_script))?;
         self.last_size = Some((size, dpi));
         self.register_view(cx, koma_id, id, url, visible, size, dpi, bridge, token);
         Some(id)
