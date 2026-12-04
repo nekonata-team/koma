@@ -81,9 +81,8 @@ fmt-check:
     cargo fmt {{_koma_packages}} -- --check
 
 # Koma の clippy を実行する
-[positional-arguments]
 clippy *args:
-    cargo clippy {{_koma_packages}} --locked --all-targets --no-deps "$@" -- -D warnings
+    cargo clippy {{_koma_packages}} --locked --all-targets --no-deps {{args}} -- -D warnings
 
 # 依存境界とソースを検査する
 deny:
