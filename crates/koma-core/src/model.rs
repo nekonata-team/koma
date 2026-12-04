@@ -321,6 +321,32 @@ impl WorkspaceState {
         true
     }
 
+    /// Moves the Sheet at `index` by `delta`, keeping the active Sheet identity intact.
+    pub fn move_sheet(&mut self, index: usize, delta: isize) -> Option<usize> {
+        if delta == 0 || index >= self.sheets.len() {
+            return None;
+        }
+        let target = index as isize + delta;
+        if target < 0 || target >= self.sheets.len() as isize {
+            return None;
+        }
+        let target = target as usize;
+        let sheet = self.sheets.remove(index);
+        self.sheets.insert(target, sheet);
+        if self.active_sheet == index {
+            self.active_sheet = target;
+        } else if index < self.active_sheet && self.active_sheet <= target {
+            self.active_sheet -= 1;
+        } else if target <= self.active_sheet && self.active_sheet < index {
+            self.active_sheet += 1;
+        }
+        Some(target)
+    }
+
+    pub fn move_current_sheet(&mut self, delta: isize) -> bool {
+        self.move_sheet(self.active_sheet, delta).is_some()
+    }
+
     pub fn focus_koma_by_id(&mut self, koma_id: &KomaId) -> bool {
         let Some((sheet_idx, _)) = self
             .sheets
@@ -1413,5 +1439,35 @@ mod tests {
         assert!(!was_active);
         assert_eq!(state.active_sheet_index(), 0);
         assert!(state.remove_sheet_by_id(&sheet1_id, true).is_err());
+    }
+
+    #[test]
+    fn move_sheet_reorders_and_preserves_active_sheet_identity() {
+        let mut state = WorkspaceState::new();
+        let s0 = state.current_sheet().id.clone();
+        let s1 = state.add_named_sheet("Two", false).unwrap().id.clone();
+        let s2 = state.add_named_sheet("Three", false).unwrap().id.clone();
+        state.switch_sheet(1);
+
+        // Moving active sheet down follows its identity.
+        assert!(state.move_current_sheet(1));
+        assert_eq!(state.active_sheet_index(), 2);
+        assert_eq!(state.current_sheet().id, s1);
+        assert_eq!(
+            state.sheets().iter().map(|s| &s.id).collect::<Vec<_>>(),
+            vec![&s0, &s2, &s1]
+        );
+        // Bounds are no-ops.
+        assert!(!state.move_current_sheet(1));
+        assert_eq!(state.move_sheet(0, -1), None);
+
+        // Moving an inactive sheet across the active sheet updates active_sheet index.
+        assert_eq!(state.move_sheet(0, 2), Some(2));
+        assert_eq!(state.active_sheet_index(), 1);
+        assert_eq!(state.current_sheet().id, s1);
+        assert_eq!(
+            state.sheets().iter().map(|s| &s.id).collect::<Vec<_>>(),
+            vec![&s2, &s1, &s0]
+        );
     }
 }

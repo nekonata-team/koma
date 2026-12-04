@@ -146,7 +146,7 @@ Palette、Drawer、通知一覧、幅調整モードが開いている間は、�
 | --- | --- |
 | モード | `toggle_mode`、`enter_content_input`、`toggle_overview`、`exit_overview` |
 | Koma の選択と並べ替え | `focus_prev_koma`、`focus_next_koma`、`move_prev_koma`、`move_next_koma` |
-| Sheet | `prev_sheet`、`next_sheet`、`prev_sheet_wrap`、`next_sheet_wrap`、`move_prev_sheet`、`move_next_sheet`、`sheet_1` から `sheet_9`、`new_sheet`、`close_sheet`、`rename_sheet`、`save_sheet_preset` |
+| Sheet | `prev_sheet`、`next_sheet`、`prev_sheet_wrap`、`next_sheet_wrap`、`move_prev_sheet`、`move_next_sheet`、`move_sheet_up`、`move_sheet_down`、`sheet_1` から `sheet_9`、`new_sheet`、`close_sheet`、`rename_sheet`、`save_sheet_preset`、`toggle_sheet_menu` |
 | 幅と表示位置 | `narrow_koma`、`widen_koma`、`cycle_width`、`enter_width_mode`、`toggle_maximize`、`center_koma` |
 | Overview のズーム | `overview_zoom_in`、`overview_zoom_out`、`overview_zoom_reset` |
 | Koma の作成と編集 | `open_palette`、`new_terminal`、`rename_koma`、`duplicate_koma`、`close_koma`、`close_koma_focus_left`、`reopen_koma` |

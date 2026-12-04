@@ -273,6 +273,8 @@ pub struct App {
     #[rust]
     sheet_menu_open: bool,
     #[rust]
+    sheet_menu_cursor: usize,
+    #[rust]
     suppress_text_input: bool,
     #[rust]
     handled_keys: Vec<KeyCode>,
@@ -503,6 +505,7 @@ impl App {
             return;
         }
         self.sheet_menu_open = true;
+        self.sheet_menu_cursor = self.state.active_sheet_index();
         self.with_strip_mut(cx, |strip, cx| strip.blur_all(cx));
         cx.set_key_focus(menu_area);
         self.update_status(cx);
@@ -515,6 +518,18 @@ impl App {
         self.sheet_menu_open = false;
         self.apply_focus(cx);
         self.update_status(cx);
+    }
+
+    pub(super) fn send_sheet_menu_key(&self, cx: &mut Cx, key_code: KeyCode) {
+        let event = Event::KeyDown(KeyEvent {
+            key_code,
+            is_repeat: false,
+            modifiers: KeyModifiers::default(),
+            time: 0.0,
+        });
+        self.ui
+            .line_menu(cx, ids!(sheet_line_menu))
+            .handle_event(cx, &event, &mut Scope::empty());
     }
 
     pub(super) fn sync_sheet_line_menu(&self, cx: &mut Cx) {

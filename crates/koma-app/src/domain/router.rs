@@ -97,6 +97,7 @@ pub enum RouteDecision {
     OverviewZoomReset,
     SwitchSheet(usize),
     SwitchSheetRelative(isize, bool),
+    MoveCurrentSheet(isize),
     AddSheet,
     OpenNewSheetPrompt,
     CloseCurrentSheet,
@@ -129,6 +130,7 @@ pub enum RouteDecision {
     ToggleNotifications,
     ToggleSheetMenu,
     SheetMenuSelect(isize),
+    SheetMenuMove(isize),
     DrawerSelect(isize),
     DrawerPlace,
     DrawerDiscard,
@@ -261,6 +263,8 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "next_sheet_wrap" => RouteDecision::SwitchSheetRelative(1, true),
         "move_prev_sheet" => RouteDecision::MoveFocusedKomaToSheet(-1),
         "move_next_sheet" => RouteDecision::MoveFocusedKomaToSheet(1),
+        "move_sheet_up" => RouteDecision::MoveCurrentSheet(-1),
+        "move_sheet_down" => RouteDecision::MoveCurrentSheet(1),
         "sheet_1" => RouteDecision::SwitchSheet(0),
         "sheet_2" => RouteDecision::SwitchSheet(1),
         "sheet_3" => RouteDecision::SwitchSheet(2),
@@ -429,14 +433,22 @@ fn route_sheet_menu_overlay(stroke: KeyStroke, bindings: &Keybindings) -> RouteD
     if is_toggle {
         return RouteDecision::ToggleSheetMenu;
     }
-    if !stroke.ctrl && !stroke.alt && !stroke.logo && !stroke.shift {
-        match stroke.key {
-            Key::J => return RouteDecision::SheetMenuSelect(1),
-            Key::K => return RouteDecision::SheetMenuSelect(-1),
-            Key::Up | Key::Down | Key::Home | Key::End | Key::Return | Key::Space => {
-                return RouteDecision::Forward;
+    if !stroke.ctrl && !stroke.alt && !stroke.logo {
+        if stroke.shift {
+            match stroke.key {
+                Key::J | Key::Down => return RouteDecision::SheetMenuMove(1),
+                Key::K | Key::Up => return RouteDecision::SheetMenuMove(-1),
+                _ => {}
             }
-            _ => {}
+        } else {
+            match stroke.key {
+                Key::J | Key::Down => return RouteDecision::SheetMenuSelect(1),
+                Key::K | Key::Up => return RouteDecision::SheetMenuSelect(-1),
+                Key::Home => return RouteDecision::SheetMenuSelect(isize::MIN),
+                Key::End => return RouteDecision::SheetMenuSelect(isize::MAX),
+                Key::Return | Key::Space => return RouteDecision::Forward,
+                _ => {}
+            }
         }
     }
     RouteDecision::Consume
@@ -1175,6 +1187,14 @@ mod tests {
             Ok(Some(RouteDecision::ToggleSheetMenu))
         );
         assert_eq!(
+            parse_action("move_sheet_up"),
+            Ok(Some(RouteDecision::MoveCurrentSheet(-1)))
+        );
+        assert_eq!(
+            parse_action("move_sheet_down"),
+            Ok(Some(RouteDecision::MoveCurrentSheet(1)))
+        );
+        assert_eq!(
             route_key(InputMode::ContentInput, false, primary(Key::S)),
             RouteDecision::Forward
         );
@@ -1212,7 +1232,31 @@ mod tests {
                 OverlayKind::SheetMenu,
                 key(Key::Down)
             ),
-            RouteDecision::Forward
+            RouteDecision::SheetMenuSelect(1)
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::Up)
+            ),
+            RouteDecision::SheetMenuSelect(-1)
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::Home)
+            ),
+            RouteDecision::SheetMenuSelect(isize::MIN)
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::ContentInput,
+                OverlayKind::SheetMenu,
+                key(Key::End)
+            ),
+            RouteDecision::SheetMenuSelect(isize::MAX)
         );
         assert_eq!(
             route_key_with_overlay(
@@ -1230,6 +1274,24 @@ mod tests {
             route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::K)),
             RouteDecision::SheetMenuSelect(-1)
         );
+        for (k, expected) in [
+            (Key::J, RouteDecision::SheetMenuMove(1)),
+            (Key::Down, RouteDecision::SheetMenuMove(1)),
+            (Key::K, RouteDecision::SheetMenuMove(-1)),
+            (Key::Up, RouteDecision::SheetMenuMove(-1)),
+        ] {
+            assert_eq!(
+                route_key_with_overlay(
+                    InputMode::ContentInput,
+                    OverlayKind::SheetMenu,
+                    KeyStroke {
+                        shift: true,
+                        ..key(k)
+                    }
+                ),
+                expected
+            );
+        }
         assert_eq!(
             route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::A)),
             RouteDecision::Consume

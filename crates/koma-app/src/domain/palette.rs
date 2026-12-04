@@ -31,6 +31,8 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Duplicate koma", RouteDecision::DuplicateFocusedKoma),
     ("New sheet", RouteDecision::OpenNewSheetPrompt),
     ("Close sheet", RouteDecision::CloseCurrentSheet),
+    ("Move sheet up", RouteDecision::MoveCurrentSheet(-1)),
+    ("Move sheet down", RouteDecision::MoveCurrentSheet(1)),
     (
         "Save sheet as preset",
         RouteDecision::OpenSaveSheetPresetPrompt,
@@ -305,6 +307,17 @@ komas = [":terminal", ":terminal /tmp"]
         assert_eq!(
             sheet_menu[0].action,
             PaletteAction::Run(RouteDecision::ToggleSheetMenu)
+        );
+
+        let move_sheet = candidates("> move sheet", &WorkspaceState::new(), &Config::default());
+        assert_eq!(move_sheet.len(), 2);
+        assert_eq!(
+            move_sheet[0].action,
+            PaletteAction::Run(RouteDecision::MoveCurrentSheet(-1))
+        );
+        assert_eq!(
+            move_sheet[1].action,
+            PaletteAction::Run(RouteDecision::MoveCurrentSheet(1))
         );
     }
 }

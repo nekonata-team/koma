@@ -286,6 +286,11 @@ impl App {
             RouteDecision::SwitchSheetRelative(delta, wrap) => {
                 self.switch_sheet_relative(cx, delta, wrap)
             }
+            RouteDecision::MoveCurrentSheet(delta) => {
+                if self.state.move_current_sheet(delta) {
+                    self.sync_after_mutation(cx, false);
+                }
+            }
             RouteDecision::AddSheet => self.add_sheet(cx),
             RouteDecision::OpenNewSheetPrompt => self.open_prompt(cx, PromptMode::NewSheet),
             RouteDecision::CloseCurrentSheet => {
@@ -359,22 +364,40 @@ impl App {
             RouteDecision::ToggleNotifications => self.toggle_notifications(cx),
             RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
             RouteDecision::SheetMenuSelect(delta) => {
-                let key_code = if delta > 0 {
-                    KeyCode::ArrowDown
-                } else {
-                    KeyCode::ArrowUp
+                let last = self.state.sheets().len().saturating_sub(1);
+                let key_code = match delta {
+                    isize::MIN => {
+                        self.sheet_menu_cursor = 0;
+                        KeyCode::Home
+                    }
+                    isize::MAX => {
+                        self.sheet_menu_cursor = last;
+                        KeyCode::End
+                    }
+                    d if d > 0 => {
+                        self.sheet_menu_cursor = (self.sheet_menu_cursor + 1).min(last);
+                        KeyCode::ArrowDown
+                    }
+                    _ => {
+                        self.sheet_menu_cursor = self.sheet_menu_cursor.saturating_sub(1);
+                        KeyCode::ArrowUp
+                    }
                 };
-                let event = Event::KeyDown(KeyEvent {
-                    key_code,
-                    is_repeat: false,
-                    modifiers: KeyModifiers::default(),
-                    time: 0.0,
-                });
-                self.ui.line_menu(cx, ids!(sheet_line_menu)).handle_event(
-                    cx,
-                    &event,
-                    &mut Scope::empty(),
-                );
+                self.send_sheet_menu_key(cx, key_code);
+            }
+            RouteDecision::SheetMenuMove(delta) => {
+                let cursor = self
+                    .sheet_menu_cursor
+                    .min(self.state.sheets().len().saturating_sub(1));
+                if let Some(next_cursor) = self.state.move_sheet(cursor, delta) {
+                    self.sheet_menu_cursor = next_cursor;
+                    self.sync_after_mutation(cx, false);
+                    // Restore LineMenu keyboard highlight after set_sections resets key_row.
+                    self.send_sheet_menu_key(cx, KeyCode::Home);
+                    for _ in 0..next_cursor {
+                        self.send_sheet_menu_key(cx, KeyCode::ArrowDown);
+                    }
+                }
             }
             RouteDecision::DrawerSelect(delta) => {
                 self.state.select_drawer_relative(delta);

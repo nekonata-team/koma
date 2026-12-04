@@ -222,7 +222,7 @@ fn plan_sheet_sync(
         SheetSlideTransition::Keep
     };
 
-    let scroll = if ctx.prev_active != new_active {
+    let scroll = if same_sheet.is_none() && ctx.prev_active != new_active {
         let restored = state
             .sheets()
             .get(new_active)
@@ -1204,5 +1204,39 @@ mod tests {
         );
         assert_eq!(exit.overview, OverviewTransition::Exit);
         assert_eq!(exit.reveal, RevealAction::None);
+    }
+
+    #[test]
+    fn reordering_active_sheet_keeps_scroll_and_skips_sheet_slide() {
+        let mut state = WorkspaceState::new();
+        state.insert_koma_after_focused("A".into(), KomaContent::terminal(None, None));
+        state.add_sheet(false);
+        state.switch_sheet(0);
+        let usable = 1244.0;
+        let old_sheets = snapshots_from(&state, usable, STRIP_SPACING);
+        let scroll_map = HashMap::new();
+        let close_gaps = HashMap::new();
+
+        assert!(state.move_current_sheet(1));
+        let plan = plan_sheet_sync(
+            &SyncContext {
+                old_sheets: &old_sheets,
+                prev_mode: InputMode::ContentInput,
+                prev_active: 0,
+                prev_scroll_x: 240.0,
+                sheet_scroll_x: &scroll_map,
+                koma_gap: STRIP_SPACING,
+                usable_width: usable,
+                viewport_size: dvec2(1264.0, 680.0),
+                is_overview_rendered: false,
+                has_sheet_slide: false,
+                close_gaps: &close_gaps,
+                reorder_slide: None,
+            },
+            &state,
+            false,
+        );
+        assert_eq!(plan.sheet_slide, SheetSlideTransition::Clear);
+        assert_eq!(plan.scroll, ScrollAction::None);
     }
 }
