@@ -4,8 +4,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use koma_core::model::KomaId;
-use makepad_browser_view::{cef_input, ViewOp};
+use makepad_browser_view::{cef_input, protocol::ContextMenuItem, ViewOp};
 use makepad_widgets::image::DrawImage;
+use makepad_widgets::radial_menu::{RadialAction, RadialMenu, RadialNode};
 use makepad_widgets::*;
 
 use crate::runtime::web_views::WebViewRuntime;
@@ -18,6 +19,12 @@ script_mod! {
     mod.widgets.WebKoma = set_type_default() do mod.widgets.WebKomaBase{
         width: Fill
         height: Fill
+        radial_menu: mod.widgets.RadialMenu{
+            width: Fit
+            height: Fit
+            trigger: RadialTrigger.Manual
+            look: RadialLook.Frosted
+        }
         draw_empty +: {
             color: #x101521
         }
@@ -49,6 +56,8 @@ pub struct WebKoma {
     draw_bg: DrawImage,
     #[live]
     draw_empty: DrawColor,
+    #[live]
+    radial_menu: RadialMenu,
     #[redraw]
     #[area]
     #[rust]
@@ -63,6 +72,8 @@ pub struct WebKoma {
     last_click_local: Option<Vec2d>,
     #[rust(1.0)]
     page_zoom: f64,
+    #[rust]
+    context_menu_request_id: Option<u64>,
 }
 
 impl WebKoma {
@@ -123,8 +134,21 @@ impl WebKoma {
         ready
     }
 
+    fn dismiss_context_menu(&mut self, cx: &mut Cx) {
+        self.radial_menu.close(cx);
+        if let Some(request_id) = self.context_menu_request_id.take() {
+            self.with_runtime(|rt| {
+                if let Some(id) = self.koma_id.as_ref().and_then(|id| rt.view_id(id)) {
+                    rt.resolve_context_menu(cx, id, request_id, None);
+                }
+            });
+        }
+    }
+
     pub fn blur(&mut self, cx: &mut Cx) {
-        if cx.has_key_focus(self.area) {
+        let had_menu = self.radial_menu.is_open();
+        self.dismiss_context_menu(cx);
+        if cx.has_key_focus(self.area) || had_menu {
             cx.set_key_focus(Area::Empty);
             cx.hide_text_ime();
         }
@@ -137,8 +161,62 @@ impl WebKoma {
     }
 
     pub fn has_input_focus(&self, cx: &Cx) -> bool {
-        cx.has_key_focus(self.area)
+        cx.has_key_focus(self.area) || self.radial_menu.is_open()
     }
+}
+
+fn radial_leaf(item: &ContextMenuItem, label_override: Option<&str>) -> RadialNode {
+    RadialNode::new(
+        &format!("cmd:{}", item.command_id),
+        label_override.unwrap_or(&item.label),
+    )
+    .enabled(item.enabled)
+}
+
+fn build_radial_menu_items(items: &[ContextMenuItem]) -> Vec<RadialNode> {
+    let mut primary = Vec::new();
+    let mut link_nodes = Vec::new();
+    let mut image_nodes = Vec::new();
+    let mut more_nodes = Vec::new();
+
+    for item in items {
+        if item.is_separator || !item.enabled {
+            continue;
+        }
+        match item.label.as_str() {
+            "Open Link in New Koma" => link_nodes.push(radial_leaf(item, Some("New Koma"))),
+            "Copy Link Address" => link_nodes.push(radial_leaf(item, Some("Copy URL"))),
+            "Open Image in New Koma" => image_nodes.push(radial_leaf(item, Some("New Koma"))),
+            "Save Image As..." => image_nodes.push(radial_leaf(item, Some("Save As..."))),
+            "Copy Image Address" => image_nodes.push(radial_leaf(item, Some("Copy URL"))),
+            "Back" | "Forward" | "Reload" | "Cut" | "Copy" | "Paste" => {
+                primary.push(radial_leaf(item, None));
+            }
+            "View Page Source" => more_nodes.push(radial_leaf(item, Some("Source"))),
+            _ => match item.command_id {
+                100 | 101 | 102 | 112 | 113 | 114 => primary.push(radial_leaf(item, None)),
+                132 => more_nodes.push(radial_leaf(item, Some("Source"))),
+                _ => more_nodes.push(radial_leaf(item, None)),
+            },
+        }
+    }
+
+    if !link_nodes.is_empty() {
+        primary.push(RadialNode::new("group:link", "Link").children(link_nodes));
+    }
+    if !image_nodes.is_empty() {
+        primary.push(RadialNode::new("group:image", "Image").children(image_nodes));
+    }
+    if more_nodes.len() == 1 && primary.len() < 7 {
+        primary.extend(more_nodes);
+    } else if !more_nodes.is_empty() {
+        primary.push(RadialNode::new("group:more", "More").children(more_nodes));
+    }
+    primary
+}
+
+fn parse_radial_command_id(key: &str) -> Option<i32> {
+    key.rsplit('/').next()?.strip_prefix("cmd:")?.parse().ok()
 }
 
 /// Computes pixel-1:1 draw size and UV scale so a stale frame during resize is clipped
@@ -180,12 +258,92 @@ impl Widget for WebKoma {
             self.redraw(cx);
         }
 
-        let Some(bid) = &self.koma_id else {
+        let Some(bid) = self.koma_id.clone() else {
             return;
         };
-        let Some(view_id) = self.with_runtime(|rt| rt.view_id(bid)).flatten() else {
+        let Some(view_id) = self.with_runtime(|rt| rt.view_id(&bid)).flatten() else {
             return;
         };
+
+        if let Some(new_menu) = self
+            .with_runtime(|rt| rt.take_context_menus(view_id).pop())
+            .flatten()
+        {
+            if let Some(prev_id) = self.context_menu_request_id.replace(new_menu.request_id) {
+                self.with_runtime(|rt| rt.resolve_context_menu(cx, view_id, prev_id, None));
+            }
+            let items = build_radial_menu_items(&new_menu.items);
+            if items.is_empty() {
+                self.context_menu_request_id = None;
+                self.with_runtime(|rt| {
+                    rt.resolve_context_menu(cx, view_id, new_menu.request_id, None);
+                });
+            } else {
+                let at = self.area.rect(cx).pos + dvec2(new_menu.x as f64, new_menu.y as f64);
+                self.radial_menu.set_items(cx, items);
+                self.radial_menu.open_at(cx, at);
+                self.redraw(cx);
+            }
+        }
+
+        let menu_uid = self.radial_menu.widget_uid();
+        let actions = cx.capture_actions(|cx| {
+            self.radial_menu
+                .handle_event(cx, event, &mut Scope::empty());
+        });
+
+        if let Some(request_id) = self.context_menu_request_id {
+            if let Some(action) = actions.find_widget_action(menu_uid) {
+                match action.cast::<RadialAction>() {
+                    RadialAction::Picked(pick) => {
+                        self.context_menu_request_id = None;
+                        let cmd = parse_radial_command_id(&pick.key);
+                        self.with_runtime(|rt| {
+                            rt.resolve_context_menu(cx, view_id, request_id, cmd);
+                        });
+                        return;
+                    }
+                    RadialAction::Cancelled => {
+                        self.context_menu_request_id = None;
+                        self.with_runtime(|rt| {
+                            rt.resolve_context_menu(cx, view_id, request_id, None);
+                        });
+                        // KeyFocusLost was skipped while the menu held focus, so blur CEF when
+                        // cancellation came from focus moving elsewhere or the window deactivating.
+                        let lost_focus = match event {
+                            Event::KeyFocus(kf) if kf.focus != self.area => {
+                                if kf.focus == Area::Empty {
+                                    cx.hide_text_ime();
+                                }
+                                true
+                            }
+                            Event::WindowLostFocus(_) | Event::Pause | Event::Background => true,
+                            _ => false,
+                        };
+                        if lost_focus {
+                            self.with_runtime(|rt| {
+                                rt.views_mut().send(view_id, ViewOp::CaptureLost);
+                                rt.views_mut().send(view_id, ViewOp::Focus { on: false });
+                            });
+                        }
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+            if self.radial_menu.is_open()
+                && matches!(
+                    event,
+                    Event::MouseDown(_)
+                        | Event::MouseUp(_)
+                        | Event::MouseMove(_)
+                        | Event::Scroll(_)
+                        | Event::KeyDown(_)
+                )
+            {
+                return;
+            }
+        }
 
         let area = self.area;
         if !area.is_valid(cx) {
@@ -196,10 +354,12 @@ impl Widget for WebKoma {
 
         match &hit {
             Hit::KeyFocus(_) => {
-                self.with_runtime(|rt| rt.focus_koma(cx, Some(bid)));
+                self.with_runtime(|rt| rt.focus_koma(cx, Some(&bid)));
                 self.redraw(cx);
             }
-            Hit::KeyFocusLost(kf) => {
+            Hit::KeyFocusLost(kf)
+                if self.context_menu_request_id.is_none() && !self.radial_menu.is_open() =>
+            {
                 if kf.focus == Area::Empty {
                     cx.hide_text_ime();
                 }
@@ -211,8 +371,8 @@ impl Widget for WebKoma {
             Hit::FingerDown(e) => {
                 self.last_click_local = Some(e.abs - rect.pos);
                 cx.set_key_focus(area);
-                self.with_runtime(|rt| rt.focus_koma(cx, Some(bid)));
-                cx.widget_action(self.uid, WebKomaAction::Focused(bid.clone()));
+                self.with_runtime(|rt| rt.focus_koma(cx, Some(&bid)));
+                cx.widget_action(self.uid, WebKomaAction::Focused(bid));
                 self.redraw(cx);
             }
             _ => {}
@@ -338,7 +498,7 @@ impl WebKoma {
             }
             _ => {}
         }
-        if self.has_input_focus(cx) {
+        if cx.has_key_focus(self.area) {
             let ime_caret =
                 bid.and_then(|bid| self.with_runtime(|rt| rt.koma_ime_caret(bid)).flatten());
             let raw_pos = match ime_caret {
@@ -352,6 +512,12 @@ impl WebKoma {
             cx.show_text_ime(self.area, pos);
         }
         cx.add_nav_stop(self.area, NavRole::TextInput, Inset::default());
+
+        if paint {
+            let _ = self
+                .radial_menu
+                .draw_walk(cx, &mut Scope::empty(), Walk::fit());
+        }
     }
 }
 
@@ -378,5 +544,27 @@ mod tests {
         assert_eq!(size, dvec2(250.0, 200.0));
         assert!((scale.x - 500.0 / 1024.0).abs() < 1e-6);
         assert!((scale.y - 400.0 / 768.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn build_radial_menu_groups_link_image_and_more_items() {
+        let item = |command_id, label: &str, enabled| ContextMenuItem {
+            command_id,
+            label: label.to_string(),
+            enabled,
+            is_separator: false,
+        };
+        let nodes = build_radial_menu_items(&[
+            item(26500, "Open Link in New Koma", true),
+            item(26501, "Copy Link Address", true),
+            item(100, "Back", false),
+            item(102, "Reload", true),
+            item(132, "View Page Source", true),
+        ]);
+        let keys: Vec<&str> = nodes.iter().map(|n| n.key.as_str()).collect();
+        assert_eq!(keys, vec!["cmd:102", "group:link", "cmd:132"]);
+        assert_eq!(parse_radial_command_id("group:link/cmd:26500"), Some(26500));
+        assert_eq!(parse_radial_command_id("cmd:102"), Some(102));
+        assert_eq!(parse_radial_command_id("group:link"), None);
     }
 }

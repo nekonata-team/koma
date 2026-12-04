@@ -10,7 +10,8 @@ _patch := "--config 'patch." + _repo + ".makepad-app-browser-host.path=\"" + mak
           "--config 'patch." + _repo + ".makepad-micro-serde.path=\"" + makepad_dir + "/libs/micro_serde\"' " + \
           "--config 'patch." + _repo + ".makepad-platform.path=\"" + makepad_dir + "/platform\"' " + \
           "--config 'patch." + _repo + ".makepad-studio-protocol.path=\"" + makepad_dir + "/platform/studio\"' " + \
-          "--config 'patch." + _repo + ".makepad-widgets.path=\"" + makepad_dir + "/widgets\"'"
+          "--config 'patch." + _repo + ".makepad-widgets.path=\"" + makepad_dir + "/widgets\"' " + \
+          "--config 'patch." + _repo + ".makepad-zune-png.path=\"" + makepad_dir + "/libs/zune/zune-png\"'"
 
 # レシピ一覧を表示する
 default:

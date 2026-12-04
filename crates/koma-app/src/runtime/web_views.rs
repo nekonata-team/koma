@@ -597,6 +597,30 @@ impl WebViewRuntime {
         self.views.service(cx);
     }
 
+    pub fn take_context_menus(
+        &mut self,
+        view_id: ViewId,
+    ) -> Vec<makepad_browser_view::ContextMenuEvent> {
+        self.views.take_context_menus(view_id)
+    }
+
+    pub fn resolve_context_menu(
+        &mut self,
+        cx: &mut Cx,
+        view_id: ViewId,
+        request_id: u64,
+        command_id: Option<i32>,
+    ) {
+        self.views.send(
+            view_id,
+            ViewOp::ContextMenuResult {
+                request_id,
+                command_id,
+            },
+        );
+        self.views.service(cx);
+    }
+
     pub fn bind_popup_view(&mut self, cx: &mut Cx, koma_id: &KomaId, view_id: ViewId, url: &str) {
         let (size, dpi) = self.last_size.unwrap_or((dvec2(640.0, 680.0), 2.0));
         let (bridge, token) = Self::new_view_bridges();
