@@ -15,23 +15,35 @@ env:
 
 jobs:
   check:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libssl-dev libasound2-dev libpulse-dev libxkbcommon-dev \
+            libx11-dev libxcursor-dev libdrm-dev libwayland-dev \
+            libfontconfig1-dev libgtk-3-dev libcairo2-dev pkg-config
       - name: Install Rust toolchain
         run: rustup show active-toolchain
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      - uses: jdx/mise-action@v2
       - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just,cargo-deny
       - name: Format
+        if: matrix.os == 'ubuntu-latest'
         run: just fmt-check
       - name: Clippy
         run: just clippy
       - name: Deny
+        if: matrix.os == 'ubuntu-latest'
         run: just deny
       - name: Test
         run: cargo test --workspace --locked --lib --bins
+      - name: E2E (macOS)
+        if: matrix.os == 'macos-latest'
+        run: cargo test -p koma-app --test e2e_stdin_loop --locked -- --test-threads=1
