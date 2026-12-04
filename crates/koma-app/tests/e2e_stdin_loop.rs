@@ -746,3 +746,215 @@ fn web_zoom() {
         drop(stop);
     });
 }
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_key_up_does_not_retrigger_key_down() {
+    let app = TestApp::spawn("web-keyup", |_| {});
+
+    std::thread::scope(|scope| {
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let tick_sender = app.sender.clone();
+        scope.spawn(move || {
+            while stopped.recv_timeout(Duration::from_millis(16))
+                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            {
+                send_to_app(&tick_sender, vec![StudioToApp::Tick]);
+            }
+        });
+
+        let html = app.tmp.join("keyup.html");
+        std::fs::write(
+            &html,
+            r#"<!doctype html><title>KeyUp test</title>
+<input id="t" value="abcdef" autofocus />
+<div style="height: 3000px"></div>
+<script>
+window.__log = [];
+for (const ev of ['keydown', 'keyup']) {
+  window.addEventListener(ev, (e) => {
+    window.__log.push(ev + ':' + e.key);
+  });
+}
+</script>"#,
+        )
+        .unwrap();
+
+        let IpcPayload::WebKoma(web) = app
+            .ipc(IpcCommand::Web(WebCommand::New(WebNewArgs {
+                url: html.display().to_string(),
+                ..Default::default()
+            })))
+            .unwrap()
+        else {
+            panic!("expected Web Koma ID");
+        };
+        let id = web.koma_id;
+
+        let eval = |script: &str| -> String {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let outcome = app.ipc(IpcCommand::Web(WebCommand::Eval(WebEvalArgs {
+                    koma_id: Some(id.clone()),
+                    script: script.to_string(),
+                })));
+                if let Ok(IpcPayload::WebEval { value, .. }) = outcome {
+                    return value;
+                }
+                assert!(Instant::now() < deadline, "eval failed: {script}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while eval("document.title === 'KeyUp test'") != "true" {
+            assert!(Instant::now() < deadline, "page did not load");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        app.ipc(IpcCommand::Koma(KomaCommand::Focus {
+            koma_id: id.clone(),
+        }))
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+
+        let wait_log_len = |expected: usize| {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                if eval("window.__log.length").parse::<usize>() == Ok(expected) {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "timed out waiting for {expected} key events, got {}",
+                    eval("JSON.stringify(window.__log)"),
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+
+        // 1. ArrowRight in <input> moves the caret once on KeyDown, not again on KeyUp.
+        eval("(() => { const t = document.getElementById('t'); t.focus(); t.setSelectionRange(0, 0); window.__log = []; return 0; })()");
+        app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::ArrowRight,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 1.0,
+        })]);
+        wait_log_len(1);
+        assert_eq!(eval("document.getElementById('t').selectionStart"), "1");
+        app.send_batch(vec![StudioToApp::KeyUp(KeyEvent {
+            key_code: KeyCode::ArrowRight,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 1.1,
+        })]);
+        wait_log_len(2);
+        assert_eq!(eval("document.getElementById('t').selectionStart"), "1");
+        assert_eq!(
+            eval("JSON.stringify(window.__log)"),
+            r#""[\"keydown:ArrowRight\",\"keyup:ArrowRight\"]""#,
+        );
+
+        // 2. ArrowDown scrolls once on KeyDown, not again on KeyUp.
+        eval("(() => { document.getElementById('t').blur(); window.scrollTo(0, 0); window.__log = []; return 0; })()");
+        app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::ArrowDown,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 2.0,
+        })]);
+        wait_log_len(1);
+        let y_down = {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let mut prev = 0.0;
+            loop {
+                std::thread::sleep(Duration::from_millis(50));
+                let cur: f64 = eval("window.scrollY").parse().unwrap();
+                if cur > 0.0 && cur == prev {
+                    break cur;
+                }
+                prev = cur;
+                assert!(Instant::now() < deadline, "ArrowDown scroll did not settle");
+            }
+        };
+        app.send_batch(vec![StudioToApp::KeyUp(KeyEvent {
+            key_code: KeyCode::ArrowDown,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 2.1,
+        })]);
+        wait_log_len(2);
+        std::thread::sleep(Duration::from_millis(100));
+        let y_up: f64 = eval("window.scrollY").parse().unwrap();
+        assert_eq!(y_up, y_down, "ArrowDown KeyUp must not scroll again");
+        assert_eq!(
+            eval("JSON.stringify(window.__log)"),
+            r#""[\"keydown:ArrowDown\",\"keyup:ArrowDown\"]""#,
+        );
+
+        // 3. Function keys and modified keys dispatch keyup, not a second keydown.
+        for (expected_key, key_code, modifiers) in [
+            ("Escape", KeyCode::Escape, KeyModifiers::default()),
+            ("Home", KeyCode::Home, KeyModifiers::default()),
+            ("Delete", KeyCode::Delete, KeyModifiers::default()),
+            ("F1", KeyCode::F1, KeyModifiers::default()),
+            (
+                "ArrowRight",
+                KeyCode::ArrowRight,
+                KeyModifiers {
+                    alt: true,
+                    ..Default::default()
+                },
+            ),
+        ] {
+            eval("(() => { window.__log = []; return 0; })()");
+            app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+                key_code,
+                modifiers,
+                is_repeat: false,
+                time: 3.0,
+            })]);
+            wait_log_len(1);
+            app.send_batch(vec![StudioToApp::KeyUp(KeyEvent {
+                key_code,
+                modifiers,
+                is_repeat: false,
+                time: 3.1,
+            })]);
+            wait_log_len(2);
+            assert_eq!(
+                eval("JSON.stringify(window.__log)"),
+                format!(r#""[\"keydown:{expected_key}\",\"keyup:{expected_key}\"]""#),
+                "unexpected DOM events for {expected_key}",
+            );
+        }
+
+        eval("(() => { window.__log = []; return 0; })()");
+        let ctrl = KeyModifiers {
+            control: true,
+            ..Default::default()
+        };
+        app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::KeyA,
+            modifiers: ctrl,
+            is_repeat: false,
+            time: 4.0,
+        })]);
+        wait_log_len(1);
+        app.send_batch(vec![StudioToApp::KeyUp(KeyEvent {
+            key_code: KeyCode::KeyA,
+            modifiers: ctrl,
+            is_repeat: false,
+            time: 4.1,
+        })]);
+        wait_log_len(2);
+        assert_eq!(
+            eval("window.__log[window.__log.length - 1]"),
+            r#""keyup:a""#,
+            "Ctrl+KeyA KeyUp must dispatch keyup",
+        );
+
+        drop(stop);
+    });
+}
