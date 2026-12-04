@@ -98,5 +98,16 @@ deny:
 # Koma の整形、lint、依存境界を検査する
 check: fmt-check clippy deny
 
+# Git フックから引き継がれた環境変数を外して check を実行する
+[private]
+[unix]
+pre-commit:
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR just check
+
+[private]
+[windows]
+pre-commit:
+    Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE, Env:GIT_INDEX_FILE, Env:GIT_COMMON_DIR -ErrorAction SilentlyContinue; just check
+
 # 検査とテストを一括実行する
 ci: check test::all

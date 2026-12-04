@@ -1,4 +1,4 @@
 pre-commit:
   jobs:
     - name: static-checks
-      run: just check
+      run: just pre-commit
