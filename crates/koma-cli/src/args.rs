@@ -1117,7 +1117,9 @@ mod tests {
                 output: Some(PathBuf::from("/tmp/out.png")),
             }
         );
-        let term_shot = parse(&["terminal", "screenshot", "--koma", "t-2", "/tmp/term.png"])
+        let term_path = std::env::temp_dir().join("term.png");
+        let term_path_str = term_path.to_string_lossy().into_owned();
+        let term_shot = parse(&["terminal", "screenshot", "--koma", "t-2", &term_path_str])
             .unwrap()
             .into_action(env)
             .unwrap();
@@ -1129,7 +1131,7 @@ mod tests {
                 command: IpcCommand::Terminal(TerminalCommand::Screenshot(
                     TerminalScreenshotArgs {
                         koma_id: Some("t-2".into()),
-                        path: Some("/tmp/term.png".into()),
+                        path: Some(term_path_str),
                     }
                 )),
             })
