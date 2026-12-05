@@ -562,7 +562,7 @@ impl App {
                 "copyURL" => {
                     if let Some(url) = ev.url {
                         cx.copy_to_clipboard(&url);
-                        self.show_toast(cx, format!("Copied {url}"));
+                        self.show_toast(cx, "URL copied");
                     }
                 }
                 _ => {}
