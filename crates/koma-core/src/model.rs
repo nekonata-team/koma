@@ -901,10 +901,17 @@ impl WorkspaceState {
             return false;
         };
         let mut changed = false;
-        if let Some(label) = label.filter(|label| !label.trim().is_empty() && *label != koma.label)
-        {
-            koma.label = label;
-            changed = true;
+        if let Some(label) = label {
+            let trimmed = label.trim();
+            let next = if trimmed.is_empty() {
+                "Terminal"
+            } else {
+                trimmed
+            };
+            if next != koma.label {
+                koma.label = next.to_string();
+                changed = true;
+            }
         }
         if let Some(cwd) = cwd.filter(|cwd| terminal_cwd.as_ref() != Some(cwd)) {
             *terminal_cwd = Some(cwd);
@@ -1469,5 +1476,20 @@ mod tests {
             state.sheets().iter().map(|s| &s.id).collect::<Vec<_>>(),
             vec![&s2, &s1, &s0]
         );
+    }
+
+    #[test]
+    fn update_terminal_metadata_resets_blank_title_to_default() {
+        let mut state = WorkspaceState::new();
+        let koma = state.insert_koma_after_focused(
+            "Terminal".to_string(),
+            KomaContent::terminal(Some("/tmp/repo".into()), None),
+        );
+        assert!(state.update_terminal_metadata(&koma.id, Some("codex".into()), None));
+        assert_eq!(state.koma_by_id(&koma.id).unwrap().label, "codex");
+
+        assert!(state.update_terminal_metadata(&koma.id, Some("  ".into()), None));
+        assert_eq!(state.koma_by_id(&koma.id).unwrap().label, "Terminal");
+        assert!(!state.update_terminal_metadata(&koma.id, Some("".into()), None));
     }
 }

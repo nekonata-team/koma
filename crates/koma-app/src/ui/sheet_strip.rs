@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use koma_app::config::{CenterFocused, ScaleConfig};
+use koma_app::domain::koma_header::{format_koma_header, home_dir};
 use koma_app::ghostty_config::TerminalSettings;
 use koma_core::model::{InputMode, KomaContent, KomaId, SheetId, MIN_PROPORTIONAL_WIDTH};
 use makepad_widgets::event::ScrollPhase;
@@ -86,6 +87,12 @@ script_mod! {
         }
         draw_title +: {
             color: theme.color_on_surface
+            text_style: theme.font_regular{
+                font_size: 11
+            }
+        }
+        draw_detail +: {
+            color: theme.color_on_surface_variant
             text_style: theme.font_regular{
                 font_size: 11
             }
@@ -227,7 +234,6 @@ struct DrawKomaFrame {
 
 #[derive(Clone, Copy)]
 struct KomaStyle {
-    focused: bool,
     highlight_glow: bool,
     colors: (Vec4f, Vec4f),
 }
@@ -243,6 +249,7 @@ struct KomaPainter<'a> {
     draw_koma_frame: &'a mut DrawKomaFrame,
     draw_header: &'a mut DrawColor,
     draw_title: &'a mut DrawText,
+    draw_detail: &'a mut DrawText,
     koma_widgets: &'a mut HashMap<KomaId, KomaWidget>,
 }
 
@@ -370,31 +377,15 @@ impl KomaPainter<'_> {
                 ..Layout::default()
             },
         );
-        let marker = if style.focused {
-            match self.mode {
-                InputMode::KomaMode => "[KOMA] ",
-                InputMode::Overview => "[OVW] ",
-                InputMode::ContentInput => "* ",
-            }
-        } else {
-            ""
-        };
-        let kind_tag = match slot.content {
-            KomaContent::Terminal { .. } => "TERM",
-            KomaContent::Web { .. } => "WEB",
-        };
-        let size_tag = match slot.ratio {
-            Some(r) => format!("{}%", (r * 100.0).round() as i32),
-            None => format!("{}px", slot.width.round() as i32),
-        };
-        let detail = if slot.detail.is_empty() || slot.detail == slot.label {
-            String::new()
-        } else {
-            format!(" · {}", slot.detail)
-        };
-        let title = format!("{marker}{kind_tag} | {}{detail} ({size_tag})", slot.label);
+        let (primary, secondary) =
+            format_koma_header(&slot.content, &slot.label, &slot.detail, home_dir());
         self.draw_title
-            .draw_walk(cx, Walk::fit(), Align::default(), &title);
+            .draw_walk(cx, Walk::fit(), Align::default(), &primary);
+        if !secondary.is_empty() {
+            let detail = format!("  {secondary}");
+            self.draw_detail
+                .draw_walk(cx, Walk::fit(), Align::default(), &detail);
+        }
         cx.end_turtle();
     }
 
@@ -434,7 +425,6 @@ impl KomaPainter<'_> {
                     slot,
                     koma_walk,
                     Some(KomaStyle {
-                        focused: slot.focused,
                         highlight_glow: false,
                         colors: self.slot_colors(slot.focused),
                     }),
@@ -477,6 +467,8 @@ pub struct SheetStrip {
     draw_drop_bar: DrawColor,
     #[live]
     draw_title: DrawText,
+    #[live]
+    draw_detail: DrawText,
     #[live]
     draw_sheet_label: DrawText,
     #[live]
@@ -827,6 +819,7 @@ impl Widget for SheetStrip {
                 draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
+                draw_detail: &mut self.draw_detail,
                 koma_widgets: &mut self.koma_widgets,
             };
 
@@ -914,6 +907,7 @@ impl Widget for SheetStrip {
                 draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
+                draw_detail: &mut self.draw_detail,
                 koma_widgets: &mut self.koma_widgets,
             };
             for slot in slots {
@@ -934,7 +928,6 @@ impl Widget for SheetStrip {
                     slot,
                     koma_walk,
                     visible.then(|| KomaStyle {
-                        focused: slot.focused,
                         highlight_glow: false,
                         colors: painter.slot_colors(slot.focused),
                     }),

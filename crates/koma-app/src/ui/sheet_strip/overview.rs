@@ -297,6 +297,7 @@ impl SheetStrip {
             draw_koma_frame: &mut self.draw_koma_frame,
             draw_header: &mut self.draw_header,
             draw_title: &mut self.draw_title,
+            draw_detail: &mut self.draw_detail,
             koma_widgets: &mut self.koma_widgets,
         };
         let mut visible_web_ids = HashSet::new();
@@ -390,7 +391,6 @@ impl SheetStrip {
                         slot,
                         koma_walk,
                         Some(KomaStyle {
-                            focused: is_selected,
                             highlight_glow: overview_t > 0.05 && (is_selected || is_hovered),
                             colors,
                         }),

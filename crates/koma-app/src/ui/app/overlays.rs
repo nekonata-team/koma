@@ -1,8 +1,9 @@
 //! Overlay rendering and prompt / palette / toast interactions for `App`.
 
+use koma_app::domain::koma_header::{format_koma_summary, home_dir};
 use koma_app::domain::palette::{candidates, PaletteAction, PaletteItem, MAX_CANDIDATES};
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine};
-use koma_core::model::{InputMode, Koma, NotificationEntry};
+use koma_core::model::{InputMode, Koma, KomaId, NotificationEntry};
 use makepad_widgets::*;
 
 use crate::runtime::profiles::{self, Profile};
@@ -19,14 +20,44 @@ impl App {
             .show(cx, Toast::new(live_id!(result), &text));
     }
 
+    fn notification_source_context(&self, koma_id: &KomaId) -> Option<String> {
+        let (sheet_label, koma) = self
+            .state
+            .sheets()
+            .iter()
+            .find_map(|sheet| {
+                sheet
+                    .komas
+                    .iter()
+                    .find(|k| &k.id == koma_id)
+                    .map(|k| (Some(sheet.label.as_str()), k))
+            })
+            .or_else(|| {
+                self.state
+                    .drawer
+                    .iter()
+                    .find(|k| &k.id == koma_id)
+                    .map(|k| (Some("Drawer"), k))
+            })?;
+        let detail = koma.initial_url().or(koma.cwd()).unwrap_or("");
+        let summary =
+            format_koma_summary(sheet_label, &koma.content, &koma.label, detail, home_dir());
+        (!summary.is_empty()).then_some(summary)
+    }
+
     /// Raises a toast for `entry` whose action jumps to the source Koma.
     pub(super) fn show_notification_toast(&mut self, cx: &mut Cx, entry: &NotificationEntry) {
-        let (title, body) = if entry.title.is_empty() {
+        let (raw_title, body) = if entry.title.is_empty() {
             (entry.body.as_str(), "")
         } else {
             (entry.title.as_str(), entry.body.as_str())
         };
-        let toast = Toast::new(LiveId::from_str(&entry.id), title)
+        let title = match self.notification_source_context(&entry.koma_id) {
+            Some(ctx) if !raw_title.is_empty() => format!("{ctx} — {raw_title}"),
+            Some(ctx) => ctx,
+            None => raw_title.to_string(),
+        };
+        let toast = Toast::new(LiveId::from_str(&entry.id), &title)
             .body(body)
             .action("Open")
             .life(ToastLife::Long);
@@ -143,7 +174,9 @@ impl App {
                 };
                 OverlayListItem {
                     primary,
-                    trailing: entry.koma_id.as_str().to_string(),
+                    trailing: self
+                        .notification_source_context(&entry.koma_id)
+                        .unwrap_or_else(|| entry.koma_id.as_str().to_string()),
                 }
             })
             .collect();
