@@ -250,6 +250,7 @@ struct KomaPainter<'a> {
     draw_header: &'a mut DrawColor,
     draw_title: &'a mut DrawText,
     draw_detail: &'a mut DrawText,
+    session_prefixes: &'a [String],
     koma_widgets: &'a mut HashMap<KomaId, KomaWidget>,
 }
 
@@ -377,8 +378,13 @@ impl KomaPainter<'_> {
                 ..Layout::default()
             },
         );
-        let (primary, secondary) =
-            format_koma_header(&slot.content, &slot.label, &slot.detail, home_dir());
+        let (primary, secondary) = format_koma_header(
+            &slot.content,
+            &slot.label,
+            &slot.detail,
+            self.session_prefixes,
+            home_dir(),
+        );
         self.draw_title
             .draw_walk(cx, Walk::fit(), Align::default(), &primary);
         if !secondary.is_empty() {
@@ -481,6 +487,8 @@ pub struct SheetStrip {
     terminal_settings: TerminalSettings,
     #[rust]
     terminal_shell: Option<String>,
+    #[rust]
+    session_prefixes: Vec<String>,
     #[rust]
     koma_widgets: HashMap<KomaId, KomaWidget>,
     #[rust]
@@ -820,6 +828,7 @@ impl Widget for SheetStrip {
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
+                session_prefixes: &self.session_prefixes,
                 koma_widgets: &mut self.koma_widgets,
             };
 
@@ -908,6 +917,7 @@ impl Widget for SheetStrip {
                 draw_header: &mut self.draw_header,
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
+                session_prefixes: &self.session_prefixes,
                 koma_widgets: &mut self.koma_widgets,
             };
             for slot in slots {

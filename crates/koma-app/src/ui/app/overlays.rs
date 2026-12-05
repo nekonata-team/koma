@@ -40,8 +40,14 @@ impl App {
                     .map(|k| (Some("Drawer"), k))
             })?;
         let detail = koma.initial_url().or(koma.cwd()).unwrap_or("");
-        let summary =
-            format_koma_summary(sheet_label, &koma.content, &koma.label, detail, home_dir());
+        let summary = format_koma_summary(
+            sheet_label,
+            &koma.content,
+            &koma.label,
+            detail,
+            &self.config.terminal.session_prefixes,
+            home_dir(),
+        );
         (!summary.is_empty()).then_some(summary)
     }
 

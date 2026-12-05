@@ -304,6 +304,10 @@ impl SheetStrip {
         self.terminal_shell = shell;
     }
 
+    pub fn set_session_prefixes(&mut self, prefixes: Vec<String>) {
+        self.session_prefixes = prefixes;
+    }
+
     pub fn set_center_focused(&mut self, mode: CenterFocused) {
         self.center_focused = mode;
     }

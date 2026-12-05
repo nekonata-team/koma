@@ -298,6 +298,7 @@ impl SheetStrip {
             draw_header: &mut self.draw_header,
             draw_title: &mut self.draw_title,
             draw_detail: &mut self.draw_detail,
+            session_prefixes: &self.session_prefixes,
             koma_widgets: &mut self.koma_widgets,
         };
         let mut visible_web_ids = HashSet::new();

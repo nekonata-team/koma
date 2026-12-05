@@ -299,6 +299,7 @@ impl App {
             strip.set_shared_web_runtime(Rc::clone(&web_runtime));
             strip.set_terminal_settings(terminal_settings);
             strip.set_terminal_shell(self.config.terminal.shell.clone());
+            strip.set_session_prefixes(self.config.terminal.session_prefixes.clone());
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);
@@ -369,6 +370,7 @@ impl App {
         self.with_strip_mut(cx, |strip, _| {
             strip.set_terminal_settings(terminal_settings);
             strip.set_terminal_shell(self.config.terminal.shell.clone());
+            strip.set_session_prefixes(self.config.terminal.session_prefixes.clone());
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);

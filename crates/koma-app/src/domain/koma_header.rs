@@ -62,17 +62,47 @@ pub fn shorten_url(url: &str) -> String {
     without_scheme.trim_end_matches('/').to_string()
 }
 
+/// Extracts the session name from a terminal command matching `session_prefixes`.
+pub fn extract_session_name<'a>(
+    command: Option<&'a str>,
+    session_prefixes: &[String],
+) -> Option<&'a str> {
+    let cmd = command?;
+    session_prefixes
+        .iter()
+        .filter(|p| !p.is_empty())
+        .find_map(|p| cmd.strip_prefix(p.as_str()))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
 /// Returns `(primary, secondary)` header text for a Koma.
 pub fn format_koma_header(
     content: &KomaContent,
     label: &str,
     detail: &str,
+    session_prefixes: &[String],
     home: Option<&str>,
 ) -> (String, String) {
     let label = label.trim();
     match content {
-        KomaContent::Terminal { .. } => {
+        KomaContent::Terminal { command, .. } => {
             let short_cwd = shorten_path(detail, home);
+            let session = extract_session_name(command.as_deref(), session_prefixes);
+            if let Some(session) = session {
+                let primary = if label.is_empty() || label == "Terminal" || label == session {
+                    format!("[{session}]")
+                } else {
+                    format!("[{session}] {label}")
+                };
+                let secondary =
+                    if short_cwd.is_empty() || label == short_cwd || label.contains(&short_cwd) {
+                        String::new()
+                    } else {
+                        short_cwd
+                    };
+                return (primary, secondary);
+            }
             if label.is_empty() || (label == "Terminal" && !short_cwd.is_empty()) {
                 let primary = if short_cwd.is_empty() {
                     "Terminal".to_string()
@@ -112,9 +142,10 @@ pub fn format_koma_summary(
     content: &KomaContent,
     label: &str,
     detail: &str,
+    session_prefixes: &[String],
     home: Option<&str>,
 ) -> String {
-    let (primary, secondary) = format_koma_header(content, label, detail, home);
+    let (primary, secondary) = format_koma_header(content, label, detail, session_prefixes, home);
     let mut parts = Vec::with_capacity(3);
     if let Some(sheet) = sheet_label.map(str::trim).filter(|s| !s.is_empty()) {
         parts.push(sheet);
@@ -162,15 +193,27 @@ mod tests {
         let home = Some("/Users/alice");
 
         assert_eq!(
-            format_koma_header(&term, "codex", "/Users/alice/projects/manga/koma", home),
+            format_koma_header(
+                &term,
+                "codex",
+                "/Users/alice/projects/manga/koma",
+                &[],
+                home
+            ),
             ("codex".into(), "manga/koma".into())
         );
         assert_eq!(
-            format_koma_header(&term, "Terminal", "/Users/alice/projects/manga/koma", home),
+            format_koma_header(
+                &term,
+                "Terminal",
+                "/Users/alice/projects/manga/koma",
+                &[],
+                home
+            ),
             ("manga/koma".into(), String::new())
         );
         assert_eq!(
-            format_koma_header(&term, "", "/Users/alice/projects", home),
+            format_koma_header(&term, "", "/Users/alice/projects", &[], home),
             ("~/projects".into(), String::new())
         );
         assert_eq!(
@@ -178,13 +221,62 @@ mod tests {
                 &term,
                 "manga/koma",
                 "/Users/alice/projects/manga/koma",
+                &[],
                 home
             ),
             ("manga/koma".into(), String::new())
         );
         assert_eq!(
-            format_koma_header(&term, "Terminal", "", home),
+            format_koma_header(&term, "Terminal", "", &[], home),
             ("Terminal".into(), String::new())
+        );
+    }
+
+    #[test]
+    fn terminal_header_prefixes_session_name_when_command_matches() {
+        let term = KomaContent::terminal(None, Some("zmx attach work".into()));
+        let prefixes = vec!["zmx attach ".to_string()];
+        let home = Some("/Users/alice");
+
+        assert_eq!(
+            format_koma_header(
+                &term,
+                "codex",
+                "/Users/alice/projects/manga/koma",
+                &prefixes,
+                home
+            ),
+            ("[work] codex".into(), "manga/koma".into())
+        );
+        assert_eq!(
+            format_koma_header(
+                &term,
+                "work",
+                "/Users/alice/projects/manga/koma",
+                &prefixes,
+                home
+            ),
+            ("[work]".into(), "manga/koma".into())
+        );
+        assert_eq!(
+            format_koma_header(
+                &term,
+                "Terminal",
+                "/Users/alice/projects/manga/koma",
+                &prefixes,
+                home
+            ),
+            ("[work]".into(), "manga/koma".into())
+        );
+        assert_eq!(
+            format_koma_header(
+                &term,
+                "codex",
+                "/Users/alice/projects/manga/koma",
+                &[],
+                home
+            ),
+            ("codex".into(), "manga/koma".into())
         );
     }
 
@@ -192,27 +284,29 @@ mod tests {
     fn web_header_strips_scheme_and_dedups() {
         let web = KomaContent::web("https://example.com");
         assert_eq!(
-            format_koma_header(&web, "Example", "https://example.com/docs/", None),
+            format_koma_header(&web, "Example", "https://example.com/docs/", &[], None),
             ("Example".into(), "example.com/docs".into())
         );
         assert_eq!(
-            format_koma_header(&web, "example.com", "https://example.com/", None),
+            format_koma_header(&web, "example.com", "https://example.com/", &[], None),
             ("example.com".into(), String::new())
         );
     }
 
     #[test]
     fn koma_summary_combines_sheet_title_and_cwd() {
-        let term = KomaContent::terminal(None, None);
+        let term = KomaContent::terminal(None, Some("zmx attach work".into()));
+        let prefixes = vec!["zmx attach ".to_string()];
         assert_eq!(
             format_koma_summary(
                 Some("Sheet 1"),
                 &term,
                 "codex",
                 "/Users/alice/projects/manga/koma",
+                &prefixes,
                 Some("/Users/alice"),
             ),
-            "Sheet 1 · codex · manga/koma"
+            "Sheet 1 · [work] codex · manga/koma"
         );
     }
 }
