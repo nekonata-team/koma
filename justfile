@@ -29,6 +29,11 @@ build:
 # 起動する
 [macos]
 run: bundle-macos
+    "${CARGO_TARGET_DIR:-target}/debug/Koma.app/Contents/MacOS/koma-app"
+
+# Koma.app を open で起動する（既定ブラウザの確認用）
+[macos]
+open: bundle-macos
     open "${CARGO_TARGET_DIR:-target}/debug/Koma.app"
 
 # 起動する
@@ -41,7 +46,7 @@ run:
 # Private Workspace で起動する
 [macos]
 private: bundle-macos
-    env -u KOMA_SOCKET open -n "${CARGO_TARGET_DIR:-target}/debug/Koma.app" --args --private
+    env -u KOMA_SOCKET "${CARGO_TARGET_DIR:-target}/debug/Koma.app/Contents/MacOS/koma-app" --private
 
 # Private Workspace で起動する
 [linux]
