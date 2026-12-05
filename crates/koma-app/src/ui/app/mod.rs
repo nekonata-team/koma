@@ -951,7 +951,10 @@ impl App {
     }
 
     fn reopen_closed_koma(&mut self, cx: &mut Cx) {
-        let Some(koma) = self.state.reopen_closed_koma() else {
+        let Some(koma) = self
+            .state
+            .reopen_closed_koma(&self.config.terminal.session_prefixes)
+        else {
             self.show_toast(cx, "No closed Koma to reopen");
             return;
         };

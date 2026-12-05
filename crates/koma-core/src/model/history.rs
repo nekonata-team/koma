@@ -15,7 +15,7 @@ impl WorkspaceState {
         Some(koma)
     }
 
-    pub fn reopen_closed_koma(&mut self) -> Option<Koma> {
+    pub fn reopen_closed_koma(&mut self, session_prefixes: &[String]) -> Option<Koma> {
         let (original_index, mut koma) = self.closed_komas.pop()?;
         let origin = self
             .sheets
@@ -30,7 +30,14 @@ impl WorkspaceState {
         };
         koma.sheet_id = Some(sheet.id.clone());
         if let KomaContent::Terminal { command, .. } = &mut koma.content {
-            *command = None;
+            *command = command.take().filter(|cmd| {
+                session_prefixes.iter().any(|prefix| {
+                    !prefix.is_empty()
+                        && cmd
+                            .strip_prefix(prefix.as_str())
+                            .is_some_and(|name| !name.trim().is_empty())
+                })
+            });
         }
         sheet.komas.insert(index, koma.clone());
         sheet.focused_koma_id = Some(koma.id.clone());
@@ -90,17 +97,42 @@ mod tests {
         state.remove_koma_by_id(&other_sheet_koma).unwrap();
         state.switch_sheet(1);
 
-        let restored = state.reopen_closed_koma().unwrap();
+        let prefixes = ["zmx attach ".to_string()];
+        let restored = state.reopen_closed_koma(&prefixes).unwrap();
         assert_eq!(restored.id, terminal);
         assert_eq!(restored.cwd(), Some("/work"));
         assert_eq!(restored.command(), None);
         assert_eq!(state.active_sheet_index(), 0);
         assert_eq!(state.focused_koma(), Some(&restored));
 
-        assert_eq!(state.reopen_closed_koma().as_ref(), Some(&original[1]));
+        assert_eq!(
+            state.reopen_closed_koma(&prefixes).as_ref(),
+            Some(&original[1])
+        );
         assert_eq!(state.current_sheet().komas, [restored, original[1].clone()]);
         assert_eq!(state.focused_koma().map(|koma| &koma.id), Some(&web));
-        assert!(state.reopen_closed_koma().is_none());
+        assert!(state.reopen_closed_koma(&prefixes).is_none());
+    }
+
+    #[test]
+    fn reopens_terminal_with_its_session_command() {
+        let mut state = WorkspaceState::new();
+        let prefixes = ["zmx attach ".to_string()];
+        for (command, expected) in [
+            ("zmx attach work-2", Some("zmx attach work-2")),
+            ("zmx attach  ", None),
+        ] {
+            let terminal = state.insert_koma_after_focused(
+                "Terminal".into(),
+                KomaContent::terminal(None, Some(command.into())),
+            );
+            state.close_koma(&terminal.id, false).unwrap();
+
+            let restored = state.reopen_closed_koma(&prefixes).unwrap();
+            assert_eq!(restored.id, terminal.id);
+            assert_eq!(restored.command(), expected);
+            assert_eq!(state.focused_koma(), Some(&restored));
+        }
     }
 
     #[test]
@@ -115,7 +147,7 @@ mod tests {
         state.remove_current_sheet().unwrap();
         let target = state.current_sheet().id.clone();
         let focused_id = state.focused_koma().unwrap().id.clone();
-        let restored = state.reopen_closed_koma().unwrap();
+        let restored = state.reopen_closed_koma(&[]).unwrap();
         assert_eq!(restored.sheet_id, Some(target));
         assert_eq!(state.current_sheet().komas[0].id, focused_id);
         assert_eq!(state.current_sheet().komas[1].id, id);
@@ -134,7 +166,7 @@ mod tests {
         let created =
             state.insert_koma_after_focused("New".into(), KomaContent::terminal(None, None));
         assert_ne!(created.id, closed.id);
-        assert_eq!(state.reopen_closed_koma().unwrap().id, closed.id);
+        assert_eq!(state.reopen_closed_koma(&[]).unwrap().id, closed.id);
     }
 
     #[test]

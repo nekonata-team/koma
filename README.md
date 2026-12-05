@@ -68,7 +68,8 @@ Koma の枠は変わりません。
 Web はキーで倍率を変えると再レイアウトし、`Cmd+0` でページズームとピンチの両方が元に戻ります。
 
 Palette の `> Reopen closed Koma` または Koma Mode の `u` で、閉じた Koma を開き直せます。
-端末は最後に保存した作業ディレクトリで新しいシェルを開きます。
+端末の起動コマンドが `terminal.session_prefixes` に一致する場合は、同じコマンドを実行して zmx などのセッションに接続します。
+それ以外の端末は最後に保存した作業ディレクトリで新しいシェルを開きます。
 Web Koma は最後に保存した URL を開きます。
 閉じた Koma の履歴はアプリ終了時に消えます。
 
@@ -112,7 +113,7 @@ repo = ":terminal ~/projects"
 zmx = ":terminal ~ zmx attach {}"
 
 [terminal]
-session_prefixes = ["zmx attach "]        # 複製時にセッション名へ -2、-3 などを付ける
+session_prefixes = ["zmx attach "]        # 開き直しで再接続し、複製時は名前に -2、-3 などを付ける
 session_list_command = "zmx list --short" # 使用中の外部セッション名を避ける（1行に1件）
 
 [keybindings.global]
