@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use libghostty_vt::color::Palette;
 use libghostty_vt::effect::{
     ClipboardLocation, ClipboardWriteError, ConformanceLevel, DeviceAttributeFeature,
-    DeviceAttributes, DeviceType, PrimaryDeviceAttributes, SecondaryDeviceAttributes,
-    TertiaryDeviceAttributes,
+    DeviceAttributes, DeviceType, PrimaryDeviceAttributes,
+    ProgramStatusKind as VtProgramStatusKind, ProgramStatusState as VtProgramStatusState,
+    SecondaryDeviceAttributes, SemanticPromptKind, TertiaryDeviceAttributes,
 };
 use libghostty_vt::mode::Mode;
 use libghostty_vt::render::{CellIterator, ImageIterator, RowIterator};
@@ -19,7 +20,10 @@ use libghostty_vt::{key, mouse, RenderState, Terminal};
 use makepad_app_terminal::pty::{Pty, PtyWriter};
 use makepad_widgets::makepad_platform::thread::SignalToUI;
 
-use crate::{init_png_decoder, KomaTermAction, Rgb, TerminalColors};
+use crate::{
+    init_png_decoder, KomaTermAction, Rgb, TermProgramStatusEvent, TermProgramStatusKind,
+    TermProgramStatusState, TerminalColors,
+};
 
 const DRAIN_BUDGET: Duration = Duration::from_millis(4);
 const BACKLOG_CHUNKS: usize = 32;
@@ -277,6 +281,49 @@ impl GhosttySession {
                 actions
                     .borrow_mut()
                     .push(KomaTermAction::Notification { title, body });
+            });
+        }
+        {
+            let actions = Rc::clone(&pending_actions);
+            let _ = terminal.on_program_status(move |_, report| {
+                let Ok(state) = report.state() else {
+                    return;
+                };
+                let state = match state {
+                    VtProgramStatusState::Idle => TermProgramStatusState::Idle,
+                    VtProgramStatusState::Working => TermProgramStatusState::Working,
+                    VtProgramStatusState::Blocked => TermProgramStatusState::Blocked,
+                    VtProgramStatusState::Done => TermProgramStatusState::Done,
+                    VtProgramStatusState::Error => TermProgramStatusState::Error,
+                    VtProgramStatusState::Clear => TermProgramStatusState::Clear,
+                    _ => return,
+                };
+                let kind = match report.kind().unwrap_or(VtProgramStatusKind::None) {
+                    VtProgramStatusKind::None => TermProgramStatusKind::None,
+                    VtProgramStatusKind::Permission => TermProgramStatusKind::Permission,
+                    VtProgramStatusKind::Question => TermProgramStatusKind::Question,
+                    VtProgramStatusKind::Auth => TermProgramStatusKind::Auth,
+                    _ => TermProgramStatusKind::None,
+                };
+                actions
+                    .borrow_mut()
+                    .push(KomaTermAction::ProgramStatus(TermProgramStatusEvent {
+                        state,
+                        kind,
+                        progress: report.progress(),
+                        id: String::from_utf8_lossy(report.id()).into_owned(),
+                        app: String::from_utf8_lossy(report.app()).into_owned(),
+                        title: String::from_utf8_lossy(report.title()).into_owned(),
+                        message: String::from_utf8_lossy(report.message()).into_owned(),
+                    }));
+            });
+        }
+        {
+            let actions = Rc::clone(&pending_actions);
+            let _ = terminal.on_semantic_prompt(move |_, event| {
+                if matches!(event.kind(), Ok(SemanticPromptKind::PromptStart)) {
+                    actions.borrow_mut().push(KomaTermAction::PromptStarted);
+                }
             });
         }
         let reported_size = Rc::new(Cell::new(SizeReportSize {

@@ -3,8 +3,12 @@
 use std::path::Path;
 
 use koma_app::domain::router::{route_key_with_bindings, OverlayKind, RouteDecision};
-use koma_core::model::InputMode;
-use koma_terminal::KomaTermAction;
+use koma_core::model::{
+    InputMode, ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
+};
+use koma_terminal::{
+    KomaTermAction, TermProgramStatusEvent, TermProgramStatusKind, TermProgramStatusState,
+};
 use makepad_widgets::makepad_platform::file_dialogs::{FileDialog, FileDialogAction};
 use makepad_widgets::*;
 
@@ -17,6 +21,32 @@ use crate::ui::web_koma::{self, WebKomaAction};
 use super::web_dialogs::WebModalRequest;
 use super::{lifecycle, routing};
 use super::{App, PromptMode};
+
+fn convert_program_status_event(ev: TermProgramStatusEvent) -> ProgramStatusUpdate {
+    let state = match ev.state {
+        TermProgramStatusState::Clear => return ProgramStatusUpdate::Clear { id: ev.id },
+        TermProgramStatusState::Idle => ProgramStatusState::Idle,
+        TermProgramStatusState::Working => ProgramStatusState::Working,
+        TermProgramStatusState::Blocked => ProgramStatusState::Blocked,
+        TermProgramStatusState::Done => ProgramStatusState::Done,
+        TermProgramStatusState::Error => ProgramStatusState::Error,
+    };
+    let kind = match ev.kind {
+        TermProgramStatusKind::None => ProgramStatusKind::None,
+        TermProgramStatusKind::Permission => ProgramStatusKind::Permission,
+        TermProgramStatusKind::Question => ProgramStatusKind::Question,
+        TermProgramStatusKind::Auth => ProgramStatusKind::Auth,
+    };
+    ProgramStatusUpdate::Report(ProgramStatusRecord {
+        id: ev.id,
+        state,
+        kind,
+        progress: ev.progress,
+        app: ev.app,
+        title: ev.title,
+        message: ev.message,
+    })
+}
 
 fn sync_handled_key_down(
     handled_keys: &mut Vec<KeyCode>,
@@ -149,6 +179,29 @@ impl App {
                 self.render_notifications_overlay(cx);
                 self.update_status(cx);
                 self.show_notification_toast(cx, &entry);
+                false
+            }
+            KomaTermAction::ProgramStatus(ev) => {
+                if let Some(id) = self
+                    .with_strip(cx, |strip, _| strip.koma_id_for_widget_uid(widget_uid))
+                    .flatten()
+                {
+                    let update = convert_program_status_event(ev);
+                    if self.state.apply_program_status(&id, update) {
+                        self.sync_strip(cx, false);
+                    }
+                }
+                false
+            }
+            KomaTermAction::PromptStarted => {
+                if let Some(id) = self
+                    .with_strip(cx, |strip, _| strip.koma_id_for_widget_uid(widget_uid))
+                    .flatten()
+                {
+                    if self.state.clear_active_program_statuses(&id) {
+                        self.sync_strip(cx, false);
+                    }
+                }
                 false
             }
             KomaTermAction::ClipboardWrite(text) => {

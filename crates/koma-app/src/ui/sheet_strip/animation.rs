@@ -304,6 +304,7 @@ mod tests {
             content: KomaContent::terminal(None, None),
             label: String::new(),
             detail: String::new(),
+            status: None,
             raw_width: width,
             ratio: None,
             width,

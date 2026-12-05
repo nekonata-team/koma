@@ -296,6 +296,7 @@ impl SheetStrip {
             draw_border: &mut self.draw_border,
             draw_koma_frame: &mut self.draw_koma_frame,
             draw_header: &mut self.draw_header,
+            status_dot: &mut self.status_dot,
             draw_title: &mut self.draw_title,
             draw_detail: &mut self.draw_detail,
             session_prefixes: &self.session_prefixes,

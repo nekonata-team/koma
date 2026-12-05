@@ -561,6 +561,12 @@ impl App {
     }
 
     fn sync_workspace_ui(&mut self, cx: &mut Cx, reveal_focused: bool) {
+        if self.state.mode == InputMode::ContentInput && self.current_overlay() == OverlayKind::None
+        {
+            if let Some(focused_id) = self.state.focused_koma().map(|k| k.id.clone()) {
+                self.state.clear_completed_program_statuses(&focused_id);
+            }
+        }
         self.sync_strip(cx, reveal_focused);
         self.sync_sheet_line_menu(cx);
         self.render_drawer_overlay(cx);

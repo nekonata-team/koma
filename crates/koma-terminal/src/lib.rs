@@ -85,6 +85,36 @@ pub struct TerminalColors {
     pub background_opacity: Option<f32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TermProgramStatusState {
+    Idle,
+    Working,
+    Blocked,
+    Done,
+    Error,
+    Clear,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TermProgramStatusKind {
+    #[default]
+    None,
+    Permission,
+    Question,
+    Auth,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TermProgramStatusEvent {
+    pub state: TermProgramStatusState,
+    pub kind: TermProgramStatusKind,
+    pub progress: Option<u8>,
+    pub id: String,
+    pub app: String,
+    pub title: String,
+    pub message: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub enum KomaTermAction {
     TitleChanged(String),
@@ -94,6 +124,8 @@ pub enum KomaTermAction {
         title: String,
         body: String,
     },
+    ProgramStatus(TermProgramStatusEvent),
+    PromptStarted,
     ClipboardWrite(String),
     OpenLink(String),
     Exited,

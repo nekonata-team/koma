@@ -7,7 +7,9 @@ use std::rc::Rc;
 use koma_app::config::{CenterFocused, ScaleConfig};
 use koma_app::domain::koma_header::{format_koma_header, home_dir};
 use koma_app::ghostty_config::TerminalSettings;
-use koma_core::model::{InputMode, KomaContent, KomaId, SheetId, MIN_PROPORTIONAL_WIDTH};
+use koma_core::model::{
+    InputMode, KomaContent, KomaId, ProgramStatusState, SheetId, MIN_PROPORTIONAL_WIDTH,
+};
 use makepad_widgets::event::ScrollPhase;
 use makepad_widgets::turtle::RowAlign;
 use makepad_widgets::*;
@@ -68,6 +70,7 @@ script_mod! {
             focus_on_first_draw: false
         }
         web_template: WebKoma{}
+        status_dot: StatusDot{}
         draw_strip_bg +: {
             color: theme.color_surface
         }
@@ -133,6 +136,7 @@ struct KomaSlot {
     content: KomaContent,
     label: String,
     detail: String,
+    status: Option<ProgramStatusState>,
     raw_width: f64,
     ratio: Option<f64>,
     width: f64,
@@ -232,6 +236,16 @@ struct DrawKomaFrame {
     border_size: f32,
 }
 
+fn status_dot_kind(state: ProgramStatusState) -> Option<StatusKind> {
+    match state {
+        ProgramStatusState::Blocked => Some(StatusKind::Warning),
+        ProgramStatusState::Working => Some(StatusKind::InProgress),
+        ProgramStatusState::Done => Some(StatusKind::Success),
+        ProgramStatusState::Error => Some(StatusKind::Error),
+        ProgramStatusState::Idle => None,
+    }
+}
+
 #[derive(Clone, Copy)]
 struct KomaStyle {
     highlight_glow: bool,
@@ -248,6 +262,7 @@ struct KomaPainter<'a> {
     draw_border: &'a mut DrawColor,
     draw_koma_frame: &'a mut DrawKomaFrame,
     draw_header: &'a mut DrawColor,
+    status_dot: &'a mut StatusDot,
     draw_title: &'a mut DrawText,
     draw_detail: &'a mut DrawText,
     session_prefixes: &'a [String],
@@ -378,6 +393,14 @@ impl KomaPainter<'_> {
                 ..Layout::default()
             },
         );
+        if let Some(status_kind) = slot.status.and_then(status_dot_kind) {
+            self.status_dot.status = status_kind;
+            let _ = self.status_dot.draw_walk(
+                cx,
+                &mut Scope::empty(),
+                Walk::fixed(10.0, 10.0).with_margin_right(6.0),
+            );
+        }
         let (primary, secondary) = format_koma_header(
             &slot.content,
             &slot.label,
@@ -469,6 +492,8 @@ pub struct SheetStrip {
     draw_koma_frame: DrawKomaFrame,
     #[live]
     draw_header: DrawColor,
+    #[live]
+    status_dot: StatusDot,
     #[live]
     draw_drop_bar: DrawColor,
     #[live]
@@ -826,6 +851,7 @@ impl Widget for SheetStrip {
                 draw_border: &mut self.draw_border,
                 draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
+                status_dot: &mut self.status_dot,
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
                 session_prefixes: &self.session_prefixes,
@@ -915,6 +941,7 @@ impl Widget for SheetStrip {
                 draw_border: &mut self.draw_border,
                 draw_koma_frame: &mut self.draw_koma_frame,
                 draw_header: &mut self.draw_header,
+                status_dot: &mut self.status_dot,
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
                 session_prefixes: &self.session_prefixes,

@@ -1,13 +1,19 @@
 //! Core Koma domain model (UI- and Makepad-independent).
 
+use std::collections::HashMap;
+
 mod drawer;
 mod history;
 mod ids;
 mod layout;
 mod notifications;
+mod program_status;
 mod sheet_presets;
 
 pub use ids::{KomaId, SheetId};
+pub use program_status::{
+    ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
+};
 
 pub const DEFAULT_KOMA_WIDTH: f64 = 640.0;
 pub const MIN_KOMA_WIDTH: f64 = 320.0;
@@ -217,6 +223,7 @@ pub struct WorkspaceState {
     pub notification_selected: usize,
     pub recents: Vec<RecentEntry>,
     pub personal_presets: Vec<PersonalSheetPreset>,
+    program_statuses: HashMap<KomaId, Vec<ProgramStatusRecord>>,
 }
 
 impl Default for WorkspaceState {
@@ -259,6 +266,7 @@ impl WorkspaceState {
             notification_selected: 0,
             recents: Vec::new(),
             personal_presets: Vec::new(),
+            program_statuses: HashMap::new(),
         }
     }
 
