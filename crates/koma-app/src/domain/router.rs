@@ -60,6 +60,7 @@ pub enum OverlayKind {
     Prompt,
     Drawer,
     Notifications,
+    Status,
     Width,
     SheetMenu,
 }
@@ -128,6 +129,7 @@ pub enum RouteDecision {
     ToggleDrawer,
     StowFocusedToDrawer,
     ToggleNotifications,
+    ToggleStatus,
     ToggleSheetMenu,
     SheetMenuSelect(isize),
     SheetMenuMove(isize),
@@ -138,6 +140,8 @@ pub enum RouteDecision {
     NotificationSelect(isize),
     NotificationFocusSource,
     NotificationToggleRead,
+    StatusSelect(isize),
+    StatusFocusSource,
 }
 
 /// User-configured keybinding overrides (`None` unbinds a default shortcut).
@@ -307,6 +311,7 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "stow_drawer" => RouteDecision::StowFocusedToDrawer,
         "restore_drawer" => RouteDecision::DrawerRestore,
         "toggle_notifications" => RouteDecision::ToggleNotifications,
+        "toggle_status" => RouteDecision::ToggleStatus,
         "toggle_sheet_menu" => RouteDecision::ToggleSheetMenu,
         other => return Err(format!("Unknown keybinding action '{other}'")),
     };
@@ -346,6 +351,7 @@ pub fn route_key_with_bindings(
         }
         OverlayKind::Drawer => return route_drawer_overlay(stroke),
         OverlayKind::Notifications => return route_notifications_overlay(stroke),
+        OverlayKind::Status => return route_status_overlay(stroke),
         OverlayKind::Width => return route_width_mode(stroke),
         OverlayKind::SheetMenu => return route_sheet_menu_overlay(stroke, bindings),
         OverlayKind::None => {}
@@ -401,6 +407,16 @@ fn route_notifications_overlay(stroke: KeyStroke) -> RouteDecision {
         Key::K | Key::Up => RouteDecision::NotificationSelect(-1),
         Key::Return => RouteDecision::NotificationFocusSource,
         Key::R => RouteDecision::NotificationToggleRead,
+        _ => RouteDecision::Consume,
+    }
+}
+
+fn route_status_overlay(stroke: KeyStroke) -> RouteDecision {
+    match stroke.key {
+        Key::Escape | Key::G => RouteDecision::ToggleStatus,
+        Key::J | Key::Down => RouteDecision::StatusSelect(1),
+        Key::K | Key::Up => RouteDecision::StatusSelect(-1),
+        Key::Return => RouteDecision::StatusFocusSource,
         _ => RouteDecision::Consume,
     }
 }
@@ -516,6 +532,7 @@ fn route_koma_mode(stroke: KeyStroke) -> RouteDecision {
         Key::A => RouteDecision::StowFocusedToDrawer,
         Key::U => RouteDecision::ReopenClosedKoma,
         Key::M => RouteDecision::ToggleNotifications,
+        Key::G => RouteDecision::ToggleStatus,
         Key::S if stroke.ctrl => RouteDecision::CopyFocusedKomaScreenshot,
         Key::S => RouteDecision::ScreenshotFocusedKoma,
         Key::I if stroke.shift => RouteDecision::OpenDevTools,

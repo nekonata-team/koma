@@ -1,6 +1,6 @@
 //! Live OSC 7501 program status records tracked per Koma.
 
-use super::{KomaId, WorkspaceState};
+use super::{step_index, KomaId, WorkspaceState};
 
 const MAX_RECORDS_PER_KOMA: usize = 64;
 
@@ -146,6 +146,52 @@ impl WorkspaceState {
             .max_by_key(|(idx, r)| (r.state.priority(), *idx))
             .map(|(_, r)| r)
     }
+
+    /// Lists all Sheet Komas that currently have a program status,
+    /// ordered by priority (`Blocked > Error > Working > Done > Idle`), then Sheet/Koma order.
+    pub fn status_entries(&self) -> Vec<(KomaId, &ProgramStatusRecord)> {
+        let mut entries: Vec<(usize, KomaId, &ProgramStatusRecord)> = self
+            .sheets()
+            .iter()
+            .flat_map(|sheet| sheet.komas.iter())
+            .enumerate()
+            .filter_map(|(order, koma)| {
+                self.effective_program_status(&koma.id)
+                    .map(|rec| (order, koma.id.clone(), rec))
+            })
+            .collect();
+        entries.sort_by(|(ord_a, _, rec_a), (ord_b, _, rec_b)| {
+            rec_b
+                .state
+                .priority()
+                .cmp(&rec_a.state.priority())
+                .then_with(|| ord_a.cmp(ord_b))
+        });
+        entries.into_iter().map(|(_, id, rec)| (id, rec)).collect()
+    }
+
+    pub fn select_status_relative(&mut self, delta: isize) {
+        let len = self.status_entries().len();
+        self.status_selected = step_index(self.status_selected, len, delta);
+    }
+
+    pub fn focus_status_source(&mut self, index: Option<usize>) -> Result<KomaId, String> {
+        let entries: Vec<KomaId> = self
+            .status_entries()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        if entries.is_empty() {
+            return Err("No active program status".into());
+        }
+        let idx = index.unwrap_or(self.status_selected).min(entries.len() - 1);
+        let koma_id = entries[idx].clone();
+        if !self.focus_koma_by_id(&koma_id) {
+            return Err(format!("Source koma no longer exists: {koma_id}"));
+        }
+        self.status_open = false;
+        Ok(koma_id)
+    }
 }
 
 fn is_self_or_descendant(candidate: &str, prefix: &str) -> bool {
@@ -222,5 +268,52 @@ mod tests {
         // Focusing clears Done/Error.
         assert!(state.clear_completed_program_statuses(&koma.id));
         assert_eq!(state.effective_program_status(&koma.id), None);
+    }
+
+    #[test]
+    fn status_entries_orders_by_priority_across_sheets_and_focuses() {
+        let mut state = WorkspaceState::new();
+        let k_idle =
+            state.insert_koma_after_focused("idle".to_string(), KomaContent::terminal(None, None));
+        state.add_sheet(true);
+        let k_blocked = state
+            .insert_koma_after_focused("blocked".to_string(), KomaContent::terminal(None, None));
+        let k_working = state
+            .insert_koma_after_focused("working".to_string(), KomaContent::terminal(None, None));
+        state.switch_sheet(0);
+
+        state.apply_program_status(
+            &k_idle.id,
+            ProgramStatusUpdate::Report(rec("", ProgramStatusState::Idle)),
+        );
+        state.apply_program_status(
+            &k_working.id,
+            ProgramStatusUpdate::Report(rec("", ProgramStatusState::Working)),
+        );
+        state.apply_program_status(
+            &k_blocked.id,
+            ProgramStatusUpdate::Report(rec("", ProgramStatusState::Blocked)),
+        );
+
+        let ids: Vec<KomaId> = state
+            .status_entries()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                k_blocked.id.clone(),
+                k_working.id.clone(),
+                k_idle.id.clone()
+            ]
+        );
+
+        state.status_open = true;
+        state.status_selected = 0;
+        let focused = state.focus_status_source(None).unwrap();
+        assert_eq!(focused, k_blocked.id);
+        assert_eq!(state.active_sheet_index(), 1);
+        assert!(!state.status_open);
     }
 }

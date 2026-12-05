@@ -362,6 +362,7 @@ impl App {
             RouteDecision::ToggleDrawer => self.toggle_drawer(cx),
             RouteDecision::StowFocusedToDrawer => self.stow_focused_to_drawer(cx),
             RouteDecision::ToggleNotifications => self.toggle_notifications(cx),
+            RouteDecision::ToggleStatus => self.toggle_status(cx),
             RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
             RouteDecision::SheetMenuSelect(delta) => {
                 let last = self.state.sheets().len().saturating_sub(1);
@@ -447,6 +448,18 @@ impl App {
                     self.ui.redraw(cx);
                 }
             }
+            RouteDecision::StatusSelect(delta) => {
+                self.state.select_status_relative(delta);
+                self.render_status_overlay(cx);
+                self.ui.redraw(cx);
+            }
+            RouteDecision::StatusFocusSource => match self.state.focus_status_source(None) {
+                Ok(_) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, true);
+                }
+                Err(err) => self.show_toast(cx, err),
+            },
             #[cfg(target_os = "macos")]
             RouteDecision::ShowDefaultBrowser => default_browser::show(),
             #[cfg(target_os = "macos")]

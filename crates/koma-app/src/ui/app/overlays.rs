@@ -1,9 +1,11 @@
 //! Overlay rendering and prompt / palette / toast interactions for `App`.
 
-use koma_app::domain::koma_header::{format_koma_summary, home_dir};
+use koma_app::domain::koma_header::{format_koma_header, format_koma_summary, home_dir};
 use koma_app::domain::palette::{candidates, PaletteAction, PaletteItem, MAX_CANDIDATES};
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine};
-use koma_core::model::{InputMode, Koma, KomaId, NotificationEntry};
+use koma_core::model::{
+    InputMode, Koma, KomaId, NotificationEntry, ProgramStatusKind, ProgramStatusState,
+};
 use makepad_widgets::*;
 
 use crate::runtime::profiles::{self, Profile};
@@ -146,10 +148,7 @@ impl App {
                 } else {
                     format!("[{}] {} — {}", item.kind_str(), item.label, detail)
                 };
-                OverlayListItem {
-                    primary,
-                    trailing: item.id.as_str().to_string(),
-                }
+                OverlayListItem::simple(primary, item.id.as_str().to_string())
             })
             .collect();
         self.ui.overlay_list(cx, ids!(drawer_list)).set_items(
@@ -178,12 +177,11 @@ impl App {
                     (true, false) => format!("{mark}{}", entry.body),
                     (true, true) => format!("{mark}[{}]", entry.koma_id),
                 };
-                OverlayListItem {
+                OverlayListItem::simple(
                     primary,
-                    trailing: self
-                        .notification_source_context(&entry.koma_id)
+                    self.notification_source_context(&entry.koma_id)
                         .unwrap_or_else(|| entry.koma_id.as_str().to_string()),
-                }
+                )
             })
             .collect();
         self.ui
@@ -191,13 +189,82 @@ impl App {
             .set_items(cx, items, self.state.notification_selected);
     }
 
+    pub(super) fn render_status_overlay(&self, cx: &mut Cx) {
+        self.ui
+            .view(cx, ids!(status_overlay))
+            .set_visible(cx, self.state.status_open);
+        if !self.state.status_open {
+            return;
+        }
+        let items = self
+            .state
+            .status_entries()
+            .into_iter()
+            .filter_map(|(koma_id, rec)| {
+                let (sheet_label, koma) = self.state.sheets().iter().find_map(|sheet| {
+                    sheet
+                        .komas
+                        .iter()
+                        .find(|k| k.id == koma_id)
+                        .map(|k| (sheet.label.as_str(), k))
+                })?;
+                let detail = koma.initial_url().or(koma.cwd()).unwrap_or("");
+                let (primary, short_cwd) = format_koma_header(
+                    &koma.content,
+                    &koma.label,
+                    detail,
+                    &self.config.terminal.session_prefixes,
+                    home_dir(),
+                );
+                let note = if !rec.message.is_empty() {
+                    rec.message.as_str()
+                } else if !rec.title.is_empty() {
+                    rec.title.as_str()
+                } else {
+                    match rec.kind {
+                        ProgramStatusKind::Permission => "permission requested",
+                        ProgramStatusKind::Question => "waiting for answer",
+                        ProgramStatusKind::Auth => "authentication required",
+                        ProgramStatusKind::None => "",
+                    }
+                };
+                let secondary = match (short_cwd.is_empty(), note.is_empty()) {
+                    (false, false) => format!("{short_cwd} · {note}"),
+                    (false, true) => short_cwd,
+                    (true, false) => note.to_string(),
+                    (true, true) => String::new(),
+                };
+                let status = match rec.state {
+                    ProgramStatusState::Blocked => StatusKind::Warning,
+                    ProgramStatusState::Working => StatusKind::InProgress,
+                    ProgramStatusState::Done => StatusKind::Success,
+                    ProgramStatusState::Error => StatusKind::Error,
+                    ProgramStatusState::Idle => StatusKind::Pending,
+                };
+                Some(OverlayListItem {
+                    primary,
+                    secondary: Some(secondary),
+                    trailing: sheet_label.to_string(),
+                    status: Some(status),
+                })
+            })
+            .collect();
+        self.ui.overlay_list(cx, ids!(status_list)).set_items(
+            cx,
+            items,
+            self.state.status_selected,
+        );
+    }
+
     pub(super) fn toggle_drawer(&mut self, cx: &mut Cx) {
         self.state.drawer_open = !self.state.drawer_open;
         if self.state.drawer_open {
             self.state.notifications_open = false;
+            self.state.status_open = false;
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
         self.apply_focus(cx);
         self.update_status(cx);
         self.ui.redraw(cx);
@@ -207,9 +274,26 @@ impl App {
         self.state.notifications_open = !self.state.notifications_open;
         if self.state.notifications_open {
             self.state.drawer_open = false;
+            self.state.status_open = false;
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.apply_focus(cx);
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn toggle_status(&mut self, cx: &mut Cx) {
+        self.state.status_open = !self.state.status_open;
+        if self.state.status_open {
+            self.state.drawer_open = false;
+            self.state.notifications_open = false;
+            self.state.status_selected = 0;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
         self.apply_focus(cx);
         self.update_status(cx);
         self.ui.redraw(cx);
@@ -252,10 +336,7 @@ impl App {
         let items = self
             .palette_items
             .iter()
-            .map(|item| OverlayListItem {
-                primary: item.label.clone(),
-                trailing: String::new(),
-            })
+            .map(|item| OverlayListItem::simple(item.label.clone(), String::new()))
             .collect();
         list.set_items(cx, items, self.palette_selected);
     }

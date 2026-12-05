@@ -21,6 +21,14 @@ script_mod! {
                     draw_text.color: theme.color_on_surface_variant
                 }
             }
+            RowTwo := ListItemTwo{
+                divider: ListItemDivider.Inset
+                leading: StatusDot{}
+                trailing: Label{
+                    text: ""
+                    draw_text.color: theme.color_on_surface_variant
+                }
+            }
             Empty := Label{
                 width: Fill
                 padding: Inset{top: 8 bottom: 8 left: 4 right: 4}
@@ -31,10 +39,23 @@ script_mod! {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct OverlayListItem {
     pub primary: String,
+    pub secondary: Option<String>,
     pub trailing: String,
+    pub status: Option<StatusKind>,
+}
+
+impl OverlayListItem {
+    pub fn simple(primary: String, trailing: String) -> Self {
+        Self {
+            primary,
+            secondary: None,
+            trailing,
+            status: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -130,9 +151,16 @@ impl Widget for OverlayList {
                 let Some(entry) = self.items.get(row) else {
                     continue;
                 };
-                let item = list.item(cx, row, id!(Row));
+                let use_two_line = entry.secondary.is_some() || entry.status.is_some();
+                let item = list.item(cx, row, if use_two_line { id!(RowTwo) } else { id!(Row) });
                 let li = item.as_list_item();
                 item.set_text(cx, &entry.primary);
+                if let Some(secondary) = &entry.secondary {
+                    li.set_secondary(cx, secondary);
+                }
+                if let Some(status) = entry.status {
+                    li.leading().as_status_dot().set_status(cx, status);
+                }
                 li.trailing().set_text(cx, &entry.trailing);
                 li.set_selected(cx, row == self.selected);
                 item.draw_all(cx, &mut Scope::empty());

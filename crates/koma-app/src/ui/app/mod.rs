@@ -183,6 +183,37 @@ script_mod! {
                         }
                     }
 
+                    status_overlay := View{
+                        visible: false
+                        new_batch: true
+                        width: Fill
+                        height: Fill
+                        align: Align{x: 0.5 y: 0.14}
+                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
+
+                        status_card := RoundedView{
+                            width: 620
+                            height: Fit
+                            flow: Down
+                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
+                            spacing: 8
+                            draw_bg.color: theme.color_surface_container_high
+                            draw_bg.border_radius: 8.0
+
+                            status_title := Label{
+                                width: Fill
+                                text: "Status (Enter: jump to koma, g/Esc: close)"
+                                draw_text.color: theme.color_primary
+                            }
+
+                            status_list := OverlayList{
+                                width: Fill
+                                height: 320
+                                empty_text: "(no active program status)"
+                            }
+                        }
+                    }
+
                     close_sheet_dialog := DangerDialog{
                         size: Sm
                         content +: {
@@ -431,6 +462,8 @@ impl App {
             OverlayKind::Drawer
         } else if self.state.notifications_open {
             OverlayKind::Notifications
+        } else if self.state.status_open {
+            OverlayKind::Status
         } else if self.width_mode_open {
             OverlayKind::Width
         } else if self.sheet_menu_open {
@@ -446,6 +479,7 @@ impl App {
             OverlayKind::Prompt => "PALETTE",
             OverlayKind::Drawer => "DRAWER",
             OverlayKind::Notifications => "NOTIFICATIONS",
+            OverlayKind::Status => "STATUS",
             OverlayKind::Width => "WIDTH",
             OverlayKind::SheetMenu => "SHEETS",
             OverlayKind::None => match self.state.mode {
@@ -571,6 +605,7 @@ impl App {
         self.sync_sheet_line_menu(cx);
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
         self.apply_focus(cx);
         self.update_status(cx);
     }

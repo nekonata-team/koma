@@ -189,6 +189,7 @@ impl App {
                     let update = convert_program_status_event(ev);
                     if self.state.apply_program_status(&id, update) {
                         self.sync_strip(cx, false);
+                        self.render_status_overlay(cx);
                     }
                 }
                 false
@@ -200,6 +201,7 @@ impl App {
                 {
                     if self.state.clear_active_program_statuses(&id) {
                         self.sync_strip(cx, false);
+                        self.render_status_overlay(cx);
                     }
                 }
                 false
@@ -564,6 +566,16 @@ impl MatchEvent for App {
                     }
                     Err(err) => self.show_toast(cx, err),
                 }
+            }
+        }
+
+        if let Some(row) = self.ui.overlay_list(cx, ids!(status_list)).clicked(actions) {
+            match self.state.focus_status_source(Some(row)) {
+                Ok(_) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, true);
+                }
+                Err(err) => self.show_toast(cx, err),
             }
         }
 

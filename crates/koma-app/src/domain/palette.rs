@@ -46,6 +46,7 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Set as default browser", RouteDecision::SetDefaultBrowser),
     ("Open DevTools", RouteDecision::OpenDevTools),
     ("Open notifications", RouteDecision::ToggleNotifications),
+    ("Open status", RouteDecision::ToggleStatus),
     ("Open drawer", RouteDecision::ToggleDrawer),
     ("Open sheet menu", RouteDecision::ToggleSheetMenu),
     ("Close koma", RouteDecision::CloseFocusedKoma),
