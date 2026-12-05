@@ -1,0 +1,13 @@
+id: lower-layer-boundary
+language: Rust
+severity: error
+message: Keep data/ and runtime/ independent of crate::app.
+rule:
+  kind: scoped_identifier
+  all:
+    - has:
+        field: path
+        kind: crate
+    - has:
+        field: name
+        regex: '^app$'

@@ -1,0 +1,14 @@
+id: ui-web-runtime-boundary
+language: Rust
+severity: error
+message: Do not reference WebViewRuntime from app/ui/; interact through WebKoma widget methods instead.
+rule:
+  kind: identifier
+  regex: '^WebViewRuntime$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+      - kind: type_identifier
+    stopBy: end

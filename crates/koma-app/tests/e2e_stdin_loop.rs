@@ -73,17 +73,17 @@ fn startup_profile_isolation_and_keyboard_flows() {
     let app = TestApp::spawn("startup-keys", |tmp| {
         let mut legacy = koma_core::model::WorkspaceState::new();
         legacy.add_sheet(false);
-        koma_app::persistence::save(tmp, &legacy).unwrap();
+        koma_app::data::persistence::save(tmp, &legacy).unwrap();
         write_test_ghostty_config(tmp);
     });
 
-    let saved = koma_app::persistence::load(&app.profile_dir())
+    let saved = koma_app::data::persistence::load(&app.profile_dir())
         .unwrap()
         .unwrap();
     assert_eq!(saved.profile_id, "default");
     assert_eq!(saved.sheets().len(), 1);
     assert_eq!(
-        koma_app::persistence::load(&app.tmp)
+        koma_app::data::persistence::load(&app.tmp)
             .unwrap()
             .unwrap()
             .sheets()
@@ -103,6 +103,17 @@ fn startup_profile_isolation_and_keyboard_flows() {
             id: "other".into(),
         }))
         .is_err());
+
+    let current = app
+        .ipc(IpcCommand::Workspace(WorkspaceCommand::Inspect))
+        .unwrap();
+    assert_eq!(
+        app.ipc(IpcCommand::Workspace(WorkspaceCommand::ProfileOpen {
+            id: " DEFAULT ".into(),
+        }))
+        .unwrap(),
+        current
+    );
 
     let IpcPayload::Overview { sheets } =
         app.ipc(IpcCommand::Sheet(SheetCommand::Overview)).unwrap()
@@ -333,7 +344,7 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
     };
     assert_eq!(focused.sheet_id, sheet_id);
     assert_eq!(focused.koma.unwrap().id, koma_id);
-    let saved = koma_app::persistence::load(&app.profile_dir())
+    let saved = koma_app::data::persistence::load(&app.profile_dir())
         .unwrap()
         .unwrap();
     assert_eq!(saved.current_sheet().id.as_str(), sheet_id);
@@ -373,7 +384,7 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
             Duration::from_secs(5),
             "terminal metadata did not persist",
             || {
-                let saved = koma_app::persistence::load(&app.profile_dir())
+                let saved = koma_app::data::persistence::load(&app.profile_dir())
                     .unwrap()
                     .unwrap();
                 let terminal = saved.koma_by_id(&koma_id.as_str().into()).unwrap();
@@ -627,7 +638,7 @@ fn terminal_zoom_and_reopen() {
                 };
                 if focused.koma.as_ref().is_some_and(|koma| koma.id == koma_id) {
                     assert_eq!(focused.sheet_id, origin_sheet_id);
-                    let saved = koma_app::persistence::load(&app.profile_dir())
+                    let saved = koma_app::data::persistence::load(&app.profile_dir())
                         .unwrap()
                         .unwrap();
                     assert_eq!(
@@ -682,7 +693,7 @@ fn web_popup_notifications_survive_navigation() {
     use std::net::TcpListener;
 
     use koma_ipc::protocol::{
-        KomaTarget, NotificationCommand, NotificationListArgs, WebReloadArgs,
+        KomaTarget, NotificationCommand, NotificationListArgs, WebReadArgs, WebReloadArgs,
     };
     use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseUp};
 
@@ -734,18 +745,34 @@ document.querySelector('button').onclick = () => {
         .ipc(IpcCommand::Web(WebCommand::New(WebNewArgs {
             url: format!("http://{addr}/source"),
             focus: true,
+            wait: true,
             ..Default::default()
         })))
         .unwrap()
     else {
         panic!("expected opener Web Koma");
     };
+    assert_eq!(
+        source.url.as_deref(),
+        Some(format!("http://{addr}/source").as_str())
+    );
     app.wait_until(Duration::from_secs(10), "opener page did not load", || {
         matches!(
             app.ipc(IpcCommand::Web(WebCommand::Url(KomaTarget { koma_id: Some(source.koma_id.clone()) }))),
             Ok(IpcPayload::WebUrl { title, .. }) if title == "Open popup"
         )
     });
+    let read = app
+        .ipc(IpcCommand::Web(WebCommand::Read(WebReadArgs {
+            koma_id: Some(source.koma_id.clone()),
+            within: None,
+        })))
+        .unwrap();
+    let IpcPayload::WebRead(data) = read else {
+        panic!("expected WebRead, got {read:?}");
+    };
+    assert_eq!(data.koma_id, source.koma_id);
+    assert_eq!(data.title.as_deref(), Some("Open popup"));
     let eval = |id: &str, script: String| {
         app.ipc(IpcCommand::Web(WebCommand::Eval(WebEvalArgs {
             koma_id: Some(id.into()),

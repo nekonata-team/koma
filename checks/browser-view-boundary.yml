@@ -1,0 +1,17 @@
+id: browser-view-boundary
+language: Rust
+severity: error
+message: Keep makepad_browser_view references inside app/feature/web/ or runtime/browser_requests.rs.
+ignores:
+  - crates/koma-app/src/app/feature/web/**
+  - crates/koma-app/src/runtime/browser_requests.rs
+rule:
+  kind: identifier
+  regex: '^makepad_browser_view$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: extern_crate_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+    stopBy: end

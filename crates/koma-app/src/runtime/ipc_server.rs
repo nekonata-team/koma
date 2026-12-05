@@ -43,7 +43,7 @@ impl IpcServer {
         let endpoint_lock = if shared_endpoint {
             let lock_path = format!("{socket_path}.lock");
             Some(
-                super::profiles::try_lock(Path::new(&lock_path))?
+                super::file_lock::try_lock(Path::new(&lock_path))?
                     .ok_or_else(|| format!("IPC endpoint already in use: {socket_path}"))?,
             )
         } else {

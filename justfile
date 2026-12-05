@@ -102,6 +102,10 @@ deny:
 # macOS FFI の参照先を検査する
 architecture:
     ast-grep scan --rule checks/apple-ffi.yml crates xtask
+    ast-grep scan --rule checks/browser-view-boundary.yml crates xtask
+    ast-grep scan --rule checks/ui-web-runtime-boundary.yml crates/koma-app/src/app/ui
+    ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
+    ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
 
 # Koma の整形、lint、依存境界を検査する
 check: fmt-check clippy deny architecture

@@ -1,0 +1,10 @@
+pub(super) mod drawer;
+pub(super) mod notification;
+pub(super) mod palette;
+pub(super) mod profile;
+pub(super) mod screenshot;
+pub(super) mod settings;
+pub(super) mod status;
+pub(super) mod terminal;
+pub(crate) mod web;
+pub(super) mod workspace;

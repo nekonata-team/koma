@@ -18,7 +18,7 @@ fn state_save() {
         write_test_ghostty_config(tmp);
         std::fs::write(tmp.join("config.toml"), "[terminal]\nshell = \"/bin/sh\"\n").unwrap();
         let state = workspace_with_terminals(8);
-        koma_app::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
+        koma_app::data::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
     });
     measure_toggles(&app, "overview", |app, _| {
         assert_eq!(

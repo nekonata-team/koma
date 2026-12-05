@@ -1,0 +1,14 @@
+id: data-no-gui
+language: Rust
+severity: error
+message: Keep data/ free of makepad_widgets GUI dependencies.
+rule:
+  kind: identifier
+  regex: '^makepad_widgets$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: extern_crate_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+    stopBy: end

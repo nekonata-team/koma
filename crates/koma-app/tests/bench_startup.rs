@@ -59,7 +59,7 @@ fn launch_workspace(restored: bool) -> (u64, Option<u64>) {
                         .to_string()
                 })
                 .collect();
-            koma_app::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
+            koma_app::data::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
         }
     });
     app.wait_for_host_reply("initial TickDone", |msg| {

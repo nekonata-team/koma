@@ -28,7 +28,7 @@
 
 ## 起動と復元
 
-空のプロファイルと、端末4個と Web Koma 2個を保存したプロファイルを比べる。プロセス起動から最初の CPU 描画を処理した `TickDone` までと、復元した Web ページの読み込みを確認するまでを測る。CEF は `just setup` で用意する。
+空のプロファイルと、端末4個と Web Koma 2個を保存したプロファイルを比べる。 保存済みの Workspace は [永続化モジュール](../crates/koma-app/src/data/persistence.rs) で用意する。プロセス起動から最初の CPU 描画を処理した `TickDone` までと、復元した Web ページの読み込みを確認するまでを測る。CEF は `just setup` で用意する。
 
 `just bench::startup`
 

@@ -1,0 +1,478 @@
+//! Overlay rendering and prompt / palette / toast interactions for `App`.
+
+use super::feature::palette::{candidates, PaletteAction, PaletteItem, MAX_CANDIDATES};
+use koma_app::input::shortcut_help_entries;
+use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine};
+use koma_core::model::{InputMode, Koma};
+use makepad_widgets::*;
+
+use super::feature::profile;
+
+use super::{App, PromptMode};
+
+impl App {
+    /// Says `msg` in the single result toast, replacing the previous one in place.
+    pub(super) fn show_toast(&mut self, cx: &mut Cx, msg: impl Into<String>) {
+        let text = msg.into();
+        self.ui
+            .toaster(cx, ids!(toaster))
+            .show(cx, Toast::new(live_id!(result), &text));
+    }
+
+    /// Raises a toast for a background-created Koma whose `Open` action jumps to it.
+    pub(super) fn show_created_koma_toast(&mut self, cx: &mut Cx, koma: &Koma) {
+        let sheet_label = koma
+            .sheet_id
+            .as_ref()
+            .and_then(|sid| self.state.sheets().iter().find(|s| &s.id == sid))
+            .map(|s| s.label.as_str())
+            .filter(|label| !label.is_empty());
+        let title = match sheet_label {
+            Some(label) => format!("Opened {} on {label}", koma.label),
+            None => format!("Opened {}", koma.label),
+        };
+        let toast = Toast::new(LiveId::from_str(koma.id.as_str()), &title).action("Open");
+        self.ui.toaster(cx, ids!(toaster)).show(cx, toast);
+    }
+
+    /// Focuses the Koma behind the notification or created-Koma toast `id`.
+    pub(super) fn focus_toast_target(&mut self, cx: &mut Cx, id: LiveId) {
+        if let Some(notification_id) = self
+            .state
+            .notifications
+            .iter()
+            .find(|n| LiveId::from_str(&n.id) == id)
+            .map(|n| n.id.clone())
+        {
+            self.ui.toaster(cx, ids!(toaster)).dismiss(cx, id);
+            match self.state.focus_notification_source(Some(&notification_id)) {
+                Ok(_) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, true);
+                }
+                Err(err) => self.show_toast(cx, err),
+            }
+            self.render_notifications_overlay(cx);
+            self.update_status(cx);
+            return;
+        }
+        let target = self
+            .state
+            .sheets()
+            .iter()
+            .enumerate()
+            .find_map(|(sheet_idx, sheet)| {
+                sheet
+                    .komas
+                    .iter()
+                    .find(|k| LiveId::from_str(k.id.as_str()) == id)
+                    .map(|k| (sheet_idx, k.id.clone()))
+            });
+        if let Some((sheet_idx, koma_id)) = target {
+            self.ui.toaster(cx, ids!(toaster)).dismiss(cx, id);
+            let _ = self.state.switch_sheet(sheet_idx);
+            self.state.focus_koma_by_id(&koma_id);
+            self.state.mode = InputMode::ContentInput;
+            self.sync_after_mutation(cx, true);
+        }
+    }
+
+    pub(super) fn render_shortcuts_overlay(&self, cx: &mut Cx) {
+        self.ui
+            .view(cx, ids!(shortcuts_overlay))
+            .set_visible(cx, self.shortcuts_open);
+        if !self.shortcuts_open {
+            return;
+        }
+        let entries = shortcut_help_entries(&self.config.keybindings);
+        self.ui
+            .shortcut_help(cx, ids!(shortcuts_help))
+            .set_entries(cx, entries);
+    }
+
+    pub(super) fn toggle_drawer(&mut self, cx: &mut Cx) {
+        self.state.drawer_open = !self.state.drawer_open;
+        if self.state.drawer_open {
+            self.state.notifications_open = false;
+            self.state.status_open = false;
+            self.shortcuts_open = false;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        self.apply_focus(cx);
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn toggle_notifications(&mut self, cx: &mut Cx) {
+        self.state.notifications_open = !self.state.notifications_open;
+        if self.state.notifications_open {
+            self.state.drawer_open = false;
+            self.state.status_open = false;
+            self.shortcuts_open = false;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        self.apply_focus(cx);
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn toggle_status(&mut self, cx: &mut Cx) {
+        self.state.status_open = !self.state.status_open;
+        if self.state.status_open {
+            self.state.drawer_open = false;
+            self.state.notifications_open = false;
+            self.shortcuts_open = false;
+            self.state.status_selected = 0;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        self.apply_focus(cx);
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn toggle_shortcuts(&mut self, cx: &mut Cx) {
+        self.shortcuts_open = !self.shortcuts_open;
+        if self.shortcuts_open {
+            self.state.drawer_open = false;
+            self.state.notifications_open = false;
+            self.state.status_open = false;
+            self.width_mode_open = false;
+            self.ui
+                .text_input(cx, ids!(shortcuts_search))
+                .set_text(cx, "");
+            self.ui
+                .shortcut_help(cx, ids!(shortcuts_help))
+                .set_query(cx, "");
+            self.ui
+                .view(cx, ids!(shortcuts_scroll))
+                .set_scroll_pos(cx, dvec2(0.0, 0.0));
+            self.pending_focus_sync = true;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        self.apply_focus(cx);
+        if self.shortcuts_open {
+            self.try_flush_pending_focus(cx);
+        }
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn refresh_palette_candidates(&mut self, cx: &mut Cx, query: &str) {
+        self.palette_items = match self.prompt_mode {
+            Some(PromptMode::OpenKoma) => candidates(query, &self.state, &self.config),
+            Some(PromptMode::SwitchProfile) => {
+                let needle = query.trim().to_ascii_lowercase();
+                match profile::list() {
+                    Ok(ids) => ids
+                        .into_iter()
+                        .filter(|id| id.contains(&needle))
+                        .take(MAX_CANDIDATES)
+                        .map(|id| PaletteItem {
+                            label: profile::label(&id).to_owned(),
+                            action: PaletteAction::SwitchProfile(id),
+                        })
+                        .collect(),
+                    Err(err) => {
+                        self.show_toast(cx, err);
+                        Vec::new()
+                    }
+                }
+            }
+            _ => Vec::new(),
+        };
+        self.palette_selected = 0;
+        self.render_palette_candidates(cx);
+    }
+
+    pub(super) fn open_prompt(&mut self, cx: &mut Cx, mode: PromptMode) {
+        let (label_text, initial_text) = match &mode {
+            PromptMode::OpenKoma => ("Palette:", String::new()),
+            PromptMode::NewSheet => ("New Sheet:", String::new()),
+            PromptMode::NewProfile => ("New Profile:", String::new()),
+            PromptMode::SwitchProfile => ("Switch Profile:", String::new()),
+            PromptMode::SaveSheetPreset => (
+                "Save Sheet Preset:",
+                self.state.current_sheet().label.clone(),
+            ),
+            PromptMode::EditKomaUrl(koma_id) => (
+                "Edit URL:",
+                self.latest_web_url(koma_id).unwrap_or_default(),
+            ),
+            PromptMode::RenameKoma(koma_id) => {
+                let current = self
+                    .state
+                    .koma_by_id(koma_id)
+                    .map(|b| b.label.clone())
+                    .unwrap_or_default();
+                ("Rename Koma:", current)
+            }
+            PromptMode::RenameSheet(sheet_id) => {
+                let current = self
+                    .state
+                    .sheets()
+                    .iter()
+                    .find(|d| &d.id == sheet_id)
+                    .map(|d| d.label.clone())
+                    .unwrap_or_default();
+                ("Rename Sheet:", current)
+            }
+        };
+
+        self.width_mode_open = false;
+        self.shortcuts_open = false;
+        self.state.drawer_open = false;
+        self.state.notifications_open = false;
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        let empty_text = match mode {
+            PromptMode::NewSheet => "Name (optional)",
+            _ => "URL, search, :terminal [path], or command",
+        };
+        self.prompt_mode = Some(mode);
+        self.apply_focus(cx);
+
+        self.ui
+            .label(cx, ids!(prompt_label))
+            .set_text(cx, label_text);
+        self.ui
+            .view(cx, ids!(palette_overlay))
+            .set_visible(cx, true);
+
+        let input = self.ui.text_input(cx, ids!(prompt_input));
+        input.set_empty_text(cx, empty_text.into());
+        input.set_text(cx, &initial_text);
+        self.refresh_palette_candidates(cx, &initial_text);
+        self.pending_focus_sync = true;
+        self.try_flush_pending_focus(cx);
+        self.ui.redraw(cx);
+        self.update_status(cx);
+    }
+
+    pub(super) fn try_flush_pending_focus(&mut self, cx: &mut Cx) {
+        if self.prompt_mode.is_some() {
+            let area = self.ui.widget(cx, ids!(prompt_input)).area();
+            if !area.is_empty() && area.is_valid(cx) {
+                let input = self.ui.text_input(cx, ids!(prompt_input));
+                input.take_key_focus(cx);
+                if !input.text().is_empty() {
+                    if let Some(mut inner) = input.borrow_mut() {
+                        inner.select_all(cx);
+                    }
+                }
+                self.pending_focus_sync = false;
+            }
+        } else if self.shortcuts_open {
+            let area = self.ui.widget(cx, ids!(shortcuts_search)).area();
+            if !area.is_empty() && area.is_valid(cx) {
+                self.ui
+                    .text_input(cx, ids!(shortcuts_search))
+                    .take_key_focus(cx);
+                self.pending_focus_sync = false;
+            }
+        } else if self.state.mode == InputMode::ContentInput {
+            let focused_id = self.state.focused_koma().map(|b| b.id.clone());
+            let ready = self
+                .with_strip_mut(cx, |strip, cx| strip.focus_koma(cx, focused_id.as_ref()))
+                .unwrap_or(true);
+            if ready {
+                self.pending_focus_sync = false;
+            }
+        } else {
+            self.pending_focus_sync = false;
+        }
+    }
+
+    pub(super) fn open_edit_focused_url_prompt(&mut self, cx: &mut Cx) {
+        let target_id = self
+            .state
+            .focused_koma()
+            .filter(|b| b.is_web())
+            .or_else(|| self.state.current_sheet().komas.iter().find(|b| b.is_web()))
+            .map(|b| b.id.clone());
+
+        if let Some(koma_id) = target_id {
+            self.open_prompt(cx, PromptMode::EditKomaUrl(koma_id));
+        } else {
+            self.open_prompt(cx, PromptMode::OpenKoma);
+        }
+    }
+
+    pub(super) fn close_prompt(&mut self, cx: &mut Cx) {
+        if self.prompt_mode.is_none() {
+            return;
+        }
+        self.prompt_mode = None;
+        self.palette_items.clear();
+        self.ui
+            .view(cx, ids!(palette_overlay))
+            .set_visible(cx, false);
+        self.state.mode = InputMode::ContentInput;
+        self.apply_focus(cx);
+        self.ui.redraw(cx);
+        self.update_status(cx);
+    }
+
+    pub(super) fn submit_prompt(&mut self, cx: &mut Cx, raw: &str) {
+        let Some(mode) = self.prompt_mode.take() else {
+            return;
+        };
+        let selected = self
+            .palette_items
+            .get(self.palette_selected)
+            .map(|item| item.action.clone());
+        self.palette_items.clear();
+        self.ui
+            .view(cx, ids!(palette_overlay))
+            .set_visible(cx, false);
+        let home_dir = super::home_dir_string();
+
+        match mode {
+            PromptMode::OpenKoma => {
+                let input = match selected.as_ref() {
+                    Some(PaletteAction::FocusKoma(koma_id)) => {
+                        self.state.focus_koma_by_id(koma_id);
+                        self.state.mode = InputMode::ContentInput;
+                        self.sync_after_mutation(cx, true);
+                        return;
+                    }
+                    Some(PaletteAction::OpenInput(input)) => input.as_str(),
+                    Some(PaletteAction::Prefill(prefix)) => {
+                        self.prompt_mode = Some(PromptMode::OpenKoma);
+                        self.ui
+                            .view(cx, ids!(palette_overlay))
+                            .set_visible(cx, true);
+                        let input_ref = self.ui.text_input(cx, ids!(prompt_input));
+                        input_ref.set_text(cx, prefix);
+                        input_ref.set_key_focus(cx);
+                        self.render_palette_candidates(cx);
+                        return;
+                    }
+                    Some(PaletteAction::ApplyPreset(name)) => {
+                        if let Err(err) = self.apply_sheet_preset_by_name(cx, name) {
+                            self.show_toast(cx, err);
+                        }
+                        return;
+                    }
+                    Some(PaletteAction::Run(decision)) => {
+                        self.state.mode = InputMode::ContentInput;
+                        self.apply_focus(cx);
+                        self.update_status(cx);
+                        self.execute_route(cx, *decision);
+                        return;
+                    }
+                    Some(PaletteAction::Open | PaletteAction::SwitchProfile(_)) | None => raw,
+                };
+                let expanded = match self.config.expand_alias(input) {
+                    Ok(Some(v)) => v,
+                    Ok(None) => input.to_string(),
+                    Err(err) => {
+                        self.show_toast(cx, err);
+                        return;
+                    }
+                };
+                match parse_open_koma_input_with_engine(
+                    &expanded,
+                    home_dir.as_deref(),
+                    self.config.search_engine,
+                ) {
+                    Ok(koma) => {
+                        self.create_koma(cx, koma, Some(input));
+                        return;
+                    }
+                    Err(err) => self.show_toast(cx, err),
+                }
+            }
+            PromptMode::NewProfile | PromptMode::SwitchProfile => {
+                let id = match selected.as_ref() {
+                    Some(PaletteAction::SwitchProfile(id)) => id,
+                    _ => raw,
+                };
+                self.open_profile(
+                    cx,
+                    id.to_owned(),
+                    matches!(mode, PromptMode::NewProfile),
+                    |result| {
+                        if let Err(err) = result {
+                            Cx::post_action(super::lifecycle::ProfileOpenError(err));
+                        }
+                    },
+                );
+            }
+            PromptMode::SaveSheetPreset => match self.state.save_current_sheet_as_preset(raw) {
+                Ok(preset) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.save_state(cx);
+                    self.show_toast(cx, format!("Saved preset: {}", preset.name));
+                    self.apply_focus(cx);
+                    self.update_status(cx);
+                    return;
+                }
+                Err(err) => self.show_toast(cx, err),
+            },
+            PromptMode::EditKomaUrl(koma_id) => match resolve_web_url_with_engine(
+                raw,
+                home_dir.as_deref(),
+                self.config.search_engine,
+            ) {
+                Ok((url, label)) => {
+                    self.state
+                        .update_koma_url(&koma_id, url.clone(), Some(label));
+                    self.web_runtime().borrow_mut().navigate(cx, &koma_id, &url);
+                    self.state.focus_koma_by_id(&koma_id);
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, true);
+                    return;
+                }
+                Err(err) => self.show_toast(cx, err),
+            },
+            PromptMode::RenameKoma(koma_id) => match self.state.rename_koma(&koma_id, raw) {
+                Ok(_) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, false);
+                    return;
+                }
+                Err(err) => self.show_toast(cx, err),
+            },
+            PromptMode::NewSheet => {
+                self.state.mode = InputMode::ContentInput;
+                if raw.trim().is_empty() {
+                    self.add_sheet(cx);
+                    return;
+                }
+                match self.state.add_named_sheet(raw, true) {
+                    Ok(_) => {
+                        self.sync_after_mutation(cx, true);
+                        return;
+                    }
+                    Err(err) => self.show_toast(cx, err),
+                }
+            }
+            PromptMode::RenameSheet(sheet_id) => match self.state.rename_sheet(&sheet_id, raw) {
+                Ok(_) => {
+                    self.state.mode = InputMode::ContentInput;
+                    self.sync_after_mutation(cx, false);
+                    return;
+                }
+                Err(err) => self.show_toast(cx, err),
+            },
+        }
+
+        self.state.mode = InputMode::ContentInput;
+        self.apply_focus(cx);
+        self.ui.redraw(cx);
+        self.update_status(cx);
+    }
+}
