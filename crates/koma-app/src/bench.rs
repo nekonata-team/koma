@@ -11,16 +11,20 @@ use makepad_widgets::{
 pub(crate) enum Metric {
     TerminalSignal,
     WebPump,
+    WebFrame,
+    WebResize,
     StateSave,
 }
 
 struct Capture {
+    id: u64,
     metric: Metric,
     first_draw: u64,
     samples: Vec<(Duration, u64)>,
 }
 
 thread_local! {
+    static NEXT_CAPTURE_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
     static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
 }
 
@@ -29,6 +33,15 @@ pub(crate) fn active(metric: Metric) -> bool {
         capture
             .as_ref()
             .is_some_and(|capture| capture.metric == metric)
+    })
+}
+
+pub(crate) fn active_id(metric: Metric) -> Option<u64> {
+    CAPTURE.with_borrow(|capture| {
+        capture
+            .as_ref()
+            .filter(|capture| capture.metric == metric)
+            .map(|capture| capture.id)
     })
 }
 
@@ -51,6 +64,8 @@ pub(crate) fn handle(event: &Event) -> bool {
     let metric = match message.as_str() {
         "koma-bench:start:terminal" => Metric::TerminalSignal,
         "koma-bench:start:web" => Metric::WebPump,
+        "koma-bench:start:web-frame" => Metric::WebFrame,
+        "koma-bench:start:web-resize" => Metric::WebResize,
         "koma-bench:start:save" => Metric::StateSave,
         "koma-bench:finish" => {
             let capture = CAPTURE.take();
@@ -68,7 +83,13 @@ pub(crate) fn handle(event: &Event) -> bool {
         }
         _ => return false,
     };
+    let id = NEXT_CAPTURE_ID.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
+    });
     CAPTURE.set(Some(Capture {
+        id,
         metric,
         first_draw: drawn_frames(),
         samples: Vec::new(),

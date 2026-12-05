@@ -113,6 +113,10 @@ struct KomaViewState {
     adopted_popup: bool,
     load_scripts_epoch: Option<u64>,
     last_observed_url: Option<String>,
+    #[cfg(feature = "bench")]
+    bench_frame: Option<(u64, u64, Instant)>,
+    #[cfg(feature = "bench")]
+    bench_resize: Option<(u64, Instant, u32)>,
 }
 
 #[derive(Default)]
@@ -434,6 +438,11 @@ impl WebViewRuntime {
             }
         }
         state.size = Some((size, dpi));
+        #[cfg(feature = "bench")]
+        if let Some(capture_id) = crate::bench::active_id(crate::bench::Metric::WebResize) {
+            let expected_px_w = (size.x * dpi).round().max(1.0) as u32;
+            state.bench_resize = Some((capture_id, Instant::now(), expected_px_w));
+        }
         self.views.set_size(id, size, dpi);
         self.views.service(cx);
     }
@@ -1090,10 +1099,49 @@ impl WebViewRuntime {
         }
         self.last_event = Some((event_id, changed));
         #[cfg(feature = "bench")]
+        self.record_bench_frames();
+        #[cfg(feature = "bench")]
         if let Some(started) = started {
             crate::bench::record(started.elapsed(), u64::from(changed));
         }
         changed
+    }
+
+    #[cfg(feature = "bench")]
+    fn record_bench_frames(&mut self) {
+        let frame_cap = crate::bench::active_id(crate::bench::Metric::WebFrame);
+        let resize_cap = crate::bench::active_id(crate::bench::Metric::WebResize);
+        if frame_cap.is_none() && resize_cap.is_none() {
+            return;
+        }
+        let now = Instant::now();
+        for (&id, koma_id) in &self.view_to_koma {
+            let Some(shown) = self.views.frame(id) else {
+                continue;
+            };
+            let state = self.koma_states.entry(koma_id.clone()).or_default();
+            if let Some(cap) = frame_cap {
+                match state.bench_frame {
+                    Some((prev_cap, prev_seq, prev_at)) if prev_cap == cap => {
+                        if shown.info.seq != prev_seq {
+                            crate::bench::record(now.duration_since(prev_at), shown.info.seq);
+                            state.bench_frame = Some((cap, shown.info.seq, now));
+                        }
+                    }
+                    _ => {
+                        state.bench_frame = Some((cap, shown.info.seq, now));
+                    }
+                }
+            }
+            if let Some(cap) = resize_cap {
+                if let Some((req_cap, started, expected_w)) = state.bench_resize {
+                    if req_cap == cap && shown.info.width.abs_diff(expected_w) <= 2 {
+                        crate::bench::record(started.elapsed(), u64::from(shown.info.width));
+                        state.bench_resize = None;
+                    }
+                }
+            }
+        }
     }
 
     pub fn shutdown(&mut self, cx: &mut Cx) {

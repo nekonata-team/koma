@@ -112,12 +112,20 @@ pub(super) fn write_page(tmp: &Path) -> String {
 }
 
 pub(super) fn percentiles_us(samples: impl IntoIterator<Item = u64>) -> (f64, f64) {
+    let (p50, p95, _, _) = percentiles_tail_us(samples);
+    (p50, p95)
+}
+
+pub(super) fn percentiles_tail_us(samples: impl IntoIterator<Item = u64>) -> (f64, f64, f64, f64) {
     let mut samples: Vec<_> = samples.into_iter().collect();
     samples.sort_unstable();
     let n = samples.len();
     assert!(n > 0, "expected at least one benchmark sample");
+    let at = |num: usize, den: usize| samples[(n * num).div_ceil(den) - 1] as f64 / 1000.0;
     (
-        samples[n.div_ceil(2) - 1] as f64 / 1000.0,
-        samples[(n * 95).div_ceil(100) - 1] as f64 / 1000.0,
+        at(1, 2),
+        at(95, 100),
+        at(99, 100),
+        samples[n - 1] as f64 / 1000.0,
     )
 }

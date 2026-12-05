@@ -12,7 +12,7 @@ sheet-scroll:
 terminal-output:
     cargo test -p koma-app --test bench_terminal --release --features bench --locked --offline -- --ignored --nocapture
 
-# 1ページを更新したときの Web イベント処理と描画回数を計測する（要 CEF）
+# Web ページの更新・スクロール・Koma リサイズ追従を計測する（要 CEF）
 [no-cd]
 [macos]
 [linux]
