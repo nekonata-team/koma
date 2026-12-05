@@ -501,6 +501,7 @@ fn terminal_zoom_and_reopen() {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
+        use koma_ipc::protocol::TerminalTextArgs;
         use makepad_studio_protocol::{PinchPhase, RemotePinch};
 
         let grid = |mark: &str| -> Vec<usize> {
@@ -509,13 +510,47 @@ fn terminal_zoom_and_reopen() {
             )))))
             .unwrap();
             let prefix = format!("GRID-{mark} ");
-            app.wait_for_text(Some(&koma_id), &prefix)
-                .lines()
-                .find_map(|line| line.trim_start().strip_prefix(&prefix))
-                .unwrap()
-                .split_whitespace()
-                .map(|n| n.parse().unwrap())
-                .collect()
+            let mut parsed = Vec::new();
+            app.wait_until(
+                Duration::from_secs(5),
+                &format!("stty size output for {mark}"),
+                || {
+                    let Ok(IpcPayload::Text { text, .. }) = app.ipc(IpcCommand::Terminal(
+                        TerminalCommand::Text(TerminalTextArgs {
+                            koma_id: Some(koma_id.clone()),
+                            lines: Some(100),
+                        }),
+                    )) else {
+                        return false;
+                    };
+                    if let Some(nums) = text.lines().find_map(|line| {
+                        let rest = line.trim_start().strip_prefix(&prefix)?;
+                        let nums: Vec<usize> = rest
+                            .split_whitespace()
+                            .filter_map(|n| n.parse::<usize>().ok())
+                            .collect();
+                        (nums.len() == 2).then_some(nums)
+                    }) {
+                        parsed = nums;
+                        return true;
+                    }
+                    false
+                },
+            );
+            parsed
+        };
+        let wait_grid = |label: &str, pred: &dyn Fn(&[usize]) -> bool| -> Vec<usize> {
+            let mut attempt = 0usize;
+            let mut last = Vec::new();
+            app.wait_until(Duration::from_secs(5), label, || {
+                attempt += 1;
+                let mark = format!("{label}-{attempt}");
+                let size = grid(&mark);
+                let matched = pred(&size);
+                last = size;
+                matched
+            });
+            last
         };
         let base = grid("BASE");
         assert_eq!(base.len(), 2);
@@ -537,8 +572,7 @@ fn terminal_zoom_and_reopen() {
             pinch(PinchPhase::End, 1270.0, 1.0, 2.2),
             StudioToApp::Tick,
         ]);
-        let large = grid("LARGE");
-        assert_eq!(large.len(), 2);
+        let large = wait_grid("LARGE", &|g| g[0] < base[0] && g[1] < base[1]);
         assert!(
             large[0] < base[0] && large[1] < base[1],
             "{large:?} vs {base:?}"
@@ -549,15 +583,15 @@ fn terminal_zoom_and_reopen() {
             pinch(PinchPhase::End, 450.0, 1.0, 2.5),
             StudioToApp::Tick,
         ]);
-        assert_eq!(grid("SHRUNK"), base);
+        assert_eq!(wait_grid("SHRUNK", &|g| g == base.as_slice()), base);
         app.send_primary_key(KeyCode::Minus, 2.6);
-        let small = grid("KEYBOARD");
+        let small = wait_grid("KEYBOARD", &|g| g[0] > base[0] && g[1] > base[1]);
         assert!(
             small[0] > base[0] && small[1] > base[1],
             "{small:?} vs {base:?}"
         );
         app.send_primary_key(KeyCode::Key0, 2.7);
-        assert_eq!(grid("DEFAULT"), base);
+        assert_eq!(wait_grid("DEFAULT", &|g| g == base.as_slice()), base);
     }
 
     // Create a second Sheet so reopen verifies restoring focus across Sheets.
