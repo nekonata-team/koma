@@ -146,6 +146,20 @@ impl App {
         } else if prompt_input.escaped(actions) {
             self.close_prompt(cx);
         }
+
+        if self.shortcuts_open {
+            let search = self.ui.text_input(cx, ids!(shortcuts_search));
+            if let Some(text) = search.changed(actions) {
+                self.ui
+                    .shortcut_help(cx, ids!(shortcuts_help))
+                    .set_query(cx, &text);
+                self.ui
+                    .view(cx, ids!(shortcuts_scroll))
+                    .set_scroll_pos(cx, dvec2(0.0, 0.0));
+            } else if search.escaped(actions) {
+                self.toggle_shortcuts(cx);
+            }
+        }
     }
 
     fn handle_terminal_action(
@@ -306,6 +320,37 @@ impl App {
             let _ = cx.capture_actions(|cx| {
                 self.ui.handle_event(cx, event, &mut Scope::empty());
             });
+            return true;
+        }
+        if self.shortcuts_open
+            && self
+                .ui
+                .text_input(cx, ids!(shortcuts_search))
+                .is_composing()
+        {
+            let _ = cx.capture_actions(|cx| {
+                self.ui.handle_event(cx, event, &mut Scope::empty());
+            });
+            return true;
+        }
+        if self.shortcuts_open
+            && !ke.modifiers.control
+            && !ke.modifiers.alt
+            && !ke.modifiers.logo
+            && matches!(ke.key_code, KeyCode::ArrowDown | KeyCode::ArrowUp)
+        {
+            const SHORTCUTS_SCROLL_STEP: f64 = 48.0;
+            let delta = if ke.key_code == KeyCode::ArrowDown {
+                SHORTCUTS_SCROLL_STEP
+            } else {
+                -SHORTCUTS_SCROLL_STEP
+            };
+            let scroll = self.ui.view(cx, ids!(shortcuts_scroll));
+            if let Some(extent) = scroll.scroll_extent() {
+                let max_y = (extent.total.y - extent.visible.y).max(0.0);
+                let next_y = (extent.pos.y + delta).clamp(0.0, max_y);
+                scroll.set_scroll_pos(cx, dvec2(extent.pos.x, next_y));
+            }
             return true;
         }
         if matches!(
@@ -746,7 +791,7 @@ impl AppMain for App {
                     return;
                 }
                 let overlay = self.current_overlay();
-                if overlay != OverlayKind::Prompt
+                if !matches!(overlay, OverlayKind::Prompt | OverlayKind::Shortcuts)
                     && (overlay != OverlayKind::None || self.state.mode != InputMode::ContentInput)
                 {
                     return;
@@ -754,7 +799,7 @@ impl AppMain for App {
             }
 
             let overlay = self.current_overlay();
-            if overlay != OverlayKind::Prompt
+            if !matches!(overlay, OverlayKind::Prompt | OverlayKind::Shortcuts)
                 && (overlay != OverlayKind::None || self.state.mode != InputMode::ContentInput)
                 && matches!(event, Event::KeyUp(_))
             {

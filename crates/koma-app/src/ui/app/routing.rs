@@ -54,6 +54,7 @@ impl App {
             KeyCode::Equals => Key::Equals,
             KeyCode::NumpadAdd => Key::Plus,
             KeyCode::Semicolon => Key::Semicolon,
+            KeyCode::Slash => Key::Slash,
             KeyCode::LBracket => Key::BracketLeft,
             KeyCode::RBracket => Key::BracketRight,
             KeyCode::ArrowLeft => Key::Left,
@@ -363,6 +364,7 @@ impl App {
             RouteDecision::StowFocusedToDrawer => self.stow_focused_to_drawer(cx),
             RouteDecision::ToggleNotifications => self.toggle_notifications(cx),
             RouteDecision::ToggleStatus => self.toggle_status(cx),
+            RouteDecision::ToggleShortcuts => self.toggle_shortcuts(cx),
             RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
             RouteDecision::SheetMenuSelect(delta) => {
                 let last = self.state.sheets().len().saturating_sub(1);

@@ -47,6 +47,7 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Open DevTools", RouteDecision::OpenDevTools),
     ("Open notifications", RouteDecision::ToggleNotifications),
     ("Open status", RouteDecision::ToggleStatus),
+    ("Show shortcuts", RouteDecision::ToggleShortcuts),
     ("Open drawer", RouteDecision::ToggleDrawer),
     ("Open sheet menu", RouteDecision::ToggleSheetMenu),
     ("Close koma", RouteDecision::CloseFocusedKoma),

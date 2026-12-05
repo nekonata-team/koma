@@ -2,6 +2,7 @@
 
 use koma_app::domain::koma_header::{format_koma_header, format_koma_summary, home_dir};
 use koma_app::domain::palette::{candidates, PaletteAction, PaletteItem, MAX_CANDIDATES};
+use koma_app::domain::router::shortcut_help_entries;
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine};
 use koma_core::model::{
     InputMode, Koma, KomaId, NotificationEntry, ProgramStatusKind, ProgramStatusState,
@@ -256,15 +257,30 @@ impl App {
         );
     }
 
+    pub(super) fn render_shortcuts_overlay(&self, cx: &mut Cx) {
+        self.ui
+            .view(cx, ids!(shortcuts_overlay))
+            .set_visible(cx, self.shortcuts_open);
+        if !self.shortcuts_open {
+            return;
+        }
+        let entries = shortcut_help_entries(&self.config.keybindings);
+        self.ui
+            .shortcut_help(cx, ids!(shortcuts_help))
+            .set_entries(cx, entries);
+    }
+
     pub(super) fn toggle_drawer(&mut self, cx: &mut Cx) {
         self.state.drawer_open = !self.state.drawer_open;
         if self.state.drawer_open {
             self.state.notifications_open = false;
             self.state.status_open = false;
+            self.shortcuts_open = false;
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
         self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
         self.apply_focus(cx);
         self.update_status(cx);
         self.ui.redraw(cx);
@@ -275,10 +291,12 @@ impl App {
         if self.state.notifications_open {
             self.state.drawer_open = false;
             self.state.status_open = false;
+            self.shortcuts_open = false;
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
         self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
         self.apply_focus(cx);
         self.update_status(cx);
         self.ui.redraw(cx);
@@ -289,12 +307,44 @@ impl App {
         if self.state.status_open {
             self.state.drawer_open = false;
             self.state.notifications_open = false;
+            self.shortcuts_open = false;
             self.state.status_selected = 0;
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
         self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
         self.apply_focus(cx);
+        self.update_status(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn toggle_shortcuts(&mut self, cx: &mut Cx) {
+        self.shortcuts_open = !self.shortcuts_open;
+        if self.shortcuts_open {
+            self.state.drawer_open = false;
+            self.state.notifications_open = false;
+            self.state.status_open = false;
+            self.width_mode_open = false;
+            self.ui
+                .text_input(cx, ids!(shortcuts_search))
+                .set_text(cx, "");
+            self.ui
+                .shortcut_help(cx, ids!(shortcuts_help))
+                .set_query(cx, "");
+            self.ui
+                .view(cx, ids!(shortcuts_scroll))
+                .set_scroll_pos(cx, dvec2(0.0, 0.0));
+            self.pending_focus_sync = true;
+        }
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
+        self.apply_focus(cx);
+        if self.shortcuts_open {
+            self.try_flush_pending_focus(cx);
+        }
         self.update_status(cx);
         self.ui.redraw(cx);
     }
@@ -376,10 +426,12 @@ impl App {
         };
 
         self.width_mode_open = false;
+        self.shortcuts_open = false;
         self.state.drawer_open = false;
         self.state.notifications_open = false;
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
+        self.render_shortcuts_overlay(cx);
         let empty_text = match mode {
             PromptMode::NewSheet => "Name (optional)",
             _ => "URL, search, :terminal [path], or command",
@@ -415,6 +467,14 @@ impl App {
                         inner.select_all(cx);
                     }
                 }
+                self.pending_focus_sync = false;
+            }
+        } else if self.shortcuts_open {
+            let area = self.ui.widget(cx, ids!(shortcuts_search)).area();
+            if !area.is_empty() && area.is_valid(cx) {
+                self.ui
+                    .text_input(cx, ids!(shortcuts_search))
+                    .take_key_focus(cx);
                 self.pending_focus_sync = false;
             }
         } else if self.state.mode == InputMode::ContentInput {

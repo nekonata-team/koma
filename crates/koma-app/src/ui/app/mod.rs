@@ -214,6 +214,51 @@ script_mod! {
                         }
                     }
 
+                    shortcuts_overlay := View{
+                        visible: false
+                        new_batch: true
+                        width: Fill
+                        height: Fill
+                        align: Align{x: 0.5 y: 0.10}
+                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
+
+                        shortcuts_card := RoundedView{
+                            width: 620
+                            height: Fit
+                            flow: Down
+                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
+                            spacing: 8
+                            draw_bg.color: theme.color_surface_container_high
+                            draw_bg.border_radius: 8.0
+
+                            shortcuts_title := Label{
+                                width: Fill
+                                text: "Shortcuts (↑/↓: scroll, Esc: close)"
+                                draw_text.color: theme.color_primary
+                            }
+
+                            shortcuts_search := TextInput{
+                                width: Fill
+                                empty_text: "Search shortcuts"
+                            }
+
+                            shortcuts_scroll := ScrollYView{
+                                width: Fill
+                                height: 420
+                                flow: Down
+
+                                shortcuts_help := ShortcutHelp{
+                                    width: Fill
+                                    height: Fit
+                                    search_height: 0.0
+                                    pad: 4.0
+                                    draw_bg.border_size: 0.0
+                                    draw_bg.color: #0000
+                                }
+                            }
+                        }
+                    }
+
                     close_sheet_dialog := DangerDialog{
                         size: Sm
                         content +: {
@@ -301,6 +346,8 @@ pub struct App {
     prompt_mode: Option<PromptMode>,
     #[rust]
     width_mode_open: bool,
+    #[rust]
+    shortcuts_open: bool,
     #[rust]
     sheet_menu_open: bool,
     #[rust]
@@ -464,6 +511,8 @@ impl App {
             OverlayKind::Notifications
         } else if self.state.status_open {
             OverlayKind::Status
+        } else if self.shortcuts_open {
+            OverlayKind::Shortcuts
         } else if self.width_mode_open {
             OverlayKind::Width
         } else if self.sheet_menu_open {
@@ -480,6 +529,7 @@ impl App {
             OverlayKind::Drawer => "DRAWER",
             OverlayKind::Notifications => "NOTIFICATIONS",
             OverlayKind::Status => "STATUS",
+            OverlayKind::Shortcuts => "SHORTCUTS",
             OverlayKind::Width => "WIDTH",
             OverlayKind::SheetMenu => "SHEETS",
             OverlayKind::None => match self.state.mode {

@@ -15,6 +15,7 @@ pub enum Key {
     Equals,
     Plus,
     Semicolon,
+    Slash,
     BracketLeft,
     BracketRight,
     Left,
@@ -61,6 +62,7 @@ pub enum OverlayKind {
     Drawer,
     Notifications,
     Status,
+    Shortcuts,
     Width,
     SheetMenu,
 }
@@ -130,6 +132,7 @@ pub enum RouteDecision {
     StowFocusedToDrawer,
     ToggleNotifications,
     ToggleStatus,
+    ToggleShortcuts,
     ToggleSheetMenu,
     SheetMenuSelect(isize),
     SheetMenuMove(isize),
@@ -188,7 +191,7 @@ pub fn parse_key_stroke_with_primary(
     }
 
     let raw_key = parts[parts.len() - 1].trim();
-    if raw_key.len() == 1 && raw_key.as_bytes()[0].is_ascii_uppercase() {
+    if (raw_key.len() == 1 && raw_key.as_bytes()[0].is_ascii_uppercase()) || raw_key == "?" {
         stroke.shift = true;
     }
     stroke.key = match raw_key.to_ascii_lowercase().as_str() {
@@ -201,6 +204,7 @@ pub fn parse_key_stroke_with_primary(
         "equal" | "equals" | "=" => Key::Equals,
         "plus" => Key::Plus,
         "semicolon" | ";" => Key::Semicolon,
+        "slash" | "/" | "?" => Key::Slash,
         "bracket_left" | "[" => Key::BracketLeft,
         "bracket_right" | "]" => Key::BracketRight,
         "left" => Key::Left,
@@ -312,6 +316,7 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "restore_drawer" => RouteDecision::DrawerRestore,
         "toggle_notifications" => RouteDecision::ToggleNotifications,
         "toggle_status" => RouteDecision::ToggleStatus,
+        "toggle_shortcuts" => RouteDecision::ToggleShortcuts,
         "toggle_sheet_menu" => RouteDecision::ToggleSheetMenu,
         other => return Err(format!("Unknown keybinding action '{other}'")),
     };
@@ -352,6 +357,12 @@ pub fn route_key_with_bindings(
         OverlayKind::Drawer => return route_drawer_overlay(stroke),
         OverlayKind::Notifications => return route_notifications_overlay(stroke),
         OverlayKind::Status => return route_status_overlay(stroke),
+        OverlayKind::Shortcuts => {
+            return match stroke.key {
+                Key::Escape => RouteDecision::ToggleShortcuts,
+                _ => RouteDecision::Forward,
+            };
+        }
         OverlayKind::Width => return route_width_mode(stroke),
         OverlayKind::SheetMenu => return route_sheet_menu_overlay(stroke, bindings),
         OverlayKind::None => {}
@@ -470,90 +481,19 @@ fn route_sheet_menu_overlay(stroke: KeyStroke, bindings: &Keybindings) -> RouteD
     RouteDecision::Consume
 }
 
-fn route_koma_or_sheet_nav(stroke: KeyStroke) -> Option<RouteDecision> {
-    match stroke.key {
-        Key::H | Key::Left => Some(if stroke.shift {
-            RouteDecision::MoveFocusedKoma(-1)
-        } else {
-            RouteDecision::FocusRelativeKoma(-1)
-        }),
-        Key::L | Key::Right => Some(if stroke.shift {
-            RouteDecision::MoveFocusedKoma(1)
-        } else {
-            RouteDecision::FocusRelativeKoma(1)
-        }),
-        Key::J | Key::Down => Some(if stroke.shift {
-            RouteDecision::MoveFocusedKomaToSheet(1)
-        } else {
-            RouteDecision::SwitchSheetRelative(1, false)
-        }),
-        Key::K | Key::Up => Some(if stroke.shift {
-            RouteDecision::MoveFocusedKomaToSheet(-1)
-        } else {
-            RouteDecision::SwitchSheetRelative(-1, false)
-        }),
-        Key::Digit(n @ 1..=9) => Some(RouteDecision::SwitchSheet((n - 1) as usize)),
-        Key::N => Some(if stroke.shift {
-            RouteDecision::AddSheet
-        } else {
-            RouteDecision::OpenKomaPrompt
-        }),
-        Key::Space => Some(RouteDecision::OpenKomaPrompt),
-        Key::T => Some(RouteDecision::CreateTerminal),
-        Key::D => Some(RouteDecision::DuplicateFocusedKoma),
-        Key::X => Some(if stroke.shift {
-            RouteDecision::CloseCurrentSheet
-        } else {
-            RouteDecision::CloseFocusedKoma
-        }),
-        _ => None,
-    }
+fn lookup_binding(bindings: &[DefaultBinding], stroke: KeyStroke) -> Option<RouteDecision> {
+    bindings
+        .iter()
+        .find(|b| b.stroke == stroke)
+        .map(|b| b.action)
 }
 
 fn route_koma_mode(stroke: KeyStroke) -> RouteDecision {
-    if let Some(decision) = route_koma_or_sheet_nav(stroke) {
-        return decision;
-    }
-    match stroke.key {
-        Key::O => RouteDecision::ToggleOverview,
-        Key::E => RouteDecision::EditFocusedUrl,
-        Key::Minus if stroke.shift => RouteDecision::ResizeFocusedKoma(1),
-        Key::Semicolon if stroke.shift => RouteDecision::ResizeFocusedKoma(1),
-        Key::Equals | Key::Plus => RouteDecision::ResizeFocusedKoma(1),
-        Key::Minus => RouteDecision::ResizeFocusedKoma(-1),
-        Key::BracketLeft => RouteDecision::HistoryBackFocusedWeb,
-        Key::BracketRight => RouteDecision::HistoryForwardFocusedWeb,
-        Key::R if stroke.shift => RouteDecision::RenameCurrentSheet,
-        Key::R => RouteDecision::RenameFocusedKoma,
-        Key::W => RouteDecision::EnterWidthMode,
-        Key::F => RouteDecision::ToggleMaximizeFocusedKoma,
-        Key::C => RouteDecision::CenterFocusedKoma,
-        Key::Tab => RouteDecision::ToggleDrawer,
-        Key::A => RouteDecision::StowFocusedToDrawer,
-        Key::U => RouteDecision::ReopenClosedKoma,
-        Key::M => RouteDecision::ToggleNotifications,
-        Key::G => RouteDecision::ToggleStatus,
-        Key::S if stroke.ctrl => RouteDecision::CopyFocusedKomaScreenshot,
-        Key::S => RouteDecision::ScreenshotFocusedKoma,
-        Key::I if stroke.shift => RouteDecision::OpenDevTools,
-        Key::Escape | Key::I | Key::Return => RouteDecision::EnterContentInput,
-        _ => RouteDecision::Consume,
-    }
+    lookup_binding(&default_koma_bindings(), stroke).unwrap_or(RouteDecision::Consume)
 }
 
 fn route_overview(stroke: KeyStroke) -> RouteDecision {
-    if let Some(decision) = route_koma_or_sheet_nav(stroke) {
-        return decision;
-    }
-    match stroke.key {
-        Key::O | Key::Escape | Key::Return => RouteDecision::ExitOverview,
-        Key::Digit(0) => RouteDecision::OverviewZoomReset,
-        Key::Minus if stroke.shift => RouteDecision::OverviewZoom(1),
-        Key::Semicolon if stroke.shift => RouteDecision::OverviewZoom(1),
-        Key::Equals | Key::Plus => RouteDecision::OverviewZoom(1),
-        Key::Minus => RouteDecision::OverviewZoom(-1),
-        _ => RouteDecision::Consume,
-    }
+    lookup_binding(&default_overview_bindings(), stroke).unwrap_or(RouteDecision::Consume)
 }
 
 pub const PRIMARY_IS_LOGO: bool = cfg!(target_os = "macos");
@@ -563,71 +503,547 @@ fn route_global(stroke: KeyStroke) -> Option<RouteDecision> {
 }
 
 fn route_global_with_primary(stroke: KeyStroke, primary_is_logo: bool) -> Option<RouteDecision> {
-    if stroke.ctrl && !stroke.alt && !stroke.logo && stroke.key == Key::Comma {
-        return Some(RouteDecision::ToggleMode);
+    lookup_binding(&default_global_bindings(primary_is_logo), stroke)
+}
+
+fn action_label(decision: RouteDecision) -> Option<&'static str> {
+    Some(match decision {
+        RouteDecision::ToggleMode => "Toggle Koma Mode",
+        RouteDecision::EnterContentInput => "Enter Content Input",
+        RouteDecision::ToggleOverview => "Toggle Overview",
+        RouteDecision::ExitOverview => "Exit Overview",
+        RouteDecision::FocusRelativeKoma(-1) => "Focus previous Koma",
+        RouteDecision::FocusRelativeKoma(1) => "Focus next Koma",
+        RouteDecision::MoveFocusedKoma(-1) => "Move Koma left",
+        RouteDecision::MoveFocusedKoma(1) => "Move Koma right",
+        RouteDecision::MoveFocusedKomaToSheet(-1) => "Move Koma to previous Sheet",
+        RouteDecision::MoveFocusedKomaToSheet(1) => "Move Koma to next Sheet",
+        RouteDecision::SwitchSheetRelative(-1, false) => "Previous Sheet",
+        RouteDecision::SwitchSheetRelative(1, false) => "Next Sheet",
+        RouteDecision::SwitchSheetRelative(-1, true) => "Previous Sheet (wrap)",
+        RouteDecision::SwitchSheetRelative(1, true) => "Next Sheet (wrap)",
+        RouteDecision::MoveCurrentSheet(-1) => "Move Sheet up",
+        RouteDecision::MoveCurrentSheet(1) => "Move Sheet down",
+        RouteDecision::SwitchSheet(0) => "Switch to Sheet 1",
+        RouteDecision::SwitchSheet(1) => "Switch to Sheet 2",
+        RouteDecision::SwitchSheet(2) => "Switch to Sheet 3",
+        RouteDecision::SwitchSheet(3) => "Switch to Sheet 4",
+        RouteDecision::SwitchSheet(4) => "Switch to Sheet 5",
+        RouteDecision::SwitchSheet(5) => "Switch to Sheet 6",
+        RouteDecision::SwitchSheet(6) => "Switch to Sheet 7",
+        RouteDecision::SwitchSheet(7) => "Switch to Sheet 8",
+        RouteDecision::SwitchSheet(8) => "Switch to Sheet 9",
+        RouteDecision::ResizeFocusedKoma(-1) => "Narrow Koma",
+        RouteDecision::ResizeFocusedKoma(1) => "Widen Koma",
+        RouteDecision::ContentZoom(1) => "Zoom in",
+        RouteDecision::ContentZoom(-1) => "Zoom out",
+        RouteDecision::ContentZoom(0) => "Reset zoom",
+        RouteDecision::CycleWidthPreset => "Cycle width preset",
+        RouteDecision::EnterWidthMode => "Width Mode",
+        RouteDecision::ToggleMaximizeFocusedKoma => "Toggle maximize Koma",
+        RouteDecision::CenterFocusedKoma => "Center Koma",
+        RouteDecision::OverviewZoom(1) => "Overview zoom in",
+        RouteDecision::OverviewZoom(-1) => "Overview zoom out",
+        RouteDecision::OverviewZoomReset => "Overview zoom reset",
+        RouteDecision::AddSheet => "New Sheet",
+        RouteDecision::OpenNewSheetPrompt => "New Sheet (named)",
+        RouteDecision::CloseCurrentSheet => "Close Sheet",
+        RouteDecision::OpenKomaPrompt => "Open Palette",
+        RouteDecision::OpenSaveSheetPresetPrompt => "Save Sheet Preset",
+        RouteDecision::OpenPrivateWorkspace => "New Private Workspace",
+        RouteDecision::OpenDevTools => "Open DevTools",
+        RouteDecision::EditFocusedUrl => "Edit URL",
+        RouteDecision::RenameFocusedKoma => "Rename Koma",
+        RouteDecision::RenameCurrentSheet => "Rename Sheet",
+        RouteDecision::CreateTerminal => "New Terminal Koma",
+        RouteDecision::DuplicateFocusedKoma => "Duplicate Koma",
+        RouteDecision::CloseFocusedKoma => "Close Koma",
+        RouteDecision::CloseFocusedKomaFocusLeft => "Close Koma (focus left)",
+        RouteDecision::ReopenClosedKoma => "Reopen closed Koma",
+        RouteDecision::ReloadFocusedWeb => "Reload Web Koma",
+        RouteDecision::ReloadConfig => "Reload config",
+        RouteDecision::ScreenshotFocusedKoma => "Screenshot Koma",
+        RouteDecision::CopyFocusedKomaScreenshot => "Copy Koma screenshot",
+        RouteDecision::HistoryBackFocusedWeb => "Web back",
+        RouteDecision::HistoryForwardFocusedWeb => "Web forward",
+        RouteDecision::ToggleDrawer => "Toggle Drawer",
+        RouteDecision::StowFocusedToDrawer => "Stow Koma to Drawer",
+        RouteDecision::DrawerRestore => "Restore from Drawer",
+        RouteDecision::ToggleNotifications => "Toggle Notifications",
+        RouteDecision::ToggleStatus => "Toggle Status",
+        RouteDecision::ToggleShortcuts => "Show shortcuts",
+        RouteDecision::ToggleSheetMenu => "Toggle Sheet menu",
+        _ => return None,
+    })
+}
+
+fn format_key_stroke(stroke: KeyStroke) -> String {
+    if !stroke.ctrl && !stroke.alt && !stroke.logo && stroke.shift && stroke.key == Key::Slash {
+        return "?".to_string();
     }
-    if stroke.ctrl && !stroke.alt && !stroke.logo && stroke.key == Key::Tab {
-        let delta = if stroke.shift { -1 } else { 1 };
-        return Some(RouteDecision::SwitchSheetRelative(delta, true));
+    let mut parts: Vec<&'static str> = Vec::new();
+    if stroke.ctrl {
+        parts.push("ctrl");
     }
-    let (primary, other_clear) = if primary_is_logo {
-        (stroke.logo, !stroke.ctrl)
-    } else {
-        (stroke.ctrl, !stroke.logo)
+    if stroke.alt {
+        parts.push("alt");
+    }
+    if stroke.shift {
+        parts.push("shift");
+    }
+    if stroke.logo {
+        parts.push("cmd");
+    }
+    let key = match stroke.key {
+        Key::Comma => "comma",
+        Key::Space => "space",
+        Key::Tab => "tab",
+        Key::Escape => "esc",
+        Key::Return => "enter",
+        Key::Minus => "minus",
+        Key::Equals => "equals",
+        Key::Plus => "plus",
+        Key::Semicolon => "semicolon",
+        Key::Slash => "slash",
+        Key::BracketLeft => "lbracket",
+        Key::BracketRight => "rbracket",
+        Key::Left => "left",
+        Key::Right => "right",
+        Key::Up => "up",
+        Key::Down => "down",
+        Key::Home => "home",
+        Key::End => "end",
+        Key::Digit(0) => "0",
+        Key::Digit(1) => "1",
+        Key::Digit(2) => "2",
+        Key::Digit(3) => "3",
+        Key::Digit(4) => "4",
+        Key::Digit(5) => "5",
+        Key::Digit(6) => "6",
+        Key::Digit(7) => "7",
+        Key::Digit(8) => "8",
+        Key::Digit(9) => "9",
+        Key::A => "a",
+        Key::B => "b",
+        Key::C => "c",
+        Key::D => "d",
+        Key::E => "e",
+        Key::F => "f",
+        Key::G => "g",
+        Key::H => "h",
+        Key::I => "i",
+        Key::J => "j",
+        Key::K => "k",
+        Key::L => "l",
+        Key::M => "m",
+        Key::N => "n",
+        Key::O => "o",
+        Key::P => "p",
+        Key::Q => "q",
+        Key::R => "r",
+        Key::S => "s",
+        Key::T => "t",
+        Key::U => "u",
+        Key::V => "v",
+        Key::W => "w",
+        Key::X => "x",
+        Key::Y => "y",
+        Key::Z => "z",
+        Key::Digit(_) | Key::Other => return String::new(),
     };
-    if primary && stroke.alt && other_clear {
-        return match stroke.key {
-            Key::Left => Some(if stroke.shift {
-                RouteDecision::MoveFocusedKoma(-1)
-            } else {
-                RouteDecision::FocusRelativeKoma(-1)
-            }),
-            Key::Right => Some(if stroke.shift {
-                RouteDecision::MoveFocusedKoma(1)
-            } else {
-                RouteDecision::FocusRelativeKoma(1)
-            }),
-            Key::Up => Some(if stroke.shift {
-                RouteDecision::MoveFocusedKomaToSheet(-1)
-            } else {
-                RouteDecision::SwitchSheetRelative(-1, false)
-            }),
-            Key::Down => Some(if stroke.shift {
-                RouteDecision::MoveFocusedKomaToSheet(1)
-            } else {
-                RouteDecision::SwitchSheetRelative(1, false)
-            }),
-            Key::Digit(n @ 1..=9) => Some(RouteDecision::SwitchSheet((n - 1) as usize)),
-            Key::I => Some(RouteDecision::OpenDevTools),
-            _ => None,
-        };
+    parts.push(key);
+    parts.join("+")
+}
+
+fn stroke_plain(key: Key) -> KeyStroke {
+    KeyStroke {
+        key,
+        ..Default::default()
     }
-    if primary && !stroke.alt && other_clear {
-        return match stroke.key {
-            Key::O if stroke.shift => Some(RouteDecision::ToggleOverview),
-            Key::T => Some(if stroke.shift {
-                RouteDecision::CreateTerminal
-            } else {
-                RouteDecision::OpenKomaPrompt
-            }),
-            Key::L => Some(RouteDecision::EditFocusedUrl),
-            Key::Minus | Key::Semicolon if stroke.shift => Some(RouteDecision::ContentZoom(1)),
-            Key::Equals | Key::Plus => Some(RouteDecision::ContentZoom(1)),
-            Key::Minus => Some(RouteDecision::ContentZoom(-1)),
-            Key::Digit(0) if !stroke.shift => Some(RouteDecision::ContentZoom(0)),
-            Key::W => Some(if stroke.shift {
-                RouteDecision::CloseCurrentSheet
-            } else {
-                RouteDecision::CloseFocusedKoma
-            }),
-            Key::R => Some(RouteDecision::ReloadFocusedWeb),
-            Key::S if stroke.shift => Some(RouteDecision::ToggleSheetMenu),
-            Key::BracketLeft => Some(RouteDecision::HistoryBackFocusedWeb),
-            Key::BracketRight => Some(RouteDecision::HistoryForwardFocusedWeb),
-            _ => None,
-        };
+}
+
+fn stroke_shift(key: Key) -> KeyStroke {
+    KeyStroke {
+        shift: true,
+        key,
+        ..Default::default()
     }
-    None
+}
+
+fn stroke_primary(primary_is_logo: bool, alt: bool, shift: bool, key: Key) -> KeyStroke {
+    KeyStroke {
+        ctrl: !primary_is_logo,
+        logo: primary_is_logo,
+        alt,
+        shift,
+        key,
+    }
+}
+
+struct DefaultBinding {
+    stroke: KeyStroke,
+    action: RouteDecision,
+    shown: bool,
+}
+
+fn shown(stroke: KeyStroke, action: RouteDecision) -> DefaultBinding {
+    DefaultBinding {
+        stroke,
+        action,
+        shown: true,
+    }
+}
+
+fn alias(stroke: KeyStroke, action: RouteDecision) -> DefaultBinding {
+    DefaultBinding {
+        stroke,
+        action,
+        shown: false,
+    }
+}
+
+fn push_plus_aliases(out: &mut Vec<DefaultBinding>, base: KeyStroke, action: RouteDecision) {
+    for (shift, key) in [
+        (false, Key::Equals),
+        (true, Key::Equals),
+        (false, Key::Plus),
+        (true, Key::Plus),
+        (true, Key::Semicolon),
+        (true, Key::Minus),
+    ] {
+        out.push(alias(KeyStroke { shift, key, ..base }, action));
+    }
+}
+
+fn push_plus_bindings(out: &mut Vec<DefaultBinding>, base: KeyStroke, action: RouteDecision) {
+    out.push(shown(
+        KeyStroke {
+            key: Key::Equals,
+            ..base
+        },
+        action,
+    ));
+    for (shift, key) in [
+        (true, Key::Equals),
+        (false, Key::Plus),
+        (true, Key::Plus),
+        (true, Key::Semicolon),
+        (true, Key::Minus),
+    ] {
+        out.push(alias(KeyStroke { shift, key, ..base }, action));
+    }
+}
+
+fn default_global_bindings(primary_is_logo: bool) -> Vec<DefaultBinding> {
+    let p = |alt, shift, key| stroke_primary(primary_is_logo, alt, shift, key);
+    let mut out = vec![
+        shown(
+            KeyStroke {
+                ctrl: true,
+                key: Key::Comma,
+                ..Default::default()
+            },
+            RouteDecision::ToggleMode,
+        ),
+        shown(
+            KeyStroke {
+                ctrl: true,
+                key: Key::Tab,
+                ..Default::default()
+            },
+            RouteDecision::SwitchSheetRelative(1, true),
+        ),
+        shown(
+            KeyStroke {
+                ctrl: true,
+                shift: true,
+                key: Key::Tab,
+                ..Default::default()
+            },
+            RouteDecision::SwitchSheetRelative(-1, true),
+        ),
+        shown(p(false, false, Key::T), RouteDecision::OpenKomaPrompt),
+        shown(p(false, true, Key::T), RouteDecision::CreateTerminal),
+        shown(p(false, false, Key::L), RouteDecision::EditFocusedUrl),
+        shown(p(false, false, Key::W), RouteDecision::CloseFocusedKoma),
+        shown(p(false, true, Key::W), RouteDecision::CloseCurrentSheet),
+        shown(p(false, true, Key::O), RouteDecision::ToggleOverview),
+        shown(p(false, true, Key::S), RouteDecision::ToggleSheetMenu),
+        shown(p(false, false, Key::R), RouteDecision::ReloadFocusedWeb),
+        shown(
+            p(false, false, Key::BracketLeft),
+            RouteDecision::HistoryBackFocusedWeb,
+        ),
+        shown(
+            p(false, false, Key::BracketRight),
+            RouteDecision::HistoryForwardFocusedWeb,
+        ),
+    ];
+    push_plus_bindings(
+        &mut out,
+        p(false, false, Key::Other),
+        RouteDecision::ContentZoom(1),
+    );
+    out.extend([
+        shown(p(false, false, Key::Minus), RouteDecision::ContentZoom(-1)),
+        shown(
+            p(false, false, Key::Digit(0)),
+            RouteDecision::ContentZoom(0),
+        ),
+        shown(
+            p(true, false, Key::Left),
+            RouteDecision::FocusRelativeKoma(-1),
+        ),
+        shown(
+            p(true, false, Key::Right),
+            RouteDecision::FocusRelativeKoma(1),
+        ),
+        shown(p(true, true, Key::Left), RouteDecision::MoveFocusedKoma(-1)),
+        shown(p(true, true, Key::Right), RouteDecision::MoveFocusedKoma(1)),
+        shown(
+            p(true, false, Key::Up),
+            RouteDecision::SwitchSheetRelative(-1, false),
+        ),
+        shown(
+            p(true, false, Key::Down),
+            RouteDecision::SwitchSheetRelative(1, false),
+        ),
+        shown(
+            p(true, true, Key::Up),
+            RouteDecision::MoveFocusedKomaToSheet(-1),
+        ),
+        shown(
+            p(true, true, Key::Down),
+            RouteDecision::MoveFocusedKomaToSheet(1),
+        ),
+        shown(p(true, false, Key::I), RouteDecision::OpenDevTools),
+    ]);
+    for n in 1..=9u8 {
+        out.push(alias(
+            p(true, false, Key::Digit(n)),
+            RouteDecision::SwitchSheet((n - 1) as usize),
+        ));
+    }
+    out
+}
+
+fn default_koma_or_sheet_nav() -> Vec<DefaultBinding> {
+    let mut out = vec![
+        shown(stroke_plain(Key::H), RouteDecision::FocusRelativeKoma(-1)),
+        alias(
+            stroke_plain(Key::Left),
+            RouteDecision::FocusRelativeKoma(-1),
+        ),
+        shown(stroke_plain(Key::L), RouteDecision::FocusRelativeKoma(1)),
+        alias(
+            stroke_plain(Key::Right),
+            RouteDecision::FocusRelativeKoma(1),
+        ),
+        shown(stroke_shift(Key::H), RouteDecision::MoveFocusedKoma(-1)),
+        alias(stroke_shift(Key::Left), RouteDecision::MoveFocusedKoma(-1)),
+        shown(stroke_shift(Key::L), RouteDecision::MoveFocusedKoma(1)),
+        alias(stroke_shift(Key::Right), RouteDecision::MoveFocusedKoma(1)),
+        shown(
+            stroke_plain(Key::J),
+            RouteDecision::SwitchSheetRelative(1, false),
+        ),
+        alias(
+            stroke_plain(Key::Down),
+            RouteDecision::SwitchSheetRelative(1, false),
+        ),
+        shown(
+            stroke_plain(Key::K),
+            RouteDecision::SwitchSheetRelative(-1, false),
+        ),
+        alias(
+            stroke_plain(Key::Up),
+            RouteDecision::SwitchSheetRelative(-1, false),
+        ),
+        shown(
+            stroke_shift(Key::J),
+            RouteDecision::MoveFocusedKomaToSheet(1),
+        ),
+        alias(
+            stroke_shift(Key::Down),
+            RouteDecision::MoveFocusedKomaToSheet(1),
+        ),
+        shown(
+            stroke_shift(Key::K),
+            RouteDecision::MoveFocusedKomaToSheet(-1),
+        ),
+        alias(
+            stroke_shift(Key::Up),
+            RouteDecision::MoveFocusedKomaToSheet(-1),
+        ),
+        shown(stroke_plain(Key::N), RouteDecision::OpenKomaPrompt),
+        alias(stroke_plain(Key::Space), RouteDecision::OpenKomaPrompt),
+        shown(stroke_shift(Key::N), RouteDecision::AddSheet),
+        shown(stroke_plain(Key::T), RouteDecision::CreateTerminal),
+        shown(stroke_plain(Key::D), RouteDecision::DuplicateFocusedKoma),
+        shown(stroke_plain(Key::X), RouteDecision::CloseFocusedKoma),
+        shown(stroke_shift(Key::X), RouteDecision::CloseCurrentSheet),
+    ];
+    for n in 1..=9u8 {
+        out.push(alias(
+            stroke_plain(Key::Digit(n)),
+            RouteDecision::SwitchSheet((n - 1) as usize),
+        ));
+    }
+    out
+}
+
+fn default_koma_bindings() -> Vec<DefaultBinding> {
+    let mut out = default_koma_or_sheet_nav();
+    out.extend([
+        shown(stroke_plain(Key::U), RouteDecision::ReopenClosedKoma),
+        shown(stroke_plain(Key::O), RouteDecision::ToggleOverview),
+        shown(stroke_plain(Key::E), RouteDecision::EditFocusedUrl),
+        shown(stroke_plain(Key::R), RouteDecision::RenameFocusedKoma),
+        shown(stroke_shift(Key::R), RouteDecision::RenameCurrentSheet),
+        shown(stroke_plain(Key::W), RouteDecision::EnterWidthMode),
+        shown(
+            stroke_plain(Key::F),
+            RouteDecision::ToggleMaximizeFocusedKoma,
+        ),
+        shown(stroke_plain(Key::C), RouteDecision::CenterFocusedKoma),
+    ]);
+    push_plus_bindings(
+        &mut out,
+        KeyStroke::default(),
+        RouteDecision::ResizeFocusedKoma(1),
+    );
+    out.extend([
+        shown(
+            stroke_plain(Key::Minus),
+            RouteDecision::ResizeFocusedKoma(-1),
+        ),
+        shown(
+            stroke_plain(Key::BracketLeft),
+            RouteDecision::HistoryBackFocusedWeb,
+        ),
+        shown(
+            stroke_plain(Key::BracketRight),
+            RouteDecision::HistoryForwardFocusedWeb,
+        ),
+        shown(stroke_plain(Key::Tab), RouteDecision::ToggleDrawer),
+        shown(stroke_plain(Key::A), RouteDecision::StowFocusedToDrawer),
+        shown(stroke_plain(Key::M), RouteDecision::ToggleNotifications),
+        shown(stroke_plain(Key::G), RouteDecision::ToggleStatus),
+        shown(stroke_plain(Key::S), RouteDecision::ScreenshotFocusedKoma),
+        shown(
+            KeyStroke {
+                ctrl: true,
+                key: Key::S,
+                ..Default::default()
+            },
+            RouteDecision::CopyFocusedKomaScreenshot,
+        ),
+        shown(stroke_shift(Key::I), RouteDecision::OpenDevTools),
+        shown(stroke_shift(Key::Slash), RouteDecision::ToggleShortcuts),
+        shown(stroke_plain(Key::Escape), RouteDecision::EnterContentInput),
+        alias(stroke_plain(Key::I), RouteDecision::EnterContentInput),
+        alias(stroke_plain(Key::Return), RouteDecision::EnterContentInput),
+    ]);
+    out
+}
+
+fn default_overview_bindings() -> Vec<DefaultBinding> {
+    let mut out = default_koma_or_sheet_nav();
+    push_plus_bindings(
+        &mut out,
+        KeyStroke::default(),
+        RouteDecision::OverviewZoom(1),
+    );
+    push_plus_aliases(
+        &mut out,
+        stroke_primary(PRIMARY_IS_LOGO, false, false, Key::Other),
+        RouteDecision::OverviewZoom(1),
+    );
+    out.extend([
+        shown(stroke_plain(Key::Minus), RouteDecision::OverviewZoom(-1)),
+        alias(
+            stroke_primary(PRIMARY_IS_LOGO, false, false, Key::Minus),
+            RouteDecision::OverviewZoom(-1),
+        ),
+        shown(
+            stroke_plain(Key::Digit(0)),
+            RouteDecision::OverviewZoomReset,
+        ),
+        alias(
+            stroke_primary(PRIMARY_IS_LOGO, false, false, Key::Digit(0)),
+            RouteDecision::OverviewZoomReset,
+        ),
+        shown(stroke_plain(Key::Escape), RouteDecision::ExitOverview),
+        alias(stroke_plain(Key::O), RouteDecision::ExitOverview),
+        alias(stroke_plain(Key::Return), RouteDecision::ExitOverview),
+    ]);
+    out
+}
+
+fn append_scope_entries(
+    out: &mut Vec<String>,
+    heading: &str,
+    defaults: &[DefaultBinding],
+    overrides: &HashMap<KeyStroke, Option<RouteDecision>>,
+) {
+    out.push(format!("# {heading}"));
+    for binding in defaults.iter().filter(|b| b.shown) {
+        let action = match overrides.get(&binding.stroke) {
+            Some(Some(custom)) => *custom,
+            Some(None) => continue,
+            None => binding.action,
+        };
+        if let Some(label) = action_label(action) {
+            let chord = format_key_stroke(binding.stroke);
+            if !chord.is_empty() {
+                out.push(format!("{label} = {chord}"));
+            }
+        }
+    }
+    let mut extras: Vec<(String, &'static str)> = overrides
+        .iter()
+        .filter(|(stroke, _)| !defaults.iter().any(|d| d.shown && &d.stroke == *stroke))
+        .filter_map(|(stroke, action)| {
+            let label = action_label((*action)?)?;
+            let chord = format_key_stroke(*stroke);
+            (!chord.is_empty()).then_some((chord, label))
+        })
+        .collect();
+    extras.sort();
+    for (chord, label) in extras {
+        out.push(format!("{label} = {chord}"));
+    }
+}
+
+/// Builds `ShortcutHelp` lines (`# Heading` / `Label = chord`) reflecting `bindings`.
+pub fn shortcut_help_entries(bindings: &Keybindings) -> Vec<String> {
+    shortcut_help_entries_with_primary(bindings, PRIMARY_IS_LOGO)
+}
+
+pub fn shortcut_help_entries_with_primary(
+    bindings: &Keybindings,
+    primary_is_logo: bool,
+) -> Vec<String> {
+    let mut entries = Vec::new();
+    append_scope_entries(
+        &mut entries,
+        "Global",
+        &default_global_bindings(primary_is_logo),
+        &bindings.global,
+    );
+    append_scope_entries(
+        &mut entries,
+        "Koma Mode",
+        &default_koma_bindings(),
+        &bindings.koma,
+    );
+    append_scope_entries(
+        &mut entries,
+        "Overview",
+        &default_overview_bindings(),
+        &bindings.overview,
+    );
+    entries
 }
 
 #[cfg(test)]
@@ -1313,5 +1729,58 @@ mod tests {
             route_key_with_overlay(InputMode::ContentInput, OverlayKind::SheetMenu, key(Key::A)),
             RouteDecision::Consume
         );
+    }
+
+    #[test]
+    fn shortcuts_overlay_routes_question_mark_and_reflects_overrides() {
+        assert_eq!(
+            route_key(
+                InputMode::KomaMode,
+                false,
+                KeyStroke {
+                    shift: true,
+                    key: Key::Slash,
+                    ..Default::default()
+                }
+            ),
+            RouteDecision::ToggleShortcuts
+        );
+        assert_eq!(
+            route_key_with_overlay(
+                InputMode::KomaMode,
+                OverlayKind::Shortcuts,
+                key(Key::Escape)
+            ),
+            RouteDecision::ToggleShortcuts
+        );
+        assert_eq!(
+            route_key_with_overlay(InputMode::KomaMode, OverlayKind::Shortcuts, key(Key::A)),
+            RouteDecision::Forward
+        );
+        assert_eq!(
+            parse_key_stroke("?").unwrap(),
+            KeyStroke {
+                shift: true,
+                key: Key::Slash,
+                ..Default::default()
+            }
+        );
+
+        let mut bindings = Keybindings::default();
+        bindings.koma.insert(parse_key_stroke("?").unwrap(), None);
+        bindings.koma.insert(
+            parse_key_stroke("y").unwrap(),
+            Some(RouteDecision::ToggleShortcuts),
+        );
+        let mac = shortcut_help_entries_with_primary(&bindings, true);
+        assert!(mac.iter().any(|l| l == "# Global"));
+        assert!(mac.iter().any(|l| l == "Open Palette = cmd+t"));
+        assert!(mac.iter().any(|l| l == "# Koma Mode"));
+        assert!(!mac.iter().any(|l| l == "Show shortcuts = ?"));
+        assert!(mac.iter().any(|l| l == "Show shortcuts = y"));
+
+        let linux = shortcut_help_entries_with_primary(&Keybindings::default(), false);
+        assert!(linux.iter().any(|l| l == "Open Palette = ctrl+t"));
+        assert!(linux.iter().any(|l| l == "Show shortcuts = ?"));
     }
 }
