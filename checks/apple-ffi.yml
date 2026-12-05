@@ -1,0 +1,16 @@
+id: apple-ffi
+language: Rust
+severity: error
+message: Use runtime/platform.rs for direct makepad_apple_sys references.
+ignores:
+  - crates/koma-app/src/runtime/platform.rs
+rule:
+  kind: identifier
+  regex: '^makepad_apple_sys$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: extern_crate_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+    stopBy: end

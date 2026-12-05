@@ -94,8 +94,12 @@ deny:
     cargo deny --locked --all-features --manifest-path crates/koma-browser-host/Cargo.toml --config checks/deny-browser-host.toml check bans
     cargo deny --locked --all-features check sources
 
+# macOS FFI の参照先を検査する
+architecture:
+    ast-grep scan --rule checks/apple-ffi.yml crates xtask
+
 # Koma の整形、lint、依存境界を検査する
-check: fmt-check clippy deny
+check: fmt-check clippy deny architecture
 
 # Git フックから引き継がれた環境変数を外して check を実行する
 [private]

@@ -1,5 +1,6 @@
 [tools]
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+ast-grep = "0.51.3"
 cargo-deny = "0.22.0"
 "github:kunobi-ninja/kache" = "2.3.1"
 just = "1.59.0"
