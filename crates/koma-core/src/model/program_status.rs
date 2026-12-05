@@ -186,9 +186,7 @@ impl WorkspaceState {
         }
         let idx = index.unwrap_or(self.status_selected).min(entries.len() - 1);
         let koma_id = entries[idx].clone();
-        if !self.focus_koma_by_id(&koma_id) {
-            return Err(format!("Source koma no longer exists: {koma_id}"));
-        }
+        self.focus_koma_by_id(&koma_id);
         self.status_open = false;
         Ok(koma_id)
     }
@@ -314,6 +312,10 @@ mod tests {
         let focused = state.focus_status_source(None).unwrap();
         assert_eq!(focused, k_blocked.id);
         assert_eq!(state.active_sheet_index(), 1);
+        assert!(!state.status_open);
+
+        state.status_open = true;
+        assert_eq!(state.focus_status_source(None).unwrap(), k_blocked.id);
         assert!(!state.status_open);
     }
 }

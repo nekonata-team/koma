@@ -49,9 +49,10 @@ impl WorkspaceState {
         };
         let koma_id = self.notifications[idx].koma_id.clone();
         self.notifications[idx].unread = false;
-        if !self.focus_koma_by_id(&koma_id) {
+        if self.koma_by_id(&koma_id).is_none() {
             return Err(format!("Source koma no longer exists: {koma_id}"));
         }
+        self.focus_koma_by_id(&koma_id);
         self.notifications_open = false;
         Ok(koma_id)
     }
@@ -90,5 +91,11 @@ mod tests {
         assert_eq!(state.active_sheet, 1);
         assert_eq!(state.focused_koma().unwrap().id, focused);
         assert_eq!(state.unread_notification_count(), 0);
+
+        state.notifications_open = true;
+        state.mark_notification_read(&n1.id, true).unwrap();
+        assert_eq!(state.focus_notification_source(None).unwrap(), target);
+        assert_eq!(state.unread_notification_count(), 0);
+        assert!(!state.notifications_open);
     }
 }
