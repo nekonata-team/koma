@@ -110,7 +110,8 @@ struct KomaViewState {
     hidden: Option<bool>,
     koma_api_enabled: bool,
     koma_api_injected_url: Option<String>,
-    web_nav_injected_epoch: Option<u64>,
+    adopted_popup: bool,
+    load_scripts_epoch: Option<u64>,
     last_observed_url: Option<String>,
 }
 
@@ -624,14 +625,12 @@ impl WebViewRuntime {
     pub fn bind_popup_view(&mut self, cx: &mut Cx, koma_id: &KomaId, view_id: ViewId, url: &str) {
         let (size, dpi) = self.last_size.unwrap_or((dvec2(640.0, 680.0), 2.0));
         let (bridge, token) = Self::new_view_bridges();
-        let notif_script = bridge
-            .as_ref()
-            .map(|b| b.script().trim().trim_end_matches(';').to_string());
         let nav_script = token.as_deref().map(build_web_navigation_inject_expr);
         self.register_view(cx, koma_id, view_id, url, true, size, dpi, bridge, token);
-        if let Some(expr) = notif_script {
-            self.views.evaluate(view_id, &expr);
-        }
+        self.koma_states
+            .entry(koma_id.clone())
+            .or_default()
+            .adopted_popup = true;
         if let Some(expr) = nav_script {
             self.views.evaluate(view_id, &expr);
         }
@@ -860,13 +859,22 @@ impl WebViewRuntime {
                                 .push((koma_id.clone(), url.clone()));
                             changed = true;
                         }
-                        if state.web_nav_injected_epoch != Some(epoch) {
+                        if state.load_scripts_epoch != Some(epoch) {
+                            state.load_scripts_epoch = Some(epoch);
+                            // Adopted popups have no registered document-start script.
+                            if let Some(bridge) = self
+                                .notification_bridges
+                                .get(&id)
+                                .filter(|_| state.adopted_popup)
+                            {
+                                let script = bridge.script();
+                                self.views.evaluate(id, script.trim_end_matches(';'));
+                            }
                             if let Some(token) = self.bridge_tokens.get(&id) {
-                                state.web_nav_injected_epoch = Some(epoch);
                                 let expr = build_web_navigation_inject_expr(token);
                                 self.views.evaluate(id, &expr);
-                                self.views.service(cx);
                             }
+                            self.views.service(cx);
                         }
                         if state.koma_api_enabled
                             && is_local_html_url(&url)

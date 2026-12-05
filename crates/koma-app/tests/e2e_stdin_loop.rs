@@ -643,6 +643,183 @@ fn terminal_zoom_and_reopen() {
 
 #[test]
 #[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_popup_notifications_survive_navigation() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    use koma_ipc::protocol::{
+        KomaTarget, NotificationCommand, NotificationListArgs, WebReloadArgs,
+    };
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseUp};
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let mut navigation = 0;
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let Ok(size) = stream.read(&mut request) else {
+                continue;
+            };
+            let request = &request[..size];
+            let body = if request.starts_with(b"GET /source ") {
+                r#"<!doctype html><title>Open popup</title>
+<button style="display:block;width:280px;height:200px">Open</button>
+<script>
+document.querySelector('button').onclick = () => {
+  window.child = window.open(window.openBlank ? '' : '/popup', '_blank', 'popup,width=500,height=600');
+};
+</script>"#.into()
+            } else if request.starts_with(b"GET /popup ") {
+                navigation += 1;
+                format!("<!doctype html><title>Popup {navigation}</title>")
+            } else {
+                String::new()
+            };
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            if navigation == 3 {
+                break;
+            }
+        }
+    });
+
+    let app = TestApp::spawn("popup-notifications", write_test_ghostty_config);
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    let tick_sender = app.sender.clone();
+    let ticks = std::thread::spawn(move || {
+        while stopped.recv_timeout(Duration::from_millis(16))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
+            send_to_app(&tick_sender, vec![StudioToApp::Tick]);
+        }
+    });
+    let IpcPayload::WebKoma(source) = app
+        .ipc(IpcCommand::Web(WebCommand::New(WebNewArgs {
+            url: format!("http://{addr}/source"),
+            focus: true,
+            ..Default::default()
+        })))
+        .unwrap()
+    else {
+        panic!("expected opener Web Koma");
+    };
+    app.wait_until(Duration::from_secs(10), "opener page did not load", || {
+        matches!(
+            app.ipc(IpcCommand::Web(WebCommand::Url(KomaTarget { koma_id: Some(source.koma_id.clone()) }))),
+            Ok(IpcPayload::WebUrl { title, .. }) if title == "Open popup"
+        )
+    });
+    let eval = |id: &str, script: String| {
+        app.ipc(IpcCommand::Web(WebCommand::Eval(WebEvalArgs {
+            koma_id: Some(id.into()),
+            script,
+        })))
+    };
+    let open_popup = |time| {
+        app.send_batch(vec![
+            StudioToApp::MouseDown(RemoteMouseDown {
+                x: 100.0,
+                y: 125.0,
+                time,
+                button_raw_bits: 1,
+                ..Default::default()
+            }),
+            StudioToApp::MouseUp(RemoteMouseUp {
+                x: 100.0,
+                y: 125.0,
+                time: time + 0.01,
+                button_raw_bits: 1,
+                ..Default::default()
+            }),
+        ]);
+        let mut popup = None;
+        app.wait_until(
+            Duration::from_secs(10),
+            &format!("popup {time} did not open"),
+            || {
+                let IpcPayload::KomaList { komas, .. } = app
+                    .ipc(IpcCommand::Koma(KomaCommand::List(KomaListArgs {
+                        sheet_id: None,
+                    })))
+                    .unwrap()
+                else {
+                    panic!("expected Koma list")
+                };
+                popup = komas
+                    .into_iter()
+                    .find(|koma| koma.id != source.koma_id)
+                    .map(|koma| koma.id);
+                popup.is_some()
+            },
+        );
+        popup.unwrap()
+    };
+    let assert_notification = |id: &str, navigation| {
+        let title = format!("Popup {navigation}");
+        let script = format!(
+            r#"document.title === '{title}' && globalThis.Notification?.name === 'KomaNotification' && (new Notification('{title}'), true)"#
+        );
+        app.wait_until(Duration::from_secs(5), &format!("{title} has no notification bridge"), || {
+            matches!(eval(id, script.clone()), Ok(IpcPayload::WebEval { value, .. }) if value == "true")
+        });
+        app.wait_until(
+            Duration::from_secs(5),
+            &format!("{title} notification was not delivered"),
+            || {
+                let IpcPayload::NotificationList { notifications } = app
+                    .ipc(IpcCommand::Notification(NotificationCommand::List(
+                        NotificationListArgs {
+                            koma_id: Some(id.into()),
+                            ..Default::default()
+                        },
+                    )))
+                    .unwrap()
+                else {
+                    panic!("expected notification list")
+                };
+                notifications
+                    .iter()
+                    .any(|notification| notification.title == format!("{addr} — {title}"))
+            },
+        );
+    };
+
+    let popup = open_popup(1.0);
+    assert_notification(&popup, 1);
+    app.ipc(IpcCommand::Web(WebCommand::Reload(WebReloadArgs {
+        koma_id: Some(popup.clone()),
+        koma_api: None,
+        wait: true,
+    })))
+    .unwrap();
+    assert_notification(&popup, 2);
+    app.ipc(IpcCommand::Koma(KomaCommand::Close { koma_id: popup }))
+        .unwrap();
+    app.ipc(IpcCommand::Koma(KomaCommand::Focus {
+        koma_id: source.koma_id.clone(),
+    }))
+    .unwrap();
+    eval(&source.koma_id, "window.openBlank = true".into()).unwrap();
+
+    let blank = open_popup(2.0);
+    app.wait_until(Duration::from_secs(5), "popup did not open at about:blank", || {
+        matches!(
+            app.ipc(IpcCommand::Web(WebCommand::Url(KomaTarget { koma_id: Some(blank.clone()) }))),
+            Ok(IpcPayload::WebUrl { url, .. }) if url == "about:blank"
+        )
+    });
+    eval(&source.koma_id, "window.child.location = '/popup'".into()).unwrap();
+    assert_notification(&blank, 3);
+    drop(stop);
+    ticks.join().unwrap();
+    server.join().unwrap();
+}
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
 fn web_zoom() {
     use makepad_studio_protocol::{PinchPhase, RemotePinch};
 
