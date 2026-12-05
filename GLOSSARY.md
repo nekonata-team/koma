@@ -70,6 +70,10 @@ _Avoid_: Essential, Bookmark, Quick launch
 実行中の Terminal 等から発火し、ユーザーに注意を促す一時通知。選択すると発火元の Koma にフォーカスが戻る。
 _Avoid_: Toast, Log
 
+**Status**:
+実行中の Terminal 内のプログラムが報告する進行状態（作業中・入力待ち・完了・エラー等）。優先度順に一覧でき、選択すると対象の Koma にフォーカスが移る。
+_Avoid_: Task, Job, Health
+
 ### 操作・入力モード
 
 **Palette**:

@@ -227,6 +227,34 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
                 println!("{mark} {} [{}] {}: {}", n.id, n.koma_id, n.title, n.body);
             }
         }
+        IpcPayload::StatusList { statuses } => {
+            for s in statuses {
+                let mut tag = s.state;
+                if let Some(kind) = s.kind {
+                    tag.push(':');
+                    tag.push_str(&kind);
+                }
+                if let Some(progress) = s.progress {
+                    tag.push_str(&format!(" {progress}%"));
+                }
+                let note = if !s.message.is_empty() {
+                    s.message.as_str()
+                } else {
+                    s.title.as_str()
+                };
+                if note.is_empty() {
+                    println!(
+                        "[{tag}] {} ({} / {})",
+                        s.koma_id, s.sheet_label, s.koma_label
+                    );
+                } else {
+                    println!(
+                        "[{tag}] {} ({} / {}) — {note}",
+                        s.koma_id, s.sheet_label, s.koma_label
+                    );
+                }
+            }
+        }
         IpcPayload::PresetSaved { .. }
         | IpcPayload::PresetApplied { .. }
         | IpcPayload::NotificationSent { .. }

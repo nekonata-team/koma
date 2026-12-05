@@ -8,15 +8,19 @@ use koma_app::domain::sheet_presets::available_sheet_presets;
 use koma_core::input::{
     expand_tilde, parse_open_koma_input_with_engine, resolve_web_url_with_engine, KomaInput,
 };
-use koma_core::model::{InsertKomaOptions, Koma, KomaContent, KomaId, SheetId, SheetState};
+use koma_core::model::{
+    InsertKomaOptions, Koma, KomaContent, KomaId, ProgramStatusKind, ProgramStatusState, SheetId,
+    SheetState, WorkspaceState,
+};
 use koma_ipc::protocol::{
     DrawerCommand, DrawerItemContent, DrawerItemSummary, DrawerKeepArgs, IpcCommand, IpcPayload,
     IpcResponse, KomaCommand, KomaFocusedData, KomaPlacement, KomaSummary, KomaSummaryContent,
     KomaTarget, KomaTextArgs, NotificationCommand, NotificationListArgs, NotificationSendArgs,
     NotificationSummary, PresetSummary, SheetCloseArgs, SheetCommand, SheetListEntry, SheetSummary,
-    TerminalCommand, TerminalNewArgs, TerminalScreenshotArgs, TerminalTextArgs, WebClickArgs,
-    WebCommand, WebEvalArgs, WebFillArgs, WebKomaData, WebNavigateArgs, WebNewArgs, WebReadArgs,
-    WebReloadArgs, WebSnapshotArgs, WorkspaceCommand, WorkspaceEndpoint,
+    StatusCommand, StatusListArgs, StatusSummary, TerminalCommand, TerminalNewArgs,
+    TerminalScreenshotArgs, TerminalTextArgs, WebClickArgs, WebCommand, WebEvalArgs, WebFillArgs,
+    WebKomaData, WebNavigateArgs, WebNewArgs, WebReadArgs, WebReloadArgs, WebSnapshotArgs,
+    WorkspaceCommand, WorkspaceEndpoint,
 };
 use koma_terminal::KomaTerm;
 use makepad_widgets::*;
@@ -98,6 +102,7 @@ impl App {
             IpcCommand::Notification(cmd) => {
                 send_result(reply, self.dispatch_notification(cx, cmd, caller));
             }
+            IpcCommand::Status(cmd) => send_result(reply, self.dispatch_status(cmd)),
             IpcCommand::Workspace(cmd) => self.dispatch_workspace(cx, cmd, reply),
         }
     }
@@ -895,6 +900,15 @@ impl App {
         }
     }
 
+    fn dispatch_status(&self, cmd: StatusCommand) -> Result<IpcPayload, String> {
+        match cmd {
+            StatusCommand::List(args) => {
+                let statuses = list_statuses(&self.state, &args)?;
+                Ok(IpcPayload::StatusList { statuses })
+            }
+        }
+    }
+
     fn dispatch_workspace(&mut self, cx: &mut Cx, cmd: WorkspaceCommand, reply: IpcReply) {
         match cmd {
             WorkspaceCommand::Health => {
@@ -1085,9 +1099,87 @@ fn write_png_file(dest: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(
         .map_err(|e| format!("Failed to write screenshot to {}: {e}", dest.display()))
 }
 
+fn status_state_str(state: ProgramStatusState) -> &'static str {
+    match state {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Error => "error",
+    }
+}
+
+fn parse_status_state(raw: &str) -> Result<ProgramStatusState, String> {
+    match raw {
+        "idle" => Ok(ProgramStatusState::Idle),
+        "working" => Ok(ProgramStatusState::Working),
+        "blocked" => Ok(ProgramStatusState::Blocked),
+        "done" => Ok(ProgramStatusState::Done),
+        "error" => Ok(ProgramStatusState::Error),
+        _ => Err(format!("Unknown status state: {raw}")),
+    }
+}
+
+fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
+    match kind {
+        ProgramStatusKind::None => None,
+        ProgramStatusKind::Permission => Some("permission"),
+        ProgramStatusKind::Question => Some("question"),
+        ProgramStatusKind::Auth => Some("auth"),
+    }
+}
+
+fn list_statuses(
+    state: &WorkspaceState,
+    args: &StatusListArgs,
+) -> Result<Vec<StatusSummary>, String> {
+    let state_filter = args.state.as_deref().map(parse_status_state).transpose()?;
+    let iter = state
+        .status_entries()
+        .into_iter()
+        .filter(|(_, rec)| state_filter.is_none_or(|wanted| rec.state == wanted))
+        .filter(|(koma_id, _)| {
+            args.koma_id
+                .as_deref()
+                .is_none_or(|wanted| koma_id.as_str() == wanted)
+        })
+        .filter_map(|(koma_id, rec)| {
+            let (sheet, koma) = state.sheets().iter().find_map(|sheet| {
+                sheet
+                    .komas
+                    .iter()
+                    .find(|k| k.id == koma_id)
+                    .map(|k| (sheet, k))
+            })?;
+            Some(StatusSummary {
+                koma_id: koma.id.to_string(),
+                sheet_id: sheet.id.to_string(),
+                sheet_label: sheet.label.clone(),
+                koma_label: koma.label.clone(),
+                cwd: koma.cwd().map(str::to_string),
+                id: rec.id.clone(),
+                state: status_state_str(rec.state).to_string(),
+                kind: status_kind_str(rec.kind).map(str::to_string),
+                progress: rec.progress,
+                app: rec.app.clone(),
+                title: rec.title.clone(),
+                message: rec.message.clone(),
+            })
+        });
+    Ok(match args.limit {
+        Some(n) => iter.take(n).collect(),
+        None => iter.collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::trim_terminal_rows;
+    use super::{list_statuses, trim_terminal_rows};
+    use koma_core::model::{
+        KomaContent, ProgramStatusKind, ProgramStatusRecord, ProgramStatusState,
+        ProgramStatusUpdate, WorkspaceState,
+    };
+    use koma_ipc::protocol::StatusListArgs;
 
     #[test]
     fn trim_terminal_rows_drops_trailing_blanks_before_tail_slice() {
@@ -1101,5 +1193,82 @@ mod tests {
         ];
         assert_eq!(trim_terminal_rows(rows.clone(), Some(2)), "line 2\nline 3");
         assert_eq!(trim_terminal_rows(rows, None), "line 1\nline 2\nline 3");
+    }
+
+    #[test]
+    fn list_statuses_filters_orders_and_limits() {
+        let mut ws = WorkspaceState::new();
+        let k_working = ws.insert_koma_after_focused(
+            "cargo".to_string(),
+            KomaContent::terminal(Some("/repo".to_string()), None),
+        );
+        let k_blocked = ws.insert_koma_after_focused(
+            "claude".to_string(),
+            KomaContent::terminal(Some("/app".to_string()), None),
+        );
+        ws.apply_program_status(
+            &k_working.id,
+            ProgramStatusUpdate::Report(ProgramStatusRecord {
+                id: "build".into(),
+                state: ProgramStatusState::Working,
+                kind: ProgramStatusKind::None,
+                progress: Some(40),
+                app: "cargo".into(),
+                title: "Building".into(),
+                message: "koma-app".into(),
+            }),
+        );
+        ws.apply_program_status(
+            &k_blocked.id,
+            ProgramStatusUpdate::Report(ProgramStatusRecord {
+                id: String::new(),
+                state: ProgramStatusState::Blocked,
+                kind: ProgramStatusKind::Permission,
+                progress: None,
+                app: "claude".into(),
+                title: "Permission".into(),
+                message: "Allow bash?".into(),
+            }),
+        );
+
+        let all = list_statuses(&ws, &StatusListArgs::default()).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].koma_id, k_blocked.id.as_str());
+        assert_eq!(all[0].state, "blocked");
+        assert_eq!(all[0].kind.as_deref(), Some("permission"));
+        assert_eq!(all[0].cwd.as_deref(), Some("/app"));
+        assert_eq!(all[1].koma_id, k_working.id.as_str());
+        assert_eq!(all[1].progress, Some(40));
+
+        let blocked_only = list_statuses(
+            &ws,
+            &StatusListArgs {
+                state: Some("blocked".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(blocked_only.len(), 1);
+        assert_eq!(blocked_only[0].koma_id, k_blocked.id.as_str());
+
+        let limited = list_statuses(
+            &ws,
+            &StatusListArgs {
+                limit: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].koma_id, k_blocked.id.as_str());
+
+        assert!(list_statuses(
+            &ws,
+            &StatusListArgs {
+                state: Some("bogus".into()),
+                ..Default::default()
+            }
+        )
+        .is_err());
     }
 }

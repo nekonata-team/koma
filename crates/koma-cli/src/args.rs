@@ -5,9 +5,10 @@ use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand};
 use koma_ipc::protocol::{
     DrawerCommand, DrawerKeepArgs, IpcCommand, IpcRequest, KomaCommand, KomaListArgs,
     KomaPlacement, KomaTarget, KomaTextArgs, NotificationCommand, NotificationListArgs,
-    NotificationSendArgs, SheetCloseArgs, SheetCommand, TerminalCommand, TerminalNewArgs,
-    TerminalScreenshotArgs, TerminalTextArgs, WebClickArgs, WebCommand, WebEvalArgs, WebFillArgs,
-    WebNavigateArgs, WebNewArgs, WebReadArgs, WebReloadArgs, WebSnapshotArgs, WorkspaceCommand,
+    NotificationSendArgs, SheetCloseArgs, SheetCommand, StatusCommand, StatusListArgs,
+    TerminalCommand, TerminalNewArgs, TerminalScreenshotArgs, TerminalTextArgs, WebClickArgs,
+    WebCommand, WebEvalArgs, WebFillArgs, WebNavigateArgs, WebNewArgs, WebReadArgs, WebReloadArgs,
+    WebSnapshotArgs, WorkspaceCommand,
 };
 
 fn parse_non_empty(raw: &str) -> Result<String, String> {
@@ -213,6 +214,9 @@ enum Command {
     /// Send or manage Notifications.
     #[command(subcommand)]
     Notification(Notification),
+    /// Inspect Program Statuses.
+    #[command(subcommand)]
+    Status(Status),
     /// Run a benchmark operation.
     #[command(subcommand)]
     Bench(Bench),
@@ -506,6 +510,41 @@ enum Notification {
     },
     Unread {
         id: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum StatusStateArg {
+    Idle,
+    Working,
+    Blocked,
+    Done,
+    Error,
+}
+
+impl StatusStateArg {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Blocked => "blocked",
+            Self::Done => "done",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+enum Status {
+    List {
+        /// Filter by status state.
+        #[arg(long, value_enum)]
+        state: Option<StatusStateArg>,
+        #[command(flatten)]
+        target: OptionalKoma,
+        /// Limit the number of Statuses returned.
+        #[arg(long)]
+        limit: Option<NonZeroUsize>,
     },
 }
 
@@ -847,6 +886,15 @@ impl Args {
             Command::Notification(Notification::Unread { id }) => {
                 IpcCommand::Notification(NotificationCommand::Unread { id })
             }
+            Command::Status(Status::List {
+                state,
+                target,
+                limit,
+            }) => IpcCommand::Status(StatusCommand::List(StatusListArgs {
+                state: state.map(|s| s.as_str().to_string()),
+                koma_id: target.koma,
+                limit: limit.map(NonZeroUsize::get),
+            })),
             Command::Bench(Bench::SpawnWebs { count }) => {
                 IpcCommand::Web(WebCommand::BenchSpawnWebs { count })
             }
@@ -1011,6 +1059,20 @@ mod tests {
                     unread_only: true,
                     koma_id: Some("k1".into()),
                     limit: Some(5),
+                })),
+            ),
+            (
+                &["status", "list"],
+                IpcCommand::Status(StatusCommand::List(StatusListArgs::default())),
+            ),
+            (
+                &[
+                    "status", "list", "--state", "blocked", "--koma", "k1", "--limit", "3",
+                ],
+                IpcCommand::Status(StatusCommand::List(StatusListArgs {
+                    state: Some("blocked".into()),
+                    koma_id: Some("k1".into()),
+                    limit: Some(3),
                 })),
             ),
             (

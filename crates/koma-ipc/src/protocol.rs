@@ -116,6 +116,13 @@ pub struct NotificationListArgs {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+pub struct StatusListArgs {
+    pub state: Option<String>,
+    pub koma_id: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
 pub struct TerminalTextArgs {
     pub koma_id: Option<String>,
     pub lines: Option<usize>,
@@ -157,6 +164,7 @@ pub enum IpcCommand {
     Terminal(TerminalCommand),
     Drawer(DrawerCommand),
     Notification(NotificationCommand),
+    Status(StatusCommand),
     Workspace(WorkspaceCommand),
 }
 
@@ -247,6 +255,11 @@ pub enum NotificationCommand {
 }
 
 #[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+pub enum StatusCommand {
+    List(StatusListArgs),
+}
+
+#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
 pub enum WorkspaceCommand {
     Health,
     Inspect,
@@ -326,6 +339,22 @@ pub struct NotificationSummary {
     pub title: String,
     pub body: String,
     pub unread: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+pub struct StatusSummary {
+    pub koma_id: String,
+    pub sheet_id: String,
+    pub sheet_label: String,
+    pub koma_label: String,
+    pub cwd: Option<String>,
+    pub id: String,
+    pub state: String,
+    pub kind: Option<String>,
+    pub progress: Option<u8>,
+    pub app: String,
+    pub title: String,
+    pub message: String,
 }
 
 #[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
@@ -433,6 +462,9 @@ pub enum IpcPayload {
     },
     NotificationList {
         notifications: Vec<NotificationSummary>,
+    },
+    StatusList {
+        statuses: Vec<StatusSummary>,
     },
     BenchSpawnWebs {
         total_views: usize,
@@ -680,6 +712,13 @@ mod tests {
             })),
             IpcCommand::Notification(NotificationCommand::Read { id: "n-1".into() }),
             IpcCommand::Notification(NotificationCommand::Unread { id: "n-1".into() }),
+            // Status
+            IpcCommand::Status(StatusCommand::List(StatusListArgs::default())),
+            IpcCommand::Status(StatusCommand::List(StatusListArgs {
+                state: Some("blocked".into()),
+                koma_id: Some("k-1".into()),
+                limit: Some(5),
+            })),
             // Workspace
             IpcCommand::Workspace(WorkspaceCommand::Health),
             IpcCommand::Workspace(WorkspaceCommand::Inspect),
@@ -755,6 +794,9 @@ mod tests {
                     | NotificationCommand::List(_)
                     | NotificationCommand::Read { .. }
                     | NotificationCommand::Unread { .. } => {}
+                },
+                IpcCommand::Status(c) => match c {
+                    StatusCommand::List(_) => {}
                 },
                 IpcCommand::Workspace(c) => match c {
                     WorkspaceCommand::Health
@@ -942,6 +984,38 @@ mod tests {
                     unread: true,
                 }],
             },
+            IpcPayload::StatusList {
+                statuses: vec![
+                    StatusSummary {
+                        koma_id: "k-1".into(),
+                        sheet_id: "s-1".into(),
+                        sheet_label: "Sheet 1".into(),
+                        koma_label: "claude".into(),
+                        cwd: Some("/tmp".into()),
+                        id: "build/test".into(),
+                        state: "blocked".into(),
+                        kind: Some("permission".into()),
+                        progress: Some(40),
+                        app: "claude".into(),
+                        title: "Permission".into(),
+                        message: "Allow bash?".into(),
+                    },
+                    StatusSummary {
+                        koma_id: "k-2".into(),
+                        sheet_id: "s-1".into(),
+                        sheet_label: "Sheet 1".into(),
+                        koma_label: "cargo".into(),
+                        cwd: None,
+                        id: String::new(),
+                        state: "working".into(),
+                        kind: None,
+                        progress: None,
+                        app: String::new(),
+                        title: String::new(),
+                        message: String::new(),
+                    },
+                ],
+            },
             IpcPayload::BenchSpawnWebs { total_views: 8 },
         ];
 
@@ -973,6 +1047,7 @@ mod tests {
                 | IpcPayload::DrawerList { .. }
                 | IpcPayload::NotificationSent { .. }
                 | IpcPayload::NotificationList { .. }
+                | IpcPayload::StatusList { .. }
                 | IpcPayload::BenchSpawnWebs { .. } => {}
             }
         }
