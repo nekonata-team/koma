@@ -100,14 +100,16 @@
           ast-grep
           cargo
           cargo-deny
+          cargo-machete
           cargo-nextest
           clippy
+          hk
           kache
           just
-          lefthook
           pkg-config
           rustc
           rustfmt
+          taplo
           zig
         ];
 

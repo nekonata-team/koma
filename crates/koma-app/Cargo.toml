@@ -33,7 +33,6 @@ koma-terminal = { path = "../koma-terminal" }
 makepad-widgets.workspace = true
 makepad-zune-png.workspace = true
 makepad-browser-view.workspace = true
-makepad-app-terminal.workspace = true
 makepad-micro-serde.workspace = true
 mio = { version = "1", default-features = false, features = ["net", "os-poll"] }
 toml = "1.2.1"
@@ -47,3 +46,6 @@ makepad-apple-sys.workspace = true
 makepad-app-host.workspace = true
 makepad-studio-protocol.workspace = true
 makepad-platform.workspace = true
+
+[lints]
+workspace = true

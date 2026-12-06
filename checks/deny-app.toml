@@ -1,3 +1,8 @@
 [bans]
 multiple-versions = "allow"
-deny = ["makepad-cef", "makepad-app-browser-host", "koma-browser-host", "koma-cef-fetch"]
+deny = [
+  "makepad-cef",
+  "makepad-app-browser-host",
+  "koma-browser-host",
+  "koma-cef-fetch",
+]

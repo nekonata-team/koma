@@ -1,0 +1,72 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+local linters = new Mapping<String, Step> {
+  ["trailing-whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
+  ["mixed-line-ending"] = Builtins.mixed_line_ending
+  ["taplo-format"] = Builtins.taplo_format
+  ["check-merge-conflict"] = Builtins.check_merge_conflict
+  ["check-added-large-files"] = (Builtins.check_added_large_files) {
+    // 665KB のアプリアイコン元画像のみ既定上限（500KB）の対象外にする
+    exclude = List("crates/koma-app/resources/icon_1024.png")
+  }
+  ["check-case-conflict"] = Builtins.check_case_conflict
+  ["detect-private-key"] = Builtins.detect_private_key
+  ["taplo"] = Builtins.taplo
+
+  // Builtins は default-members のみ対象になるため、全パッケージ指定の just レシピを使う
+  ["rustfmt"] = new Step {
+    glob = List("**/*.rs", "**/rustfmt.toml", "**/.rustfmt.toml")
+    check = "just fmt-check"
+    fix = "just fmt"
+  }
+  ["clippy"] = new Step {
+    glob = List("**/*.rs", "**/Cargo.toml", "**/Cargo.lock")
+    check = "just clippy"
+  }
+  ["deny"] = new Step {
+    glob = List("**/Cargo.toml", "**/Cargo.lock", "deny.toml", "checks/deny-*.toml")
+    check = "just deny"
+  }
+  ["machete"] = new Step {
+    glob = List("**/Cargo.toml", "**/Cargo.lock", "**/*.rs")
+    check = "cargo machete"
+  }
+  ["architecture"] = new Step {
+    glob = List("crates/**/*.rs", "xtask/**/*.rs", "checks/*.yml")
+    check = "just architecture"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps = linters
+  }
+  ["pre-push"] {
+    steps = new Mapping<String, Step> {
+      ...linters
+      ["test"] = new Step {
+        glob = List(
+          "**/*.rs",
+          "**/Cargo.toml",
+          "**/Cargo.lock",
+          "crates/koma-ipc/assets/*",
+          "crates/koma-app/assets/*",
+          ".config/nextest.toml",
+          "just/test.just",
+        )
+        check = "just test::all"
+      }
+    }
+  }
+  ["fix"] {
+    fix = true
+    steps = linters
+  }
+  ["check"] {
+    steps = linters
+  }
+}

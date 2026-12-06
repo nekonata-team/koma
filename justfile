@@ -89,7 +89,7 @@ fmt-check:
 clippy *args:
     cargo clippy {{_koma_packages}} --locked --all-targets --no-deps {{args}} -- -D warnings
 
-# 依存境界とソースを検査する
+# 依存境界・脆弱性・ソースを検査する
 deny:
     cargo deny --locked --all-features --manifest-path crates/koma-core/Cargo.toml --config checks/deny-core.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-cli/Cargo.toml --config checks/deny-headless.toml check bans
@@ -97,7 +97,7 @@ deny:
     cargo deny --locked --all-features --manifest-path crates/koma-app/Cargo.toml --config checks/deny-app.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-terminal/Cargo.toml --config checks/deny-app.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-browser-host/Cargo.toml --config checks/deny-browser-host.toml check bans
-    cargo deny --locked --all-features check sources
+    cargo deny --locked --all-features check advisories sources
 
 # macOS FFI の参照先を検査する
 architecture:
@@ -107,19 +107,13 @@ architecture:
     ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
     ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
 
-# Koma の整形、lint、依存境界を検査する
-check: fmt-check clippy deny architecture
+# Koma の静的チェックを並列実行する
+check:
+    hk check --all --no-fail-fast
 
-# Git フックから引き継がれた環境変数を外して check を実行する
-[private]
-[unix]
-pre-commit:
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR just check
-
-[private]
-[windows]
-pre-commit:
-    Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE, Env:GIT_INDEX_FILE, Env:GIT_COMMON_DIR -ErrorAction SilentlyContinue; just check
+# 自動修正可能な整形・衛生チェックを適用し、残りを検査する
+fix:
+    hk fix --all --no-fail-fast
 
 # 検査とテストを一括実行する
 ci: check test::all

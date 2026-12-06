@@ -9,12 +9,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   LIBGHOSTTY_VT_SYS_OPTIMIZE: ReleaseFast
 
 jobs:
   check:
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +26,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install Linux build dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -34,17 +40,12 @@ jobs:
         run: rustup show active-toolchain
       - uses: jdx/mise-action@v2
       - uses: Swatinem/rust-cache@v2
-      - name: Format
+      - name: Check (Ubuntu)
         if: matrix.os == 'ubuntu-latest'
-        run: just fmt-check
-      - name: Clippy
+        run: just check
+      - name: Clippy (macOS / Windows)
+        if: matrix.os != 'ubuntu-latest'
         run: just clippy
-      - name: Deny
-        if: matrix.os == 'ubuntu-latest'
-        run: just deny
-      - name: Architecture
-        if: matrix.os == 'ubuntu-latest'
-        run: just architecture
       - name: Test
         run: cargo test --workspace --locked --lib --bins
       - name: E2E (macOS)

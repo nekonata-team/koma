@@ -10,3 +10,6 @@ bench = []
 libghostty-vt.workspace = true
 makepad-widgets.workspace = true
 makepad-app-terminal.workspace = true
+
+[lints]
+workspace = true

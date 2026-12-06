@@ -2,3 +2,6 @@
 name = "koma-core"
 version.workspace = true
 edition = "2021"
+
+[lints]
+workspace = true

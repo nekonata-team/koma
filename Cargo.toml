@@ -1,28 +1,36 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/koma-app",
-    "crates/koma-cli",
-    "crates/koma-core",
-    "crates/koma-ipc",
-    "crates/koma-terminal",
-    "crates/koma-browser-host",
-    "crates/koma-cef-fetch",
-    "xtask",
+  "crates/koma-app",
+  "crates/koma-cli",
+  "crates/koma-core",
+  "crates/koma-ipc",
+  "crates/koma-terminal",
+  "crates/koma-browser-host",
+  "crates/koma-cef-fetch",
+  "xtask",
 ]
 default-members = [
-    "crates/koma-app",
-    "crates/koma-cli",
-    "crates/koma-core",
-    "crates/koma-ipc",
-    "crates/koma-terminal",
+  "crates/koma-app",
+  "crates/koma-cli",
+  "crates/koma-core",
+  "crates/koma-ipc",
+  "crates/koma-terminal",
 ]
 
 [workspace.package]
 version = "0.4.0"
 
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 [workspace.dependencies]
-libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = ["kitty-graphics", "png"] }
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = [
+  "kitty-graphics",
+  "png",
+] }
 # Keep every Makepad crate on the same reviewed fork commit.
 makepad-app-browser-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "339c3ffc815e88dcf75d5f3bf953539cda04220a" }
 makepad-app-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "339c3ffc815e88dcf75d5f3bf953539cda04220a" }

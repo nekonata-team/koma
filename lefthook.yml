@@ -1,8 +1,0 @@
-pre-commit:
-  jobs:
-    - name: static-checks
-      glob:
-        - "*.rs"
-        - "*.toml"
-        - "*.lock"
-      run: just pre-commit

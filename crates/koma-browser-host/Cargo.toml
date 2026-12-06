@@ -10,3 +10,6 @@ path = "src/main.rs"
 
 [dependencies]
 makepad-app-browser-host.workspace = true
+
+[lints]
+workspace = true
