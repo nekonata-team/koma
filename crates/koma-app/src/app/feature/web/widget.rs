@@ -287,13 +287,6 @@ impl Widget for WebKoma {
             self.redraw(cx);
         }
 
-        if self
-            .with_runtime(|rt| rt.pump_event(cx, event))
-            .unwrap_or(false)
-        {
-            self.redraw(cx);
-        }
-
         let Some(bid) = self.koma_id.clone() else {
             return;
         };

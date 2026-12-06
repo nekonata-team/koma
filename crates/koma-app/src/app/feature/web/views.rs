@@ -72,7 +72,6 @@ pub struct WebViewRuntime {
     bridge_tokens: HashMap<ViewId, String>,
     default_page_zoom: f64,
     last_size: Option<(Vec2d, f64)>,
-    last_event: Option<(u64, bool)>,
 }
 
 impl WebViewRuntime {
@@ -89,7 +88,6 @@ impl WebViewRuntime {
             bridge_tokens: HashMap::new(),
             default_page_zoom: 1.0,
             last_size: None,
-            last_event: None,
         }
     }
 
@@ -557,15 +555,7 @@ impl WebViewRuntime {
             .evaluate(cx, &mut self.views, koma_id, view, expr, complete);
     }
 
-    /// Pumps `BrowserViews` at most once per `cx.event_id()` even when multiple widgets share this runtime.
     pub fn pump_event(&mut self, cx: &mut Cx, event: &Event) -> bool {
-        let event_id = cx.event_id();
-        if let Some((last_id, last_changed)) = self.last_event {
-            if last_id == event_id {
-                return last_changed;
-            }
-        }
-
         #[cfg(feature = "bench")]
         let started = crate::bench::measure(crate::bench::Metric::WebPump);
         let mut changed = self.views.handle_event(cx, event);
@@ -727,7 +717,6 @@ impl WebViewRuntime {
 
         self.requests
             .poll(&self.views, |id| self.koma_to_view.get(id).copied());
-        self.last_event = Some((event_id, changed));
         #[cfg(feature = "bench")]
         self.record_bench_frames();
         #[cfg(feature = "bench")]
