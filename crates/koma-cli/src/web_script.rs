@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use koma_ipc::protocol::WebScriptTargetData;
 use koma_ipc::workspaces;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const MIN_PLAYWRIGHT_VERSION: (u64, u64) = (1, 60);
 const PLAYWRIGHT_CORE_SPEC: &str = "playwright-core@^1.60.0";
@@ -16,19 +17,7 @@ pub(super) fn run(
     timeout: NonZeroU64,
     target: WebScriptTargetData,
 ) -> Result<(), String> {
-    let playwright_core = resolve_playwright_core()?;
-    let mut child = Command::new("node")
-        .args([
-            "--input-type=module",
-            "--eval",
-            include_str!("web_script.mjs"),
-            "--",
-        ])
-        .arg(file)
-        .arg(target.port.to_string())
-        .arg(target.target_id)
-        .env("KOMA_WEB_DOM_JS", koma_ipc::WEB_DOM_JS)
-        .env(PLAYWRIGHT_CORE_ENV, playwright_core)
+    let mut child = command(file, target)?
         .spawn()
         .map_err(|err| format!("Cannot start Node.js for koma web script: {err}"))?;
     let started = Instant::now();
@@ -50,6 +39,69 @@ pub(super) fn run(
             }
         }
     }
+}
+
+pub(super) fn command(file: &Path, target: WebScriptTargetData) -> Result<Command, String> {
+    let playwright_core = resolve_playwright_core()?;
+    let mut command = Command::new("node");
+    command
+        .args([
+            "--input-type=module",
+            "--eval",
+            include_str!("web_script.mjs"),
+            "--",
+        ])
+        .arg(file)
+        .arg(target.port.to_string())
+        .arg(target.target_id)
+        .env("KOMA_WEB_DOM_JS", koma_ipc::WEB_DOM_JS)
+        .env(PLAYWRIGHT_CORE_ENV, playwright_core);
+    Ok(command)
+}
+
+pub(super) async fn run_source(
+    command: Command,
+    source: &str,
+) -> Result<serde_json::Value, String> {
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    const MAX_OUTPUT: u64 = 1024 * 1024;
+    let mut child = tokio::process::Command::from(command)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|error| format!("Cannot start Node.js for koma web script: {error}"))?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let mut stdout = child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .take(MAX_OUTPUT + 1);
+    let mut output = Vec::new();
+    let (status, (), sent) = tokio::time::timeout(TIMEOUT, async {
+        tokio::try_join!(
+            async { child.wait().await.map_err(|error| error.to_string()) },
+            async {
+                let size = stdout
+                    .read_to_end(&mut output)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if size as u64 > MAX_OUTPUT {
+                    return Err("Web Koma script result exceeds 1 MiB".into());
+                }
+                Ok(())
+            },
+            async move { Ok(stdin.write_all(source.as_bytes()).await) },
+        )
+    })
+    .await
+    .map_err(|_| "Web Koma script timed out after 30s".to_owned())??;
+    if !status.success() {
+        return Err(format!("Web Koma script failed ({status})"));
+    }
+    sent.map_err(|error| error.to_string())?;
+    serde_json::from_slice(&output)
+        .map_err(|error| format!("Invalid Web Koma script result: {error}"))
 }
 
 fn resolve_playwright_core() -> Result<PathBuf, String> {

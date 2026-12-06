@@ -159,6 +159,12 @@ ssh -N -L 127.0.0.1:55662:127.0.0.1:55662 user@koma-host
 
 MCP サーバーはループバックで待ち受けます。接続できるローカルプロセスはページと端末の内容を読めるため、信頼できる環境で実行してください。
 
+`koma mcp --http --enable-unsafe-tools` で `web_script` と `terminal_run` を有効にできます。
+接続できるクライアントにホスト上で任意のコードやコマンドを実行する権限を与えるため、接続元を信頼できる場合に限って使ってください。
+
+- `web_script` に `koma_id` と `script`（下記と同じ形式のモジュールソース）を渡すと、返り値が `structuredContent.result` に入ります。実行時間は 30 秒、結果は 1 MiB が上限です。
+- `terminal_run` に `koma_id` と `command` を渡すと、指定した端末にコマンドを入力して Enter を送ります。送信が済むと `koma_id` を返します。出力は `read_terminal` で確認できます。
+
 ### Web Koma のスクリプト実行
 
 `koma web script --koma koma-3 task.mjs` は、開いている Web Koma で Node.js のモジュールを実行します。

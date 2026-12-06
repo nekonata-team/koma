@@ -1,9 +1,11 @@
+use std::path::Path;
 use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
-    IpcCommand, IpcPayload, KomaSummaryContent, SheetCommand, TerminalCommand, TerminalTextArgs,
-    WebCommand, WebReadArgs, WebSnapshotArgs,
+    IpcCommand, IpcPayload, KomaSummaryContent, KomaTarget, KomaTextArgs, SheetCommand,
+    TerminalCommand, TerminalTextArgs, WebCommand, WebReadArgs, WebSnapshotArgs,
 };
+use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, ContentBlock, Implementation, ProtocolVersion, ServerCapabilities, ServerConfig,
@@ -15,7 +17,7 @@ use rmcp::{schemars, tool, tool_handler, tool_router, ServerHandler};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{send_cli_request, CliEnv};
+use crate::{send_cli_request, web_script, CliEnv};
 
 #[cfg(all(test, unix))]
 mod tests;
@@ -46,9 +48,26 @@ struct TerminalArgs {
     lines: Option<NonZeroUsize>,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct WebScriptArgs {
+    /// Web Koma ID from overview.
+    koma_id: String,
+    /// Node.js module source with a default function receiving { page, snapshot }.
+    script: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct TerminalRunArgs {
+    /// Terminal Koma ID from overview.
+    koma_id: String,
+    /// Command to send to the Terminal Koma.
+    command: String,
+}
+
 struct KomaMcp {
     socket: Option<String>,
     profile_id: Option<String>,
+    tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
@@ -101,30 +120,95 @@ impl KomaMcp {
         )
         .await
     }
+}
 
-    async fn read(&self, tool: &str, command: IpcCommand) -> CallToolResult {
+#[tool_router(router = unsafe_tools)]
+impl KomaMcp {
+    #[tool(
+        description = "Run a Node.js module as the server user with Playwright access to an open Web Koma. Returns its JSON result."
+    )]
+    async fn web_script(&self, Parameters(args): Parameters<WebScriptArgs>) -> CallToolResult {
+        let result = async {
+            if args.koma_id.trim().is_empty() || args.script.trim().is_empty() {
+                return Err("koma_id and script must not be empty".into());
+            }
+            let command = self
+                .request(
+                    IpcCommand::Web(WebCommand::ScriptTarget(KomaTarget {
+                        koma_id: Some(args.koma_id),
+                    })),
+                    |payload| match payload {
+                        IpcPayload::WebScriptTarget(target) => {
+                            web_script::command(Path::new("-"), target)
+                        }
+                        _ => Err("Expected a Web Koma script target from Koma".into()),
+                    },
+                )
+                .await?;
+            let value = web_script::run_source(command, &args.script).await?;
+            Ok(json!({ "result": value }))
+        }
+        .await;
+        Self::tool_result("web_script", result)
+    }
+
+    #[tool(
+        description = "Send a command followed by Enter to an open Terminal Koma. Returns once sent. Use read_terminal to inspect output."
+    )]
+    async fn terminal_run(&self, Parameters(args): Parameters<TerminalRunArgs>) -> CallToolResult {
+        let result = if args.koma_id.trim().is_empty() || args.command.trim().is_empty() {
+            Err("koma_id and command must not be empty".into())
+        } else {
+            self.request(
+                IpcCommand::Terminal(TerminalCommand::Run(KomaTextArgs {
+                    koma_id: Some(args.koma_id),
+                    text: args.command,
+                })),
+                |payload| match payload {
+                    IpcPayload::KomaId { koma_id } => Ok(json!({ "koma_id": koma_id })),
+                    _ => Err("Expected a Terminal Koma ID from Koma".into()),
+                },
+            )
+            .await
+        };
+        Self::tool_result("terminal_run", result)
+    }
+}
+
+impl KomaMcp {
+    async fn request<T: Send + 'static>(
+        &self,
+        command: IpcCommand,
+        handle: impl FnOnce(IpcPayload) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
         let socket = self.socket.clone();
         let env = CliEnv {
             caller_koma_id: None,
             profile_id: self.profile_id.clone(),
         };
-        let result = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let response = send_cli_request(socket.as_deref(), env.request(command))?;
-            format_payload(response.into_result()?)
+            handle(response.into_result()?)
         })
-        .await;
+        .await
+        .map_err(|error| error.to_string())?
+    }
 
+    async fn read(&self, tool: &str, command: IpcCommand) -> CallToolResult {
+        Self::tool_result(tool, self.request(command, format_payload).await)
+    }
+
+    fn tool_result(tool: &str, result: Result<Value, String>) -> CallToolResult {
         let error = match result {
-            Ok(Ok(value)) => return CallToolResult::structured(value),
-            Ok(Err(error)) => error,
-            Err(error) => error.to_string(),
+            Ok(value) => return CallToolResult::structured(value),
+            Err(error) => error,
         };
         eprintln!("{} MCP tool '{tool}' failed: {error}", utc_timestamp());
         CallToolResult::error(vec![ContentBlock::text(error)])
     }
 }
 
-#[tool_handler]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for KomaMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -220,16 +304,25 @@ async fn log_http_error(
     res
 }
 
-fn router(socket: Option<String>, profile_id: Option<String>) -> axum::Router {
+fn router(
+    socket: Option<String>,
+    profile_id: Option<String>,
+    enable_unsafe_tools: bool,
+) -> axum::Router {
     let config = StreamableHttpServerConfig::default()
         .with_stateless_protocol_metadata_required(true)
         .with_json_response(true)
         .enforce_origin_validation();
+    let mut tool_router = KomaMcp::tool_router();
+    if enable_unsafe_tools {
+        tool_router.merge(KomaMcp::unsafe_tools());
+    }
     let service = StreamableHttpService::new(
         move || {
             Ok(KomaMcp {
                 socket: socket.clone(),
                 profile_id: profile_id.clone(),
+                tool_router: tool_router.clone(),
             })
         },
         LocalSessionManager::default().into(),
@@ -244,6 +337,7 @@ pub(super) fn run(
     port: u16,
     socket: Option<String>,
     profile_id: Option<String>,
+    enable_unsafe_tools: bool,
 ) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -255,7 +349,7 @@ pub(super) fn run(
             .map_err(|error| format!("Failed to bind MCP server on 127.0.0.1:{port}: {error}"))?;
         let address = listener.local_addr().map_err(|error| error.to_string())?;
         eprintln!("Koma MCP listening on http://{address}/mcp");
-        axum::serve(listener, router(socket, profile_id))
+        axum::serve(listener, router(socket, profile_id, enable_unsafe_tools))
             .await
             .map_err(|error| format!("MCP server failed: {error}"))
     })

@@ -101,7 +101,11 @@ fn run(args: Args) -> Result<(), String> {
     match args.into_action(CliEnv::from_process())? {
         CliAction::Settings { path_only } => run_settings(path_only, json),
         CliAction::WorkspaceList => workspace::list(json),
-        CliAction::Mcp { port, profile_id } => mcp::run(port, socket_override, profile_id),
+        CliAction::Mcp {
+            port,
+            profile_id,
+            enable_unsafe_tools,
+        } => mcp::run(port, socket_override, profile_id, enable_unsafe_tools),
         CliAction::WebScript {
             request,
             file,

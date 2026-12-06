@@ -105,6 +105,7 @@ pub(super) enum CliAction {
     Mcp {
         port: u16,
         profile_id: Option<String>,
+        enable_unsafe_tools: bool,
     },
     WebScript {
         request: IpcRequest,
@@ -138,7 +139,7 @@ pub(super) struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Serve read-only Workspace tools over MCP Streamable HTTP.
+    /// Serve Workspace tools over MCP Streamable HTTP.
     Mcp {
         /// Use Streamable HTTP on the loopback interface.
         #[arg(long = "http", required = true)]
@@ -146,6 +147,9 @@ enum Command {
         /// Loopback port to listen on.
         #[arg(long, default_value_t = 55662)]
         port: u16,
+        /// Allow MCP clients to run code and commands on the Koma host.
+        #[arg(long)]
+        enable_unsafe_tools: bool,
     },
     /// Check whether Koma responds to IPC.
     Health,
@@ -594,10 +598,15 @@ impl Args {
                 command: None,
             } => return Ok(CliAction::Settings { path_only: path }),
             Command::Workspace(Workspace::List) => return Ok(CliAction::WorkspaceList),
-            Command::Mcp { port, .. } => {
+            Command::Mcp {
+                port,
+                enable_unsafe_tools,
+                ..
+            } => {
                 return Ok(CliAction::Mcp {
                     port,
                     profile_id: env.profile_id,
+                    enable_unsafe_tools,
                 });
             }
             Command::Web(Web::Script {
