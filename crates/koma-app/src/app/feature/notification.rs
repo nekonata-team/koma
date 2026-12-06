@@ -29,7 +29,7 @@ impl App {
                     .find(|k| &k.id == koma_id)
                     .map(|k| (Some("Drawer"), k))
             })?;
-        let detail = koma.initial_url().or(koma.cwd()).unwrap_or("");
+        let detail = koma.url().or(koma.cwd()).unwrap_or("");
         let summary = format_koma_summary(
             sheet_label,
             &koma.content,

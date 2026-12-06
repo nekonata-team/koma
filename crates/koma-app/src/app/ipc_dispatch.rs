@@ -35,9 +35,9 @@ impl App {
     pub(super) fn summarize_koma(&self, sheet: &SheetState, koma: &Koma) -> KomaSummary {
         let content = match &koma.content {
             KomaContent::Terminal { .. } => KomaSummaryContent::Terminal,
-            KomaContent::Web { initial_url, .. } => KomaSummaryContent::Web {
+            KomaContent::Web { url, .. } => KomaSummaryContent::Web {
                 url: latest_web_url_with(&self.web_runtime().borrow(), koma)
-                    .unwrap_or_else(|| initial_url.clone()),
+                    .unwrap_or_else(|| url.clone()),
             },
         };
         KomaSummary {

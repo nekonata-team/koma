@@ -477,12 +477,12 @@ impl SheetStrip {
                     .iter()
                     .map(|b| {
                         let detail = match &b.content {
-                            KomaContent::Web { initial_url, .. } => self
+                            KomaContent::Web { url, .. } => self
                                 .koma_widgets
                                 .get(&b.id)
                                 .and_then(KomaWidget::web)
                                 .and_then(|w| w.current_url())
-                                .unwrap_or_else(|| initial_url.clone()),
+                                .unwrap_or_else(|| url.clone()),
                             KomaContent::Terminal { cwd, .. } => cwd.clone().unwrap_or_default(),
                         };
                         KomaSlot {
@@ -611,17 +611,12 @@ impl SheetStrip {
                 self.koma_widgets
                     .insert(koma.id.clone(), KomaWidget::Terminal(widget));
             }
-            KomaContent::Web { initial_url, .. } => {
+            KomaContent::Web { url, .. } => {
                 let template = self.web_template.clone();
                 let widget = cx.with_vm(|vm| WidgetRef::script_from_value(vm, template.into()));
                 if let Some(mut web) = widget.borrow_mut::<WebKoma>() {
                     if let Some(bind) = &self.web_koma_binder {
-                        bind(
-                            &mut web,
-                            koma.id.clone(),
-                            initial_url.clone(),
-                            self.scale.web,
-                        );
+                        bind(&mut web, koma.id.clone(), url.clone(), self.scale.web);
                     }
                     if !should_paint_now {
                         web.ensure_started(cx, dvec2(koma.width, 680.0));

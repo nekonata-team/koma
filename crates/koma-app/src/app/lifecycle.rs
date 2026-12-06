@@ -169,8 +169,8 @@ impl App {
         }
         self.with_strip_mut(cx, |strip, _| {
             let rt = Rc::clone(&web_runtime);
-            strip.set_web_koma_binder(move |web, koma_id, initial_url, initial_zoom| {
-                web.bind_shared(Rc::clone(&rt), koma_id, initial_url, initial_zoom);
+            strip.set_web_koma_binder(move |web, koma_id, url, initial_zoom| {
+                web.bind_shared(Rc::clone(&rt), koma_id, url, initial_zoom);
             });
             strip.set_terminal_settings(terminal_settings);
             strip.set_terminal_shell(self.config.terminal.shell.clone());

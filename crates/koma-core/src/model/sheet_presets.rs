@@ -17,7 +17,7 @@ impl WorkspaceState {
             .komas
             .iter()
             .map(|b| match &b.content {
-                KomaContent::Web { initial_url, .. } => initial_url.clone(),
+                KomaContent::Web { url, .. } => url.clone(),
                 KomaContent::Terminal { cwd, command } => {
                     let cwd = cwd.as_deref().filter(|s| !s.trim().is_empty());
                     let cmd = command.as_deref().filter(|s| !s.trim().is_empty());
@@ -146,10 +146,7 @@ mod tests {
         assert_eq!(state.sheets[1].label, "Work");
         assert_eq!(state.sheets[1].komas.len(), 2);
         assert!(state.sheets[1].komas[0].is_terminal());
-        assert_eq!(
-            state.sheets[1].komas[1].initial_url(),
-            Some("https://makepad.nl")
-        );
+        assert_eq!(state.sheets[1].komas[1].url(), Some("https://makepad.nl"));
     }
 
     #[test]

@@ -25,7 +25,7 @@ impl App {
             .drawer
             .iter()
             .map(|item| {
-                let detail = item.initial_url().or(item.cwd()).unwrap_or("");
+                let detail = item.url().or(item.cwd()).unwrap_or("");
                 let primary = if detail.is_empty() {
                     format!("[{}] {}", item.kind_str(), item.label)
                 } else {
@@ -102,9 +102,9 @@ impl App {
                             KomaContent::Terminal { cwd, .. } => {
                                 DrawerItemContent::Terminal { cwd: cwd.clone() }
                             }
-                            KomaContent::Web { initial_url, .. } => DrawerItemContent::Web {
-                                url: initial_url.clone(),
-                            },
+                            KomaContent::Web { url, .. } => {
+                                DrawerItemContent::Web { url: url.clone() }
+                            }
                         },
                     })
                     .collect();
@@ -137,7 +137,7 @@ impl App {
                         let item = self.state.keep_koma_in_drawer(
                             title.unwrap_or(label),
                             KomaContent::Web {
-                                initial_url: url.clone(),
+                                url: url.clone(),
                                 koma_api_enabled: koma_api,
                             },
                         );

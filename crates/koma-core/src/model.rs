@@ -44,7 +44,7 @@ pub enum KomaContent {
         command: Option<String>,
     },
     Web {
-        initial_url: String,
+        url: String,
         /// Whether `window.koma` API injection is enabled on local HTML pages.
         koma_api_enabled: bool,
     },
@@ -70,9 +70,9 @@ impl KomaContent {
         Self::Terminal { cwd, command }
     }
 
-    pub fn web(initial_url: impl Into<String>) -> Self {
+    pub fn web(url: impl Into<String>) -> Self {
         Self::Web {
-            initial_url: initial_url.into(),
+            url: url.into(),
             koma_api_enabled: false,
         }
     }
@@ -142,9 +142,9 @@ impl Koma {
         self.content.is_web()
     }
 
-    pub fn initial_url(&self) -> Option<&str> {
+    pub fn url(&self) -> Option<&str> {
         match &self.content {
-            KomaContent::Web { initial_url, .. } => Some(initial_url.as_str()),
+            KomaContent::Web { url, .. } => Some(url.as_str()),
             KomaContent::Terminal { .. } => None,
         }
     }
@@ -698,8 +698,8 @@ impl WorkspaceState {
             .cloned()
             .ok_or_else(|| "No focused koma to duplicate".to_string())?;
         match koma.content {
-            KomaContent::Web { initial_url, .. } => {
-                let url = live_url.unwrap_or(initial_url);
+            KomaContent::Web { url, .. } => {
+                let url = live_url.unwrap_or(url);
                 let label = crate::input::derive_url_label(&url);
                 Ok(self.insert_koma_after_focused(label, KomaContent::web(url)))
             }
@@ -877,11 +877,14 @@ impl WorkspaceState {
         let Some(koma) = self.koma_by_id_mut(koma_id) else {
             return false;
         };
-        let KomaContent::Web { initial_url, .. } = &mut koma.content else {
+        let KomaContent::Web {
+            url: current_url, ..
+        } = &mut koma.content
+        else {
             return false;
         };
-        let mut changed = *initial_url != url;
-        *initial_url = url;
+        let mut changed = *current_url != url;
+        *current_url = url;
         if let Some(new_label) = label.filter(|l| !l.trim().is_empty()) {
             if koma.label != new_label {
                 koma.label = new_label;

@@ -67,7 +67,7 @@ pub struct WebKoma {
     #[rust]
     koma_id: Option<KomaId>,
     #[rust]
-    initial_url: String,
+    url: String,
     #[rust]
     last_click_local: Option<Vec2d>,
     #[rust(1.0)]
@@ -81,12 +81,12 @@ impl WebKoma {
         &mut self,
         runtime: Rc<RefCell<WebViewRuntime>>,
         koma_id: KomaId,
-        initial_url: String,
+        url: String,
         initial_zoom: f64,
     ) {
         self.shared_runtime = Some(runtime);
         self.koma_id = Some(koma_id);
-        self.initial_url = initial_url;
+        self.url = url;
         self.page_zoom = initial_zoom;
     }
 
@@ -109,7 +109,7 @@ impl WebKoma {
     pub fn ensure_started(&self, cx: &mut Cx, size: Vec2d) {
         if let Some(bid) = self.koma_id.as_ref() {
             self.with_runtime(|rt| {
-                rt.ensure_koma(cx, bid, &self.initial_url, false, size, 2.0);
+                rt.ensure_koma(cx, bid, &self.url, false, size, 2.0);
             });
         }
     }
@@ -472,14 +472,7 @@ impl WebKoma {
         let shown = bid.and_then(|bid| {
             self.with_runtime(|rt| {
                 if rect.size.x > 0.0 && rect.size.y > 0.0 {
-                    rt.ensure_koma(
-                        cx,
-                        bid,
-                        &self.initial_url,
-                        visible.unwrap_or(true),
-                        rect.size,
-                        dpi,
-                    );
+                    rt.ensure_koma(cx, bid, &self.url, visible.unwrap_or(true), rect.size, dpi);
                     rt.set_koma_size(cx, bid, rect.size, dpi);
                     if let Some(visible) = visible {
                         rt.set_koma_hidden(cx, bid, !visible);

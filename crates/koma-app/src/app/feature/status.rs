@@ -57,7 +57,7 @@ impl App {
                         .find(|k| k.id == koma_id)
                         .map(|k| (sheet.label.as_str(), k))
                 })?;
-                let detail = koma.initial_url().or(koma.cwd()).unwrap_or("");
+                let detail = koma.url().or(koma.cwd()).unwrap_or("");
                 let (primary, short_cwd) = format_koma_header(
                     &koma.content,
                     &koma.label,

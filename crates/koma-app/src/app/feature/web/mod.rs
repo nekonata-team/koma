@@ -18,14 +18,14 @@ pub(in crate::app) use js_bridge::format_markdown_link;
 use views::WebViewRuntime;
 
 pub(in crate::app) fn latest_web_url_with(rt: &WebViewRuntime, koma: &Koma) -> Option<String> {
-    let KomaContent::Web { initial_url, .. } = &koma.content else {
+    let KomaContent::Web { url, .. } = &koma.content else {
         return None;
     };
     Some(
         rt.koma_url_title(&koma.id)
             .map(|(url, _)| url)
             .filter(|url| !url.is_empty())
-            .unwrap_or_else(|| initial_url.clone()),
+            .unwrap_or_else(|| url.clone()),
     )
 }
 
@@ -58,7 +58,7 @@ impl App {
         } else {
             self.state
                 .koma_by_id(koma_id)
-                .and_then(|b| b.initial_url().map(str::to_owned))
+                .and_then(|b| b.url().map(str::to_owned))
                 .unwrap_or_default()
         };
         (url, title)

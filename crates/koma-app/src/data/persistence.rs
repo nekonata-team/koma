@@ -19,7 +19,7 @@ enum SavedKomaContent {
         command: Option<String>,
     },
     Web {
-        initial_url: String,
+        url: String,
         koma_api_enabled: bool,
     },
 }
@@ -41,10 +41,10 @@ impl SavedKoma {
                 command: command.clone(),
             },
             KomaContent::Web {
-                initial_url,
+                url,
                 koma_api_enabled,
             } => SavedKomaContent::Web {
-                initial_url: initial_url.clone(),
+                url: url.clone(),
                 koma_api_enabled: *koma_api_enabled,
             },
         };
@@ -69,10 +69,10 @@ impl SavedKoma {
         let content = match self.content {
             SavedKomaContent::Terminal { cwd, command } => KomaContent::Terminal { cwd, command },
             SavedKomaContent::Web {
-                initial_url,
+                url,
                 koma_api_enabled,
             } => KomaContent::Web {
-                initial_url,
+                url,
                 koma_api_enabled,
             },
         };

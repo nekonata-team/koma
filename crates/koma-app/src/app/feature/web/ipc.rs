@@ -32,7 +32,7 @@ impl App {
                 send_result(
                     reply,
                     self.open_devtools_for_focused_web(cx).map(|koma| {
-                        let url = koma.initial_url().map(str::to_owned);
+                        let url = koma.url().map(str::to_owned);
                         IpcPayload::WebKoma(WebKomaData {
                             koma_id: koma.id.into_string(),
                             url,
