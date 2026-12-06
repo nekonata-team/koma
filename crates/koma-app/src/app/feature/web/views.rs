@@ -11,7 +11,7 @@ use makepad_browser_view::{
 };
 use makepad_widgets::*;
 
-use crate::runtime::browser_requests::{BrowserRequests, ScriptTarget};
+use crate::runtime::browser_requests::{BrowserRequests, LoadKind, ScriptTarget};
 
 use super::notifications::{NotificationBridge, WebNotification};
 
@@ -270,12 +270,12 @@ impl WebViewRuntime {
         &mut self,
         cx: &mut Cx,
         koma_id: KomaId,
-        is_reload: bool,
+        kind: LoadKind,
         complete: impl FnOnce(Result<Option<String>, String>) + 'static,
     ) {
         let view = self.view_id(&koma_id);
         self.requests
-            .wait_for_load(cx, &self.views, koma_id, view, is_reload, complete);
+            .wait_for_load(cx, &self.views, koma_id, view, kind, complete);
     }
 
     pub fn set_koma_hidden(&mut self, cx: &mut Cx, koma_id: &KomaId, hidden: bool) {

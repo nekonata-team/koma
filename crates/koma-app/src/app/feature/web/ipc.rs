@@ -12,6 +12,7 @@ use makepad_widgets::Cx;
 
 use crate::app::ipc_dispatch::{send_result, validate_koma_api_url, IpcReply};
 use crate::app::{home_dir_string, App};
+use crate::runtime::browser_requests::LoadKind;
 
 use super::js_bridge::{
     build_koma_click_expr, build_koma_fill_expr, build_koma_press_expr, build_koma_read_expr,
@@ -86,11 +87,15 @@ impl App {
                 })();
                 match result {
                     Ok((koma_id, url)) if wait => {
+                        let kind = LoadKind::Open {
+                            allow_blank: url.eq_ignore_ascii_case("about:blank"),
+                        };
                         reply_when_loaded(
                             cx,
                             &mut self.web_runtime().borrow_mut(),
                             koma_id,
                             url,
+                            kind,
                             reply,
                         );
                     }
@@ -132,6 +137,7 @@ impl App {
                             &mut self.web_runtime().borrow_mut(),
                             koma_id,
                             url,
+                            LoadKind::Navigate,
                             reply,
                         );
                     }
@@ -193,7 +199,7 @@ impl App {
                         self.web_runtime().borrow_mut().wait_for_load(
                             cx,
                             koma_id.clone(),
-                            true,
+                            LoadKind::Reload,
                             move |result| {
                                 send_result(
                                     reply,
@@ -363,9 +369,10 @@ fn reply_when_loaded(
     runtime: &mut WebViewRuntime,
     koma_id: KomaId,
     url: String,
+    kind: LoadKind,
     reply: IpcReply,
 ) {
-    runtime.wait_for_load(cx, koma_id.clone(), false, move |result| {
+    runtime.wait_for_load(cx, koma_id.clone(), kind, move |result| {
         send_result(
             reply,
             result.map(|loaded_url| {

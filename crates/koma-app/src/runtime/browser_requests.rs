@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use koma_core::model::KomaId;
-use makepad_browser_view::{BrowserViews, ViewId};
+use makepad_browser_view::{BrowserViews, ViewId, ViewState};
 use makepad_widgets::Cx;
 
 const SCRIPT_TARGET_WAIT: Duration = Duration::from_secs(8);
@@ -42,8 +42,16 @@ struct PendingScriptTarget {
     started: Instant,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum LoadKind {
+    Open { allow_blank: bool },
+    Navigate,
+    Reload,
+}
+
 struct PendingLoad {
     request: Request<Option<String>>,
+    kind: LoadKind,
     start_epoch: u64,
     seen_loading: bool,
     started: Instant,
@@ -109,15 +117,16 @@ impl BrowserRequests {
         views: &BrowserViews,
         koma_id: KomaId,
         view: Option<ViewId>,
-        is_reload: bool,
+        kind: LoadKind,
         complete: impl FnOnce(Result<Option<String>, String>) + 'static,
     ) {
         let state = view.and_then(|id| views.state(id));
         cx.start_timeout(LOAD_WAIT.as_secs_f64());
         self.loads.push(PendingLoad {
             request: Request::new(koma_id, complete),
+            kind,
             start_epoch: state.map_or(0, |s| s.navigation_epoch),
-            seen_loading: !is_reload || state.is_some_and(|s| s.loading),
+            seen_loading: !matches!(kind, LoadKind::Reload) || state.is_some_and(|s| s.loading),
             started: Instant::now(),
         });
     }
@@ -145,13 +154,16 @@ impl BrowserRequests {
                     if let Some(error) = &state.error {
                         return Some(Err(error.clone()));
                     }
-                    load_wait_step(
-                        &mut pending.seen_loading,
-                        pending.start_epoch,
-                        state.loading,
-                        state.navigation_epoch,
-                    )
-                    .then(|| Ok((!state.url.is_empty()).then(|| state.url.clone())))
+                    let finished = match pending.kind {
+                        LoadKind::Open { allow_blank } => initial_load_finished(state, allow_blank),
+                        LoadKind::Navigate | LoadKind::Reload => load_wait_step(
+                            &mut pending.seen_loading,
+                            pending.start_epoch,
+                            state.loading,
+                            state.navigation_epoch,
+                        ),
+                    };
+                    finished.then(|| Ok((!state.url.is_empty()).then(|| state.url.clone())))
                 })
                 .or_else(|| {
                     (pending.started.elapsed() >= LOAD_WAIT)
@@ -216,6 +228,15 @@ fn script_target(
     })
 }
 
+fn initial_load_finished(state: &ViewState, allow_blank: bool) -> bool {
+    // Browser Host opens about:blank to register the document-start scripts.
+    // A committed destination can also be the final URL of a redirect.
+    !state.loading
+        && state.navigation_epoch != 0
+        && !state.url.is_empty()
+        && (allow_blank || state.url != "about:blank")
+}
+
 fn load_wait_step(seen_loading: &mut bool, start_epoch: u64, loading: bool, epoch: u64) -> bool {
     if loading {
         *seen_loading = true;
@@ -252,6 +273,7 @@ mod tests {
             request: Request::new(closed.clone(), move |result| {
                 sender.send(result.map(|_| ())).unwrap();
             }),
+            kind: LoadKind::Navigate,
             start_epoch: 0,
             seen_loading: true,
             started: Instant::now(),
@@ -288,9 +310,24 @@ mod tests {
 
         let mut fast = false;
         assert!(load_wait_step(&mut fast, 3, false, 4));
+    }
 
-        let mut created = true;
-        assert!(!load_wait_step(&mut created, 0, true, 0));
-        assert!(load_wait_step(&mut created, 0, false, 1));
+    #[test]
+    fn opening_waits_for_a_loaded_document_beyond_the_setup_page() {
+        let mut state = ViewState::default();
+        state.url = "https://example.test/initial".into();
+        assert!(!initial_load_finished(&state, false));
+
+        state.url = "about:blank".into();
+        state.navigation_epoch = 1;
+        assert!(!initial_load_finished(&state, false));
+        assert!(initial_load_finished(&state, true));
+
+        state.url = "https://example.test/redirected".into();
+        state.navigation_epoch = 2;
+        state.loading = true;
+        assert!(!initial_load_finished(&state, false));
+        state.loading = false;
+        assert!(initial_load_finished(&state, false));
     }
 }
