@@ -637,6 +637,8 @@ fn cmd_publish(cfg: &Config, ver: &str) -> Res {
     validate_version(ver)?;
     require_main_branch()?;
     let tag = format!("v{ver}");
+    let tag_ref = format!("refs/tags/{tag}");
+    let subject = format!("chore: {tag} をリリースする");
     let zip = cfg.dist_dir.join(format!("Koma-{ver}-arm64.zip"));
     if !zip.is_file() {
         return Err(format!(
@@ -645,18 +647,18 @@ fn cmd_publish(cfg: &Config, ver: &str) -> Res {
         )
         .into());
     }
-    if Command::new("git")
-        .args(["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}")])
-        .output()?
-        .status
-        .success()
+    if !capture("git", &["ls-remote", "--refs", "origin", &tag_ref])?
+        .trim()
+        .is_empty()
     {
-        return Err(format!("Tag {tag} already exists").into());
+        return Err(format!("Tag {tag} already exists on origin").into());
     }
-    validate_publish_status(&capture(
-        "git",
-        &["status", "--porcelain", "--untracked-files=all"],
-    )?)?;
+    let local_tag_exists = !capture("git", &["tag", "--list", &tag])?.is_empty();
+    let status = capture("git", &["status", "--porcelain", "--untracked-files=all"])?;
+    validate_publish_status(&status)?;
+    if local_tag_exists && !status.is_empty() {
+        return Err(format!("Working tree must be clean to resume publishing {tag}").into());
+    }
 
     let cargo_toml = fs::read_to_string("Cargo.toml")?;
     if update_cargo_version(&cargo_toml, ver)? != cargo_toml {
@@ -673,16 +675,41 @@ fn cmd_publish(cfg: &Config, ver: &str) -> Res {
         return Err(format!("flake.nix version or hash does not match {ver} / {sri}").into());
     }
 
+    if !local_tag_exists {
+        let mut add = vec!["add", "--"];
+        add.extend(RELEASE_FILES);
+        run("git", &add)?;
+        run("git", &["commit", "-m", &subject])?;
+        run("git", &["tag", &tag])?;
+    } else {
+        let tagged_commit = capture("git", &["rev-parse", &format!("{tag_ref}^{{commit}}")])?;
+        if tagged_commit != capture("git", &["rev-parse", "HEAD"])?
+            || capture("git", &["show", "-s", "--format=%s", "HEAD"])?.trim() != subject
+        {
+            return Err(format!("Local tag {tag} must point to the release commit at HEAD").into());
+        }
+        let changed = capture(
+            "git",
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "--no-renames",
+                "-r",
+                "HEAD",
+            ],
+        )?;
+        if !changed.lines().any(|path| path == "flake.nix")
+            || changed.lines().any(|path| !RELEASE_FILES.contains(&path))
+        {
+            return Err(format!("Unexpected files in release commit {tag}").into());
+        }
+        println!("Resuming publish of {tag} from push");
+    }
     run(
         "git",
-        &["add", "Cargo.toml", "Cargo.lock", INFO_PLIST, "flake.nix"],
+        &["push", "--atomic", "origin", "refs/heads/main", &tag_ref],
     )?;
-    run(
-        "git",
-        &["commit", "-m", &format!("chore: {tag} をリリースする")],
-    )?;
-    run("git", &["tag", &tag])?;
-    run("git", &["push", "origin", "main", "--tags"])?;
     run(
         "gh",
         &[
@@ -690,6 +717,7 @@ fn cmd_publish(cfg: &Config, ver: &str) -> Res {
             "create",
             &tag,
             path_str(&zip)?,
+            "--verify-tag",
             "--title",
             &format!("Koma {tag}"),
             "--generate-notes",
