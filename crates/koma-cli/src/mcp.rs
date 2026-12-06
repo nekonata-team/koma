@@ -2,8 +2,9 @@ use std::path::Path;
 use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
-    IpcCommand, IpcPayload, KomaSummaryContent, KomaTarget, KomaTextArgs, SheetCommand,
-    TerminalCommand, TerminalTextArgs, WebCommand, WebReadArgs, WebSnapshotArgs,
+    IpcCommand, IpcPayload, KomaPlacement, KomaSummaryContent, KomaTarget, KomaTextArgs,
+    SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs, WebCommand, WebNewArgs,
+    WebReadArgs, WebSnapshotArgs,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -64,6 +65,28 @@ struct TerminalRunArgs {
     command: String,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CreateTerminalArgs {
+    /// Working directory on the Koma host. Omit to use Koma's default.
+    cwd: Option<String>,
+    /// Append to this Sheet. Omit to use the active Sheet.
+    sheet_id: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CreateWebArgs {
+    /// URL to open on the Koma host.
+    url: String,
+    /// Append to this Sheet. Omit to use the active Sheet.
+    sheet_id: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CreateSheetArgs {
+    /// Display name for the new Sheet.
+    label: String,
+}
+
 struct KomaMcp {
     socket: Option<String>,
     profile_id: Option<String>,
@@ -76,7 +99,7 @@ impl KomaMcp {
         description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet."
     )]
     async fn overview(&self) -> CallToolResult {
-        self.read("overview", IpcCommand::Sheet(SheetCommand::Overview))
+        self.call_ipc("overview", IpcCommand::Sheet(SheetCommand::Overview))
             .await
     }
 
@@ -84,7 +107,7 @@ impl KomaMcp {
         description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref."
     )]
     async fn read_page(&self, Parameters(args): Parameters<PageArgs>) -> CallToolResult {
-        self.read(
+        self.call_ipc(
             "read_page",
             IpcCommand::Web(WebCommand::Read(WebReadArgs {
                 koma_id: Some(args.koma_id),
@@ -98,7 +121,7 @@ impl KomaMcp {
         description = "Capture a structured snapshot (headings, links, buttons, inputs with @eN refs) of an open Web Koma."
     )]
     async fn snapshot_page(&self, Parameters(args): Parameters<SnapshotArgs>) -> CallToolResult {
-        self.read(
+        self.call_ipc(
             "snapshot_page",
             IpcCommand::Web(WebCommand::Snapshot(WebSnapshotArgs {
                 koma_id: Some(args.koma_id),
@@ -111,7 +134,7 @@ impl KomaMcp {
 
     #[tool(description = "Read screen text or trailing lines from an open Terminal Koma.")]
     async fn read_terminal(&self, Parameters(args): Parameters<TerminalArgs>) -> CallToolResult {
-        self.read(
+        self.call_ipc(
             "read_terminal",
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: Some(args.koma_id),
@@ -124,10 +147,54 @@ impl KomaMcp {
 
 #[tool_router(router = unsafe_tools)]
 impl KomaMcp {
+    #[tool(description = "Create a Terminal Koma and return its koma_id.")]
+    async fn create_terminal(
+        &self,
+        Parameters(args): Parameters<CreateTerminalArgs>,
+    ) -> CallToolResult {
+        self.call_ipc(
+            "create_terminal",
+            IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
+                cwd: args.cwd,
+                placement: args.sheet_id.map(KomaPlacement::EndOf),
+                ..Default::default()
+            })),
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Open a URL in a new Web Koma, wait for it to load, and return its koma_id and URL."
+    )]
+    async fn open_page(&self, Parameters(args): Parameters<CreateWebArgs>) -> CallToolResult {
+        self.call_ipc(
+            "open_page",
+            IpcCommand::Web(WebCommand::New(WebNewArgs {
+                url: args.url,
+                placement: args.sheet_id.map(KomaPlacement::EndOf),
+                wait: true,
+                ..Default::default()
+            })),
+        )
+        .await
+    }
+
+    #[tool(description = "Create an empty Sheet without switching to it and return its sheet_id.")]
+    async fn create_sheet(&self, Parameters(args): Parameters<CreateSheetArgs>) -> CallToolResult {
+        self.call_ipc(
+            "create_sheet",
+            IpcCommand::Sheet(SheetCommand::New {
+                label: args.label,
+                focus: false,
+            }),
+        )
+        .await
+    }
+
     #[tool(
         description = "Run a Node.js module as the server user with Playwright access to an open Web Koma. Returns its JSON result."
     )]
-    async fn web_script(&self, Parameters(args): Parameters<WebScriptArgs>) -> CallToolResult {
+    async fn run_web_script(&self, Parameters(args): Parameters<WebScriptArgs>) -> CallToolResult {
         let result = async {
             if args.koma_id.trim().is_empty() || args.script.trim().is_empty() {
                 return Err("koma_id and script must not be empty".into());
@@ -149,13 +216,16 @@ impl KomaMcp {
             Ok(json!({ "result": value }))
         }
         .await;
-        Self::tool_result("web_script", result)
+        Self::tool_result("run_web_script", result)
     }
 
     #[tool(
         description = "Send a command followed by Enter to an open Terminal Koma. Returns once sent. Use read_terminal to inspect output."
     )]
-    async fn terminal_run(&self, Parameters(args): Parameters<TerminalRunArgs>) -> CallToolResult {
+    async fn run_terminal_command(
+        &self,
+        Parameters(args): Parameters<TerminalRunArgs>,
+    ) -> CallToolResult {
         let result = if args.koma_id.trim().is_empty() || args.command.trim().is_empty() {
             Err("koma_id and command must not be empty".into())
         } else {
@@ -171,7 +241,7 @@ impl KomaMcp {
             )
             .await
         };
-        Self::tool_result("terminal_run", result)
+        Self::tool_result("run_terminal_command", result)
     }
 }
 
@@ -194,7 +264,7 @@ impl KomaMcp {
         .map_err(|error| error.to_string())?
     }
 
-    async fn read(&self, tool: &str, command: IpcCommand) -> CallToolResult {
+    async fn call_ipc(&self, tool: &str, command: IpcCommand) -> CallToolResult {
         Self::tool_result(tool, self.request(command, format_payload).await)
     }
 
@@ -264,6 +334,9 @@ fn format_payload(payload: IpcPayload) -> Result<Value, String> {
             "snapshot": page.snapshot,
         })),
         IpcPayload::Text { koma_id, text } => Ok(json!({ "koma_id": koma_id, "text": text })),
+        IpcPayload::SheetId { sheet_id } => Ok(json!({ "sheet_id": sheet_id })),
+        IpcPayload::KomaId { koma_id } => Ok(json!({ "koma_id": koma_id })),
+        IpcPayload::WebKoma(web) => Ok(json!({ "koma_id": web.koma_id, "url": web.url })),
         _ => Err("Unexpected response from Koma".into()),
     }
 }

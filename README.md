@@ -148,7 +148,7 @@ Private Workspace も個別に表示されます。選んだパスを `koma --so
 
 Koma を起動したマシンで `koma mcp --http` を実行し、MCP クライアントに `http://127.0.0.1:55662/mcp` を登録します。
 クライアントは MCP `2026-07-28` または `2025-11-25` の Streamable HTTP に対応している必要があります。
-`overview` で Sheet と Koma を一覧し、得られた Koma ID を `read_page` や `read_terminal` に渡せます。
+利用できるツールと引数は、接続後に MCP クライアントで確認できます。
 
 接続先の Workspace を選ぶには `koma workspace list` でソケットパスを確認し、`--socket` で指定します。
 待ち受けポートは `--port` で変更できます。別マシンのクライアントからは、クライアント側で以下を実行してから同じ URL に接続します。
@@ -159,11 +159,7 @@ ssh -N -L 127.0.0.1:55662:127.0.0.1:55662 user@koma-host
 
 MCP サーバーはループバックで待ち受けます。接続できるローカルプロセスはページと端末の内容を読めるため、信頼できる環境で実行してください。
 
-`koma mcp --http --enable-unsafe-tools` で `web_script` と `terminal_run` を有効にできます。
-接続できるクライアントにホスト上で任意のコードやコマンドを実行する権限を与えるため、接続元を信頼できる場合に限って使ってください。
-
-- `web_script` に `koma_id` と `script`（下記と同じ形式のモジュールソース）を渡すと、返り値が `structuredContent.result` に入ります。実行時間は 30 秒、結果は 1 MiB が上限です。
-- `terminal_run` に `koma_id` と `command` を渡すと、指定した端末にコマンドを入力して Enter を送ります。送信が済むと `koma_id` を返します。出力は `read_terminal` で確認できます。
+`koma mcp --http --enable-unsafe-tools` を使うと、接続したクライアントが Sheet や Koma を作成し、ホスト上で任意のコードやコマンドを実行できます。接続元を信頼できる場合に限って使ってください。
 
 ### Web Koma のスクリプト実行
 

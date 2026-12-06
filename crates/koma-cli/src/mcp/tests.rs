@@ -292,37 +292,126 @@ async fn unsafe_tools_are_only_available_when_enabled() {
     let disabled = router(None, None, false);
     let enabled = router(None, None, true);
     let tools = result(&enabled, post("tools/list", None, Value::Null)).await;
+    let names = tools["tools"].as_array().unwrap();
+    assert_eq!(names.len(), 9);
+    for name in [
+        "run_web_script",
+        "run_terminal_command",
+        "create_terminal",
+        "open_page",
+        "create_sheet",
+    ] {
+        assert!(names.iter().any(|tool| tool["name"] == name));
+        let response = disabled
+            .clone()
+            .oneshot(post("tools/call", Some(name), json!({})))
+            .await
+            .unwrap();
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let message: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(message["error"]["message"], "tool not found", "{message}");
+    }
+
     for (name, args, error) in [
         (
-            "web_script",
+            "run_web_script",
             json!({"koma_id": "", "script": ""}),
             "koma_id and script must not be empty",
         ),
         (
-            "terminal_run",
+            "run_terminal_command",
             json!({"koma_id": "", "command": ""}),
             "koma_id and command must not be empty",
         ),
     ] {
-        assert!(tools["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|tool| tool["name"] == name));
-        let call = || post("tools/call", Some(name), args.clone());
-        let response = disabled.clone().oneshot(call()).await.unwrap();
-        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-        let message: Value = serde_json::from_slice(&body).unwrap();
-        assert!(message.get("error").is_some(), "{message}");
-
-        let response = result(&enabled, call()).await;
+        let response = result(&enabled, post("tools/call", Some(name), args)).await;
         assert_eq!(response["isError"], true);
         assert_eq!(response["content"][0]["text"], error);
     }
 }
 
 #[tokio::test]
-async fn terminal_run_forwards_command_and_returns_target() {
+async fn create_tools_forward_arguments_and_return_ids() {
+    use koma_ipc::protocol::WebKomaData;
+
+    let socket = std::env::temp_dir().join(format!("koma-mcp-create-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&socket).unwrap();
+    let _socket_cleanup = SocketCleanup(socket.clone());
+    let app = router(Some(socket.to_string_lossy().into_owned()), None, true);
+    let worker = std::thread::spawn(move || {
+        let expected = [
+            (
+                IpcCommand::Sheet(SheetCommand::New {
+                    label: "Review".into(),
+                    focus: false,
+                }),
+                IpcPayload::SheetId {
+                    sheet_id: "sheet-2".into(),
+                },
+            ),
+            (
+                IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
+                    cwd: Some("/tmp".into()),
+                    placement: Some(KomaPlacement::EndOf("sheet-2".into())),
+                    ..Default::default()
+                })),
+                IpcPayload::KomaId {
+                    koma_id: "koma-2".into(),
+                },
+            ),
+            (
+                IpcCommand::Web(WebCommand::New(WebNewArgs {
+                    url: "https://example.test".into(),
+                    placement: Some(KomaPlacement::EndOf("sheet-2".into())),
+                    wait: true,
+                    ..Default::default()
+                })),
+                IpcPayload::WebKoma(WebKomaData {
+                    koma_id: "koma-3".into(),
+                    url: Some("https://example.test/loaded".into()),
+                }),
+            ),
+        ];
+        for (command, payload) in expected {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = String::new();
+            BufReader::new(&stream).read_line(&mut request).unwrap();
+            assert_eq!(
+                IpcRequest::deserialize_json(&request).unwrap(),
+                IpcRequest::new(command)
+            );
+            writeln!(stream, "{}", IpcResponse::Ok(payload).serialize_json()).unwrap();
+        }
+    });
+
+    for (tool, args, expected) in [
+        (
+            "create_sheet",
+            json!({"label": "Review"}),
+            json!({"sheet_id": "sheet-2"}),
+        ),
+        (
+            "create_terminal",
+            json!({"cwd": "/tmp", "sheet_id": "sheet-2"}),
+            json!({"koma_id": "koma-2"}),
+        ),
+        (
+            "open_page",
+            json!({"url": "https://example.test", "sheet_id": "sheet-2"}),
+            json!({"koma_id": "koma-3", "url": "https://example.test/loaded"}),
+        ),
+    ] {
+        let response = result(&app, post("tools/call", Some(tool), args)).await;
+        assert_eq!(response["structuredContent"], expected, "{tool}");
+    }
+    worker.join().unwrap();
+}
+
+#[tokio::test]
+async fn run_terminal_command_forwards_command_and_returns_target() {
     let socket = std::env::temp_dir().join(format!("koma-mcp-run-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&socket).unwrap();
     let _socket_cleanup = SocketCleanup(socket.clone());
@@ -350,7 +439,7 @@ async fn terminal_run_forwards_command_and_returns_target() {
         &app,
         post(
             "tools/call",
-            Some("terminal_run"),
+            Some("run_terminal_command"),
             json!({
                 "koma_id": "koma-2", "command": "printf '%s\\n' 'hello'",
             }),
