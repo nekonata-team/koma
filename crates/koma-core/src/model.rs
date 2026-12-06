@@ -789,7 +789,7 @@ impl WorkspaceState {
     }
 
     pub fn add_sheet(&mut self, with_default_terminal: bool) -> usize {
-        let index = self.append_sheet(None, with_default_terminal);
+        let index = self.insert_sheet_after_active(None, with_default_terminal);
         self.active_sheet = index;
         index
     }
@@ -799,14 +799,18 @@ impl WorkspaceState {
         if label.is_empty() {
             return Err("Sheet label must not be empty".into());
         }
-        let index = self.append_sheet(Some(label), false);
+        let index = self.insert_sheet_after_active(Some(label), false);
         if focus {
             self.active_sheet = index;
         }
         Ok(&self.sheets[index])
     }
 
-    fn append_sheet(&mut self, custom_label: Option<&str>, with_default_terminal: bool) -> usize {
+    fn insert_sheet_after_active(
+        &mut self,
+        custom_label: Option<&str>,
+        with_default_terminal: bool,
+    ) -> usize {
         let (sheet_id, label) = self.allocate_sheet_identity();
         let mut komas = Vec::new();
         let mut focused_koma_id = None;
@@ -821,13 +825,17 @@ impl WorkspaceState {
                 KomaContent::terminal(None, None),
             ));
         }
-        self.sheets.push(SheetState {
-            id: sheet_id,
-            label: custom_label.map_or(label, str::to_owned),
-            focused_koma_id,
-            komas,
-        });
-        self.sheets.len() - 1
+        let index = (self.active_sheet + 1).min(self.sheets.len());
+        self.sheets.insert(
+            index,
+            SheetState {
+                id: sheet_id,
+                label: custom_label.map_or(label, str::to_owned),
+                focused_koma_id,
+                komas,
+            },
+        );
+        index
     }
 
     pub fn remove_current_sheet(&mut self) -> Result<SheetState, String> {
@@ -1265,18 +1273,41 @@ mod tests {
     #[test]
     fn sheet_creation_and_relative_switching_work() {
         let mut state = WorkspaceState::new();
-        state.add_sheet(false);
+        let s0 = state.current_sheet().id.clone();
+        let s1_idx = state.add_sheet(false);
+        let s1 = state.sheets[s1_idx].id.clone();
         state.switch_sheet(0);
         let idx = state.add_sheet(true);
-        assert_eq!(idx, 2);
-        assert_eq!(state.active_sheet, 2);
+        let s2 = state.sheets[idx].id.clone();
+        assert_eq!(idx, 1);
+        assert_eq!(state.active_sheet, 1);
+        assert_eq!(
+            state.sheets().iter().map(|s| &s.id).collect::<Vec<_>>(),
+            vec![&s0, &s2, &s1]
+        );
         assert_eq!(state.current_sheet().komas.len(), 1);
         assert!(state.focused_koma().unwrap().is_terminal());
 
+        // Adding an unfocused named sheet inserts after active without moving focus.
+        let s3 = state
+            .add_named_sheet("Unfocused", false)
+            .unwrap()
+            .id
+            .clone();
+        assert_eq!(state.active_sheet, 1);
+        assert_eq!(
+            state.sheets().iter().map(|s| &s.id).collect::<Vec<_>>(),
+            vec![&s0, &s2, &s3, &s1]
+        );
+
+        assert!(state.switch_sheet_relative(1, true));
+        assert_eq!(state.active_sheet, 2);
+        assert!(state.switch_sheet_relative(1, true));
+        assert_eq!(state.active_sheet, 3);
         assert!(state.switch_sheet_relative(1, true));
         assert_eq!(state.active_sheet, 0);
         assert!(state.switch_sheet_relative(-1, true));
-        assert_eq!(state.active_sheet, 2);
+        assert_eq!(state.active_sheet, 3);
         assert!(!state.switch_sheet_relative(1, false));
     }
 
@@ -1467,8 +1498,8 @@ mod tests {
     fn move_sheet_reorders_and_preserves_active_sheet_identity() {
         let mut state = WorkspaceState::new();
         let s0 = state.current_sheet().id.clone();
-        let s1 = state.add_named_sheet("Two", false).unwrap().id.clone();
-        let s2 = state.add_named_sheet("Three", false).unwrap().id.clone();
+        let s1 = state.add_named_sheet("Two", true).unwrap().id.clone();
+        let s2 = state.add_named_sheet("Three", true).unwrap().id.clone();
         state.switch_sheet(1);
 
         // Moving active sheet down follows its identity.
