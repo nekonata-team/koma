@@ -1,6 +1,6 @@
 //! Pointer drag, pinch zoom, and horizontal scroll routing for `SheetStrip`.
 
-use koma_core::model::{InputMode, KomaId};
+use koma_core::model::{InputMode, KomaId, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH};
 use makepad_widgets::*;
 
 use super::widgets::KomaWidget;
@@ -59,6 +59,19 @@ pub(super) struct StripDrag {
     pub(super) start_abs: Vec2d,
     pub(super) active: bool,
     pub(super) drop_index: Option<usize>,
+}
+
+pub(super) struct ResizeDrag {
+    pub(super) koma_id: KomaId,
+    start_width: f64,
+    pub(super) preview_width: Option<f64>,
+}
+
+impl ResizeDrag {
+    fn width_at(&self, delta_x: f64) -> Option<f64> {
+        let width = (self.start_width + delta_x).clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
+        (delta_x.abs() >= 1.0 && (width - self.start_width).abs() >= 1.0).then_some(width)
+    }
 }
 
 pub(super) fn is_horizontal_scroll(scroll: Vec2d) -> bool {
@@ -157,6 +170,77 @@ impl SheetStrip {
             },
             PinchPhase::End => self.end_content_pinch(cx),
         }
+    }
+
+    pub(super) fn handle_resize_event(&mut self, cx: &mut Cx, event: &Event) -> bool {
+        if matches!(event, Event::MouseDown(e) if e.button != MouseButton::PRIMARY) {
+            return false;
+        }
+        let edge_at = |abs: Vec2d| {
+            self.koma_rects.iter().rev().find(|(_, rect)| {
+                (abs.x - (rect.pos.x + rect.size.x)).abs() <= 4.0
+                    && (rect.pos.y..rect.pos.y + rect.size.y).contains(&abs.y)
+            })
+        };
+        let hit = event.hits_with_test(cx, self.draw_strip_bg.area(), |abs, rect, _| {
+            self.anim.sheet_slide.is_none()
+                && self.strip_drag.is_none()
+                && rect.contains(abs)
+                && edge_at(abs).is_some()
+        });
+        match hit {
+            Hit::FingerHoverIn(_) | Hit::FingerHoverOver(_) => {
+                cx.set_cursor(MouseCursor::ColResize);
+            }
+            Hit::FingerHoverOut(_) if cx.mouse_cursor() == MouseCursor::ColResize => {
+                cx.set_cursor(MouseCursor::Default);
+                return false;
+            }
+            Hit::FingerDown(e) if self.resize_drag.is_none() && e.is_primary_hit() => {
+                let Some((koma_id, rect)) = edge_at(e.abs) else {
+                    return false;
+                };
+                self.resize_drag = Some(ResizeDrag {
+                    koma_id: koma_id.clone(),
+                    start_width: rect.size.x,
+                    preview_width: None,
+                });
+                self.anim.scroll_target_x = None;
+                self.scroll_bars.stop_motion();
+                self.discard_scroll_continuation = true;
+                cx.claim_finger_drag(e.digit_id);
+                cx.set_cursor(MouseCursor::ColResize);
+            }
+            Hit::FingerMove(e) if self.resize_drag.is_some() => {
+                if let Some(drag) = &mut self.resize_drag {
+                    let width = drag.width_at(e.abs.x - e.abs_start.x);
+                    if width != drag.preview_width {
+                        drag.preview_width = width;
+                        self.redraw(cx);
+                    }
+                }
+                cx.set_cursor(MouseCursor::ColResize);
+            }
+            Hit::FingerUp(e) => {
+                let Some(drag) = self.resize_drag.take() else {
+                    return false;
+                };
+                if !e.cancelled && !e.is_sweep {
+                    if let Some(width) = drag.width_at(e.abs.x - e.abs_start.x) {
+                        cx.widget_action(
+                            self.uid,
+                            SheetStripAction::ResizeKoma {
+                                koma_id: drag.koma_id,
+                                width,
+                            },
+                        );
+                    }
+                }
+                self.redraw(cx);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Handles strip header dragging and click-to-focus. Returns `true` when an active drag

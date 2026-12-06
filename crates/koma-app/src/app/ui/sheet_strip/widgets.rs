@@ -410,6 +410,9 @@ impl SheetStrip {
         if plan.clear_strip_drag {
             self.strip_drag = None;
         }
+        if plan.clear_motion_and_pinch {
+            self.resize_drag = None;
+        }
 
         match plan.reveal {
             RevealAction::RevealKoma(focused_id) => self.ensure_koma_visible(cx, &focused_id),

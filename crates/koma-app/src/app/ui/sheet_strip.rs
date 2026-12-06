@@ -22,7 +22,7 @@ mod widgets;
 use animation::{CloseGap, StripAnimation};
 #[cfg(feature = "bench")]
 use bench::SheetDrawMetrics;
-use input::{is_horizontal_scroll, PinchTarget, StripDrag};
+use input::{is_horizontal_scroll, PinchTarget, ResizeDrag, StripDrag};
 use overview::OverviewState;
 use widgets::KomaWidget;
 
@@ -122,6 +122,10 @@ pub enum SheetStripAction {
         koma_id: KomaId,
         target_sheet: usize,
         target_index: usize,
+    },
+    ResizeKoma {
+        koma_id: KomaId,
+        width: f64,
     },
     OverviewSettled,
 }
@@ -546,6 +550,8 @@ pub struct SheetStrip {
     #[rust]
     strip_drag: Option<StripDrag>,
     #[rust]
+    resize_drag: Option<ResizeDrag>,
+    #[rust]
     last_viewport: Rect,
     #[rust]
     anim: StripAnimation,
@@ -570,10 +576,17 @@ impl SheetStrip {
         let usable = (viewport_w - 2.0 * self.koma_gap).max(MIN_PROPORTIONAL_WIDTH);
         for sheet in &mut self.sheets {
             for slot in &mut sheet.komas {
-                slot.width = match slot.ratio {
-                    Some(r) => (r * usable - (1.0 - r) * self.koma_gap).max(MIN_PROPORTIONAL_WIDTH),
-                    None => slot.raw_width,
-                };
+                slot.width = self
+                    .resize_drag
+                    .as_ref()
+                    .filter(|drag| drag.koma_id == slot.koma_id)
+                    .and_then(|drag| drag.preview_width)
+                    .unwrap_or_else(|| match slot.ratio {
+                        Some(r) => {
+                            (r * usable - (1.0 - r) * self.koma_gap).max(MIN_PROPORTIONAL_WIDTH)
+                        }
+                        None => slot.raw_width,
+                    });
                 if slot.content.is_web() {
                     if let Some(live_url) = self
                         .koma_widgets
@@ -749,7 +762,7 @@ impl Widget for SheetStrip {
             .handle_main_event(cx, event, scope, &mut actions);
         let _ = self.scroll_bars.catch_fling_on_press(cx, event);
 
-        if self.handle_strip_pointer_event(cx, event) {
+        if self.handle_resize_event(cx, event) || self.handle_strip_pointer_event(cx, event) {
             return;
         }
 

@@ -275,6 +275,11 @@ impl App {
                     self.sync_after_mutation(cx, true);
                 }
             }
+            SheetStripAction::ResizeKoma { koma_id, width } => {
+                if self.state.set_koma_width(&koma_id, width).is_ok() {
+                    self.sync_after_mutation(cx, false);
+                }
+            }
             SheetStripAction::OverviewSettled => {
                 if self.state.mode == InputMode::ContentInput && self.prompt_mode.is_none() {
                     self.pending_focus_sync = true;

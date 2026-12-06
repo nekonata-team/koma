@@ -478,6 +478,67 @@ fn sheet_scroll_preserves_focus_and_drag_indices() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
+fn dragging_koma_right_edge_saves_width() {
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseMove, RemoteMouseUp};
+
+    let app = TestApp::spawn("koma-resize", write_test_ghostty_config);
+    let width = 700.0;
+    let IpcPayload::KomaId { koma_id } = app
+        .ipc(IpcCommand::Terminal(TerminalCommand::New(
+            TerminalNewArgs {
+                width: Some(width),
+                ..Default::default()
+            },
+        )))
+        .unwrap()
+    else {
+        panic!("expected terminal Koma ID");
+    };
+    let x = width + koma_app::data::config::Config::default().koma_gap;
+    let y = 200.0;
+    app.send_batch(vec![
+        StudioToApp::Tick,
+        StudioToApp::MouseDown(RemoteMouseDown {
+            time: 1.0,
+            button_raw_bits: 1,
+            x,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::MouseMove(RemoteMouseMove {
+            time: 1.1,
+            x: x + 100.0,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+        StudioToApp::MouseUp(RemoteMouseUp {
+            time: 1.2,
+            button_raw_bits: 1,
+            x: x + 150.0,
+            y,
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+    ]);
+    app.wait_until(
+        Duration::from_secs(5),
+        "drag did not save the new width",
+        || {
+            koma_app::data::persistence::load(&app.profile_dir())
+                .unwrap()
+                .and_then(|state| {
+                    state
+                        .koma_by_id(&koma_id.as_str().into())
+                        .map(|koma| koma.width)
+                })
+                == Some(width + 150.0)
+        },
+    );
+}
+
+#[test]
 fn terminal_zoom_and_reopen() {
     let app = TestApp::spawn("zoom-reopen", write_test_ghostty_config);
 
