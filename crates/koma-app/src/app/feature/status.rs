@@ -98,11 +98,9 @@ impl App {
                 })
             })
             .collect();
-        self.ui.overlay_list(cx, ids!(status_list)).set_items(
-            cx,
-            items,
-            self.state.status_selected,
-        );
+        self.ui
+            .overlay_list(cx, ids!(status_card.overlay_list))
+            .set_items(cx, items, self.state.status_selected);
     }
 
     pub(in crate::app) fn dispatch_status(&self, cmd: StatusCommand) -> Result<IpcPayload, String> {

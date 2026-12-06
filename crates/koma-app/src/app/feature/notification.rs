@@ -91,7 +91,7 @@ impl App {
             })
             .collect();
         self.ui
-            .overlay_list(cx, ids!(notifications_list))
+            .overlay_list(cx, ids!(notifications_card.overlay_list))
             .set_items(cx, items, self.state.notification_selected);
     }
 

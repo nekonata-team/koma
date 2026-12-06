@@ -34,11 +34,9 @@ impl App {
                 OverlayListItem::simple(primary, item.id.as_str().to_string())
             })
             .collect();
-        self.ui.overlay_list(cx, ids!(drawer_list)).set_items(
-            cx,
-            items,
-            self.state.drawer_selected,
-        );
+        self.ui
+            .overlay_list(cx, ids!(drawer_card.overlay_list))
+            .set_items(cx, items, self.state.drawer_selected);
     }
 
     pub(in crate::app) fn stow_focused_to_drawer(&mut self, cx: &mut Cx) {

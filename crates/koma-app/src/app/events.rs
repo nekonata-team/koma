@@ -92,11 +92,7 @@ impl App {
     }
 
     fn handle_prompt_actions(&mut self, cx: &mut Cx, actions: &Actions) {
-        if self.ui.button(cx, ids!(btn_prompt_cancel)).clicked(actions) {
-            self.close_prompt(cx);
-        }
-
-        let prompt_input = self.ui.text_input(cx, ids!(prompt_input));
+        let prompt_input = self.ui.text_input(cx, ids!(prompt_bar.overlay_input));
         if let Some(text) = prompt_input.changed(actions) {
             self.refresh_palette_candidates(cx, &text);
         }
@@ -119,7 +115,7 @@ impl App {
         }
 
         if self.shortcuts_open {
-            let search = self.ui.text_input(cx, ids!(shortcuts_search));
+            let search = self.ui.text_input(cx, ids!(shortcuts_card.overlay_input));
             if let Some(text) = search.changed(actions) {
                 self.ui
                     .shortcut_help(cx, ids!(shortcuts_help))
@@ -292,7 +288,12 @@ impl App {
 
     fn handle_key_down(&mut self, cx: &mut Cx, event: &Event, ke: &KeyEvent) -> bool {
         self.suppress_text_input = false;
-        if self.prompt_mode.is_some() && self.ui.text_input(cx, ids!(prompt_input)).is_composing() {
+        if self.prompt_mode.is_some()
+            && self
+                .ui
+                .text_input(cx, ids!(prompt_bar.overlay_input))
+                .is_composing()
+        {
             let _ = cx.capture_actions(|cx| {
                 self.ui.handle_event(cx, event, &mut Scope::empty());
             });
@@ -301,7 +302,7 @@ impl App {
         if self.shortcuts_open
             && self
                 .ui
-                .text_input(cx, ids!(shortcuts_search))
+                .text_input(cx, ids!(shortcuts_card.overlay_input))
                 .is_composing()
         {
             let _ = cx.capture_actions(|cx| {
@@ -566,7 +567,11 @@ impl MatchEvent for App {
         self.handle_dialog_actions(cx, actions);
         self.handle_prompt_actions(cx, actions);
 
-        if let Some(row) = self.ui.overlay_list(cx, ids!(drawer_list)).clicked(actions) {
+        if let Some(row) = self
+            .ui
+            .overlay_list(cx, ids!(drawer_card.overlay_list))
+            .clicked(actions)
+        {
             if let Some(id) = self.state.drawer.get(row).map(|item| item.id.clone()) {
                 if let Err(err) = self.place_drawer_item(cx, Some(&id)) {
                     self.show_toast(cx, err);
@@ -576,7 +581,7 @@ impl MatchEvent for App {
 
         if let Some(row) = self
             .ui
-            .overlay_list(cx, ids!(notifications_list))
+            .overlay_list(cx, ids!(notifications_card.overlay_list))
             .clicked(actions)
         {
             if let Some(id) = self.state.notifications.get(row).map(|n| n.id.clone()) {
@@ -590,7 +595,11 @@ impl MatchEvent for App {
             }
         }
 
-        if let Some(row) = self.ui.overlay_list(cx, ids!(status_list)).clicked(actions) {
+        if let Some(row) = self
+            .ui
+            .overlay_list(cx, ids!(status_card.overlay_list))
+            .clicked(actions)
+        {
             match self.state.focus_status_source(Some(row)) {
                 Ok(_) => {
                     self.state.mode = InputMode::ContentInput;

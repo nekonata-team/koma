@@ -6,6 +6,38 @@ script_mod! {
     use mod.prelude.widgets.*
     use mod.widgets.*
 
+    let OverlayFrame = View{
+        visible: false
+        new_batch: true
+        width: Fill
+        height: Fill
+        align: Align{x: 0.5 y: 0.14}
+        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
+    }
+
+    let OverlayCard = RoundedView{
+        width: 620
+        height: Fit
+        flow: Down
+        padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
+        spacing: 8
+        draw_bg.color: theme.color_surface_container_high
+        draw_bg.border_radius: 8.0
+
+        overlay_title := Label{
+            width: Fill
+            draw_text.color: theme.color_primary
+        }
+    }
+
+    let InputOverlayCard = OverlayCard{
+        overlay_input := TextInput{}
+    }
+
+    let ListOverlayCard = OverlayCard{
+        overlay_list := OverlayList{}
+    }
+
     startup() do #(App::script_component(vm)){
         ui: Root{
             main_window := Window{
@@ -45,172 +77,62 @@ script_mod! {
                         }
                     }
 
-                    palette_overlay := View{
-                        visible: false
-                        new_batch: true
-                        width: Fill
-                        height: Fill
-                        align: Align{x: 0.5 y: 0.12}
-                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
-
-                        prompt_bar := RoundedView{
-                            width: 580
-                            height: Fit
-                            flow: Down
-                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
-                            spacing: 8
-                            draw_bg.color: theme.color_surface_container_high
-                            draw_bg.border_radius: 8.0
-
-                            View{
-                                width: Fill
-                                height: Fit
-                                flow: Right
-                                align: Align{x: 0.0 y: 0.5}
-                                spacing: 8
-
-                                prompt_label := Label{
-                                    width: Fit
-                                    text: "Palette:"
-                                    draw_text.color: theme.color_primary
-                                }
-
-                                prompt_input := TextInputFlat{
-                                    width: Fill
-                                    height: Fit
-                                }
-
-                                btn_prompt_cancel := ButtonFlat{
-                                    text: "Esc"
-                                }
+                    palette_overlay := OverlayFrame{
+                        prompt_bar := InputOverlayCard{
+                            overlay_title +: {
+                                text: "Palette:"
                             }
 
                             palette_candidates := OverlayList{
                                 visible: false
-                                width: Fill
-                                height: 260
                             }
                         }
                     }
 
-                    drawer_overlay := View{
-                        visible: false
-                        new_batch: true
-                        width: Fill
-                        height: Fill
-                        align: Align{x: 0.5 y: 0.14}
-                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
-
-                        drawer_card := RoundedView{
-                            width: 620
-                            height: Fit
-                            flow: Down
-                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
-                            spacing: 8
-                            draw_bg.color: theme.color_surface_container_high
-                            draw_bg.border_radius: 8.0
-
-                            drawer_title := Label{
-                                width: Fill
+                    drawer_overlay := OverlayFrame{
+                        drawer_card := ListOverlayCard{
+                            overlay_title +: {
                                 text: "Drawer (Enter: place, d/x: discard, u: restore, Tab/Esc: close)"
-                                draw_text.color: theme.color_primary
                             }
 
-                            drawer_list := OverlayList{
-                                width: Fill
-                                height: 260
+                            overlay_list +: {
                                 empty_text: "(drawer is empty — press 'a' in Koma Mode to stow focused koma)"
                             }
                         }
                     }
 
-                    notifications_overlay := View{
-                        visible: false
-                        new_batch: true
-                        width: Fill
-                        height: Fill
-                        align: Align{x: 0.5 y: 0.14}
-                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
-
-                        notifications_card := RoundedView{
-                            width: 620
-                            height: Fit
-                            flow: Down
-                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
-                            spacing: 8
-                            draw_bg.color: theme.color_surface_container_high
-                            draw_bg.border_radius: 8.0
-
-                            notifications_title := Label{
-                                width: Fill
+                    notifications_overlay := OverlayFrame{
+                        notifications_card := ListOverlayCard{
+                            overlay_title +: {
                                 text: "Notifications (Enter: jump to koma, r: toggle read, m/Esc: close)"
-                                draw_text.color: theme.color_primary
                             }
 
-                            notifications_list := OverlayList{
-                                width: Fill
-                                height: 260
+                            overlay_list +: {
                                 empty_text: "(no notifications)"
                             }
                         }
                     }
 
-                    status_overlay := View{
-                        visible: false
-                        new_batch: true
-                        width: Fill
-                        height: Fill
-                        align: Align{x: 0.5 y: 0.14}
-                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
-
-                        status_card := RoundedView{
-                            width: 620
-                            height: Fit
-                            flow: Down
-                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
-                            spacing: 8
-                            draw_bg.color: theme.color_surface_container_high
-                            draw_bg.border_radius: 8.0
-
-                            status_title := Label{
-                                width: Fill
+                    status_overlay := OverlayFrame{
+                        status_card := ListOverlayCard{
+                            overlay_title +: {
                                 text: "Status (Enter: jump to koma, g/Esc: close)"
-                                draw_text.color: theme.color_primary
                             }
 
-                            status_list := OverlayList{
-                                width: Fill
+                            overlay_list +: {
                                 height: 320
                                 empty_text: "(no active program status)"
                             }
                         }
                     }
 
-                    shortcuts_overlay := View{
-                        visible: false
-                        new_batch: true
-                        width: Fill
-                        height: Fill
-                        align: Align{x: 0.5 y: 0.10}
-                        padding: Inset{top: 24 left: 16 right: 16 bottom: 16}
-
-                        shortcuts_card := RoundedView{
-                            width: 620
-                            height: Fit
-                            flow: Down
-                            padding: Inset{left: 14 right: 14 top: 10 bottom: 10}
-                            spacing: 8
-                            draw_bg.color: theme.color_surface_container_high
-                            draw_bg.border_radius: 8.0
-
-                            shortcuts_title := Label{
-                                width: Fill
+                    shortcuts_overlay := OverlayFrame{
+                        shortcuts_card := InputOverlayCard{
+                            overlay_title +: {
                                 text: "Shortcuts (↑/↓: scroll, Esc: close)"
-                                draw_text.color: theme.color_primary
                             }
 
-                            shortcuts_search := TextInput{
-                                width: Fill
+                            overlay_input +: {
                                 empty_text: "Search shortcuts"
                             }
 

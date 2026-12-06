@@ -147,7 +147,7 @@ impl App {
             self.state.status_open = false;
             self.width_mode_open = false;
             self.ui
-                .text_input(cx, ids!(shortcuts_search))
+                .text_input(cx, ids!(shortcuts_card.overlay_input))
                 .set_text(cx, "");
             self.ui
                 .shortcut_help(cx, ids!(shortcuts_help))
@@ -245,13 +245,13 @@ impl App {
         self.apply_focus(cx);
 
         self.ui
-            .label(cx, ids!(prompt_label))
+            .label(cx, ids!(prompt_bar.overlay_title))
             .set_text(cx, label_text);
         self.ui
             .view(cx, ids!(palette_overlay))
             .set_visible(cx, true);
 
-        let input = self.ui.text_input(cx, ids!(prompt_input));
+        let input = self.ui.text_input(cx, ids!(prompt_bar.overlay_input));
         input.set_empty_text(cx, empty_text.into());
         input.set_text(cx, &initial_text);
         self.refresh_palette_candidates(cx, &initial_text);
@@ -263,9 +263,9 @@ impl App {
 
     pub(super) fn try_flush_pending_focus(&mut self, cx: &mut Cx) {
         if self.prompt_mode.is_some() {
-            let area = self.ui.widget(cx, ids!(prompt_input)).area();
+            let area = self.ui.widget(cx, ids!(prompt_bar.overlay_input)).area();
             if !area.is_empty() && area.is_valid(cx) {
-                let input = self.ui.text_input(cx, ids!(prompt_input));
+                let input = self.ui.text_input(cx, ids!(prompt_bar.overlay_input));
                 input.take_key_focus(cx);
                 if !input.text().is_empty() {
                     if let Some(mut inner) = input.borrow_mut() {
@@ -275,10 +275,13 @@ impl App {
                 self.pending_focus_sync = false;
             }
         } else if self.shortcuts_open {
-            let area = self.ui.widget(cx, ids!(shortcuts_search)).area();
+            let area = self
+                .ui
+                .widget(cx, ids!(shortcuts_card.overlay_input))
+                .area();
             if !area.is_empty() && area.is_valid(cx) {
                 self.ui
-                    .text_input(cx, ids!(shortcuts_search))
+                    .text_input(cx, ids!(shortcuts_card.overlay_input))
                     .take_key_focus(cx);
                 self.pending_focus_sync = false;
             }
@@ -354,7 +357,7 @@ impl App {
                         self.ui
                             .view(cx, ids!(palette_overlay))
                             .set_visible(cx, true);
-                        let input_ref = self.ui.text_input(cx, ids!(prompt_input));
+                        let input_ref = self.ui.text_input(cx, ids!(prompt_bar.overlay_input));
                         input_ref.set_text(cx, prefix);
                         input_ref.set_key_focus(cx);
                         self.render_palette_candidates(cx);
