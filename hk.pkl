@@ -31,7 +31,11 @@ local linters = new Mapping<String, Step> {
   }
   ["machete"] = new Step {
     glob = List("**/Cargo.toml", "**/Cargo.lock", "**/*.rs")
-    check = "cargo machete"
+    // cargo run 経由の CARGO_PKG_NAME で引数判定が崩れるため、環境を固定して直接呼ぶ
+    env {
+      ["CARGO_PKG_NAME"] = "1"
+    }
+    check = "cargo-machete"
   }
   ["architecture"] = new Step {
     glob = List("crates/**/*.rs", "xtask/**/*.rs", "checks/*.yml")
