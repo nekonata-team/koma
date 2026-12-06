@@ -518,6 +518,22 @@ impl App {
                         let _ = self.create_web_koma(cx, url, None);
                     }
                 }
+                "commandOpenKoma" => {
+                    if let Some(url) = ev.url {
+                        let label = koma_core::input::derive_url_label(&url);
+                        let opts = koma_core::model::InsertKomaOptions {
+                            focus: Some(ev.focused.unwrap_or(false)),
+                            ..Default::default()
+                        };
+                        let _ = self.create_koma_with_options(
+                            cx,
+                            koma_core::input::KomaInput::Web { url, label },
+                            None,
+                            Some(&ev.koma_id),
+                            opts,
+                        );
+                    }
+                }
                 "keepInDrawer" => {
                     if let Some(url) = ev.url {
                         let label = koma_core::input::derive_url_label(&url);
@@ -529,6 +545,33 @@ impl App {
                 "removeKoma" => {
                     let _ = self.close_koma_by_id(cx, &ev.koma_id, false);
                 }
+                "restoreKoma" => self.execute_route(cx, RouteDecision::ReopenClosedKoma),
+                "focusFirstKoma" => {
+                    if let Some(id) = self
+                        .state
+                        .current_sheet()
+                        .komas
+                        .first()
+                        .map(|k| k.id.clone())
+                    {
+                        if self.state.focus_koma_by_id(&id) {
+                            self.sync_after_mutation(cx, true);
+                        }
+                    }
+                }
+                "focusLastKoma" => {
+                    if let Some(id) = self
+                        .state
+                        .current_sheet()
+                        .komas
+                        .last()
+                        .map(|k| k.id.clone())
+                    {
+                        if self.state.focus_koma_by_id(&id) {
+                            self.sync_after_mutation(cx, true);
+                        }
+                    }
+                }
                 "focusNextKoma" => self.execute_route(cx, RouteDecision::FocusRelativeKoma(1)),
                 "focusPreviousKoma" => self.execute_route(cx, RouteDecision::FocusRelativeKoma(-1)),
                 "showOverview" => self.execute_route(cx, RouteDecision::ToggleOverview),
@@ -536,6 +579,35 @@ impl App {
                     self.execute_route(cx, RouteDecision::OpenKomaPrompt)
                 }
                 "editCurrentPage" => self.execute_route(cx, RouteDecision::EditFocusedUrl),
+                "openCurrentPageInNewKoma" => {
+                    let url = self.latest_web_url(&ev.koma_id).unwrap_or_default();
+                    self.open_prompt_with_text(cx, PromptMode::OpenKoma, Some(url));
+                }
+                "pasteURL" | "pasteURLInNewKoma" => {
+                    let home_dir = std::env::var("HOME").ok();
+                    let resolved = platform::read_clipboard_text().and_then(|text| {
+                        koma_core::input::resolve_web_url_with_engine(
+                            &text,
+                            home_dir.as_deref(),
+                            self.config.search_engine,
+                        )
+                    });
+                    match resolved {
+                        Ok((url, label)) if ev.action == "pasteURL" => {
+                            self.state
+                                .update_koma_url(&ev.koma_id, url.clone(), Some(label));
+                            self.web_runtime()
+                                .borrow_mut()
+                                .navigate(cx, &ev.koma_id, &url);
+                            self.sync_after_mutation(cx, false);
+                        }
+                        Ok((url, label)) => {
+                            let _ =
+                                self.create_web_koma_after(cx, url, Some(label), Some(&ev.koma_id));
+                        }
+                        Err(err) => self.show_toast(cx, err),
+                    }
+                }
                 "copyURL" => {
                     if let Some(url) = ev.url {
                         cx.copy_to_clipboard(&url);

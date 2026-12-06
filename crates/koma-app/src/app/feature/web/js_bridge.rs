@@ -22,6 +22,7 @@ pub struct WebNavEvent {
     pub action: String,
     pub url: Option<String>,
     pub title: Option<String>,
+    pub focused: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +52,7 @@ struct WebNavMessage {
     action: String,
     url: Option<String>,
     title: Option<String>,
+    focused: Option<bool>,
 }
 
 pub fn format_markdown_link(title: Option<&str>, url: &str) -> String {
@@ -189,6 +191,7 @@ fn parse_web_nav_event(koma_id: &KomaId, payload: &str) -> Option<WebNavEvent> {
         action: msg.action,
         url: msg.url,
         title: msg.title,
+        focused: msg.focused,
     })
 }
 
@@ -279,6 +282,7 @@ mod tests {
                 action: "openKoma".into(),
                 url: Some("https://example.test/".into()),
                 title: None,
+                focused: None,
             })
         );
         assert!(parse_web_nav_console_line(&koma_id, &token, &nav_forged).is_none());
@@ -317,5 +321,12 @@ mod tests {
             format_markdown_link(Some("   "), "https://example.test/"),
             "[https://example.test/](https://example.test/)"
         );
+
+        let cmd_payload =
+            r#"{"action":"commandOpenKoma","url":"https://example.test/next","focused":true}"#;
+        let cmd_line = format!("__KOMA_WEB_NAV__:{token}:{cmd_payload}");
+        let cmd_ev = parse_web_nav_console_line(&koma_id, &token, &cmd_line).unwrap();
+        assert_eq!(cmd_ev.action, "commandOpenKoma");
+        assert_eq!(cmd_ev.focused, Some(true));
     }
 }

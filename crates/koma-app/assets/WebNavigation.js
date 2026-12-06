@@ -272,10 +272,12 @@
       }
     }
     function onClick(event) {
-      if (!event.isTrusted || event.button !== 0 || event.ctrlKey)
+      if (!event.isTrusted || event.button !== 0)
         return;
-      const opensKoma = event.metaKey && !event.altKey;
-      const keepsInDrawer = event.altKey && !event.metaKey && !event.shiftKey;
+      const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+      const primaryMod = isApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      const opensKoma = primaryMod && !event.altKey;
+      const keepsInDrawer = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
       if (!opensKoma && !keepsInDrawer)
         return;
       const link = event.composedPath().find((target) => target instanceof Element && target.matches("a[href]"));

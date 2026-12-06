@@ -12,6 +12,14 @@ pub fn copy_rgba_to_clipboard(width: usize, height: usize, rgba: Vec<u8>) -> Res
         .map_err(|e| format!("Failed to copy screenshot to clipboard: {e}"))
 }
 
+pub fn read_clipboard_text() -> Result<String, String> {
+    let mut clipboard =
+        arboard::Clipboard::new().map_err(|e| format!("Failed to open clipboard: {e}"))?;
+    clipboard
+        .get_text()
+        .map_err(|e| format!("Failed to read clipboard: {e}"))
+}
+
 #[cfg(not(target_os = "windows"))]
 pub fn open_external_app_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]

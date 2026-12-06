@@ -197,7 +197,16 @@ impl App {
     }
 
     pub(super) fn open_prompt(&mut self, cx: &mut Cx, mode: PromptMode) {
-        let (label_text, initial_text) = match &mode {
+        self.open_prompt_with_text(cx, mode, None);
+    }
+
+    pub(super) fn open_prompt_with_text(
+        &mut self,
+        cx: &mut Cx,
+        mode: PromptMode,
+        initial_override: Option<String>,
+    ) {
+        let (label_text, default_text) = match &mode {
             PromptMode::OpenKoma => ("Palette:", String::new()),
             PromptMode::NewSheet => ("New Sheet:", String::new()),
             PromptMode::NewProfile => ("New Profile:", String::new()),
@@ -229,6 +238,7 @@ impl App {
                 ("Rename Sheet:", current)
             }
         };
+        let initial_text = initial_override.unwrap_or(default_text);
 
         self.width_mode_open = false;
         self.shortcuts_open = false;
