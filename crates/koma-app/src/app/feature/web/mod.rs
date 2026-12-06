@@ -14,6 +14,7 @@ use makepad_widgets::*;
 
 use crate::app::App;
 
+pub(in crate::app) use js_bridge::format_markdown_link;
 use views::WebViewRuntime;
 
 pub(in crate::app) fn latest_web_url_with(rt: &WebViewRuntime, koma: &Koma) -> Option<String> {

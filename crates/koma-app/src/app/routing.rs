@@ -309,6 +309,17 @@ impl App {
             RouteDecision::CopyFocusedKomaScreenshot => {
                 self.capture_focused_koma_screenshot(cx, true)
             }
+            RouteDecision::CopyFocusedKomaId => {
+                if let Some(id) = self.state.focused_koma().map(|k| k.id.clone()) {
+                    cx.copy_to_clipboard(id.as_str());
+                    self.show_toast(cx, "Koma ID copied");
+                }
+            }
+            RouteDecision::CopyCurrentSheetId => {
+                let id = self.state.current_sheet().id.clone();
+                cx.copy_to_clipboard(id.as_str());
+                self.show_toast(cx, "Sheet ID copied");
+            }
             RouteDecision::HistoryBackFocusedWeb => {
                 if let Some(id) = self.focused_web_id() {
                     self.web_runtime().borrow_mut().go_back(cx, &id);

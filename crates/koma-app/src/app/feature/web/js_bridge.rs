@@ -21,6 +21,7 @@ pub struct WebNavEvent {
     pub koma_id: KomaId,
     pub action: String,
     pub url: Option<String>,
+    pub title: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +50,21 @@ struct KomaApiMessage {
 struct WebNavMessage {
     action: String,
     url: Option<String>,
+    title: Option<String>,
+}
+
+pub fn format_markdown_link(title: Option<&str>, url: &str) -> String {
+    let normalized: String = title
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let label = if normalized.is_empty() {
+        url.to_owned()
+    } else {
+        normalized.replace('[', "\\[").replace(']', "\\]")
+    };
+    format!("[{label}]({url})")
 }
 
 fn js_string(s: &str) -> String {
@@ -172,6 +188,7 @@ fn parse_web_nav_event(koma_id: &KomaId, payload: &str) -> Option<WebNavEvent> {
         koma_id: koma_id.clone(),
         action: msg.action,
         url: msg.url,
+        title: msg.title,
     })
 }
 
@@ -261,6 +278,7 @@ mod tests {
                 koma_id: koma_id.clone(),
                 action: "openKoma".into(),
                 url: Some("https://example.test/".into()),
+                title: None,
             })
         );
         assert!(parse_web_nav_console_line(&koma_id, &token, &nav_forged).is_none());
@@ -281,5 +299,23 @@ mod tests {
         assert!(parse_koma_api_console_line(&koma_id, &token, &api_forged).is_none());
         assert!(parse_koma_api_console_line(&koma_id, &token, &api_wrong).is_none());
         assert!(parse_koma_api_console_line(&koma_id, "", &api_forged).is_none());
+    }
+
+    #[test]
+    fn parses_copy_markdown_link_and_formats_label() {
+        let token = generate_bridge_token().unwrap();
+        let koma_id = KomaId::from("koma-1");
+        let payload = r#"{"action":"copyMarkdownLink","title":"Example [Page]\n Title ","url":"https://example.test/"}"#;
+        let line = format!("__KOMA_WEB_NAV__:{token}:{payload}");
+        let ev = parse_web_nav_console_line(&koma_id, &token, &line).unwrap();
+        assert_eq!(ev.action, "copyMarkdownLink");
+        assert_eq!(
+            format_markdown_link(ev.title.as_deref(), ev.url.as_deref().unwrap()),
+            "[Example \\[Page\\] Title](https://example.test/)"
+        );
+        assert_eq!(
+            format_markdown_link(Some("   "), "https://example.test/"),
+            "[https://example.test/](https://example.test/)"
+        );
     }
 }

@@ -479,7 +479,7 @@
       const sections = [
         ["Scrolling", [["j / k", "scroll down / up"], ["d / u", "scroll half page down / up"], ["h / l", "scroll left / right"], ["gg / G", "top / bottom"], ["zH / zL", "left / right edge"]]],
         ["Hints", [["f", "activate a target or select a scrollable area"], ["Escape", "cancel hints or return to document scrolling"], ["F", "open link as a new Koma"], ["a", "keep link in Drawer"]]],
-        ["Komas and Web History", [["gt / gT", "next / previous Koma in the Sheet"], ["g0 / g$", "first / last Koma in the Sheet"], ["g[ / g]", "First / latest history entry"], ["H / L", "back / forward in Web History"], ["r", "reload Current Page"], ["gu / gU", "URL parent / root"], ["ge / gE", "edit URL / open URL in new Koma"], ["o", "open Essentials; press an Essential key"], ["t / T", "Open Koma / Overview"], ["x", "remove Koma"], ["yy / ym / yb", "copy Current Page URL / Markdown link / Koma ID"]]],
+        ["Komas and Web History", [["gt / gT", "next / previous Koma in the Sheet"], ["g0 / g$", "first / last Koma in the Sheet"], ["g[ / g]", "First / latest history entry"], ["H / L", "back / forward in Web History"], ["r", "reload Current Page"], ["gu / gU", "URL parent / root"], ["ge / gE", "edit URL / open URL in new Koma"], ["o", "open Essentials; press an Essential key"], ["t / T", "Open Koma / Overview"], ["x", "remove Koma"], ["yy / ym / yk / ys", "copy Current Page URL / Markdown link / Koma ID / Sheet ID"]]],
         ["Find", [["/", "find in Current Page"], ["n / N", "next / previous match"]]]
       ];
       for (const [sectionTitle, commands] of sections) {
@@ -799,8 +799,11 @@
             url: location.href
           });
           break;
-        case "yb":
+        case "yk":
           postMessage({ action: "copyKomaID" });
+          break;
+        case "ys":
+          postMessage({ action: "copySheetID" });
           break;
         default:
           countPrefix = count === 1 ? "" : String(count);

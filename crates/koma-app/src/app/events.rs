@@ -542,6 +542,32 @@ impl App {
                         self.show_toast(cx, "URL copied");
                     }
                 }
+                "copyMarkdownLink" => {
+                    if let Some(url) = ev.url {
+                        let md = crate::app::feature::web::format_markdown_link(
+                            ev.title.as_deref(),
+                            &url,
+                        );
+                        cx.copy_to_clipboard(&md);
+                        self.show_toast(cx, "Markdown link copied");
+                    }
+                }
+                "copyKomaID" => {
+                    cx.copy_to_clipboard(ev.koma_id.as_str());
+                    self.show_toast(cx, "Koma ID copied");
+                }
+                "copySheetID" => {
+                    let id = self
+                        .state
+                        .sheets()
+                        .iter()
+                        .find(|s| s.komas.iter().any(|k| k.id == ev.koma_id))
+                        .unwrap_or_else(|| self.state.current_sheet())
+                        .id
+                        .clone();
+                    cx.copy_to_clipboard(id.as_str());
+                    self.show_toast(cx, "Sheet ID copied");
+                }
                 _ => {}
             }
         }

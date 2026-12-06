@@ -126,6 +126,8 @@ pub enum RouteDecision {
     ReloadConfig,
     ScreenshotFocusedKoma,
     CopyFocusedKomaScreenshot,
+    CopyFocusedKomaId,
+    CopyCurrentSheetId,
     HistoryBackFocusedWeb,
     HistoryForwardFocusedWeb,
     ToggleDrawer,
@@ -309,6 +311,8 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "reload_config" => RouteDecision::ReloadConfig,
         "screenshot_koma" => RouteDecision::ScreenshotFocusedKoma,
         "copy_koma_screenshot" => RouteDecision::CopyFocusedKomaScreenshot,
+        "copy_koma_id" => RouteDecision::CopyFocusedKomaId,
+        "copy_sheet_id" => RouteDecision::CopyCurrentSheetId,
         "web_back" => RouteDecision::HistoryBackFocusedWeb,
         "web_forward" => RouteDecision::HistoryForwardFocusedWeb,
         "toggle_drawer" => RouteDecision::ToggleDrawer,
@@ -564,6 +568,8 @@ fn action_label(decision: RouteDecision) -> Option<&'static str> {
         RouteDecision::ReloadConfig => "Reload config",
         RouteDecision::ScreenshotFocusedKoma => "Screenshot Koma",
         RouteDecision::CopyFocusedKomaScreenshot => "Copy Koma screenshot",
+        RouteDecision::CopyFocusedKomaId => "Copy Koma ID",
+        RouteDecision::CopyCurrentSheetId => "Copy Sheet ID",
         RouteDecision::HistoryBackFocusedWeb => "Web back",
         RouteDecision::HistoryForwardFocusedWeb => "Web forward",
         RouteDecision::ToggleDrawer => "Toggle Drawer",
@@ -938,6 +944,8 @@ fn default_koma_bindings() -> Vec<DefaultBinding> {
             },
             RouteDecision::CopyFocusedKomaScreenshot,
         ),
+        shown(stroke_plain(Key::Y), RouteDecision::CopyFocusedKomaId),
+        shown(stroke_shift(Key::Y), RouteDecision::CopyCurrentSheetId),
         shown(stroke_shift(Key::I), RouteDecision::OpenDevTools),
         shown(stroke_shift(Key::Slash), RouteDecision::ToggleShortcuts),
         shown(stroke_plain(Key::Escape), RouteDecision::EnterContentInput),
@@ -1606,6 +1614,31 @@ mod tests {
         assert_eq!(
             route_key(InputMode::KomaMode, false, ctrl_s),
             RouteDecision::CopyFocusedKomaScreenshot
+        );
+    }
+
+    #[test]
+    fn koma_mode_routes_copy_koma_and_sheet_id() {
+        let key_y = key(Key::Y);
+        let shift_y = KeyStroke {
+            shift: true,
+            ..key(Key::Y)
+        };
+        assert_eq!(
+            route_key(InputMode::KomaMode, false, key_y),
+            RouteDecision::CopyFocusedKomaId
+        );
+        assert_eq!(
+            route_key(InputMode::KomaMode, false, shift_y),
+            RouteDecision::CopyCurrentSheetId
+        );
+        assert_eq!(
+            parse_action("copy_koma_id"),
+            Ok(Some(RouteDecision::CopyFocusedKomaId))
+        );
+        assert_eq!(
+            parse_action("copy_sheet_id"),
+            Ok(Some(RouteDecision::CopyCurrentSheetId))
         );
     }
 

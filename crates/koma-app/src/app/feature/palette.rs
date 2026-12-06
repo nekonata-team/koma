@@ -69,6 +69,8 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
         "Copy koma screenshot",
         RouteDecision::CopyFocusedKomaScreenshot,
     ),
+    ("Copy koma ID", RouteDecision::CopyFocusedKomaId),
+    ("Copy sheet ID", RouteDecision::CopyCurrentSheetId),
     ("Reload web", RouteDecision::ReloadFocusedWeb),
     ("Web back", RouteDecision::HistoryBackFocusedWeb),
     ("Web forward", RouteDecision::HistoryForwardFocusedWeb),
