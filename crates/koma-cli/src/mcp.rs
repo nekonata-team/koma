@@ -18,7 +18,7 @@ use rmcp::{schemars, tool, tool_handler, tool_router, ServerHandler};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{send_cli_request, web_script, CliEnv};
+use crate::{send_cli_request, web_screenshot, web_script, CliEnv};
 
 #[cfg(all(test, unix))]
 mod tests;
@@ -47,6 +47,12 @@ struct TerminalArgs {
     koma_id: String,
     /// Number of trailing lines to read. Omit to read the visible screen.
     lines: Option<NonZeroUsize>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ScreenshotArgs {
+    /// Koma ID from overview.
+    koma_id: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -143,6 +149,40 @@ impl KomaMcp {
         )
         .await
     }
+
+    #[tool(description = "Capture the viewport of an open Web Koma and return it as a PNG image.")]
+    async fn screenshot_page(
+        &self,
+        Parameters(args): Parameters<ScreenshotArgs>,
+    ) -> CallToolResult {
+        self.screenshot(
+            "screenshot_page",
+            args.koma_id,
+            |target| IpcCommand::Web(WebCommand::ScriptTarget(target)),
+            |payload| match payload {
+                IpcPayload::WebScriptTarget(target) => web_screenshot::capture_png_base64(&target),
+                _ => Err("Expected a Web Koma screenshot target from Koma".into()),
+            },
+        )
+        .await
+    }
+
+    #[tool(description = "Capture an open Terminal Koma and return it as a PNG image.")]
+    async fn screenshot_terminal(
+        &self,
+        Parameters(args): Parameters<ScreenshotArgs>,
+    ) -> CallToolResult {
+        self.screenshot(
+            "screenshot_terminal",
+            args.koma_id,
+            |target| IpcCommand::Terminal(TerminalCommand::ScreenshotPng(target)),
+            |payload| match payload {
+                IpcPayload::TerminalScreenshotPng { base64 } => Ok(base64),
+                _ => Err("Expected a Terminal Koma screenshot from Koma".into()),
+            },
+        )
+        .await
+    }
 }
 
 #[tool_router(router = unsafe_tools)]
@@ -216,7 +256,7 @@ impl KomaMcp {
             Ok(json!({ "result": value }))
         }
         .await;
-        Self::tool_result("run_web_script", result)
+        Self::tool_result("run_web_script", result.map(CallToolResult::structured))
     }
 
     #[tool(
@@ -241,7 +281,10 @@ impl KomaMcp {
             )
             .await
         };
-        Self::tool_result("run_terminal_command", result)
+        Self::tool_result(
+            "run_terminal_command",
+            result.map(CallToolResult::structured),
+        )
     }
 }
 
@@ -265,12 +308,35 @@ impl KomaMcp {
     }
 
     async fn call_ipc(&self, tool: &str, command: IpcCommand) -> CallToolResult {
-        Self::tool_result(tool, self.request(command, format_payload).await)
+        let result = self.request(command, format_payload).await;
+        Self::tool_result(tool, result.map(CallToolResult::structured))
     }
 
-    fn tool_result(tool: &str, result: Result<Value, String>) -> CallToolResult {
+    async fn screenshot(
+        &self,
+        tool: &str,
+        koma_id: String,
+        command: impl FnOnce(KomaTarget) -> IpcCommand,
+        capture: impl FnOnce(IpcPayload) -> Result<String, String> + Send + 'static,
+    ) -> CallToolResult {
+        let result = if koma_id.trim().is_empty() {
+            Err("koma_id must not be empty".into())
+        } else {
+            self.request(
+                command(KomaTarget {
+                    koma_id: Some(koma_id),
+                }),
+                capture,
+            )
+            .await
+            .map(|data| CallToolResult::success(vec![ContentBlock::image(data, "image/png")]))
+        };
+        Self::tool_result(tool, result)
+    }
+
+    fn tool_result(tool: &str, result: Result<CallToolResult, String>) -> CallToolResult {
         let error = match result {
-            Ok(value) => return CallToolResult::structured(value),
+            Ok(value) => return value,
             Err(error) => error,
         };
         eprintln!("{} MCP tool '{tool}' failed: {error}", utc_timestamp());

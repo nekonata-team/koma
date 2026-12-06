@@ -78,7 +78,14 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     names.sort_unstable();
     assert_eq!(
         names,
-        ["overview", "read_page", "read_terminal", "snapshot_page"]
+        [
+            "overview",
+            "read_page",
+            "read_terminal",
+            "screenshot_page",
+            "screenshot_terminal",
+            "snapshot_page"
+        ]
     );
 
     let mut missing_version = post("tools/list", None, Value::Null);
@@ -293,7 +300,7 @@ async fn unsafe_tools_are_only_available_when_enabled() {
     let enabled = router(None, None, true);
     let tools = result(&enabled, post("tools/list", None, Value::Null)).await;
     let names = tools["tools"].as_array().unwrap();
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 11);
     for name in [
         "run_web_script",
         "run_terminal_command",
@@ -328,6 +335,48 @@ async fn unsafe_tools_are_only_available_when_enabled() {
         assert_eq!(response["isError"], true);
         assert_eq!(response["content"][0]["text"], error);
     }
+}
+
+#[tokio::test]
+async fn screenshot_terminal_returns_png_image() {
+    let socket = std::env::temp_dir().join(format!("koma-mcp-shot-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&socket).unwrap();
+    let _socket_cleanup = SocketCleanup(socket.clone());
+    let app = router(Some(socket.to_string_lossy().into_owned()), None, false);
+    let worker = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut request = String::new();
+        BufReader::new(&stream).read_line(&mut request).unwrap();
+        assert_eq!(
+            IpcRequest::deserialize_json(&request).unwrap(),
+            IpcRequest::new(IpcCommand::Terminal(TerminalCommand::ScreenshotPng(
+                KomaTarget {
+                    koma_id: Some("koma-2".into()),
+                }
+            )))
+        );
+        let response = IpcResponse::Ok(IpcPayload::TerminalScreenshotPng {
+            base64: "iVBORw0KGgo=".into(),
+        });
+        writeln!(stream, "{}", response.serialize_json()).unwrap();
+    });
+    let response = result(
+        &app,
+        post(
+            "tools/call",
+            Some("screenshot_terminal"),
+            json!({"koma_id": "koma-2"}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        response["content"],
+        json!([{"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"}])
+    );
+    worker.join().unwrap();
 }
 
 #[tokio::test]

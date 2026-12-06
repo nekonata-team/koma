@@ -783,6 +783,7 @@ name = "koma-app"
 version = "0.5.0"
 dependencies = [
  "arboard",
+ "base64",
  "getrandom",
  "koma-core",
  "koma-ipc",

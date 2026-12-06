@@ -231,6 +231,7 @@ pub enum TerminalCommand {
     New(TerminalNewArgs),
     Text(TerminalTextArgs),
     Screenshot(TerminalScreenshotArgs),
+    ScreenshotPng(KomaTarget),
     Send(KomaTextArgs),
     Run(KomaTextArgs),
     Press(KomaTextArgs),
@@ -453,6 +454,9 @@ pub enum IpcPayload {
         koma_id: String,
         path: String,
     },
+    TerminalScreenshotPng {
+        base64: String,
+    },
     DrawerList {
         items: Vec<DrawerItemSummary>,
     },
@@ -660,6 +664,9 @@ mod tests {
                 koma_id: Some("t-1".into()),
                 path: Some("/tmp/term.png".into()),
             })),
+            IpcCommand::Terminal(TerminalCommand::ScreenshotPng(KomaTarget {
+                koma_id: Some("t-1".into()),
+            })),
             IpcCommand::Terminal(TerminalCommand::Send(KomaTextArgs {
                 koma_id: None,
                 text: "echo hi".into(),
@@ -777,6 +784,7 @@ mod tests {
                     TerminalCommand::New(_)
                     | TerminalCommand::Text(_)
                     | TerminalCommand::Screenshot(_)
+                    | TerminalCommand::ScreenshotPng(_)
                     | TerminalCommand::Send(_)
                     | TerminalCommand::Run(_)
                     | TerminalCommand::Press(_)
@@ -953,6 +961,9 @@ mod tests {
                 koma_id: "t-1".into(),
                 path: "/tmp/term.png".into(),
             },
+            IpcPayload::TerminalScreenshotPng {
+                base64: "iVBORw0KGgo=".into(),
+            },
             IpcPayload::DrawerList {
                 items: vec![
                     DrawerItemSummary {
@@ -1044,6 +1055,7 @@ mod tests {
                 | IpcPayload::WebRead(_)
                 | IpcPayload::Text { .. }
                 | IpcPayload::TerminalScreenshot { .. }
+                | IpcPayload::TerminalScreenshotPng { .. }
                 | IpcPayload::DrawerList { .. }
                 | IpcPayload::NotificationSent { .. }
                 | IpcPayload::NotificationList { .. }

@@ -27,6 +27,7 @@ name = "bench_startup"
 required-features = ["bench"]
 
 [dependencies]
+base64 = "0.23"
 koma-core = { path = "../koma-core" }
 koma-ipc = { path = "../koma-ipc" }
 koma-terminal = { path = "../koma-terminal" }

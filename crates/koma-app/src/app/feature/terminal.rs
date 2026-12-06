@@ -81,7 +81,7 @@ impl App {
         caller: Option<&KomaId>,
     ) -> Result<IpcPayload, String> {
         match cmd {
-            TerminalCommand::Screenshot(_) => unreachable!(),
+            TerminalCommand::Screenshot(_) | TerminalCommand::ScreenshotPng(_) => unreachable!(),
             TerminalCommand::New(TerminalNewArgs {
                 cwd,
                 run,

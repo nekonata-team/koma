@@ -11,6 +11,7 @@ use makepad_widgets::*;
 
 use crate::runtime::ipc_server::PendingIpc;
 
+use super::feature::screenshot::TerminalScreenshotOutput;
 use super::feature::web::latest_web_url_with;
 use super::feature::{profile, web::views::is_local_html_url};
 use super::App;
@@ -85,12 +86,27 @@ impl App {
         caller: Option<&KomaId>,
         reply: IpcReply,
     ) {
-        if let TerminalCommand::Screenshot(TerminalScreenshotArgs { koma_id, path }) = cmd {
-            self.dispatch_terminal_screenshot(cx, koma_id, path, caller, reply);
-            return;
+        match cmd {
+            TerminalCommand::Screenshot(TerminalScreenshotArgs { koma_id, path }) => {
+                self.dispatch_terminal_screenshot(
+                    cx,
+                    koma_id,
+                    TerminalScreenshotOutput::File(path),
+                    caller,
+                    reply,
+                );
+            }
+            TerminalCommand::ScreenshotPng(target) => {
+                self.dispatch_terminal_screenshot(
+                    cx,
+                    target.koma_id,
+                    TerminalScreenshotOutput::Inline,
+                    caller,
+                    reply,
+                );
+            }
+            cmd => send_result(reply, self.dispatch_terminal_sync(cx, cmd, caller)),
         }
-        let result = self.dispatch_terminal_sync(cx, cmd, caller);
-        send_result(reply, result);
     }
 
     fn dispatch_workspace(&mut self, cx: &mut Cx, cmd: WorkspaceCommand, reply: IpcReply) {

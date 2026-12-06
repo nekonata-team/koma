@@ -36,7 +36,7 @@ pub(super) fn capture(
             std::env::temp_dir().join(format!("koma-{}-{ms}.png", target.koma_id))
         }
     };
-    let png = capture_png_over_cdp(target.port, &target.target_id)?;
+    let png = decode_base64(&capture_png_base64(target)?)?;
     write_screenshot_file(&dest, &png)?;
     Ok(dest)
 }
@@ -50,8 +50,11 @@ fn write_screenshot_file(dest: &Path, png: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("Failed to write screenshot to {}: {e}", dest.display()))
 }
 
-fn capture_png_over_cdp(port: u16, target_id: &str) -> Result<Vec<u8>, String> {
-    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String, String> {
+    let WebScriptTargetData {
+        port, target_id, ..
+    } = target;
+    let addr: SocketAddr = ([127, 0, 0, 1], *port).into();
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT)
         .map_err(|e| format!("Cannot connect to CDP on 127.0.0.1:{port}: {e}"))?;
     let _ = stream.set_read_timeout(Some(TIMEOUT));
@@ -100,7 +103,7 @@ fn capture_png_over_cdp(port: u16, target_id: &str) -> Result<Vec<u8>, String> {
                     .and_then(|r| r.key("data"))
                     .and_then(|d| d.string())
                     .ok_or_else(|| "CDP response missing screenshot data".to_string())?;
-                return decode_base64(b64);
+                return Ok(b64.to_owned());
             }
             _ => {}
         }
@@ -313,7 +316,13 @@ mod tests {
             sock.write_all(&resp).unwrap();
         });
 
-        let bytes = capture_png_over_cdp(port, "target-1").unwrap();
+        let data = capture_png_base64(&WebScriptTargetData {
+            koma_id: "k-1".into(),
+            port,
+            target_id: "target-1".into(),
+        })
+        .unwrap();
+        let bytes = decode_base64(&data).unwrap();
         server.join().unwrap();
         assert_eq!(bytes, b"\x89PNG\r\n");
     }

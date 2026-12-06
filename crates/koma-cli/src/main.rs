@@ -215,6 +215,9 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
         IpcPayload::WebRead(data) => println!("{}", data.markdown.unwrap_or_default()),
         IpcPayload::Text { text, .. } => println!("{text}"),
         IpcPayload::TerminalScreenshot { path, .. } => println!("{path}"),
+        IpcPayload::TerminalScreenshotPng { .. } => {
+            return Err("Unexpected inline terminal screenshot".into())
+        }
         IpcPayload::DrawerList { items } => {
             for item in items {
                 let (kind, detail) = match item.content {

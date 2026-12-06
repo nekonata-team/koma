@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::STANDARD, Engine};
 use koma_core::model::KomaId;
 use koma_ipc::protocol::IpcPayload;
 use makepad_widgets::*;
@@ -21,6 +22,11 @@ pub(in crate::app) struct ScreenshotReadyForSave {
 
 #[derive(Debug)]
 pub(in crate::app) struct ScreenshotToast(pub(in crate::app) String);
+
+pub(in crate::app) enum TerminalScreenshotOutput {
+    File(Option<String>),
+    Inline,
+}
 
 impl App {
     pub(in crate::app) fn capture_focused_koma_screenshot(
@@ -108,7 +114,7 @@ impl App {
         &mut self,
         cx: &mut Cx,
         koma_id: Option<String>,
-        path: Option<String>,
+        output: TerminalScreenshotOutput,
         caller: Option<&KomaId>,
         reply: IpcReply,
     ) {
@@ -119,14 +125,15 @@ impl App {
             Ok(koma) => koma.id.clone(),
             Err(err) => return send_result(reply, Err(err)),
         };
-        let dest = match path {
-            Some(p) => PathBuf::from(p),
-            None => {
+        let dest = match output {
+            TerminalScreenshotOutput::Inline => None,
+            TerminalScreenshotOutput::File(Some(path)) => Some(PathBuf::from(path)),
+            TerminalScreenshotOutput::File(None) => {
                 let ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_millis())
                     .unwrap_or(0);
-                std::env::temp_dir().join(format!("koma-{koma_id}-{ms}.png"))
+                Some(std::env::temp_dir().join(format!("koma-{koma_id}-{ms}.png")))
             }
         };
         let koma_id_str = koma_id.clone().into_string();
@@ -142,11 +149,18 @@ impl App {
                     };
                     std::thread::spawn(move || {
                         let res = result.and_then(|(w, h, rgba)| {
-                            write_png_file(&dest, w, h, &rgba)?;
-                            Ok(IpcPayload::TerminalScreenshot {
-                                koma_id: koma_id_str,
-                                path: dest.to_string_lossy().into_owned(),
-                            })
+                            let png = encode_png_rgba(w, h, &rgba)?;
+                            if let Some(dest) = dest {
+                                write_png_file(&dest, &png)?;
+                                Ok(IpcPayload::TerminalScreenshot {
+                                    koma_id: koma_id_str,
+                                    path: dest.to_string_lossy().into_owned(),
+                                })
+                            } else {
+                                Ok(IpcPayload::TerminalScreenshotPng {
+                                    base64: STANDARD.encode(png),
+                                })
+                            }
                         });
                         send_result(reply, res);
                     });
@@ -208,12 +222,11 @@ fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, Stri
     Ok(png)
 }
 
-fn write_png_file(dest: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+fn write_png_file(dest: &Path, png: &[u8]) -> Result<(), String> {
     if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
     }
-    let png = encode_png_rgba(width, height, rgba)?;
-    std::fs::write(dest, &png)
+    std::fs::write(dest, png)
         .map_err(|e| format!("Failed to write screenshot to {}: {e}", dest.display()))
 }
