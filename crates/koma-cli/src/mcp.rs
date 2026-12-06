@@ -2,9 +2,9 @@ use std::path::Path;
 use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
-    IpcCommand, IpcPayload, KomaPlacement, KomaSummaryContent, KomaTarget, KomaTextArgs,
-    SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs, WebCommand, WebNewArgs,
-    WebReadArgs, WebSnapshotArgs,
+    IpcCommand, IpcPayload, KomaCommand, KomaPlacement, KomaSummaryContent, KomaTarget,
+    KomaTextArgs, SheetCloseArgs, SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs,
+    WebCommand, WebNewArgs, WebReadArgs, WebSnapshotArgs,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -50,9 +50,15 @@ struct TerminalArgs {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
-struct ScreenshotArgs {
+struct KomaIdArgs {
     /// Koma ID from overview.
     koma_id: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct SheetIdArgs {
+    /// Sheet ID from overview or create_sheet.
+    sheet_id: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -151,10 +157,7 @@ impl KomaMcp {
     }
 
     #[tool(description = "Capture the viewport of an open Web Koma and return it as a PNG image.")]
-    async fn screenshot_page(
-        &self,
-        Parameters(args): Parameters<ScreenshotArgs>,
-    ) -> CallToolResult {
+    async fn screenshot_page(&self, Parameters(args): Parameters<KomaIdArgs>) -> CallToolResult {
         self.screenshot(
             "screenshot_page",
             args.koma_id,
@@ -170,7 +173,7 @@ impl KomaMcp {
     #[tool(description = "Capture an open Terminal Koma and return it as a PNG image.")]
     async fn screenshot_terminal(
         &self,
-        Parameters(args): Parameters<ScreenshotArgs>,
+        Parameters(args): Parameters<KomaIdArgs>,
     ) -> CallToolResult {
         self.screenshot(
             "screenshot_terminal",
@@ -227,6 +230,37 @@ impl KomaMcp {
                 label: args.label,
                 focus: false,
             }),
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Close the Koma with the given koma_id. Closing a terminal can interrupt its running process."
+    )]
+    async fn close_koma(&self, Parameters(args): Parameters<KomaIdArgs>) -> CallToolResult {
+        if args.koma_id.trim().is_empty() {
+            return Self::tool_result("close_koma", Err("koma_id must not be empty".into()));
+        }
+        self.call_ipc(
+            "close_koma",
+            IpcCommand::Koma(KomaCommand::Close {
+                koma_id: args.koma_id,
+            }),
+        )
+        .await
+    }
+
+    #[tool(description = "Close the Sheet with the given sheet_id. The Sheet must be empty.")]
+    async fn close_sheet(&self, Parameters(args): Parameters<SheetIdArgs>) -> CallToolResult {
+        if args.sheet_id.trim().is_empty() {
+            return Self::tool_result("close_sheet", Err("sheet_id must not be empty".into()));
+        }
+        self.call_ipc(
+            "close_sheet",
+            IpcCommand::Sheet(SheetCommand::Close(SheetCloseArgs {
+                sheet_id: Some(args.sheet_id),
+                force: false,
+            })),
         )
         .await
     }
@@ -358,6 +392,7 @@ impl ServerHandler for KomaMcp {
 
 fn format_payload(payload: IpcPayload) -> Result<Value, String> {
     match payload {
+        IpcPayload::Ack => Ok(json!({"ok": true})),
         IpcPayload::Overview { sheets } => {
             let sheets = sheets
                 .into_iter()

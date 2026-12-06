@@ -300,13 +300,15 @@ async fn unsafe_tools_are_only_available_when_enabled() {
     let enabled = router(None, None, true);
     let tools = result(&enabled, post("tools/list", None, Value::Null)).await;
     let names = tools["tools"].as_array().unwrap();
-    assert_eq!(names.len(), 11);
+    assert_eq!(names.len(), 13);
     for name in [
         "run_web_script",
         "run_terminal_command",
         "create_terminal",
         "open_page",
         "create_sheet",
+        "close_koma",
+        "close_sheet",
     ] {
         assert!(names.iter().any(|tool| tool["name"] == name));
         let response = disabled
@@ -329,6 +331,16 @@ async fn unsafe_tools_are_only_available_when_enabled() {
             "run_terminal_command",
             json!({"koma_id": "", "command": ""}),
             "koma_id and command must not be empty",
+        ),
+        (
+            "close_koma",
+            json!({"koma_id": " "}),
+            "koma_id must not be empty",
+        ),
+        (
+            "close_sheet",
+            json!({"sheet_id": " "}),
+            "sheet_id must not be empty",
         ),
     ] {
         let response = result(&enabled, post("tools/call", Some(name), args)).await;
@@ -380,7 +392,7 @@ async fn screenshot_terminal_returns_png_image() {
 }
 
 #[tokio::test]
-async fn create_tools_forward_arguments_and_return_ids() {
+async fn create_and_close_tools_forward_arguments() {
     use koma_ipc::protocol::WebKomaData;
 
     let socket = std::env::temp_dir().join(format!("koma-mcp-create-{}.sock", std::process::id()));
@@ -420,6 +432,29 @@ async fn create_tools_forward_arguments_and_return_ids() {
                     url: Some("https://example.test/loaded".into()),
                 }),
             ),
+            (
+                IpcCommand::Koma(KomaCommand::Close {
+                    koma_id: "koma-2".into(),
+                }),
+                IpcPayload::KomaId {
+                    koma_id: "koma-2".into(),
+                },
+            ),
+            (
+                IpcCommand::Koma(KomaCommand::Close {
+                    koma_id: "koma-3".into(),
+                }),
+                IpcPayload::KomaId {
+                    koma_id: "koma-3".into(),
+                },
+            ),
+            (
+                IpcCommand::Sheet(SheetCommand::Close(SheetCloseArgs {
+                    sheet_id: Some("sheet-2".into()),
+                    force: false,
+                })),
+                IpcPayload::Ack,
+            ),
         ];
         for (command, payload) in expected {
             let (mut stream, _) = listener.accept().unwrap();
@@ -451,6 +486,21 @@ async fn create_tools_forward_arguments_and_return_ids() {
             "open_page",
             json!({"url": "https://example.test", "sheet_id": "sheet-2"}),
             json!({"koma_id": "koma-3", "url": "https://example.test/loaded"}),
+        ),
+        (
+            "close_koma",
+            json!({"koma_id": "koma-2"}),
+            json!({"koma_id": "koma-2"}),
+        ),
+        (
+            "close_koma",
+            json!({"koma_id": "koma-3"}),
+            json!({"koma_id": "koma-3"}),
+        ),
+        (
+            "close_sheet",
+            json!({"sheet_id": "sheet-2"}),
+            json!({"ok": true}),
         ),
     ] {
         let response = result(&app, post("tools/call", Some(tool), args)).await;
