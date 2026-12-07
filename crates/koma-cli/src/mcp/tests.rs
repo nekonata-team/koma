@@ -7,6 +7,7 @@ use axum::http::{HeaderValue, Request, StatusCode};
 use axum::response::Response;
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
 use makepad_micro_serde::{DeJson, SerJson};
+use serde_json::json;
 use tower::ServiceExt;
 
 use super::*;
@@ -321,32 +322,109 @@ async fn unsafe_tools_are_only_available_when_enabled() {
         assert_eq!(message["error"]["message"], "tool not found", "{message}");
     }
 
-    for (name, args, error) in [
-        (
-            "run_web_script",
-            json!({"koma_id": "", "script": ""}),
-            "koma_id and script must not be empty",
-        ),
+    for (name, args) in [
+        ("run_web_script", json!({"koma_id": "", "script": ""})),
         (
             "run_terminal_command",
             json!({"koma_id": "", "command": ""}),
-            "koma_id and command must not be empty",
         ),
-        (
-            "close_koma",
-            json!({"koma_id": " "}),
-            "koma_id must not be empty",
-        ),
-        (
-            "close_sheet",
-            json!({"sheet_id": " "}),
-            "sheet_id must not be empty",
-        ),
+        ("close_koma", json!({"koma_id": " "})),
+        ("close_sheet", json!({"sheet_id": " "})),
+        ("read_page", json!({"koma_id": " "})),
+        ("read_page", json!({"koma_id": "koma-1", "within": " "})),
+        ("open_page", json!({"url": ""})),
+        ("create_sheet", json!({"label": "   "})),
     ] {
         let response = result(&enabled, post("tools/call", Some(name), args)).await;
-        assert_eq!(response["isError"], true);
-        assert_eq!(response["content"][0]["text"], error);
+        assert_eq!(response["isError"], true, "{name}");
+        assert!(
+            response["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("must not be empty"),
+            "{name}: {response}"
+        );
     }
+
+    let unknown = result(
+        &enabled,
+        post(
+            "tools/call",
+            Some("read_page"),
+            json!({"koma_id": "koma-1", "selector": "main"}),
+        ),
+    )
+    .await;
+    assert_eq!(unknown["isError"], true);
+    assert!(
+        unknown["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("unknown field"),
+        "{unknown}"
+    );
+}
+
+#[tokio::test]
+async fn tool_schemas_and_annotations_are_published() {
+    let app = router(None, None, true);
+    let tools = result(&app, post("tools/list", None, Value::Null)).await;
+    let tools = tools["tools"].as_array().unwrap();
+    let find = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap();
+
+    for name in [
+        "overview",
+        "read_page",
+        "snapshot_page",
+        "read_terminal",
+        "screenshot_page",
+        "screenshot_terminal",
+    ] {
+        assert_eq!(
+            find(name)["annotations"]["readOnlyHint"],
+            json!(true),
+            "{name}"
+        );
+    }
+    for name in [
+        "close_koma",
+        "close_sheet",
+        "run_web_script",
+        "run_terminal_command",
+    ] {
+        assert_eq!(
+            find(name)["annotations"]["destructiveHint"],
+            json!(true),
+            "{name}"
+        );
+    }
+    for name in [
+        "overview",
+        "read_page",
+        "snapshot_page",
+        "read_terminal",
+        "create_terminal",
+        "open_page",
+        "create_sheet",
+        "close_koma",
+        "close_sheet",
+        "run_web_script",
+        "run_terminal_command",
+    ] {
+        assert!(
+            find(name).get("outputSchema").is_some(),
+            "{name} missing outputSchema"
+        );
+    }
+    let read_page = find("read_page");
+    assert_eq!(
+        read_page["inputSchema"]["additionalProperties"],
+        json!(false)
+    );
+    assert_eq!(
+        read_page["inputSchema"]["properties"]["koma_id"]["minLength"],
+        json!(1)
+    );
 }
 
 #[tokio::test]

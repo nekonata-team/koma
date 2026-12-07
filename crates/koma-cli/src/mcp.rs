@@ -8,96 +8,228 @@ use koma_ipc::protocol::{
     WebCommand, WebNewArgs, WebReadArgs, WebSnapshotArgs,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::handler::server::wrapper::Parameters;
+use rmcp::handler::server::tool::IntoCallToolResult;
+use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{
-    CallToolResult, ContentBlock, Implementation, ProtocolVersion, ServerCapabilities, ServerConfig,
+    CallToolResponse, CallToolResult, ContentBlock, Implementation, ProtocolVersion,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
 };
 use rmcp::{schemars, tool, tool_handler, tool_router, ServerHandler};
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{send_cli_request, web_screenshot, web_script, CliEnv};
 
 #[cfg(all(test, unix))]
 mod tests;
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct PageArgs {
-    /// Web Koma ID from overview.
-    koma_id: String,
-    /// CSS selector or @eN ref to limit the read scope.
-    within: Option<String>,
+struct NonBlankString(String);
+
+impl NonBlankString {
+    fn into_inner(self) -> String {
+        self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for NonBlankString {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        if value.trim().is_empty() {
+            return Err(serde::de::Error::custom("must not be empty"));
+        }
+        Ok(Self(value))
+    }
+}
+
+impl schemars::JsonSchema for NonBlankString {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("NonBlankString")
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "minLength": 1
+        })
+    }
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PageArgs {
+    /// Web Koma ID from overview.
+    koma_id: NonBlankString,
+    /// CSS selector or @eN ref to limit the read scope.
+    within: Option<NonBlankString>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SnapshotArgs {
     /// Web Koma ID from overview.
-    koma_id: String,
+    koma_id: NonBlankString,
     /// CSS selector or @eN ref to limit the snapshot scope.
-    within: Option<String>,
+    within: Option<NonBlankString>,
     /// Include non-interactive visible semantic elements.
     full: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct TerminalArgs {
     /// Terminal Koma ID from overview.
-    koma_id: String,
+    koma_id: NonBlankString,
     /// Number of trailing lines to read. Omit to read the visible screen.
     lines: Option<NonZeroUsize>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct KomaIdArgs {
     /// Koma ID from overview.
-    koma_id: String,
+    koma_id: NonBlankString,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SheetIdArgs {
     /// Sheet ID from overview or create_sheet.
+    sheet_id: NonBlankString,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct WebScriptArgs {
+    /// Web Koma ID from overview.
+    koma_id: NonBlankString,
+    /// Node.js module source with a default function receiving { page, snapshot }.
+    script: NonBlankString,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TerminalRunArgs {
+    /// Terminal Koma ID from overview.
+    koma_id: NonBlankString,
+    /// Command to send to the Terminal Koma.
+    command: NonBlankString,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateTerminalArgs {
+    /// Working directory on the Koma host. Omit to use Koma's default.
+    cwd: Option<NonBlankString>,
+    /// Append to this Sheet. Omit to use the active Sheet.
+    sheet_id: Option<NonBlankString>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateWebArgs {
+    /// URL to open on the Koma host.
+    url: NonBlankString,
+    /// Append to this Sheet. Omit to use the active Sheet.
+    sheet_id: Option<NonBlankString>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateSheetArgs {
+    /// Display name for the new Sheet.
+    label: NonBlankString,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct OkOutput {
+    ok: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct OverviewOutput {
+    sheets: Vec<SheetSummaryOutput>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct SheetSummaryOutput {
+    id: String,
+    label: String,
+    is_active: bool,
+    komas: Vec<KomaSummaryOutput>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct KomaSummaryOutput {
+    id: String,
+    label: String,
+    is_focused: bool,
+    kind: &'static str,
+    url: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct WebReadOutput {
+    koma_id: String,
+    title: Option<String>,
+    url: Option<String>,
+    markdown: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct WebSnapshotOutput {
+    koma_id: String,
+    snapshot: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct TerminalTextOutput {
+    koma_id: String,
+    text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct SheetIdOutput {
     sheet_id: String,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct WebScriptArgs {
-    /// Web Koma ID from overview.
+#[derive(Serialize, schemars::JsonSchema)]
+struct KomaIdOutput {
     koma_id: String,
-    /// Node.js module source with a default function receiving { page, snapshot }.
-    script: String,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct TerminalRunArgs {
-    /// Terminal Koma ID from overview.
+#[derive(Serialize, schemars::JsonSchema)]
+struct WebKomaOutput {
     koma_id: String,
-    /// Command to send to the Terminal Koma.
-    command: String,
+    url: Option<String>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct CreateTerminalArgs {
-    /// Working directory on the Koma host. Omit to use Koma's default.
-    cwd: Option<String>,
-    /// Append to this Sheet. Omit to use the active Sheet.
-    sheet_id: Option<String>,
+#[derive(Serialize, schemars::JsonSchema)]
+struct WebScriptOutput {
+    result: Value,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct CreateWebArgs {
-    /// URL to open on the Koma host.
-    url: String,
-    /// Append to this Sheet. Omit to use the active Sheet.
-    sheet_id: Option<String>,
+struct ToolError {
+    tool: &'static str,
+    message: String,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct CreateSheetArgs {
-    /// Display name for the new Sheet.
-    label: String,
+impl IntoCallToolResult for ToolError {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, rmcp::ErrorData> {
+        eprintln!(
+            "{} MCP tool '{}' failed: {}",
+            utc_timestamp(),
+            self.tool,
+            self.message
+        );
+        Ok(CallToolResult::error(vec![ContentBlock::text(self.message)]).into())
+    }
 }
 
 #[derive(Clone)]
@@ -114,59 +246,158 @@ struct KomaMcpState {
 #[tool_router]
 impl KomaMcp {
     #[tool(
-        description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet."
+        description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
-    async fn overview(&self) -> CallToolResult {
-        self.call_ipc("overview", IpcCommand::Sheet(SheetCommand::Overview))
-            .await
+    async fn overview(&self) -> Result<Json<OverviewOutput>, ToolError> {
+        self.request_json(
+            "overview",
+            IpcCommand::Sheet(SheetCommand::Overview),
+            |payload| match payload {
+                IpcPayload::Overview { sheets } => Ok(OverviewOutput {
+                    sheets: sheets
+                        .into_iter()
+                        .map(|sheet| SheetSummaryOutput {
+                            id: sheet.id,
+                            label: sheet.label,
+                            is_active: sheet.is_active,
+                            komas: sheet
+                                .komas
+                                .into_iter()
+                                .map(|koma| {
+                                    let (kind, url) = match koma.content {
+                                        KomaSummaryContent::Terminal => ("terminal", None),
+                                        KomaSummaryContent::Web { url } => ("web", Some(url)),
+                                    };
+                                    KomaSummaryOutput {
+                                        id: koma.id,
+                                        label: koma.label,
+                                        is_focused: koma.is_focused,
+                                        kind,
+                                        url,
+                                    }
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
+        )
+        .await
     }
 
     #[tool(
-        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref."
+        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
-    async fn read_page(&self, Parameters(args): Parameters<PageArgs>) -> CallToolResult {
-        self.call_ipc(
+    async fn read_page(
+        &self,
+        Parameters(args): Parameters<PageArgs>,
+    ) -> Result<Json<WebReadOutput>, ToolError> {
+        self.request_json(
             "read_page",
             IpcCommand::Web(WebCommand::Read(WebReadArgs {
-                koma_id: Some(args.koma_id),
-                within: args.within,
+                koma_id: Some(args.koma_id.into_inner()),
+                within: args.within.map(NonBlankString::into_inner),
             })),
+            |payload| match payload {
+                IpcPayload::WebRead(page) => Ok(WebReadOutput {
+                    koma_id: page.koma_id,
+                    title: page.title,
+                    url: page.url,
+                    markdown: page.markdown,
+                }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
     #[tool(
-        description = "Capture a structured snapshot (headings, links, buttons, inputs with @eN refs) of an open Web Koma."
+        description = "Capture a structured snapshot (headings, links, buttons, inputs with @eN refs) of an open Web Koma.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
-    async fn snapshot_page(&self, Parameters(args): Parameters<SnapshotArgs>) -> CallToolResult {
-        self.call_ipc(
+    async fn snapshot_page(
+        &self,
+        Parameters(args): Parameters<SnapshotArgs>,
+    ) -> Result<Json<WebSnapshotOutput>, ToolError> {
+        self.request_json(
             "snapshot_page",
             IpcCommand::Web(WebCommand::Snapshot(WebSnapshotArgs {
-                koma_id: Some(args.koma_id),
-                within: args.within,
+                koma_id: Some(args.koma_id.into_inner()),
+                within: args.within.map(NonBlankString::into_inner),
                 full: args.full.unwrap_or(false),
             })),
+            |payload| match payload {
+                IpcPayload::WebSnapshot(page) => Ok(WebSnapshotOutput {
+                    koma_id: page.koma_id,
+                    snapshot: page.snapshot,
+                }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
-    #[tool(description = "Read screen text or trailing lines from an open Terminal Koma.")]
-    async fn read_terminal(&self, Parameters(args): Parameters<TerminalArgs>) -> CallToolResult {
-        self.call_ipc(
+    #[tool(
+        description = "Read screen text or trailing lines from an open Terminal Koma.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn read_terminal(
+        &self,
+        Parameters(args): Parameters<TerminalArgs>,
+    ) -> Result<Json<TerminalTextOutput>, ToolError> {
+        self.request_json(
             "read_terminal",
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
-                koma_id: Some(args.koma_id),
+                koma_id: Some(args.koma_id.into_inner()),
                 lines: args.lines.map(NonZeroUsize::get),
             })),
+            |payload| match payload {
+                IpcPayload::Text { koma_id, text } => Ok(TerminalTextOutput { koma_id, text }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
-    #[tool(description = "Capture the viewport of an open Web Koma and return it as a PNG image.")]
-    async fn screenshot_page(&self, Parameters(args): Parameters<KomaIdArgs>) -> CallToolResult {
+    #[tool(
+        description = "Capture the viewport of an open Web Koma and return it as a PNG image.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn screenshot_page(
+        &self,
+        Parameters(args): Parameters<KomaIdArgs>,
+    ) -> Result<CallToolResult, ToolError> {
         self.screenshot(
             "screenshot_page",
-            args.koma_id,
+            args.koma_id.into_inner(),
             |target| IpcCommand::Web(WebCommand::ScriptTarget(target)),
             |payload| match payload {
                 IpcPayload::WebScriptTarget(target) => web_screenshot::capture_png_base64(&target),
@@ -176,14 +407,22 @@ impl KomaMcp {
         .await
     }
 
-    #[tool(description = "Capture an open Terminal Koma and return it as a PNG image.")]
+    #[tool(
+        description = "Capture an open Terminal Koma and return it as a PNG image.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn screenshot_terminal(
         &self,
         Parameters(args): Parameters<KomaIdArgs>,
-    ) -> CallToolResult {
+    ) -> Result<CallToolResult, ToolError> {
         self.screenshot(
             "screenshot_terminal",
-            args.koma_id,
+            args.koma_id.into_inner(),
             |target| IpcCommand::Terminal(TerminalCommand::ScreenshotPng(target)),
             |payload| match payload {
                 IpcPayload::TerminalScreenshotPng { base64 } => Ok(base64),
@@ -196,135 +435,213 @@ impl KomaMcp {
 
 #[tool_router(router = unsafe_tools)]
 impl KomaMcp {
-    #[tool(description = "Create a Terminal Koma and return its koma_id.")]
+    #[tool(
+        description = "Create a Terminal Koma and return its koma_id.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn create_terminal(
         &self,
         Parameters(args): Parameters<CreateTerminalArgs>,
-    ) -> CallToolResult {
-        self.call_ipc(
+    ) -> Result<Json<KomaIdOutput>, ToolError> {
+        self.request_json(
             "create_terminal",
             IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                cwd: args.cwd,
-                placement: args.sheet_id.map(KomaPlacement::EndOf),
+                cwd: args.cwd.map(NonBlankString::into_inner),
+                placement: args
+                    .sheet_id
+                    .map(|id| KomaPlacement::EndOf(id.into_inner())),
                 ..Default::default()
             })),
+            expect_koma_id,
         )
         .await
     }
 
     #[tool(
-        description = "Open a URL in a new Web Koma, wait for it to load, and return its koma_id and URL."
+        description = "Open a URL in a new Web Koma, wait for it to load, and return its koma_id and URL.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
     )]
-    async fn open_page(&self, Parameters(args): Parameters<CreateWebArgs>) -> CallToolResult {
-        self.call_ipc(
+    async fn open_page(
+        &self,
+        Parameters(args): Parameters<CreateWebArgs>,
+    ) -> Result<Json<WebKomaOutput>, ToolError> {
+        self.request_json(
             "open_page",
             IpcCommand::Web(WebCommand::New(WebNewArgs {
-                url: args.url,
-                placement: args.sheet_id.map(KomaPlacement::EndOf),
+                url: args.url.into_inner(),
+                placement: args
+                    .sheet_id
+                    .map(|id| KomaPlacement::EndOf(id.into_inner())),
                 wait: true,
                 ..Default::default()
             })),
+            |payload| match payload {
+                IpcPayload::WebKoma(web) => Ok(WebKomaOutput {
+                    koma_id: web.koma_id,
+                    url: web.url,
+                }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
-    #[tool(description = "Create an empty Sheet without switching to it and return its sheet_id.")]
-    async fn create_sheet(&self, Parameters(args): Parameters<CreateSheetArgs>) -> CallToolResult {
-        self.call_ipc(
+    #[tool(
+        description = "Create an empty Sheet without switching to it and return its sheet_id.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn create_sheet(
+        &self,
+        Parameters(args): Parameters<CreateSheetArgs>,
+    ) -> Result<Json<SheetIdOutput>, ToolError> {
+        self.request_json(
             "create_sheet",
             IpcCommand::Sheet(SheetCommand::New {
-                label: args.label,
+                label: args.label.into_inner(),
                 focus: false,
             }),
+            |payload| match payload {
+                IpcPayload::SheetId { sheet_id } => Ok(SheetIdOutput { sheet_id }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
     #[tool(
-        description = "Close the Koma with the given koma_id. Closing a terminal can interrupt its running process."
+        description = "Close the Koma with the given koma_id. Closing a terminal can interrupt its running process.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
-    async fn close_koma(&self, Parameters(args): Parameters<KomaIdArgs>) -> CallToolResult {
-        if args.koma_id.trim().is_empty() {
-            return Self::tool_result("close_koma", Err("koma_id must not be empty".into()));
-        }
-        self.call_ipc(
+    async fn close_koma(
+        &self,
+        Parameters(args): Parameters<KomaIdArgs>,
+    ) -> Result<Json<KomaIdOutput>, ToolError> {
+        self.request_json(
             "close_koma",
             IpcCommand::Koma(KomaCommand::Close {
-                koma_id: args.koma_id,
+                koma_id: args.koma_id.into_inner(),
             }),
+            expect_koma_id,
         )
         .await
     }
 
-    #[tool(description = "Close the Sheet with the given sheet_id. The Sheet must be empty.")]
-    async fn close_sheet(&self, Parameters(args): Parameters<SheetIdArgs>) -> CallToolResult {
-        if args.sheet_id.trim().is_empty() {
-            return Self::tool_result("close_sheet", Err("sheet_id must not be empty".into()));
-        }
-        self.call_ipc(
+    #[tool(
+        description = "Close the Sheet with the given sheet_id. The Sheet must be empty.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn close_sheet(
+        &self,
+        Parameters(args): Parameters<SheetIdArgs>,
+    ) -> Result<Json<OkOutput>, ToolError> {
+        self.request_json(
             "close_sheet",
             IpcCommand::Sheet(SheetCommand::Close(SheetCloseArgs {
-                sheet_id: Some(args.sheet_id),
+                sheet_id: Some(args.sheet_id.into_inner()),
                 force: false,
             })),
+            |payload| match payload {
+                IpcPayload::Ack => Ok(OkOutput { ok: true }),
+                _ => Err("Unexpected response from Koma".into()),
+            },
         )
         .await
     }
 
     #[tool(
-        description = "Run a Node.js module as the server user with Playwright access to an open Web Koma. Returns its JSON result."
+        description = "Run a Node.js module as the server user with Playwright access to an open Web Koma. Returns its JSON result.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
     )]
-    async fn run_web_script(&self, Parameters(args): Parameters<WebScriptArgs>) -> CallToolResult {
-        let result = async {
-            if args.koma_id.trim().is_empty() || args.script.trim().is_empty() {
-                return Err("koma_id and script must not be empty".into());
-            }
-            let command = self
-                .request(
-                    IpcCommand::Web(WebCommand::ScriptTarget(KomaTarget {
-                        koma_id: Some(args.koma_id),
-                    })),
-                    |payload| match payload {
-                        IpcPayload::WebScriptTarget(target) => {
-                            web_script::command(Path::new("-"), target)
-                        }
-                        _ => Err("Expected a Web Koma script target from Koma".into()),
-                    },
-                )
-                .await?;
-            let value = web_script::run_source(command, &args.script).await?;
-            Ok(json!({ "result": value }))
-        }
-        .await;
-        Self::tool_result("run_web_script", result.map(CallToolResult::structured))
+    async fn run_web_script(
+        &self,
+        Parameters(args): Parameters<WebScriptArgs>,
+    ) -> Result<Json<WebScriptOutput>, ToolError> {
+        let script = args.script.into_inner();
+        let command = self
+            .request(
+                IpcCommand::Web(WebCommand::ScriptTarget(KomaTarget {
+                    koma_id: Some(args.koma_id.into_inner()),
+                })),
+                |payload| match payload {
+                    IpcPayload::WebScriptTarget(target) => {
+                        web_script::command(Path::new("-"), target)
+                    }
+                    _ => Err("Expected a Web Koma script target from Koma".into()),
+                },
+            )
+            .await
+            .map_err(|message| ToolError {
+                tool: "run_web_script",
+                message,
+            })?;
+        let value = web_script::run_source(command, &script)
+            .await
+            .map_err(|message| ToolError {
+                tool: "run_web_script",
+                message,
+            })?;
+        Ok(Json(WebScriptOutput { result: value }))
     }
 
     #[tool(
-        description = "Send a command followed by Enter to an open Terminal Koma. Returns once sent. Use read_terminal to inspect output."
+        description = "Send a command followed by Enter to an open Terminal Koma. Returns once sent. Use read_terminal to inspect output.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn run_terminal_command(
         &self,
         Parameters(args): Parameters<TerminalRunArgs>,
-    ) -> CallToolResult {
-        let result = if args.koma_id.trim().is_empty() || args.command.trim().is_empty() {
-            Err("koma_id and command must not be empty".into())
-        } else {
-            self.request(
-                IpcCommand::Terminal(TerminalCommand::Run(KomaTextArgs {
-                    koma_id: Some(args.koma_id),
-                    text: args.command,
-                })),
-                |payload| match payload {
-                    IpcPayload::KomaId { koma_id } => Ok(json!({ "koma_id": koma_id })),
-                    _ => Err("Expected a Terminal Koma ID from Koma".into()),
-                },
-            )
-            .await
-        };
-        Self::tool_result(
+    ) -> Result<Json<KomaIdOutput>, ToolError> {
+        self.request_json(
             "run_terminal_command",
-            result.map(CallToolResult::structured),
+            IpcCommand::Terminal(TerminalCommand::Run(KomaTextArgs {
+                koma_id: Some(args.koma_id.into_inner()),
+                text: args.command.into_inner(),
+            })),
+            expect_koma_id,
         )
+        .await
+    }
+}
+
+fn expect_koma_id(payload: IpcPayload) -> Result<KomaIdOutput, String> {
+    match payload {
+        IpcPayload::KomaId { koma_id } => Ok(KomaIdOutput { koma_id }),
+        _ => Err("Expected a Koma ID from Koma".into()),
     }
 }
 
@@ -347,40 +664,34 @@ impl KomaMcp {
         .map_err(|error| error.to_string())?
     }
 
-    async fn call_ipc(&self, tool: &str, command: IpcCommand) -> CallToolResult {
-        let result = self.request(command, format_payload).await;
-        Self::tool_result(tool, result.map(CallToolResult::structured))
+    async fn request_json<T: Send + 'static>(
+        &self,
+        tool: &'static str,
+        command: IpcCommand,
+        handle: impl FnOnce(IpcPayload) -> Result<T, String> + Send + 'static,
+    ) -> Result<Json<T>, ToolError> {
+        self.request(command, handle)
+            .await
+            .map(Json)
+            .map_err(|message| ToolError { tool, message })
     }
 
     async fn screenshot(
         &self,
-        tool: &str,
+        tool: &'static str,
         koma_id: String,
         command: impl FnOnce(KomaTarget) -> IpcCommand,
         capture: impl FnOnce(IpcPayload) -> Result<String, String> + Send + 'static,
-    ) -> CallToolResult {
-        let result = if koma_id.trim().is_empty() {
-            Err("koma_id must not be empty".into())
-        } else {
-            self.request(
-                command(KomaTarget {
-                    koma_id: Some(koma_id),
-                }),
-                capture,
-            )
-            .await
-            .map(|data| CallToolResult::success(vec![ContentBlock::image(data, "image/png")]))
-        };
-        Self::tool_result(tool, result)
-    }
-
-    fn tool_result(tool: &str, result: Result<CallToolResult, String>) -> CallToolResult {
-        let error = match result {
-            Ok(value) => return value,
-            Err(error) => error,
-        };
-        eprintln!("{} MCP tool '{tool}' failed: {error}", utc_timestamp());
-        CallToolResult::error(vec![ContentBlock::text(error)])
+    ) -> Result<CallToolResult, ToolError> {
+        self.request(
+            command(KomaTarget {
+                koma_id: Some(koma_id),
+            }),
+            capture,
+        )
+        .await
+        .map(|data| CallToolResult::success(vec![ContentBlock::image(data, "image/png")]))
+        .map_err(|message| ToolError { tool, message })
     }
 }
 
@@ -393,58 +704,6 @@ impl ServerHandler for KomaMcp {
 
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
         Cow::Borrowed(&[ProtocolVersion::V_2026_07_28, ProtocolVersion::V_2025_11_25])
-    }
-}
-
-fn format_payload(payload: IpcPayload) -> Result<Value, String> {
-    match payload {
-        IpcPayload::Ack => Ok(json!({"ok": true})),
-        IpcPayload::Overview { sheets } => {
-            let sheets = sheets
-                .into_iter()
-                .map(|sheet| {
-                    let komas = sheet
-                        .komas
-                        .into_iter()
-                        .map(|koma| {
-                            let (kind, url) = match koma.content {
-                                KomaSummaryContent::Terminal => ("terminal", None),
-                                KomaSummaryContent::Web { url } => ("web", Some(url)),
-                            };
-                            json!({
-                                "id": koma.id,
-                                "label": koma.label,
-                                "is_focused": koma.is_focused,
-                                "kind": kind,
-                                "url": url,
-                            })
-                        })
-                        .collect::<Vec<_>>();
-                    json!({
-                        "id": sheet.id,
-                        "label": sheet.label,
-                        "is_active": sheet.is_active,
-                        "komas": komas,
-                    })
-                })
-                .collect::<Vec<_>>();
-            Ok(json!({ "sheets": sheets }))
-        }
-        IpcPayload::WebRead(page) => Ok(json!({
-            "koma_id": page.koma_id,
-            "title": page.title,
-            "url": page.url,
-            "markdown": page.markdown,
-        })),
-        IpcPayload::WebSnapshot(page) => Ok(json!({
-            "koma_id": page.koma_id,
-            "snapshot": page.snapshot,
-        })),
-        IpcPayload::Text { koma_id, text } => Ok(json!({ "koma_id": koma_id, "text": text })),
-        IpcPayload::SheetId { sheet_id } => Ok(json!({ "sheet_id": sheet_id })),
-        IpcPayload::KomaId { koma_id } => Ok(json!({ "koma_id": koma_id })),
-        IpcPayload::WebKoma(web) => Ok(json!({ "koma_id": web.koma_id, "url": web.url })),
-        _ => Err("Unexpected response from Koma".into()),
     }
 }
 
