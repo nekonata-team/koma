@@ -21,6 +21,7 @@ enum SavedKomaContent {
     Web {
         url: String,
         koma_api_enabled: bool,
+        vimium_override: Option<bool>,
     },
 }
 
@@ -43,9 +44,11 @@ impl SavedKoma {
             KomaContent::Web {
                 url,
                 koma_api_enabled,
+                vimium_override,
             } => SavedKomaContent::Web {
                 url: url.clone(),
                 koma_api_enabled: *koma_api_enabled,
+                vimium_override: *vimium_override,
             },
         };
         Self {
@@ -71,9 +74,11 @@ impl SavedKoma {
             SavedKomaContent::Web {
                 url,
                 koma_api_enabled,
+                vimium_override,
             } => KomaContent::Web {
                 url,
                 koma_api_enabled,
+                vimium_override,
             },
         };
         let mut koma = Koma::new(self.id.into(), sheet_id, profile_id, self.label, content);

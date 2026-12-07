@@ -6,6 +6,7 @@
     let enabled = false;
     let ignored = false;
     let paused = false;
+    let forceEnabled = false;
     let alphabet = "asdfghjkl";
     let hints = [];
     let hintAction = "activate";
@@ -911,7 +912,7 @@
       return true;
     }
     function onKeyDown(event) {
-      if (!event.isTrusted || !enabled || ignored || paused || hasDisallowedModifier(event))
+      if (!event.isTrusted || (!forceEnabled && (!enabled || ignored || paused)) || hasDisallowedModifier(event))
         return;
       if (["Shift", "Control", "Alt", "Meta"].includes(event.key))
         return;
@@ -1005,7 +1006,8 @@
         const hostname = location.hostname.toLowerCase().replace(/\.$/, "");
         ignored = configuration.ignoredHosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
         paused = configuration.paused === true;
-        if (!enabled || ignored || paused) {
+        forceEnabled = configuration.forceEnabled === true;
+        if (!forceEnabled && (!enabled || ignored || paused)) {
           cancelSmoothScroll();
           selectedScrollTarget = null;
           closeTransientUI();

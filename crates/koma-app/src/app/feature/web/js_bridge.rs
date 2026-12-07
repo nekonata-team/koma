@@ -147,10 +147,59 @@ pub fn build_koma_api_inject_expr(token: &str) -> String {
     )
 }
 
-pub fn build_web_navigation_inject_expr(token: &str) -> String {
-    let prefix = js_string(&format!("{WEB_NAV_MARK}{token}:"));
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebNavigationConfig {
+    pub enabled: bool,
+    pub ignored_hosts: Vec<String>,
+}
+
+impl Default for WebNavigationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ignored_hosts: Vec::new(),
+        }
+    }
+}
+
+fn web_navigation_configure_call(
+    config: &WebNavigationConfig,
+    vimium_override: Option<bool>,
+) -> String {
+    let hosts = config
+        .ignored_hosts
+        .iter()
+        .map(|h| js_string(h))
+        .collect::<Vec<_>>()
+        .join(",");
+    let (paused, force_enabled) = match vimium_override {
+        Some(false) => (true, false),
+        Some(true) => (false, true),
+        None => (false, false),
+    };
     format!(
-        "(() => {{\nif (window.top !== window) return false;\nconst emit = console.debug.bind(console);\nconst stringify = JSON.stringify;\nconst prefix = {prefix};\nglobalThis.__komaWebNavTransport = {{ postMessage(msg) {{ emit(prefix + stringify(msg)); }} }};\n{WEB_NAVIGATION_JS}\nwindow.__komaWebNavigation?.configure({{ enabled: true, alphabet: 'asdfghjkl', reduceMotion: false, ignoredHosts: [], paused: false }});\nreturn true;\n}})()"
+        "window.__komaWebNavigation?.configure({{ enabled: {}, alphabet: 'asdfghjkl', reduceMotion: false, ignoredHosts: [{hosts}], paused: {paused}, forceEnabled: {force_enabled} }});",
+        config.enabled
+    )
+}
+
+pub fn build_web_navigation_configure_expr(
+    config: &WebNavigationConfig,
+    vimium_override: Option<bool>,
+) -> String {
+    let configure = web_navigation_configure_call(config, vimium_override);
+    format!("(() => {{\n{configure}\nreturn true;\n}})()")
+}
+
+pub fn build_web_navigation_inject_expr(
+    token: &str,
+    config: &WebNavigationConfig,
+    vimium_override: Option<bool>,
+) -> String {
+    let prefix = js_string(&format!("{WEB_NAV_MARK}{token}:"));
+    let configure = web_navigation_configure_call(config, vimium_override);
+    format!(
+        "(() => {{\nif (window.top !== window) return false;\nconst emit = console.debug.bind(console);\nconst stringify = JSON.stringify;\nconst prefix = {prefix};\nglobalThis.__komaWebNavTransport = {{ postMessage(msg) {{ emit(prefix + stringify(msg)); }} }};\n{WEB_NAVIGATION_JS}\n{configure}\nreturn true;\n}})()"
     )
 }
 
@@ -239,7 +288,12 @@ mod tests {
             build_koma_press_expr("Enter"),
             build_koma_scroll_expr("down"),
             build_koma_api_inject_expr("0123456789abcdef0123456789abcdef"),
-            build_web_navigation_inject_expr("0123456789abcdef0123456789abcdef"),
+            build_web_navigation_inject_expr(
+                "0123456789abcdef0123456789abcdef",
+                &WebNavigationConfig::default(),
+                None,
+            ),
+            build_web_navigation_configure_expr(&WebNavigationConfig::default(), Some(false)),
         ] {
             let t = expr.trim();
             assert!(!t.ends_with(';'));
@@ -254,7 +308,7 @@ mod tests {
         assert_eq!(token.len(), 32);
         assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
 
-        let nav = build_web_navigation_inject_expr(&token);
+        let nav = build_web_navigation_inject_expr(&token, &WebNavigationConfig::default(), None);
         assert!(nav.contains("if (window.top !== window) return false;"));
         assert!(nav.contains(&format!("\"__KOMA_WEB_NAV__:{token}:\"")));
 

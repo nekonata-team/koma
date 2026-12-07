@@ -123,6 +123,7 @@ pub enum RouteDecision {
     CloseFocusedKomaFocusLeft,
     ReopenClosedKoma,
     ReloadFocusedWeb,
+    ToggleVimium,
     ReloadConfig,
     ScreenshotFocusedKoma,
     CopyFocusedKomaScreenshot,
@@ -308,6 +309,7 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "close_koma_focus_left" => RouteDecision::CloseFocusedKomaFocusLeft,
         "reopen_koma" => RouteDecision::ReopenClosedKoma,
         "reload_web" => RouteDecision::ReloadFocusedWeb,
+        "toggle_vimium" => RouteDecision::ToggleVimium,
         "reload_config" => RouteDecision::ReloadConfig,
         "screenshot_koma" => RouteDecision::ScreenshotFocusedKoma,
         "copy_koma_screenshot" => RouteDecision::CopyFocusedKomaScreenshot,
@@ -565,6 +567,7 @@ fn action_label(decision: RouteDecision) -> Option<&'static str> {
         RouteDecision::CloseFocusedKomaFocusLeft => "Close Koma (focus left)",
         RouteDecision::ReopenClosedKoma => "Reopen closed Koma",
         RouteDecision::ReloadFocusedWeb => "Reload Web Koma",
+        RouteDecision::ToggleVimium => "Toggle Vimium",
         RouteDecision::ReloadConfig => "Reload config",
         RouteDecision::ScreenshotFocusedKoma => "Screenshot Koma",
         RouteDecision::CopyFocusedKomaScreenshot => "Copy Koma screenshot",
@@ -902,6 +905,7 @@ fn default_koma_bindings() -> Vec<DefaultBinding> {
     let mut out = default_koma_or_sheet_nav();
     out.extend([
         shown(stroke_plain(Key::U), RouteDecision::ReopenClosedKoma),
+        shown(stroke_plain(Key::V), RouteDecision::ToggleVimium),
         shown(stroke_plain(Key::O), RouteDecision::ToggleOverview),
         shown(stroke_plain(Key::E), RouteDecision::EditFocusedUrl),
         shown(stroke_plain(Key::R), RouteDecision::RenameFocusedKoma),

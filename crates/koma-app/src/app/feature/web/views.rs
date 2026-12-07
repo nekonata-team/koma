@@ -19,8 +19,9 @@ mod devtools;
 
 pub use super::js_bridge::KomaApiEvent;
 use super::js_bridge::{
-    build_koma_api_inject_expr, build_web_navigation_inject_expr, generate_bridge_token,
-    parse_koma_api_console_line, parse_web_nav_console_line, WebNavEvent,
+    build_koma_api_inject_expr, build_web_navigation_configure_expr,
+    build_web_navigation_inject_expr, generate_bridge_token, parse_koma_api_console_line,
+    parse_web_nav_console_line, WebNavEvent, WebNavigationConfig,
 };
 
 pub fn should_record_url_change(last: Option<&str>, next: &str) -> bool {
@@ -33,6 +34,7 @@ struct KomaViewState {
     hidden: Option<bool>,
     koma_api_enabled: bool,
     koma_api_injected_url: Option<String>,
+    vimium_override: Option<bool>,
     adopted_popup: bool,
     load_scripts_epoch: Option<u64>,
     last_observed_url: Option<String>,
@@ -71,6 +73,7 @@ pub struct WebViewRuntime {
     notification_bridges: HashMap<ViewId, NotificationBridge>,
     bridge_tokens: HashMap<ViewId, String>,
     default_page_zoom: f64,
+    web_nav_config: WebNavigationConfig,
     last_size: Option<(Vec2d, f64)>,
 }
 
@@ -87,12 +90,45 @@ impl WebViewRuntime {
             notification_bridges: HashMap::new(),
             bridge_tokens: HashMap::new(),
             default_page_zoom: 1.0,
+            web_nav_config: WebNavigationConfig::default(),
             last_size: None,
         }
     }
 
     pub fn set_default_page_zoom(&mut self, factor: f64) {
         self.default_page_zoom = factor;
+    }
+
+    pub fn set_web_navigation_config(
+        &mut self,
+        cx: &mut Cx,
+        enabled: bool,
+        ignored_hosts: Vec<String>,
+    ) {
+        let next = WebNavigationConfig {
+            enabled,
+            ignored_hosts,
+        };
+        if self.web_nav_config == next {
+            return;
+        }
+        self.web_nav_config = next;
+        let ids: Vec<(KomaId, ViewId)> = self
+            .koma_to_view
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        for (koma_id, view_id) in &ids {
+            let override_val = self
+                .koma_states
+                .get(koma_id)
+                .and_then(|s| s.vimium_override);
+            let expr = build_web_navigation_configure_expr(&self.web_nav_config, override_val);
+            self.views.evaluate(*view_id, &expr);
+        }
+        if !ids.is_empty() {
+            self.views.service(cx);
+        }
     }
 
     pub fn view_count(&self) -> usize {
@@ -227,8 +263,16 @@ impl WebViewRuntime {
             document_script.push_str(&bridge.script());
             document_script.push('\n');
         }
+        let vimium_override = self
+            .koma_states
+            .get(koma_id)
+            .and_then(|s| s.vimium_override);
         if let Some(token) = token.as_deref() {
-            document_script.push_str(&build_web_navigation_inject_expr(token));
+            document_script.push_str(&build_web_navigation_inject_expr(
+                token,
+                &self.web_nav_config,
+                vimium_override,
+            ));
             document_script.push(';');
         }
         let id =
@@ -519,7 +563,13 @@ impl WebViewRuntime {
     pub fn bind_popup_view(&mut self, cx: &mut Cx, koma_id: &KomaId, view_id: ViewId, url: &str) {
         let (size, dpi) = self.last_size.unwrap_or((dvec2(640.0, 680.0), 2.0));
         let (bridge, token) = Self::new_view_bridges();
-        let nav_script = token.as_deref().map(build_web_navigation_inject_expr);
+        let vimium_override = self
+            .koma_states
+            .get(koma_id)
+            .and_then(|s| s.vimium_override);
+        let nav_script = token
+            .as_deref()
+            .map(|t| build_web_navigation_inject_expr(t, &self.web_nav_config, vimium_override));
         self.register_view(cx, koma_id, view_id, url, true, size, dpi, bridge, token);
         self.koma_states
             .entry(koma_id.clone())
@@ -540,6 +590,16 @@ impl WebViewRuntime {
                 self.views.send(id, ViewOp::Reload);
                 self.views.service(cx);
             }
+        }
+    }
+
+    pub fn set_vimium_override(&mut self, cx: &mut Cx, koma_id: &KomaId, value: Option<bool>) {
+        let state = self.koma_states.entry(koma_id.clone()).or_default();
+        state.vimium_override = value;
+        if let Some(id) = self.koma_to_view.get(koma_id).copied() {
+            let expr = build_web_navigation_configure_expr(&self.web_nav_config, value);
+            self.views.evaluate(id, &expr);
+            self.views.service(cx);
         }
     }
 
@@ -590,7 +650,11 @@ impl WebViewRuntime {
                                 self.views.evaluate(id, script.trim_end_matches(';'));
                             }
                             if let Some(token) = self.bridge_tokens.get(&id) {
-                                let expr = build_web_navigation_inject_expr(token);
+                                let expr = build_web_navigation_inject_expr(
+                                    token,
+                                    &self.web_nav_config,
+                                    state.vimium_override,
+                                );
                                 self.views.evaluate(id, &expr);
                             }
                             self.views.service(cx);

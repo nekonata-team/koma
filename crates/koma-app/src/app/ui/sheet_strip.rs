@@ -266,6 +266,7 @@ struct KomaPainter<'a> {
     draw_title: &'a mut DrawText,
     draw_detail: &'a mut DrawText,
     session_prefixes: &'a [String],
+    vimium_config: &'a crate::app::feature::web::WebNavigationConfig,
     koma_widgets: &'a mut HashMap<KomaId, KomaWidget>,
 }
 
@@ -401,13 +402,30 @@ impl KomaPainter<'_> {
                 Walk::fixed(10.0, 10.0).with_margin_right(6.0),
             );
         }
-        let (primary, secondary) = format_koma_header(
+        let (primary, mut secondary) = format_koma_header(
             &slot.content,
             &slot.label,
             &slot.detail,
             self.session_prefixes,
             home_dir(),
         );
+        if let KomaContent::Web {
+            vimium_override, ..
+        } = slot.content
+        {
+            if !koma_app::data::config::effective_vimium_enabled(
+                self.vimium_config.enabled,
+                &self.vimium_config.ignored_hosts,
+                &slot.detail,
+                vimium_override,
+            ) {
+                if secondary.is_empty() {
+                    secondary = "[Vimium OFF]".to_string();
+                } else {
+                    secondary.push_str("  [Vimium OFF]");
+                }
+            }
+        }
         self.draw_title
             .draw_walk(cx, Walk::fit(), Align::default(), &primary);
         if !secondary.is_empty() {
@@ -514,6 +532,8 @@ pub struct SheetStrip {
     terminal_shell: Option<String>,
     #[rust]
     session_prefixes: Vec<String>,
+    #[rust]
+    vimium_config: crate::app::feature::web::WebNavigationConfig,
     #[rust]
     koma_widgets: HashMap<KomaId, KomaWidget>,
     #[rust]
@@ -864,6 +884,7 @@ impl Widget for SheetStrip {
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
                 session_prefixes: &self.session_prefixes,
+                vimium_config: &self.vimium_config,
                 koma_widgets: &mut self.koma_widgets,
             };
 
@@ -954,6 +975,7 @@ impl Widget for SheetStrip {
                 draw_title: &mut self.draw_title,
                 draw_detail: &mut self.draw_detail,
                 session_prefixes: &self.session_prefixes,
+                vimium_config: &self.vimium_config,
                 koma_widgets: &mut self.koma_widgets,
             };
             for slot in slots {

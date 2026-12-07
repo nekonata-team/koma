@@ -300,6 +300,7 @@ impl SheetStrip {
             draw_title: &mut self.draw_title,
             draw_detail: &mut self.draw_detail,
             session_prefixes: &self.session_prefixes,
+            vimium_config: &self.vimium_config,
             koma_widgets: &mut self.koma_widgets,
         };
         let mut visible_web_ids = HashSet::new();

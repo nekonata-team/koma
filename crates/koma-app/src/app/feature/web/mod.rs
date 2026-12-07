@@ -1,6 +1,7 @@
 pub(in crate::app) mod dialogs;
 mod ipc;
 mod js_bridge;
+pub(in crate::app) use js_bridge::WebNavigationConfig;
 mod notifications;
 pub(in crate::app) mod views;
 pub(in crate::app) mod widget;

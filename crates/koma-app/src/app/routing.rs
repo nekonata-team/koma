@@ -1,7 +1,7 @@
 //! Keyboard mapping and `RouteDecision` execution for `App`.
 
 use koma_app::input::{Key, KeyStroke, RouteDecision};
-use koma_core::model::InputMode;
+use koma_core::model::{InputMode, KomaContent};
 use makepad_widgets::*;
 
 use super::feature::terminal::query_external_sessions;
@@ -9,6 +9,7 @@ use super::feature::web::latest_web_url_with;
 use super::{App, PromptMode};
 #[cfg(target_os = "macos")]
 use crate::runtime::platform::default_browser;
+use koma_app::data::config::default_vimium_enabled;
 
 impl App {
     pub(super) fn map_key(ke: &KeyEvent) -> KeyStroke {
@@ -301,6 +302,7 @@ impl App {
                     self.web_runtime().borrow_mut().reload(cx, &id);
                 }
             }
+            RouteDecision::ToggleVimium => self.toggle_focused_web_vimium(cx),
             RouteDecision::ReloadConfig => match self.reload_configs(cx) {
                 Ok(()) => self.show_toast(cx, "Reloaded config"),
                 Err(err) => self.show_toast(cx, err),
@@ -438,5 +440,58 @@ impl App {
             RouteDecision::SetDefaultBrowser => default_browser::set(),
             RouteDecision::Forward | RouteDecision::Consume => {}
         }
+    }
+
+    fn toggle_focused_web_vimium(&mut self, cx: &mut Cx) {
+        let Some(koma) = self.state.focused_koma() else {
+            return;
+        };
+        let koma_id = koma.id.clone();
+        let KomaContent::Web {
+            url,
+            vimium_override,
+            ..
+        } = &koma.content
+        else {
+            self.show_toast(cx, "Focused koma is not a web page");
+            return;
+        };
+        let live_url = self
+            .web_runtime
+            .as_ref()
+            .and_then(|rt| latest_web_url_with(&rt.borrow(), koma))
+            .unwrap_or_else(|| url.clone());
+        let default_on = default_vimium_enabled(
+            self.config.vimium_enabled,
+            &self.config.vimium_ignored_hosts,
+            &live_url,
+        );
+        let currently_on = vimium_override.unwrap_or(default_on);
+        let next_override = if currently_on {
+            if default_on {
+                Some(false)
+            } else {
+                None
+            }
+        } else if default_on {
+            None
+        } else {
+            Some(true)
+        };
+        let next_on = next_override.unwrap_or(default_on);
+        self.state.set_vimium_override(&koma_id, next_override);
+        if let Some(rt) = &self.web_runtime {
+            rt.borrow_mut()
+                .set_vimium_override(cx, &koma_id, next_override);
+        }
+        self.sync_after_mutation(cx, false);
+        self.show_toast(
+            cx,
+            if next_on {
+                "Vimium enabled"
+            } else {
+                "Vimium paused"
+            },
+        );
     }
 }

@@ -139,6 +139,7 @@ impl App {
                             KomaContent::Web {
                                 url: url.clone(),
                                 koma_api_enabled: koma_api,
+                                vimium_override: None,
                             },
                         );
                         if koma_api {

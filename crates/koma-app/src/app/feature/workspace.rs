@@ -306,6 +306,12 @@ impl App {
         if koma.koma_api_enabled() {
             self.enable_koma_api(cx, &koma.id);
         }
+        if let Some(override_val) = koma.vimium_override() {
+            if let Some(rt) = &self.web_runtime {
+                rt.borrow_mut()
+                    .set_vimium_override(cx, &koma.id, Some(override_val));
+            }
+        }
         self.sync_after_mutation(cx, true);
         self.show_toast(cx, format!("Reopened {}", koma.label));
     }

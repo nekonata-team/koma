@@ -123,9 +123,15 @@ impl App {
             cef_dir
         };
         let web_runtime = Rc::new(RefCell::new(WebViewRuntime::new(browser_dir)));
-        web_runtime
-            .borrow_mut()
-            .set_default_page_zoom(self.config.scale.web);
+        {
+            let mut rt = web_runtime.borrow_mut();
+            rt.set_default_page_zoom(self.config.scale.web);
+            rt.set_web_navigation_config(
+                cx,
+                self.config.vimium_enabled,
+                self.config.vimium_ignored_hosts.clone(),
+            );
+        }
         self.web_runtime = Some(Rc::clone(&web_runtime));
 
         let existing_path = std::env::var_os("PATH");
@@ -175,6 +181,10 @@ impl App {
             strip.set_terminal_settings(terminal_settings);
             strip.set_terminal_shell(self.config.terminal.shell.clone());
             strip.set_session_prefixes(self.config.terminal.session_prefixes.clone());
+            strip.set_vimium_config(
+                self.config.vimium_enabled,
+                self.config.vimium_ignored_hosts.clone(),
+            );
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);
@@ -191,6 +201,9 @@ impl App {
             {
                 if koma.koma_api_enabled() {
                     rt.set_koma_api_enabled(cx, &koma.id, true);
+                }
+                if let Some(override_val) = koma.vimium_override() {
+                    rt.set_vimium_override(cx, &koma.id, Some(override_val));
                 }
             }
         }
@@ -218,12 +231,22 @@ impl App {
         terminal_settings: ghostty_config::TerminalSettings,
     ) {
         if let Some(rt) = &self.web_runtime {
-            rt.borrow_mut().set_default_page_zoom(self.config.scale.web);
+            let mut rt = rt.borrow_mut();
+            rt.set_default_page_zoom(self.config.scale.web);
+            rt.set_web_navigation_config(
+                cx,
+                self.config.vimium_enabled,
+                self.config.vimium_ignored_hosts.clone(),
+            );
         }
         self.with_strip_mut(cx, |strip, _| {
             strip.set_terminal_settings(terminal_settings);
             strip.set_terminal_shell(self.config.terminal.shell.clone());
             strip.set_session_prefixes(self.config.terminal.session_prefixes.clone());
+            strip.set_vimium_config(
+                self.config.vimium_enabled,
+                self.config.vimium_ignored_hosts.clone(),
+            );
             strip.set_center_focused(self.config.center_focused);
             strip.set_scale(self.config.scale);
             strip.set_koma_gap(self.config.koma_gap);

@@ -140,10 +140,47 @@ pub struct Config {
     pub aliases: BTreeMap<String, String>,
     pub sheet_presets: Vec<SheetPresetConfig>,
     pub search_engine: SearchEngine,
+    pub vimium_enabled: bool,
+    pub vimium_ignored_hosts: Vec<String>,
     pub terminal: TerminalConfig,
     pub scale: ScaleConfig,
     pub theme: ThemeConfig,
     pub keybindings: Keybindings,
+}
+
+pub fn url_host(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = if let Some(bracketed) = host_port.strip_prefix('[') {
+        bracketed.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    (!normalized.is_empty()).then_some(normalized)
+}
+
+pub fn is_host_ignored(ignored_hosts: &[String], host: &str) -> bool {
+    ignored_hosts
+        .iter()
+        .any(|h| host == h || host.ends_with(&format!(".{h}")))
+}
+
+pub fn default_vimium_enabled(enabled: bool, ignored_hosts: &[String], url: &str) -> bool {
+    enabled
+        && url_host(url)
+            .as_deref()
+            .is_none_or(|host| !is_host_ignored(ignored_hosts, host))
+}
+
+pub fn effective_vimium_enabled(
+    enabled: bool,
+    ignored_hosts: &[String],
+    url: &str,
+    vimium_override: Option<bool>,
+) -> bool {
+    vimium_override.unwrap_or_else(|| default_vimium_enabled(enabled, ignored_hosts, url))
 }
 
 impl Default for Config {
@@ -157,6 +194,8 @@ impl Default for Config {
             aliases: BTreeMap::new(),
             sheet_presets: Vec::new(),
             search_engine: SearchEngine::default(),
+            vimium_enabled: true,
+            vimium_ignored_hosts: Vec::new(),
             terminal: TerminalConfig::default(),
             scale: ScaleConfig::default(),
             theme: ThemeConfig::default(),
@@ -332,6 +371,31 @@ impl Config {
                                 let raw =
                                     val.as_str().ok_or("web.search_engine must be a string")?;
                                 config.search_engine = SearchEngine::parse(raw)?;
+                            }
+                            "vimium_enabled" => {
+                                config.vimium_enabled = val
+                                    .as_bool()
+                                    .ok_or("web.vimium_enabled must be a boolean")?;
+                            }
+                            "vimium_ignored_hosts" => {
+                                let arr = val
+                                    .as_array()
+                                    .ok_or("web.vimium_ignored_hosts must be an array")?;
+                                config.vimium_ignored_hosts.clear();
+                                for item in arr {
+                                    let raw = item.as_str().ok_or(
+                                        "web.vimium_ignored_hosts entries must be strings",
+                                    )?;
+                                    let host =
+                                        raw.trim().trim_end_matches('.').to_ascii_lowercase();
+                                    if host.is_empty() {
+                                        return Err(
+                                            "web.vimium_ignored_hosts entries must be non-empty"
+                                                .into(),
+                                        );
+                                    }
+                                    config.vimium_ignored_hosts.push(host);
+                                }
                             }
                             other => return Err(format!("Unknown web.{other} key")),
                         }
@@ -593,6 +657,48 @@ komas = [":terminal", "https://example.com"]
         let cfg = Config::parse("[web]\nsearch_engine = \"brave\"").unwrap();
         assert_eq!(cfg.search_engine, SearchEngine::Brave);
         assert!(Config::parse("[web]\nsearch_engine = \"yahoo\"").is_err());
+    }
+
+    #[test]
+    fn parses_web_vimium_settings() {
+        let cfg = Config::parse(
+            "[web]\nvimium_enabled = false\nvimium_ignored_hosts = [\"GitHub.com.\", \"docs.google.com\"]",
+        )
+        .unwrap();
+        assert!(!cfg.vimium_enabled);
+        assert_eq!(
+            cfg.vimium_ignored_hosts,
+            vec!["github.com".to_string(), "docs.google.com".to_string()]
+        );
+        assert!(Config::parse("[web]\nvimium_enabled = \"yes\"").is_err());
+        assert!(Config::parse("[web]\nvimium_ignored_hosts = [\"\"]").is_err());
+
+        assert_eq!(
+            url_host("https://Gist.GitHub.com.:443/user").as_deref(),
+            Some("gist.github.com")
+        );
+        assert!(!default_vimium_enabled(
+            true,
+            &cfg.vimium_ignored_hosts,
+            "https://gist.github.com/a"
+        ));
+        assert!(default_vimium_enabled(
+            true,
+            &cfg.vimium_ignored_hosts,
+            "https://example.com"
+        ));
+        assert!(effective_vimium_enabled(
+            true,
+            &cfg.vimium_ignored_hosts,
+            "https://github.com",
+            Some(true)
+        ));
+        assert!(!effective_vimium_enabled(
+            true,
+            &cfg.vimium_ignored_hosts,
+            "https://example.com",
+            Some(false)
+        ));
     }
 
     #[test]

@@ -47,6 +47,8 @@ pub enum KomaContent {
         url: String,
         /// Whether `window.koma` API injection is enabled on local HTML pages.
         koma_api_enabled: bool,
+        /// Per-koma Vimium override: `None` follows config, `Some(false)` pauses, `Some(true)` forces on.
+        vimium_override: Option<bool>,
     },
 }
 
@@ -74,6 +76,7 @@ impl KomaContent {
         Self::Web {
             url: url.into(),
             koma_api_enabled: false,
+            vimium_override: None,
         }
     }
 }
@@ -171,6 +174,15 @@ impl Koma {
                 ..
             }
         )
+    }
+
+    pub fn vimium_override(&self) -> Option<bool> {
+        match self.content {
+            KomaContent::Web {
+                vimium_override, ..
+            } => vimium_override,
+            KomaContent::Terminal { .. } => None,
+        }
     }
 
     /// Niri-style proportion: `n` equal komas plus gaps exactly fill `usable`.
@@ -957,6 +969,17 @@ impl WorkspaceState {
             } = &mut koma.content
             {
                 *koma_api_enabled = enabled;
+            }
+        }
+    }
+
+    pub fn set_vimium_override(&mut self, id: &KomaId, value: Option<bool>) {
+        if let Some(koma) = self.koma_by_id_mut(id) {
+            if let KomaContent::Web {
+                vimium_override, ..
+            } = &mut koma.content
+            {
+                *vimium_override = value;
             }
         }
     }

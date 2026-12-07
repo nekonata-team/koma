@@ -311,6 +311,11 @@ impl SheetStrip {
         self.session_prefixes = prefixes;
     }
 
+    pub fn set_vimium_config(&mut self, enabled: bool, ignored_hosts: Vec<String>) {
+        self.vimium_config.enabled = enabled;
+        self.vimium_config.ignored_hosts = ignored_hosts;
+    }
+
     pub fn set_center_focused(&mut self, mode: CenterFocused) {
         self.center_focused = mode;
     }

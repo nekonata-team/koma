@@ -27,6 +27,8 @@ in
 
   web = section {
     search_engine = optional (types.enum [ "duckduckgo" "google" "brave" ]) "Palette search engine.";
+    vimium_enabled = optional types.bool "Enable Vimium-style web navigation.";
+    vimium_ignored_hosts = optional (types.listOf text) "Hostnames where Vimium-style web navigation is disabled.";
   } "Web settings.";
 
   terminal = section {
