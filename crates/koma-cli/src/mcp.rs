@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use crate::{send_cli_request, web_screenshot, web_script, CliEnv};
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 struct NonBlankString(String);
