@@ -116,4 +116,4 @@ fix:
     hk fix --all --no-fail-fast
 
 # 検査とテストを一括実行する
-ci: check test::all
+ci: check test::ci
