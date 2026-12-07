@@ -5,6 +5,13 @@
 sheet-scroll:
     cargo test -p koma-app --test bench_sheet_scroll --release --features bench --locked --offline -- --ignored --nocapture
 
+# 日本語グリフと多数トークンを含む複数端末の横スクロールを release で計測する
+[no-cd]
+[macos]
+[linux]
+terminal-glyphs:
+    cargo test -p koma-app --test bench_terminal_glyphs --release --features bench --locked --offline -- --ignored --nocapture
+
 # 複数端末から同時に出力したときの PTY 処理を計測する
 [no-cd]
 [macos]

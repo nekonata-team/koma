@@ -10,7 +10,7 @@ pub(super) struct SheetDrawMetrics {
     output: PathBuf,
     pub(super) pending: bool,
     warmup: usize,
-    samples: Vec<(u128, usize, usize)>,
+    samples: Vec<(u128, usize, usize, u64, u64)>,
 }
 
 impl SheetDrawMetrics {
@@ -39,19 +39,22 @@ impl SheetDrawMetrics {
         (start, drawn): (Instant, usize),
         viewport: Rect,
         komas: &[(KomaId, Rect)],
+        atlas_epoch: u64,
+        blank_frames: u64,
     ) -> bool {
         let elapsed_ns = start.elapsed().as_nanos();
         let visible = komas
             .iter()
             .filter(|(_, rect)| viewport.intersects(*rect))
             .count();
-        self.samples.push((elapsed_ns, visible, drawn));
+        self.samples
+            .push((elapsed_ns, visible, drawn, atlas_epoch, blank_frames));
         if self.samples.len() < SAMPLE_COUNT {
             return false;
         }
-        let mut csv = String::from("draw_ns,visible,drawn\n");
-        for (ns, visible, drawn) in &self.samples {
-            let _ = writeln!(csv, "{ns},{visible},{drawn}");
+        let mut csv = String::from("draw_ns,visible,drawn,atlas_epoch,blank_frames\n");
+        for (ns, visible, drawn, epoch, blank) in &self.samples {
+            let _ = writeln!(csv, "{ns},{visible},{drawn},{epoch},{blank}");
         }
         if let Err(err) = std::fs::write(&self.output, csv) {
             eprintln!("[koma:perf] {}: {err}", self.output.display());

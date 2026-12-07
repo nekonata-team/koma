@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "ab_glyph_rasterizer"
 version = "0.1.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "adler2"
@@ -161,7 +161,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 [[package]]
 name = "bitflags"
 version = "2.10.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "bitflags"
@@ -187,7 +187,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 [[package]]
 name = "bytemuck"
 version = "1.25.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "bytemuck"
@@ -198,7 +198,7 @@ checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 [[package]]
 name = "byteorder"
 version = "1.5.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "byteorder-lite"
@@ -215,7 +215,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "cfg-if"
 version = "1.0.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "cfg-if"
@@ -386,7 +386,7 @@ dependencies = [
 [[package]]
 name = "downcast-rs"
 version = "1.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "dyn-clone"
@@ -445,7 +445,7 @@ dependencies = [
 [[package]]
 name = "foldhash"
 version = "0.2.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "futures"
@@ -538,7 +538,7 @@ dependencies = [
 [[package]]
 name = "fxhash"
 version = "0.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "byteorder",
 ]
@@ -875,7 +875,7 @@ source = "git+https://github.com/Uzaaft/libghostty-rs?rev=4466c0f4#4466c0f45f51f
 [[package]]
 name = "libloading"
 version = "0.8.9"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "cfg-if 1.0.4",
  "makepad-windows-sys",
@@ -905,12 +905,12 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "makepad-a11y"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-ai-services"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-base64",
  "makepad-micro-serde",
@@ -922,17 +922,17 @@ dependencies = [
 [[package]]
 name = "makepad-alloc-epoch"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-alloc-phase"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-android-state"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-jni-sys",
 ]
@@ -940,7 +940,7 @@ dependencies = [
 [[package]]
 name = "makepad-app-browser-host"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-app-host",
  "makepad-browser-view",
@@ -951,7 +951,7 @@ dependencies = [
 [[package]]
 name = "makepad-app-host"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-app-registry",
  "makepad-error-log",
@@ -964,12 +964,12 @@ dependencies = [
 [[package]]
 name = "makepad-app-icons"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-app-registry"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-strict-json",
 ]
@@ -977,7 +977,7 @@ dependencies = [
 [[package]]
 name = "makepad-app-terminal"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-ai-services",
  "makepad-app-registry",
@@ -991,7 +991,7 @@ dependencies = [
 [[package]]
 name = "makepad-apple-sys"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-objc-sys",
 ]
@@ -999,7 +999,7 @@ dependencies = [
 [[package]]
 name = "makepad-atspi"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-dbus-wire",
 ]
@@ -1007,12 +1007,12 @@ dependencies = [
 [[package]]
 name = "makepad-base64"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-browser-view"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-app-host",
  "makepad-app-registry",
@@ -1024,12 +1024,12 @@ dependencies = [
 [[package]]
 name = "makepad-byteorder-lite"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-cef"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "libloading",
  "makepad-alloc-epoch",
@@ -1042,7 +1042,7 @@ dependencies = [
 [[package]]
 name = "makepad-cef-fetch"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-network",
 ]
@@ -1050,12 +1050,12 @@ dependencies = [
 [[package]]
 name = "makepad-cell-width"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-cpu-budget"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-relax-api",
 ]
@@ -1063,12 +1063,12 @@ dependencies = [
 [[package]]
 name = "makepad-dbus-wire"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-derive-wasm-bridge"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1076,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "makepad-derive-widget"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-derive-widget-impl",
  "makepad-live-id",
@@ -1086,7 +1086,7 @@ dependencies = [
 [[package]]
 name = "makepad-derive-widget-impl"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1094,7 +1094,7 @@ dependencies = [
 [[package]]
 name = "makepad-draw"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "fxhash",
  "makepad-font-core",
@@ -1118,7 +1118,7 @@ dependencies = [
 [[package]]
 name = "makepad-error-log"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-serde",
 ]
@@ -1126,12 +1126,12 @@ dependencies = [
 [[package]]
 name = "makepad-fast-inflate"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-filesystem-watcher"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-git",
  "makepad-windows-sys",
@@ -1140,7 +1140,7 @@ dependencies = [
 [[package]]
 name = "makepad-font-core"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "ab_glyph_rasterizer",
  "fxhash",
@@ -1155,20 +1155,20 @@ dependencies = [
 [[package]]
 name = "makepad-futures"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-gif"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
- "weezl 0.1.12 (git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a)",
+ "weezl 0.1.12 (git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b)",
 ]
 
 [[package]]
 name = "makepad-git"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-fast-inflate",
 ]
@@ -1176,7 +1176,7 @@ dependencies = [
 [[package]]
 name = "makepad-gizmo"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-math",
 ]
@@ -1184,12 +1184,12 @@ dependencies = [
 [[package]]
 name = "makepad-gpu-trace"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-hal"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "fxhash",
  "makepad-a11y",
@@ -1217,7 +1217,7 @@ dependencies = [
 [[package]]
 name = "makepad-html"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id",
 ]
@@ -1225,17 +1225,17 @@ dependencies = [
 [[package]]
 name = "makepad-jni-sys"
 version = "0.4.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-jobs"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-key-code"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-serde",
 ]
@@ -1243,7 +1243,7 @@ dependencies = [
 [[package]]
 name = "makepad-latex-math"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "ttf-parser",
 ]
@@ -1251,7 +1251,7 @@ dependencies = [
 [[package]]
 name = "makepad-live-id"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id-macros",
  "makepad-relax-api",
@@ -1260,7 +1260,7 @@ dependencies = [
 [[package]]
 name = "makepad-live-id-macros"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id-macros-impl",
 ]
@@ -1268,7 +1268,7 @@ dependencies = [
 [[package]]
 name = "makepad-live-id-macros-impl"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1276,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "makepad-live-reload-core"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-filesystem-watcher",
 ]
@@ -1284,7 +1284,7 @@ dependencies = [
 [[package]]
 name = "makepad-math"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bytemuck 1.25.0",
  "makepad-micro-serde",
@@ -1293,12 +1293,12 @@ dependencies = [
 [[package]]
 name = "makepad-micro-proc-macro"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-micro-serde"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id",
  "makepad-micro-serde-derive",
@@ -1307,7 +1307,7 @@ dependencies = [
 [[package]]
 name = "makepad-micro-serde-derive"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
  "makepad-micro-serde-derive-impl",
@@ -1316,7 +1316,7 @@ dependencies = [
 [[package]]
 name = "makepad-micro-serde-derive-impl"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1324,7 +1324,7 @@ dependencies = [
 [[package]]
 name = "makepad-network"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-apple-sys",
  "makepad-error-log",
@@ -1336,12 +1336,12 @@ dependencies = [
 [[package]]
 name = "makepad-objc-sys"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-platform"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "foldhash",
@@ -1381,7 +1381,7 @@ dependencies = [
 [[package]]
 name = "makepad-platform-video"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-apple-sys",
  "makepad-hal",
@@ -1392,7 +1392,7 @@ dependencies = [
 [[package]]
 name = "makepad-prof-stream"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-gpu-trace",
  "makepad-strict-json",
@@ -1401,17 +1401,17 @@ dependencies = [
 [[package]]
 name = "makepad-regex"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-relax"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-relax-api"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-alloc-phase",
  "makepad-relax-api-macro",
@@ -1420,7 +1420,7 @@ dependencies = [
 [[package]]
 name = "makepad-relax-api-macro"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-relax-api-macro-impl",
 ]
@@ -1428,7 +1428,7 @@ dependencies = [
 [[package]]
 name = "makepad-relax-api-macro-impl"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1436,7 +1436,7 @@ dependencies = [
 [[package]]
 name = "makepad-remote"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-network",
  "makepad-strict-json",
@@ -1447,7 +1447,7 @@ dependencies = [
 [[package]]
 name = "makepad-script"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-error-log",
  "makepad-html",
@@ -1464,7 +1464,7 @@ dependencies = [
 [[package]]
 name = "makepad-script-census"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-relax-api",
  "makepad-script",
@@ -1473,7 +1473,7 @@ dependencies = [
 [[package]]
 name = "makepad-script-derive"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
  "makepad-script-derive-impl",
@@ -1482,7 +1482,7 @@ dependencies = [
 [[package]]
 name = "makepad-script-derive-impl"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-micro-proc-macro",
 ]
@@ -1490,7 +1490,7 @@ dependencies = [
 [[package]]
 name = "makepad-script-std"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id",
  "makepad-network",
@@ -1501,7 +1501,7 @@ dependencies = [
 [[package]]
 name = "makepad-shader"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-live-id",
  "makepad-relax-api",
@@ -1510,22 +1510,22 @@ dependencies = [
 [[package]]
 name = "makepad-shared-bytes"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-stack"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-strict-json"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-studio-protocol"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "makepad-error-log",
@@ -1537,7 +1537,7 @@ dependencies = [
 [[package]]
 name = "makepad-svg"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-html",
  "makepad-live-id",
@@ -1546,12 +1546,12 @@ dependencies = [
 [[package]]
 name = "makepad-toml-parser"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-tsdf"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-math",
  "makepad-micro-serde",
@@ -1560,17 +1560,17 @@ dependencies = [
 [[package]]
 name = "makepad-tween"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-vulkan"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-wasm-bridge"
 version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-derive-wasm-bridge",
  "makepad-live-id",
@@ -1579,12 +1579,12 @@ dependencies = [
 [[package]]
 name = "makepad-web-manifest"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-webp"
 version = "0.2.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-byteorder-lite",
 ]
@@ -1592,7 +1592,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-catalog",
  "makepad-widgets-collections",
@@ -1611,7 +1611,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-catalog"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1619,7 +1619,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-collections"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1627,7 +1627,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-core"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-app-icons",
  "makepad-derive-widget",
@@ -1641,7 +1641,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-data"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1649,7 +1649,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-editors"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-gizmo",
  "makepad-widgets-core",
@@ -1658,7 +1658,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-extras"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1666,7 +1666,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-fab"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1674,7 +1674,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-hotkeys"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1682,7 +1682,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-media"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1690,7 +1690,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-menus"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1698,7 +1698,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-pickers"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-widgets-core",
 ]
@@ -1706,7 +1706,7 @@ dependencies = [
 [[package]]
 name = "makepad-widgets-rich-text"
 version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-base64",
  "makepad-html",
@@ -1719,12 +1719,12 @@ dependencies = [
 [[package]]
 name = "makepad-windows-sys"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-wm-api"
 version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-app-registry",
  "makepad-widgets-core",
@@ -1733,7 +1733,7 @@ dependencies = [
 [[package]]
 name = "makepad-zune-bmp"
 version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-error-log",
  "makepad-zune-core",
@@ -1742,12 +1742,12 @@ dependencies = [
 [[package]]
 name = "makepad-zune-core"
 version = "0.5.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "makepad-zune-inflate"
 version = "0.2.54"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "simd-adler32 0.3.9",
 ]
@@ -1755,7 +1755,7 @@ dependencies = [
 [[package]]
 name = "makepad-zune-jpeg"
 version = "0.5.15"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-zune-core",
 ]
@@ -1763,7 +1763,7 @@ dependencies = [
 [[package]]
 name = "makepad-zune-png"
 version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-fast-inflate",
  "makepad-zune-core",
@@ -1773,7 +1773,7 @@ dependencies = [
 [[package]]
 name = "makepad-zune-qoi"
 version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-zune-core",
 ]
@@ -1787,7 +1787,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 [[package]]
 name = "memchr"
 version = "2.7.6"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "memchr"
@@ -1973,14 +1973,14 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
 version = "0.3.32"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "png"
@@ -2033,7 +2033,7 @@ dependencies = [
 [[package]]
 name = "pulldown-cmark"
 version = "0.12.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "memchr 2.7.6",
@@ -2185,7 +2185,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "rustybuzz"
 version = "0.18.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "bytemuck 1.25.0",
@@ -2226,7 +2226,7 @@ dependencies = [
 [[package]]
 name = "scoped-tls"
 version = "1.0.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "scopeguard"
@@ -2237,7 +2237,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sdfer"
 version = "0.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "serde"
@@ -2282,9 +2282,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr 2.8.3",
@@ -2304,9 +2304,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if 1.0.5",
  "cpufeatures",
@@ -2326,7 +2326,7 @@ dependencies = [
 [[package]]
 name = "simd-adler32"
 version = "0.3.9"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "simd-adler32"
@@ -2343,7 +2343,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "smallvec"
 version = "1.15.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "smallvec"
@@ -2600,7 +2600,7 @@ dependencies = [
 [[package]]
 name = "ttf-parser"
 version = "0.24.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "typenum"
@@ -2611,22 +2611,22 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "unicase"
 version = "2.9.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-bidi"
 version = "0.3.18"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-bidi-mirroring"
 version = "0.3.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-ccc"
 version = "0.3.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-general-category"
@@ -2652,17 +2652,17 @@ dependencies = [
 [[package]]
 name = "unicode-properties"
 version = "0.1.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-script"
 version = "0.5.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "unicode-segmentation"
 version = "1.12.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "utf8parse"
@@ -2734,7 +2734,7 @@ dependencies = [
 [[package]]
 name = "wayland-backend"
 version = "0.3.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "downcast-rs",
  "scoped-tls",
@@ -2745,7 +2745,7 @@ dependencies = [
 [[package]]
 name = "wayland-client"
 version = "0.31.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "wayland-backend",
@@ -2755,7 +2755,7 @@ dependencies = [
 [[package]]
 name = "wayland-protocols"
 version = "0.32.10"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "bitflags 2.10.0",
  "wayland-backend",
@@ -2765,7 +2765,7 @@ dependencies = [
 [[package]]
 name = "wayland-sys"
 version = "0.31.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 dependencies = [
  "makepad-error-log",
  "pkg-config",
@@ -2780,7 +2780,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "weezl"
 version = "0.1.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=339c3ffc815e88dcf75d5f3bf953539cda04220a#339c3ffc815e88dcf75d5f3bf953539cda04220a"
+source = "git+https://github.com/tyPhoon-collab/makepad?rev=0883d34f6ff044abda354539c2dc87c3787ccf6b#0883d34f6ff044abda354539c2dc87c3787ccf6b"
 
 [[package]]
 name = "windows-link"

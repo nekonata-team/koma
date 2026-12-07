@@ -1012,11 +1012,18 @@ impl Widget for SheetStrip {
 
         self.scroll_bars.end(cx);
         #[cfg(feature = "bench")]
-        if sample
-            .zip(self.draw_metrics.as_mut())
-            .is_some_and(|(sample, metrics)| metrics.record(sample, outer_rect, &self.koma_rects))
-        {
-            self.draw_metrics = None;
+        if let Some((sample, metrics)) = sample.zip(self.draw_metrics.as_mut()) {
+            let atlas_epoch = cx.fonts.borrow().rasterizer().borrow().epoch();
+            let blank_frames = cx.cx.blank_glyph_frames();
+            if metrics.record(
+                sample,
+                outer_rect,
+                &self.koma_rects,
+                atlas_epoch,
+                blank_frames,
+            ) {
+                self.draw_metrics = None;
+            }
         }
 
         if let Some(drag) = &self.strip_drag {

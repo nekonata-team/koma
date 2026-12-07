@@ -728,7 +728,10 @@ impl KomaTerm {
                 })
                 .collect::<Vec<_>>()
         });
-        if !pending && self.run_cache.len() < 4096 {
+        if !pending {
+            if self.run_cache.len() >= 4096 {
+                self.run_cache.clear();
+            }
             self.run_cache.insert(key, cached.clone());
         }
         cached
