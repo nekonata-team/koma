@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use koma_app::input::{route_key_with_bindings, OverlayKind, RouteDecision};
+use koma_app::input::{route_key_with_bindings, KeyStroke, OverlayKind, RouteDecision};
 use koma_core::model::InputMode;
 use koma_terminal::KomaTermAction;
 use makepad_widgets::makepad_platform::file_dialogs::{FileDialog, FileDialogAction};
@@ -358,7 +358,7 @@ impl App {
         let decision = route_key_with_bindings(
             self.state.mode,
             self.current_overlay(),
-            Self::map_key(ke),
+            KeyStroke::from(ke),
             &self.config.keybindings,
         );
         if sync_handled_key_down(

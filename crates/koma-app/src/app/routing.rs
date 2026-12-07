@@ -1,6 +1,6 @@
-//! Keyboard mapping and `RouteDecision` execution for `App`.
+//! Keyboard action execution for `App`.
 
-use koma_app::input::{Key, KeyStroke, RouteDecision};
+use koma_app::input::RouteDecision;
 use koma_core::model::{InputMode, KomaContent};
 use makepad_widgets::*;
 
@@ -12,73 +12,6 @@ use crate::runtime::platform::default_browser;
 use koma_app::data::config::default_vimium_enabled;
 
 impl App {
-    pub(super) fn map_key(ke: &KeyEvent) -> KeyStroke {
-        let key = match ke.key_code {
-            KeyCode::Comma => Key::Comma,
-            KeyCode::Space => Key::Space,
-            KeyCode::Tab => Key::Tab,
-            KeyCode::Escape => Key::Escape,
-            KeyCode::ReturnKey => Key::Return,
-            KeyCode::Minus | KeyCode::NumpadSubtract => Key::Minus,
-            KeyCode::Equals => Key::Equals,
-            KeyCode::NumpadAdd => Key::Plus,
-            KeyCode::Semicolon => Key::Semicolon,
-            KeyCode::Slash => Key::Slash,
-            KeyCode::LBracket => Key::BracketLeft,
-            KeyCode::RBracket => Key::BracketRight,
-            KeyCode::ArrowLeft => Key::Left,
-            KeyCode::ArrowRight => Key::Right,
-            KeyCode::ArrowUp => Key::Up,
-            KeyCode::ArrowDown => Key::Down,
-            KeyCode::Home => Key::Home,
-            KeyCode::End => Key::End,
-            KeyCode::Key0 => Key::Digit(0),
-            KeyCode::Key1 => Key::Digit(1),
-            KeyCode::Key2 => Key::Digit(2),
-            KeyCode::Key3 => Key::Digit(3),
-            KeyCode::Key4 => Key::Digit(4),
-            KeyCode::Key5 => Key::Digit(5),
-            KeyCode::Key6 => Key::Digit(6),
-            KeyCode::Key7 => Key::Digit(7),
-            KeyCode::Key8 => Key::Digit(8),
-            KeyCode::Key9 => Key::Digit(9),
-            KeyCode::KeyA => Key::A,
-            KeyCode::KeyB => Key::B,
-            KeyCode::KeyC => Key::C,
-            KeyCode::KeyD => Key::D,
-            KeyCode::KeyE => Key::E,
-            KeyCode::KeyF => Key::F,
-            KeyCode::KeyG => Key::G,
-            KeyCode::KeyH => Key::H,
-            KeyCode::KeyI => Key::I,
-            KeyCode::KeyJ => Key::J,
-            KeyCode::KeyK => Key::K,
-            KeyCode::KeyL => Key::L,
-            KeyCode::KeyM => Key::M,
-            KeyCode::KeyN => Key::N,
-            KeyCode::KeyO => Key::O,
-            KeyCode::KeyP => Key::P,
-            KeyCode::KeyQ => Key::Q,
-            KeyCode::KeyR => Key::R,
-            KeyCode::KeyS => Key::S,
-            KeyCode::KeyT => Key::T,
-            KeyCode::KeyU => Key::U,
-            KeyCode::KeyV => Key::V,
-            KeyCode::KeyW => Key::W,
-            KeyCode::KeyX => Key::X,
-            KeyCode::KeyY => Key::Y,
-            KeyCode::KeyZ => Key::Z,
-            _ => Key::Other,
-        };
-        KeyStroke {
-            ctrl: ke.modifiers.control,
-            alt: ke.modifiers.alt,
-            logo: ke.modifiers.logo,
-            shift: ke.modifiers.shift,
-            key,
-        }
-    }
-
     pub(super) fn set_mode(&mut self, cx: &mut Cx, next: InputMode, reveal: bool) {
         if next == InputMode::Overview {
             self.sheet_menu_open = false;
