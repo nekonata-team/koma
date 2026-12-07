@@ -10,7 +10,7 @@ use koma_ipc::transport::send_request;
 use makepad_app_host::hub::{send_to_app, AppHub, HubEvent};
 use makepad_app_host::launch;
 use makepad_platform::Cx;
-use makepad_studio_protocol::StudioToApp;
+use makepad_studio_protocol::{AppToStudio, StudioToApp};
 
 pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(15);
 
@@ -128,8 +128,20 @@ impl TestApp {
     }
 
     pub(super) fn tick(&self) {
-        self.send_batch(vec![StudioToApp::Tick]);
         self.drain_hub();
+        self.send_batch(vec![StudioToApp::Tick]);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+            match self.hub.rx.recv_timeout(remaining) {
+                Ok(HubEvent::FromApp { msgs, .. })
+                    if msgs.iter().any(|msg| matches!(msg, AppToStudio::TickDone)) =>
+                {
+                    return;
+                }
+                Ok(HubEvent::Disconnected { .. }) | Err(_) => return,
+                Ok(_) => {}
+            }
+        }
     }
 
     pub(super) fn ipc(&self, command: IpcCommand) -> Result<IpcPayload, String> {

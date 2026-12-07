@@ -13,7 +13,7 @@ use makepad_studio_protocol::{KeyCode, KeyEvent, KeyModifiers, StudioToApp, Text
 
 mod support;
 
-use support::{write_test_ghostty_config, TestApp, POLL_INTERVAL};
+use support::{write_test_ghostty_config, TestApp};
 
 impl TestApp {
     fn spawn(name: &str, prepare: impl FnOnce(&Path)) -> Self {
@@ -156,10 +156,8 @@ fn startup_profile_isolation_and_keyboard_flows() {
     // Rename the focused Koma via Palette using two consecutive IME commits, verifying
     // TextInput exits composition on commit instead of overwriting the previous commit.
     app.send_koma_key(KeyCode::KeyR, 1.10);
-    for _ in 0..3 {
-        std::thread::sleep(POLL_INTERVAL);
-        app.tick();
-    }
+    app.tick();
+    app.tick();
     app.send_batch(vec![
         StudioToApp::TextInput(TextInputEvent {
             input: "にほんご".into(),
@@ -240,14 +238,13 @@ fn palette_creates_sheet_with_optional_name() {
     };
     let open_new_sheet = |time| {
         app.send_primary_key(KeyCode::KeyT, time);
-        for _ in 0..3 {
-            std::thread::sleep(POLL_INTERVAL);
-            app.tick();
-        }
+        app.tick();
+        app.tick();
         let mut events = vec![text("> new sheet")];
         events.extend(press(KeyCode::ReturnKey, time + 0.05));
-        events.push(StudioToApp::Tick);
         app.send_batch(events);
+        app.tick();
+        app.tick();
     };
     let wait_for_sheet = |count, label: &str| {
         app.wait_until(Duration::from_secs(5), label, || {
@@ -262,6 +259,7 @@ fn palette_creates_sheet_with_optional_name() {
 
     open_new_sheet(1.0);
     app.send_batch(press(KeyCode::Escape, 1.1).to_vec());
+    app.tick();
     open_new_sheet(2.0);
     let mut events = vec![text("調査メモ")];
     events.extend(press(KeyCode::ReturnKey, 2.1));
@@ -497,31 +495,30 @@ fn dragging_koma_right_edge_saves_width() {
     };
     let x = width + koma_app::data::config::Config::default().koma_gap;
     let y = 200.0;
-    app.send_batch(vec![
-        StudioToApp::Tick,
-        StudioToApp::MouseDown(RemoteMouseDown {
-            time: 1.0,
-            button_raw_bits: 1,
-            x,
-            y,
-            ..Default::default()
-        }),
-        StudioToApp::MouseMove(RemoteMouseMove {
-            time: 1.1,
-            x: x + 100.0,
-            y,
-            ..Default::default()
-        }),
-        StudioToApp::Tick,
-        StudioToApp::MouseUp(RemoteMouseUp {
-            time: 1.2,
-            button_raw_bits: 1,
-            x: x + 150.0,
-            y,
-            ..Default::default()
-        }),
-        StudioToApp::Tick,
-    ]);
+    app.tick();
+    app.send_batch(vec![StudioToApp::MouseDown(RemoteMouseDown {
+        time: 1.0,
+        button_raw_bits: 1,
+        x,
+        y,
+        ..Default::default()
+    })]);
+    app.tick();
+    app.send_batch(vec![StudioToApp::MouseMove(RemoteMouseMove {
+        time: 1.1,
+        x: x + 100.0,
+        y,
+        ..Default::default()
+    })]);
+    app.tick();
+    app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+        time: 1.2,
+        button_raw_bits: 1,
+        x: x + 150.0,
+        y,
+        ..Default::default()
+    })]);
+    app.tick();
     app.wait_until(
         Duration::from_secs(5),
         "drag did not save the new width",
