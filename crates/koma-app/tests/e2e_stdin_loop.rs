@@ -1257,3 +1257,257 @@ for (const ev of ['keydown', 'keyup']) {
         drop(stop);
     });
 }
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_links_remain_clickable_after_right_click_context_menu() {
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseMove, RemoteMouseUp};
+
+    let app = TestApp::spawn("web-right-click", |_| {});
+
+    std::thread::scope(|scope| {
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let tick_sender = app.sender.clone();
+        scope.spawn(move || {
+            while stopped.recv_timeout(Duration::from_millis(16))
+                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            {
+                send_to_app(&tick_sender, vec![StudioToApp::Tick]);
+            }
+        });
+
+        let target = app.tmp.join("target.html");
+        std::fs::write(
+            &target,
+            r##"<!doctype html><title>Target page</title>
+<style>html,body{margin:0;width:100%;height:100%}#tbtn{display:block;width:100%;height:100%;font-size:24px}</style>
+<a id="tbtn" href="#ok">Target Link</a>
+<script>
+window.__log = [];
+for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click']) {
+  document.getElementById('tbtn').addEventListener(ev, (e) => {
+    window.__log.push(ev + ':b=' + e.button + ',bs=' + e.buttons);
+  });
+}
+</script>"##,
+        )
+        .unwrap();
+
+        let html = app.tmp.join("source.html");
+        std::fs::write(
+            &html,
+            r##"<!doctype html><title>RightClick test</title>
+<style>html,body{margin:0;width:100%;height:100%}#lnk{display:block;width:100%;height:100%;font-size:24px}</style>
+<a id="lnk" href="target.html">Open target</a>
+<script>
+window.__log = [];
+const lnk = document.getElementById('lnk');
+for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'contextmenu', 'click']) {
+  lnk.addEventListener(ev, (e) => {
+    if (ev === 'click') e.preventDefault();
+    window.__log.push(ev + ':b=' + e.button + ',bs=' + e.buttons);
+  });
+}
+</script>"##,
+        )
+        .unwrap();
+
+        let IpcPayload::WebKoma(web) = app
+            .ipc(IpcCommand::Web(WebCommand::New(WebNewArgs {
+                url: html.display().to_string(),
+                ..Default::default()
+            })))
+            .unwrap()
+        else {
+            panic!("expected Web Koma ID");
+        };
+        let source_id = web.koma_id;
+
+        let eval = |koma_id: &str, script: &str| -> String {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let outcome = app.ipc(IpcCommand::Web(WebCommand::Eval(WebEvalArgs {
+                    koma_id: Some(koma_id.to_string()),
+                    script: script.to_string(),
+                })));
+                if let Ok(IpcPayload::WebEval { value, .. }) = outcome {
+                    return value;
+                }
+                assert!(Instant::now() < deadline, "eval failed: {script}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while eval(&source_id, "document.title === 'RightClick test'") != "true" {
+            assert!(Instant::now() < deadline, "page did not load");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        // 1. Right-click -> dismiss outside -> left-click on the same Web Koma must not carry stuck right-button state.
+        app.send_batch(vec![StudioToApp::MouseDown(RemoteMouseDown {
+            x: 200.0,
+            y: 200.0,
+            time: 1.0,
+            button_raw_bits: 2,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(150));
+        app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+            x: 200.0,
+            y: 200.0,
+            time: 1.15,
+            button_raw_bits: 2,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(150));
+
+        app.send_batch(vec![
+            StudioToApp::MouseMove(RemoteMouseMove {
+                x: 40.0,
+                y: 80.0,
+                time: 1.9,
+                ..Default::default()
+            }),
+            StudioToApp::MouseDown(RemoteMouseDown {
+                x: 40.0,
+                y: 80.0,
+                time: 2.0,
+                button_raw_bits: 1,
+                ..Default::default()
+            }),
+        ]);
+        std::thread::sleep(Duration::from_millis(50));
+        app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+            x: 40.0,
+            y: 80.0,
+            time: 2.05,
+            button_raw_bits: 1,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(150));
+
+        app.send_batch(vec![
+            StudioToApp::MouseMove(RemoteMouseMove {
+                x: 200.0,
+                y: 200.0,
+                time: 2.9,
+                ..Default::default()
+            }),
+            StudioToApp::MouseDown(RemoteMouseDown {
+                x: 200.0,
+                y: 200.0,
+                time: 3.0,
+                button_raw_bits: 1,
+                ..Default::default()
+            }),
+        ]);
+        std::thread::sleep(Duration::from_millis(50));
+        app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+            x: 200.0,
+            y: 200.0,
+            time: 3.05,
+            button_raw_bits: 1,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(200));
+
+        let log = eval(&source_id, "JSON.stringify(window.__log || [])");
+        assert!(
+            log.contains("pointerdown:b=0,bs=1")
+                && log.contains("pointerup:b=0,bs=0")
+                && log.contains("click:b=0,bs=0"),
+            "expected clean left click without stuck right button; log={log}"
+        );
+
+        // 2. Right-click -> Link (3) -> New Koma (1) -> left-click in the new Web Koma must deliver MouseUp/click.
+        app.send_batch(vec![StudioToApp::MouseDown(RemoteMouseDown {
+            x: 300.0,
+            y: 300.0,
+            time: 4.0,
+            button_raw_bits: 2,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(150));
+        app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+            x: 300.0,
+            y: 300.0,
+            time: 4.15,
+            button_raw_bits: 2,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(150));
+
+        // Menu order on a link: Reload (1), Back (2), Link (3) -> New Koma (1).
+        app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::Key3,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 4.5,
+        })]);
+        std::thread::sleep(Duration::from_millis(100));
+        app.send_batch(vec![StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::Key1,
+            modifiers: KeyModifiers::default(),
+            is_repeat: false,
+            time: 4.7,
+        })]);
+
+        let mut new_id = None;
+        app.wait_until(Duration::from_secs(10), "new koma did not open", || {
+            let IpcPayload::KomaList { komas, .. } = app
+                .ipc(IpcCommand::Koma(KomaCommand::List(KomaListArgs {
+                    sheet_id: None,
+                })))
+                .unwrap()
+            else {
+                panic!("expected Koma list");
+            };
+            new_id = komas.into_iter().find(|k| k.id != source_id).map(|k| k.id);
+            new_id.is_some()
+        });
+        let new_id = new_id.unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while eval(&new_id, "document.title === 'Target page'") != "true" {
+            assert!(Instant::now() < deadline, "target page did not load");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+
+        app.send_batch(vec![
+            StudioToApp::MouseMove(RemoteMouseMove {
+                x: 900.0,
+                y: 300.0,
+                time: 6.0,
+                ..Default::default()
+            }),
+            StudioToApp::MouseDown(RemoteMouseDown {
+                x: 900.0,
+                y: 300.0,
+                time: 6.05,
+                button_raw_bits: 1,
+                ..Default::default()
+            }),
+        ]);
+        std::thread::sleep(Duration::from_millis(50));
+        app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+            x: 900.0,
+            y: 300.0,
+            time: 6.1,
+            button_raw_bits: 1,
+            ..Default::default()
+        })]);
+        std::thread::sleep(Duration::from_millis(200));
+
+        let new_log = eval(&new_id, "JSON.stringify(window.__log || [])");
+        let hash = eval(&new_id, "location.hash");
+        assert_eq!(hash, "\"#ok\"", "new koma link click failed; log={new_log}");
+        assert!(
+            new_log.contains("pointerup:b=0,bs=0") && new_log.contains("click:b=0,bs=0"),
+            "expected pointerup and click in new koma; log={new_log}"
+        );
+
+        drop(stop);
+    });
+}
