@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
@@ -99,10 +100,15 @@ struct CreateSheetArgs {
     label: String,
 }
 
+#[derive(Clone)]
 struct KomaMcp {
+    state: Arc<KomaMcpState>,
+}
+
+struct KomaMcpState {
     socket: Option<String>,
     profile_id: Option<String>,
-    tool_router: ToolRouter<Self>,
+    tool_router: ToolRouter<KomaMcp>,
 }
 
 #[tool_router]
@@ -328,13 +334,13 @@ impl KomaMcp {
         command: IpcCommand,
         handle: impl FnOnce(IpcPayload) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
-        let socket = self.socket.clone();
-        let env = CliEnv {
-            caller_koma_id: None,
-            profile_id: self.profile_id.clone(),
-        };
+        let state = self.state.clone();
         tokio::task::spawn_blocking(move || {
-            let response = send_cli_request(socket.as_deref(), env.request(command))?;
+            let env = CliEnv {
+                caller_koma_id: None,
+                profile_id: state.profile_id.clone(),
+            };
+            let response = send_cli_request(state.socket.as_deref(), env.request(command))?;
             handle(response.into_result()?)
         })
         .await
@@ -378,7 +384,7 @@ impl KomaMcp {
     }
 }
 
-#[tool_handler(router = self.tool_router)]
+#[tool_handler(router = self.state.tool_router)]
 impl ServerHandler for KomaMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -448,6 +454,8 @@ fn utc_timestamp() -> String {
         .to_string()
 }
 
+const MAX_ERROR_LOG_BODY_BYTES: usize = 64 * 1024;
+
 async fn log_http_error(
     req: axum::extract::Request,
     next: axum::middleware::Next,
@@ -456,26 +464,48 @@ async fn log_http_error(
     let uri = req.uri().clone();
     let res = next.run(req).await;
     let status = res.status();
-    if status.is_client_error() || status.is_server_error() {
-        let (parts, body) = res.into_parts();
-        let bytes = axum::body::to_bytes(body, 64 * 1024)
-            .await
-            .unwrap_or_default();
-        let msg = String::from_utf8_lossy(&bytes)
-            .trim()
-            .replace(['\r', '\n'], " ");
-        let suffix = if msg.is_empty() {
-            String::new()
-        } else {
-            format!(": {msg}")
-        };
+    if !(status.is_client_error() || status.is_server_error()) {
+        return res;
+    }
+    let exceeds_limit = res
+        .headers()
+        .get(axum::http::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<usize>().ok())
+        .is_some_and(|len| len > MAX_ERROR_LOG_BODY_BYTES);
+    if exceeds_limit {
         eprintln!(
-            "{} MCP HTTP {method} {uri} -> {status}{suffix}",
+            "{} MCP HTTP {method} {uri} -> {status} (body exceeds {MAX_ERROR_LOG_BODY_BYTES} bytes)",
             utc_timestamp()
         );
-        return axum::response::Response::from_parts(parts, axum::body::Body::from(bytes));
+        return res;
     }
-    res
+    let (mut parts, body) = res.into_parts();
+    match axum::body::to_bytes(body, MAX_ERROR_LOG_BODY_BYTES).await {
+        Ok(bytes) => {
+            let msg = String::from_utf8_lossy(&bytes)
+                .trim()
+                .replace(['\r', '\n'], " ");
+            let suffix = if msg.is_empty() {
+                String::new()
+            } else {
+                format!(": {msg}")
+            };
+            eprintln!(
+                "{} MCP HTTP {method} {uri} -> {status}{suffix}",
+                utc_timestamp()
+            );
+            axum::response::Response::from_parts(parts, axum::body::Body::from(bytes))
+        }
+        Err(error) => {
+            eprintln!(
+                "{} MCP HTTP {method} {uri} -> {status} (body omitted: {error})",
+                utc_timestamp()
+            );
+            parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+            axum::response::Response::from_parts(parts, axum::body::Body::empty())
+        }
+    }
 }
 
 fn router(
@@ -491,14 +521,15 @@ fn router(
     if enable_unsafe_tools {
         tool_router.merge(KomaMcp::unsafe_tools());
     }
+    let handler = KomaMcp {
+        state: Arc::new(KomaMcpState {
+            socket,
+            profile_id,
+            tool_router,
+        }),
+    };
     let service = StreamableHttpService::new(
-        move || {
-            Ok(KomaMcp {
-                socket: socket.clone(),
-                profile_id: profile_id.clone(),
-                tool_router: tool_router.clone(),
-            })
-        },
+        move || Ok(handler.clone()),
         LocalSessionManager::default().into(),
         config,
     );

@@ -558,6 +558,44 @@ async fn web_script_reads_input_and_captures_json_output() {
     assert_eq!(result, json!(["result", 42]));
 }
 
+#[tokio::test]
+async fn web_script_failure_includes_stderr() {
+    let mut command = std::process::Command::new("sh");
+    command.args(["-c", "echo 'ReferenceError: boom' >&2; exit 1"]);
+    let err = web_script::run_source(command, "").await.unwrap_err();
+    assert!(
+        err.contains("ReferenceError: boom"),
+        "unexpected error: {err}"
+    );
+}
+
+#[tokio::test]
+async fn log_http_error_preserves_oversized_error_body() {
+    let payload = "x".repeat(MAX_ERROR_LOG_BODY_BYTES + 128);
+    let expected = payload.clone();
+    let app = axum::Router::new()
+        .route(
+            "/err",
+            axum::routing::get(move || async move {
+                axum::response::Response::builder()
+                    .status(StatusCode::INTERNAL_SERVER_ERROR)
+                    .header(axum::http::header::CONTENT_LENGTH, payload.len())
+                    .body(Body::from(payload))
+                    .unwrap()
+            }),
+        )
+        .layer(axum::middleware::from_fn(log_http_error));
+    let response = app
+        .oneshot(Request::get("/err").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = to_bytes(response.into_body(), MAX_ERROR_LOG_BODY_BYTES + 1024)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), expected.as_bytes());
+}
+
 async fn result(app: &axum::Router, request: Request<Body>) -> Value {
     let response = app.clone().oneshot(request).await.unwrap();
     assert!(!response.headers().contains_key("mcp-session-id"));

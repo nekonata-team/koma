@@ -65,9 +65,11 @@ pub(super) async fn run_source(
 ) -> Result<serde_json::Value, String> {
     const TIMEOUT: Duration = Duration::from_secs(30);
     const MAX_OUTPUT: u64 = 1024 * 1024;
+    const MAX_STDERR: usize = 64 * 1024;
     let mut child = tokio::process::Command::from(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .map_err(|error| format!("Cannot start Node.js for koma web script: {error}"))?;
@@ -77,8 +79,9 @@ pub(super) async fn run_source(
         .take()
         .expect("piped stdout")
         .take(MAX_OUTPUT + 1);
+    let mut stderr = child.stderr.take().expect("piped stderr");
     let mut output = Vec::new();
-    let (status, (), sent) = tokio::time::timeout(TIMEOUT, async {
+    let (status, (), stderr_bytes, sent) = tokio::time::timeout(TIMEOUT, async {
         tokio::try_join!(
             async { child.wait().await.map_err(|error| error.to_string()) },
             async {
@@ -91,17 +94,45 @@ pub(super) async fn run_source(
                 }
                 Ok(())
             },
+            async { read_capped(&mut stderr, MAX_STDERR).await },
             async move { Ok(stdin.write_all(source.as_bytes()).await) },
         )
     })
     .await
     .map_err(|_| "Web Koma script timed out after 30s".to_owned())??;
     if !status.success() {
-        return Err(format!("Web Koma script failed ({status})"));
+        let detail = String::from_utf8_lossy(&stderr_bytes);
+        let detail = detail.trim();
+        return if detail.is_empty() {
+            Err(format!("Web Koma script failed ({status})"))
+        } else {
+            Err(format!("Web Koma script failed ({status}): {detail}"))
+        };
     }
     sent.map_err(|error| error.to_string())?;
     serde_json::from_slice(&output)
         .map_err(|error| format!("Invalid Web Koma script result: {error}"))
+}
+
+async fn read_capped<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut R,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = reader
+            .read(&mut chunk)
+            .await
+            .map_err(|error| error.to_string())?;
+        if n == 0 {
+            return Ok(out);
+        }
+        let remaining = limit.saturating_sub(out.len());
+        if remaining > 0 {
+            out.extend_from_slice(&chunk[..n.min(remaining)]);
+        }
+    }
 }
 
 fn resolve_playwright_core() -> Result<PathBuf, String> {
