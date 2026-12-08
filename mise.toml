@@ -1,6 +1,7 @@
 [tools]
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
 ast-grep = "0.51.3"
+betterleaks = "1.10.1"
 cargo-deny = "0.22.0"
 "github:bnjbvr/cargo-machete" = "0.10.1"
 "github:kunobi-ninja/kache" = "2.3.1"

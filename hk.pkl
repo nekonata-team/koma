@@ -14,6 +14,7 @@ local linters = new Mapping<String, Step> {
   ["check-case-conflict"] = Builtins.check_case_conflict
   ["forbid-submodules"] = Builtins.forbid_submodules
   ["detect-private-key"] = Builtins.detect_private_key
+  ["betterleaks"] = Builtins.betterleaks
   ["taplo"] = Builtins.taplo
   ["zizmor"] = (Builtins.zizmor) {
     env {
@@ -53,7 +54,9 @@ hooks {
   ["pre-commit"] {
     fix = true
     stash = "git"
-    steps = linters
+    steps = (linters) {
+      ["betterleaks"] = (Builtins.betterleaks) { scan = "staged" }
+    }
   }
   ["commit-msg"] {
     steps {
@@ -61,8 +64,8 @@ hooks {
     }
   }
   ["pre-push"] {
-    steps = new Mapping<String, Step> {
-      ...linters
+    steps = (linters) {
+      ["betterleaks"] = (Builtins.betterleaks) { scan = "commits" }
       ["test"] = new Step {
         glob = List(
           "**/*.rs",

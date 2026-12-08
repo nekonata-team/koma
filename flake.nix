@@ -98,6 +98,7 @@
       devShells.x86_64-linux.default = linuxPkgs.mkShell {
         nativeBuildInputs = with linuxPkgs; [
           ast-grep
+          betterleaks
           cargo
           cargo-deny
           cargo-machete
