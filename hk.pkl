@@ -16,6 +16,10 @@ local linters = new Mapping<String, Step> {
   ["detect-private-key"] = Builtins.detect_private_key
   ["betterleaks"] = Builtins.betterleaks
   ["taplo"] = Builtins.taplo
+  ["lychee"] = (Builtins.lychee) {
+    glob = List("**/*.md")
+    check = "lychee --offline --no-progress {{files}}"
+  }
   ["actionlint"] = Builtins.actionlint
   ["zizmor"] = (Builtins.zizmor) {
     env {

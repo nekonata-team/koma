@@ -108,6 +108,7 @@
           hk
           kache
           just
+          lychee
           pkg-config
           rustc
           rustfmt
