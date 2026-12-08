@@ -141,21 +141,10 @@ impl SheetStrip {
         sheet_idx as f64 * Self::sheet_row_step(viewport_h)
     }
 
-    pub(super) fn overview_camera_target(&self) -> (f64, f64, f64, f64) {
+    fn overview_base_camera(&self, scale: f64) -> Vec2d {
         let vp = self.effective_viewport_size();
-        if self.mode != InputMode::Overview {
-            let scroll_x = self.scroll_bars.get_scroll_pos().x;
-            let cx_pos = scroll_x + vp.x * 0.5;
-            let cy_pos = Self::sheet_y_top(self.active_sheet, vp.y) + vp.y * 0.5;
-            return (0.0, 1.0, cx_pos, cy_pos);
-        }
-
-        let s = self
-            .overview
-            .scale
-            .clamp(MIN_OVERVIEW_SCALE, MAX_OVERVIEW_SCALE);
-        let vis_w = vp.x / s;
-        let vis_h = vp.y / s;
+        let vis_w = vp.x / scale;
+        let vis_h = vp.y / scale;
 
         let active_sheet = self.sheets.get(self.active_sheet);
         let base_x = match active_sheet {
@@ -180,11 +169,72 @@ impl SheetStrip {
             Self::sheet_y_top(self.active_sheet, vp.y) + vp.y * 0.5
         };
 
+        dvec2(base_x, base_y)
+    }
+
+    fn overview_content_bounds(&self) -> (Vec2d, Vec2d) {
+        let vp = self.effective_viewport_size();
+        let max_w = self
+            .sheets
+            .iter()
+            .map(|s| s.total_width(self.koma_gap))
+            .fold(vp.x, f64::max);
+        let total_h = (self.sheets.len().max(1) as f64) * Self::sheet_row_step(vp.y) - SHEET_GAP;
+        (dvec2(0.0, 0.0), dvec2(max_w, total_h.max(vp.y)))
+    }
+
+    fn clamp_overview_pan(&mut self) {
+        let s = self
+            .overview
+            .scale
+            .clamp(MIN_OVERVIEW_SCALE, MAX_OVERVIEW_SCALE);
+        let base = self.overview_base_camera(s);
+        let (min_b, max_b) = self.overview_content_bounds();
+        let cam_x = (base.x + self.overview.cam_pan_offset.x).clamp(min_b.x, max_b.x);
+        let cam_y = (base.y + self.overview.cam_pan_offset.y).clamp(min_b.y, max_b.y);
+        self.overview.cam_pan_offset = dvec2(cam_x - base.x, cam_y - base.y);
+    }
+
+    pub(super) fn zoom_overview_at(&mut self, next_scale: f64, abs: Vec2d) {
+        let next_scale = next_scale.clamp(MIN_OVERVIEW_SCALE, MAX_OVERVIEW_SCALE);
+        if (next_scale - self.overview.scale).abs() < 1e-5 {
+            return;
+        }
+        let world_before = self.screen_to_world(abs);
+        let vp = self.last_viewport;
+        let vp_center = vp.pos + vp.size * 0.5;
+        self.overview.scale = next_scale;
+        let base = self.overview_base_camera(next_scale);
+        let cam_x = world_before.x - (abs.x - vp_center.x) / next_scale;
+        let cam_y = world_before.y - (abs.y - vp_center.y) / next_scale;
+        self.overview.cam_pan_offset = dvec2(cam_x - base.x, cam_y - base.y);
+        self.clamp_overview_pan();
+        self.overview.cam_scale = self.overview.scale;
+        let (_, _, tx_c, ty_c) = self.overview_camera_target();
+        self.overview.cam_x = tx_c;
+        self.overview.cam_y = ty_c;
+    }
+
+    pub(super) fn overview_camera_target(&self) -> (f64, f64, f64, f64) {
+        let vp = self.effective_viewport_size();
+        if self.mode != InputMode::Overview {
+            let scroll_x = self.scroll_bars.get_scroll_pos().x;
+            let cx_pos = scroll_x + vp.x * 0.5;
+            let cy_pos = Self::sheet_y_top(self.active_sheet, vp.y) + vp.y * 0.5;
+            return (0.0, 1.0, cx_pos, cy_pos);
+        }
+
+        let s = self
+            .overview
+            .scale
+            .clamp(MIN_OVERVIEW_SCALE, MAX_OVERVIEW_SCALE);
+        let base = self.overview_base_camera(s);
+
         (
             1.0,
             s,
-            base_x + self.overview.cam_pan_offset.x,
-            base_y + self.overview.cam_pan_offset.y,
+            base.x + self.overview.cam_pan_offset.x,
+            base.y + self.overview.cam_pan_offset.y,
         )
     }
 
@@ -480,12 +530,9 @@ impl SheetStrip {
                     }
                     if pan.moved {
                         let scale = self.overview.cam_scale.max(0.1);
-                        self.overview.cam_pan_offset.x = (self.overview.cam_pan_offset.x
-                            - delta.x / scale)
-                            .clamp(-4000.0, 4000.0);
-                        self.overview.cam_pan_offset.y = (self.overview.cam_pan_offset.y
-                            - delta.y / scale)
-                            .clamp(-4000.0, 4000.0);
+                        self.overview.cam_pan_offset.x -= delta.x / scale;
+                        self.overview.cam_pan_offset.y -= delta.y / scale;
+                        self.clamp_overview_pan();
                         self.redraw(cx);
                     }
                     pan.last_abs = me.abs;
@@ -612,15 +659,13 @@ impl SheetStrip {
                 se.handled_x.set(true);
                 se.handled_y.set(true);
                 if se.modifiers.logo || se.modifiers.control {
-                    self.overview.scale = (self.overview.scale * (1.0 - se.scroll.y * 0.002))
-                        .clamp(MIN_OVERVIEW_SCALE, MAX_OVERVIEW_SCALE);
-                    self.overview.cam_scale = self.overview.scale;
+                    let next_scale = self.overview.scale * (1.0 - se.scroll.y * 0.002);
+                    self.zoom_overview_at(next_scale, se.abs);
                 } else {
                     let s = self.overview.cam_scale.max(0.1);
-                    self.overview.cam_pan_offset.x =
-                        (self.overview.cam_pan_offset.x + se.scroll.x / s).clamp(-4000.0, 4000.0);
-                    self.overview.cam_pan_offset.y =
-                        (self.overview.cam_pan_offset.y + se.scroll.y / s).clamp(-4000.0, 4000.0);
+                    self.overview.cam_pan_offset.x += se.scroll.x / s;
+                    self.overview.cam_pan_offset.y += se.scroll.y / s;
+                    self.clamp_overview_pan();
                 }
                 self.redraw(cx);
             }
