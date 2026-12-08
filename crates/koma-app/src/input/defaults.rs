@@ -174,7 +174,6 @@ fn default_koma_or_sheet_nav() -> Vec<DefaultBinding> {
         shown(stroke_plain(KeyCode::KeyN), OpenKomaPrompt),
         alias(stroke_plain(KeyCode::Space), OpenKomaPrompt),
         shown(stroke_shift(KeyCode::KeyN), AddSheet),
-        shown(stroke_plain(KeyCode::KeyT), CreateTerminal),
         shown(stroke_plain(KeyCode::KeyD), DuplicateFocusedKoma),
         shown(stroke_plain(KeyCode::KeyX), CloseFocusedKoma),
         shown(stroke_shift(KeyCode::KeyX), CloseCurrentSheet),

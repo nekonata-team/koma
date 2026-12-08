@@ -838,10 +838,6 @@ mod tests {
     #[test]
     fn koma_mode_routes_koma_sheet_and_prompt_actions() {
         assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyT)),
-            RouteDecision::CreateTerminal
-        );
-        assert_eq!(
             route_key(InputMode::KomaMode, false, key(KeyCode::KeyN)),
             RouteDecision::OpenKomaPrompt
         );
