@@ -93,7 +93,11 @@ pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String,
                     .map_err(|e| format!("Invalid UTF-8 in CDP response: {e}"))?;
                 let val = JsonValue::deserialize_json(&text)
                     .map_err(|e| format!("Invalid JSON in CDP response: {e:?}"))?;
-                if val.key("id").and_then(|v| v.as_u64()) != Some(1) {
+                if val
+                    .key("id")
+                    .and_then(makepad_micro_serde::JsonValue::as_u64)
+                    != Some(1)
+                {
                     continue;
                 }
                 if let Some(err) = val.key("error") {

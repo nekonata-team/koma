@@ -73,13 +73,19 @@ pub(super) async fn run_source(
         .kill_on_drop(true)
         .spawn()
         .map_err(|error| format!("Cannot start Node.js for koma web script: {error}"))?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Missing piped stdin for Node.js".to_string())?;
     let mut stdout = child
         .stdout
         .take()
-        .expect("piped stdout")
+        .ok_or_else(|| "Missing piped stdout for Node.js".to_string())?
         .take(MAX_OUTPUT + 1);
-    let mut stderr = child.stderr.take().expect("piped stderr");
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Missing piped stderr for Node.js".to_string())?;
     let mut output = Vec::new();
     let (status, (), stderr_bytes, sent) = tokio::time::timeout(TIMEOUT, async {
         tokio::try_join!(

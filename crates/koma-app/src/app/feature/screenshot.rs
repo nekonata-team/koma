@@ -144,7 +144,11 @@ impl App {
                 cx,
                 koma_id,
                 Box::new(move |result| {
-                    let Some(reply) = reply_cb.lock().unwrap().take() else {
+                    let Some(reply) = reply_cb
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .take()
+                    else {
                         return;
                     };
                     std::thread::spawn(move || {
@@ -170,12 +174,20 @@ impl App {
         match queued {
             Some(Ok(())) => cx.redraw_all(),
             Some(Err(err)) => {
-                if let Some(reply) = reply_slot.lock().unwrap().take() {
+                if let Some(reply) = reply_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take()
+                {
                     send_result(reply, Err(err));
                 }
             }
             None => {
-                if let Some(reply) = reply_slot.lock().unwrap().take() {
+                if let Some(reply) = reply_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take()
+                {
                     send_result(reply, Err("Sheet Strip unavailable".into()));
                 }
             }

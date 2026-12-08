@@ -671,6 +671,10 @@ impl WorkspaceState {
         spec: KomaContent,
         caller: Option<&KomaId>,
     ) -> (Koma, bool) {
+        #[expect(
+            clippy::expect_used,
+            reason = "default InsertKomaOptions is always valid"
+        )]
         self.insert_koma_with_options(label, spec, caller, InsertKomaOptions::default())
             .expect("default InsertKomaOptions is always valid")
     }

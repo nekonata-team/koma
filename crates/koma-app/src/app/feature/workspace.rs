@@ -41,6 +41,10 @@ impl App {
         recent: Option<&str>,
         caller: Option<&KomaId>,
     ) -> Koma {
+        #[expect(
+            clippy::expect_used,
+            reason = "default InsertKomaOptions is always valid"
+        )]
         self.create_koma_with_options(cx, input, recent, caller, InsertKomaOptions::default())
             .expect("default InsertKomaOptions is always valid")
     }

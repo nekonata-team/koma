@@ -397,10 +397,11 @@ fn route_width_mode(stroke: KeyStroke) -> RouteDecision {
     if let Some(index) = DIGIT_KEYS.iter().position(|key| *key == stroke.key) {
         return RouteDecision::ApplyWidthPreset(index);
     }
+    if stroke.shift && matches!(stroke.key, KeyCode::Minus | KeyCode::Semicolon) {
+        return RouteDecision::ResizeFocusedKoma(1);
+    }
     match stroke.key {
         KeyCode::KeyW | KeyCode::KeyR => RouteDecision::CycleWidthPreset,
-        KeyCode::Minus if stroke.shift => RouteDecision::ResizeFocusedKoma(1),
-        KeyCode::Semicolon if stroke.shift => RouteDecision::ResizeFocusedKoma(1),
         KeyCode::Equals | KeyCode::NumpadAdd => RouteDecision::ResizeFocusedKoma(1),
         KeyCode::Minus => RouteDecision::ResizeFocusedKoma(-1),
         KeyCode::KeyF => RouteDecision::ToggleMaximizeFocusedKoma,

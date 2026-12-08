@@ -498,7 +498,7 @@ impl KomaTerm {
         if cmd.trim().is_empty() {
             return Err("Terminal command must not be empty".into());
         }
-        let enter = self.encode_key_chord(KeyCode::ReturnKey, &KeyModifiers::default())?;
+        let enter = self.encode_key_chord(KeyCode::ReturnKey, KeyModifiers::default())?;
         if !self.paste_text(cx, cmd, PasteSource::Text) {
             return Err("Terminal did not accept command input".into());
         }
@@ -507,11 +507,11 @@ impl KomaTerm {
 
     pub fn press_key(&mut self, cx: &mut Cx, key_name: &str) -> Result<(), String> {
         let (code, mods) = parse_key_chord(key_name)?;
-        let bytes = self.encode_key_chord(code, &mods)?;
+        let bytes = self.encode_key_chord(code, mods)?;
         self.send_key_bytes(cx, &bytes)
     }
 
-    fn encode_key_chord(&mut self, code: KeyCode, mods: &KeyModifiers) -> Result<Vec<u8>, String> {
+    fn encode_key_chord(&mut self, code: KeyCode, mods: KeyModifiers) -> Result<Vec<u8>, String> {
         let session = self
             .session
             .as_mut()
@@ -837,7 +837,7 @@ impl KomaTerm {
         abs: Vec2d,
         action: mouse::Action,
         button: Option<mouse::Button>,
-        mods: &KeyModifiers,
+        mods: KeyModifiers,
         any_pressed: bool,
     ) -> bool {
         let Some(session) = self.session.as_mut() else {
@@ -1107,12 +1107,9 @@ impl KomaTerm {
         let mut decos: Vec<DecoDraw> = Vec::new();
 
         let (default_bg, default_bg_opaque, cursor_info, preedit_origin) = {
-            let snapshot = match session.render_state.update(&session.terminal) {
-                Ok(s) => s,
-                Err(_) => {
-                    self.session = Some(session);
-                    return;
-                }
+            let Ok(snapshot) = session.render_state.update(&session.terminal) else {
+                self.session = Some(session);
+                return;
             };
 
             let colors = snapshot.colors().ok();
@@ -1253,7 +1250,6 @@ impl KomaTerm {
                             if !is_spacer && !style.invisible {
                                 let ul_kind = match style.underline {
                                     Underline::None => 0.0,
-                                    Underline::Single => 1.0,
                                     Underline::Double => 2.0,
                                     Underline::Curly => 3.0,
                                     Underline::Dotted => 4.0,
@@ -1654,7 +1650,7 @@ impl KomaTerm {
         encode_key(
             &mut session.key_encoder,
             e.key_code,
-            &e.modifiers,
+            e.modifiers,
             action,
             &mut out,
         )
@@ -1766,7 +1762,7 @@ impl Widget for KomaTerm {
 
         match event.hits(cx, self.area) {
             Hit::FingerHoverIn(e) | Hit::FingerHoverOver(e) => {
-                let cursor = if link_modifier(&e.modifiers) && self.link_at(e.abs).is_some() {
+                let cursor = if link_modifier(e.modifiers) && self.link_at(e.abs).is_some() {
                     MouseCursor::Hand
                 } else {
                     MouseCursor::Text
@@ -1787,7 +1783,7 @@ impl Widget for KomaTerm {
                     _ => mouse::Button::Left,
                 };
                 if btn == mouse::Button::Left {
-                    self.pressed_link = (e.device.is_mouse() && link_modifier(&e.modifiers))
+                    self.pressed_link = (e.device.is_mouse() && link_modifier(e.modifiers))
                         .then(|| self.link_at(e.abs))
                         .flatten();
                     if self.pressed_link.is_some() {
@@ -1799,7 +1795,7 @@ impl Widget for KomaTerm {
                     e.abs,
                     mouse::Action::Press,
                     Some(btn),
-                    &e.modifiers,
+                    e.modifiers,
                     true,
                 ) && btn == mouse::Button::Left
                     && self.begin_selection(e.abs, e.tap_count).is_some()
@@ -1816,7 +1812,7 @@ impl Widget for KomaTerm {
                     e.abs,
                     mouse::Action::Motion,
                     Some(mouse::Button::Left),
-                    &e.modifiers,
+                    e.modifiers,
                     true,
                 ) && self.extend_selection(e.abs).is_some()
                 {
@@ -1843,7 +1839,7 @@ impl Widget for KomaTerm {
                     e.abs,
                     mouse::Action::Release,
                     Some(btn),
-                    &e.modifiers,
+                    e.modifiers,
                     false,
                 );
                 if btn == mouse::Button::Left
@@ -1920,7 +1916,7 @@ impl Widget for KomaTerm {
                             e.abs,
                             mouse::Action::Press,
                             Some(scroll_btn),
-                            &e.modifiers,
+                            e.modifiers,
                             false,
                         ) {
                             sent_mouse = true;
@@ -2040,7 +2036,7 @@ fn snap_to_pixel(value: f64, dpi: f64) -> f64 {
     (value * dpi).round().max(1.0) / dpi
 }
 
-fn link_modifier(mods: &KeyModifiers) -> bool {
+fn link_modifier(mods: KeyModifiers) -> bool {
     if cfg!(target_os = "macos") {
         mods.logo && !mods.control && !mods.shift && !mods.alt
     } else {

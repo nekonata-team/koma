@@ -32,6 +32,10 @@ pub(in crate::app) fn latest_web_url_with(rt: &WebViewRuntime, koma: &Koma) -> O
 
 impl App {
     pub(in crate::app) fn web_runtime(&self) -> &Rc<RefCell<WebViewRuntime>> {
+        #[expect(
+            clippy::expect_used,
+            reason = "web_runtime is initialized during App startup"
+        )]
         self.web_runtime
             .as_ref()
             .expect("Web runtime is initialized")

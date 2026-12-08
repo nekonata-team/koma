@@ -1,5 +1,11 @@
 //! Headless benchmark for scrolling across terminals with dense CJK glyphs and unique ASCII runs.
 #![cfg(unix)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 
 use std::fmt::Write as _;
 

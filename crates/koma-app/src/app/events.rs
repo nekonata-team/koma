@@ -41,10 +41,9 @@ fn sync_handled_key_down(
 
 impl App {
     fn resolve_web_modal(&mut self, cx: &mut Cx, accepted: bool) {
-        let web_runtime = self
-            .web_runtime
-            .as_ref()
-            .expect("Web runtime is initialized");
+        let Some(web_runtime) = self.web_runtime.as_ref() else {
+            return;
+        };
         let still_active = self.web_dialogs.resolve_active_modal(
             cx,
             &self.ui,
@@ -398,10 +397,9 @@ impl App {
             }
         }
         for (view_id, req) in events.file_dialogs {
-            let web_runtime = self
-                .web_runtime
-                .as_ref()
-                .expect("Web runtime is initialized");
+            let Some(web_runtime) = self.web_runtime.as_ref() else {
+                continue;
+            };
             self.web_dialogs
                 .open_file_dialog(cx, web_runtime, view_id, req);
         }
@@ -761,10 +759,9 @@ impl MatchEvent for App {
                 if self.handle_screenshot_file_dialog(cx, file_action) {
                     continue;
                 }
-                let web_runtime = self
-                    .web_runtime
-                    .as_ref()
-                    .expect("Web runtime is initialized");
+                let Some(web_runtime) = self.web_runtime.as_ref() else {
+                    continue;
+                };
                 self.web_dialogs
                     .handle_file_dialog_action(cx, web_runtime, file_action);
                 continue;

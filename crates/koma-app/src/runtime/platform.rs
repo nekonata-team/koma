@@ -60,6 +60,7 @@ pub mod default_browser {
     pub struct DefaultBrowserStatus(pub String);
 
     pub fn show() {
+        // SAFETY: `dispatch_main` runs the closure on the AppKit main thread, where `NSWorkspace` and `status` are valid.
         if !makepad_hal::dispatch_main(|| unsafe {
             let workspace: ObjcId = msg_send![class!(NSWorkspace), sharedWorkspace];
             Cx::post_action(DefaultBrowserStatus(status(workspace)));
@@ -78,6 +79,7 @@ pub mod default_browser {
     }
 
     fn queue_request(index: usize) {
+        // SAFETY: `dispatch_main` runs `request` on the AppKit main thread as required by `NSWorkspace`.
         if !makepad_hal::dispatch_main(move || unsafe { request(index) }) {
             finish("macOS workspace is unavailable".into());
         }

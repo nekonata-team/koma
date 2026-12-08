@@ -299,7 +299,6 @@ impl GhosttySession {
                     _ => return,
                 };
                 let kind = match report.kind().unwrap_or(VtProgramStatusKind::None) {
-                    VtProgramStatusKind::None => TermProgramStatusKind::None,
                     VtProgramStatusKind::Permission => TermProgramStatusKind::Permission,
                     VtProgramStatusKind::Question => TermProgramStatusKind::Question,
                     VtProgramStatusKind::Auth => TermProgramStatusKind::Auth,

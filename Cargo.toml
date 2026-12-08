@@ -22,9 +22,28 @@ default-members = [
 version = "0.6.0"
 
 [workspace.lints.clippy]
+# Debugging / incomplete placeholders
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+print_stdout = "deny"
+
+# Panic / safety / process control
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+undocumented_unsafe_blocks = "deny"
+exit = "deny"
+
+# Correctness / clarity / zero-noise performance
+match_same_arms = "deny"
+manual_let_else = "deny"
+cloned_instead_of_copied = "deny"
+implicit_clone = "deny"
+inefficient_to_string = "deny"
+explicit_iter_loop = "deny"
+uninlined_format_args = "deny"
+trivially_copy_pass_by_ref = "deny"
 
 [workspace.dependencies]
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = [

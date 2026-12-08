@@ -16,6 +16,10 @@ use super::{home_dir_string, App};
 
 fn startup_error(err: String) -> ! {
     eprintln!("[koma:startup] {err}");
+    #[expect(
+        clippy::exit,
+        reason = "fatal startup failure exits before the event loop starts"
+    )]
     std::process::exit(1)
 }
 

@@ -1,3 +1,5 @@
+#![allow(clippy::print_stdout)]
+
 mod sync_check;
 
 use std::error::Error;
@@ -256,7 +258,7 @@ fn copy_mode(src: &Path, dst: &Path, mode: u32) -> Res {
 
 fn collect_dylibs(dir: &Path, out: &mut Vec<PathBuf>) -> Res {
     let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<Result<_, _>>()?;
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         let path = entry.path();
         let ft = entry.file_type()?;

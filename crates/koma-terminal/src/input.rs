@@ -49,7 +49,7 @@ pub(crate) fn parse_key_chord(chord: &str) -> Result<(KeyCode, KeyModifiers), St
 pub(crate) fn encode_key(
     encoder: &mut key::Encoder<'_>,
     code: KeyCode,
-    mods: &KeyModifiers,
+    mods: KeyModifiers,
     action: key::Action,
     out: &mut Vec<u8>,
 ) -> Result<(), String> {
@@ -78,7 +78,7 @@ pub(crate) fn encode_key(
         .map_err(|e| e.to_string())
 }
 
-pub(crate) fn map_mods(m: &KeyModifiers) -> key::Mods {
+pub(crate) fn map_mods(m: KeyModifiers) -> key::Mods {
     let mut out = key::Mods::empty();
     if m.shift {
         out |= key::Mods::SHIFT;
@@ -222,7 +222,7 @@ fn terminal_chord_encodes_keys_instead_of_literal_chord_text() {
         let (code, mods) = parse_key_chord(chord).unwrap();
         let mut bytes = Vec::new();
         for action in [key::Action::Press, key::Action::Release] {
-            encode_key(&mut encoder, code, &mods, action, &mut bytes).unwrap();
+            encode_key(&mut encoder, code, mods, action, &mut bytes).unwrap();
         }
         assert_eq!(bytes, expected, "{chord}");
     }
@@ -238,7 +238,7 @@ fn kitty_disambiguate_and_report_events_encodes_shifted_text() {
     for (chord, expected) in [(":", b":".as_slice()), ("Shift+;", b":"), ("Shift+a", b"A")] {
         let (code, mods) = parse_key_chord(chord).unwrap();
         let mut bytes = Vec::new();
-        encode_key(&mut encoder, code, &mods, key::Action::Press, &mut bytes).unwrap();
+        encode_key(&mut encoder, code, mods, key::Action::Press, &mut bytes).unwrap();
         assert_eq!(bytes, expected, "{chord}");
     }
 }

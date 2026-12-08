@@ -1,5 +1,5 @@
 // Each benchmark target uses a subset of this shared driver.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::unwrap_used, clippy::panic)]
 
 use std::path::Path;
 use std::time::{Duration, Instant};

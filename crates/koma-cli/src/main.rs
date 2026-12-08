@@ -1,5 +1,7 @@
 //! `koma` CLI communicating with `koma-app` via IPC.
 
+#![allow(clippy::print_stdout)]
+
 use std::io::IsTerminal;
 use std::process::{Command, ExitCode};
 
@@ -119,9 +121,8 @@ fn run(args: Args) -> Result<(), String> {
         }
         CliAction::WebScreenshot { request, output } => {
             let resp = send_cli_request(socket_override.as_deref(), request)?;
-            let target = match resp.into_result()? {
-                IpcPayload::WebScriptTarget(target) => target,
-                _ => return Err("Expected a Web Koma target from Koma".into()),
+            let IpcPayload::WebScriptTarget(target) = resp.into_result()? else {
+                return Err("Expected a Web Koma target from Koma".into());
             };
             let path = web_screenshot::capture(output.as_deref(), &target)?;
             let path_str = path.display().to_string();
