@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "koma-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "arboard",
  "base64",
@@ -869,21 +869,21 @@ dependencies = [
 
 [[package]]
 name = "koma-browser-host"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "makepad-app-browser-host",
 ]
 
 [[package]]
 name = "koma-cef-fetch"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "makepad-cef-fetch",
 ]
 
 [[package]]
 name = "koma-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64",
@@ -902,21 +902,21 @@ dependencies = [
 
 [[package]]
 name = "koma-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "koma-ipc"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "makepad-micro-serde",
 ]
 
 [[package]]
 name = "koma-terminal"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libghostty-vt",
  "makepad-app-terminal",
@@ -3011,7 +3011,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xtask"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "makepad-micro-serde",
 ]
