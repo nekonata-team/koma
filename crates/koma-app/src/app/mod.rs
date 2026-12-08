@@ -1,7 +1,6 @@
 //! Top-level Makepad application integrating Sheets, KeyboardRouter, SheetStrip, and IPC.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use feature::palette::PaletteItem;
@@ -13,6 +12,7 @@ use makepad_widgets::*;
 
 use crate::app::feature::web::views::WebViewRuntime;
 use crate::runtime::ipc_server::IpcServer;
+use lifecycle::WorkspaceRuntime;
 use ui::sheet_strip::SheetStrip;
 
 mod events;
@@ -73,15 +73,9 @@ pub struct App {
     #[rust]
     config: Config,
     #[rust]
-    state_dir: Option<PathBuf>,
-    #[rust]
-    profile_lock: Option<std::fs::File>,
-    #[rust]
-    is_private: bool,
+    workspace_runtime: Option<WorkspaceRuntime>,
     #[rust]
     last_caption_overview_t: f64,
-    #[rust]
-    private_cef_dir: Option<PathBuf>,
     #[rust]
     palette_items: Vec<PaletteItem>,
     #[rust]
@@ -123,16 +117,24 @@ impl App {
             .map(|mut strip| f(&mut strip, cx))
     }
 
+    fn is_private_workspace(&self) -> bool {
+        matches!(
+            self.workspace_runtime,
+            Some(WorkspaceRuntime::Private { .. })
+        )
+    }
+
     pub(super) fn save_state(&mut self, cx: &mut Cx) {
-        if self.is_private {
-            return;
-        }
-        let Some(dir) = self.state_dir.clone() else {
+        let Some(dir) = self
+            .workspace_runtime
+            .as_ref()
+            .and_then(WorkspaceRuntime::state_dir)
+        else {
             return;
         };
         #[cfg(feature = "bench")]
         let started = crate::bench::measure(crate::bench::Metric::StateSave);
-        let result = persistence::save(&dir, &self.state);
+        let result = persistence::save(dir, &self.state);
         #[cfg(feature = "bench")]
         if let Some(started) = started {
             crate::bench::record(started.elapsed(), u64::from(result.is_ok()));
@@ -196,7 +198,7 @@ impl App {
         } else {
             String::new()
         };
-        let profile = if self.is_private {
+        let profile = if self.is_private_workspace() {
             "Private"
         } else {
             feature::profile::label(&self.state.profile_id)

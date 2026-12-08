@@ -226,6 +226,59 @@ fn startup_profile_isolation_and_keyboard_flows() {
 }
 
 #[test]
+fn profile_restores_saved_sheet() {
+    let app = TestApp::spawn("profile-restore", |tmp| {
+        let mut state = koma_core::model::WorkspaceState::new();
+        let sheet = state.current_sheet().id.clone();
+        state.rename_sheet(&sheet, "Saved Sheet").unwrap();
+        koma_app::data::persistence::save(&tmp.join("profiles/default"), &state).unwrap();
+    });
+
+    assert!(matches!(
+        app.ipc(IpcCommand::Sheet(SheetCommand::Overview)).unwrap(),
+        IpcPayload::Overview { sheets } if sheets[0].label == "Saved Sheet"
+    ));
+}
+
+#[test]
+fn private_workspace_discards_state_on_shutdown() {
+    let app = TestApp::spawn_configured("private-shutdown", |tmp, cmd| {
+        cmd.arg("--private")
+            .env("TMPDIR", tmp)
+            .env("TMP", tmp)
+            .env("TEMP", tmp);
+    });
+    let IpcPayload::WorkspaceEndpoint(endpoint) = app
+        .ipc(IpcCommand::Workspace(WorkspaceCommand::Inspect))
+        .unwrap()
+    else {
+        panic!("expected workspace endpoint");
+    };
+    assert!(endpoint.is_private);
+    let pid = endpoint
+        .id
+        .strip_prefix("private-")
+        .unwrap()
+        .parse::<u32>()
+        .unwrap();
+    let browser_dir = app.tmp.join(format!("koma-private-cef-{pid}"));
+    std::fs::create_dir_all(&browser_dir).unwrap();
+
+    app.ipc(IpcCommand::Sheet(SheetCommand::New {
+        label: "Temporary".into(),
+        focus: true,
+    }))
+    .unwrap();
+    app.send_batch(vec![StudioToApp::Kill]);
+    app.wait_until(
+        Duration::from_secs(5),
+        "Private Workspace did not remove its browser directory on shutdown",
+        || !browser_dir.exists(),
+    );
+    assert!(!app.tmp.join("profiles").exists());
+}
+
+#[test]
 fn palette_creates_sheet_with_optional_name() {
     let app = TestApp::spawn("new-sheet", |_| {});
     let text = |input: &str| {

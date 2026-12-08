@@ -16,7 +16,7 @@ use crate::runtime::platform;
 
 use super::feature::web::dialogs::WebModalRequest;
 use super::feature::{screenshot, status::convert_program_status_event};
-use super::lifecycle;
+use super::lifecycle::{self, WorkspaceRuntime};
 use super::{App, PromptMode};
 
 fn sync_handled_key_down(
@@ -49,8 +49,9 @@ impl App {
             cx,
             &self.ui,
             web_runtime,
-            self.state_dir.as_deref(),
-            self.is_private,
+            self.workspace_runtime
+                .as_ref()
+                .and_then(WorkspaceRuntime::state_dir),
             accepted,
         );
         if !still_active {

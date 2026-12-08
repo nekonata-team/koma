@@ -1,4 +1,6 @@
 use std::cell::RefCell;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use koma_app::data::config::{self, Config};
@@ -20,6 +22,25 @@ fn startup_error(err: String) -> ! {
 #[derive(Debug)]
 pub(super) struct ProfileOpenError(pub String);
 
+pub(super) enum WorkspaceRuntime {
+    Profile {
+        profile: profile::Profile,
+        _lock: File,
+    },
+    Private {
+        browser_dir: PathBuf,
+    },
+}
+
+impl WorkspaceRuntime {
+    pub(super) fn state_dir(&self) -> Option<&Path> {
+        match self {
+            Self::Profile { profile, .. } => Some(&profile.dir),
+            Self::Private { .. } => None,
+        }
+    }
+}
+
 impl App {
     pub(super) fn open_profile(
         &mut self,
@@ -40,7 +61,7 @@ impl App {
     pub(super) fn workspace_endpoint(&self) -> WorkspaceEndpoint {
         WorkspaceEndpoint {
             id: self.state.profile_id.clone(),
-            is_private: self.is_private,
+            is_private: self.is_private_workspace(),
             socket: self.sock_path.clone(),
         }
     }
@@ -60,13 +81,13 @@ impl App {
         }
 
         let profile = profile::startup_profile().unwrap_or_else(|err| startup_error(err));
-        self.is_private = profile.is_none();
-        if let Some(profile) = &profile {
-            match profile.claim().unwrap_or_else(|err| startup_error(err)) {
-                Some(lock) => self.profile_lock = Some(lock),
-                None => std::process::exit(0),
-            }
-        }
+        let (socket, shared_endpoint) = profile::startup_socket(profile.as_ref());
+        let claimed_profile = profile.map(|profile| {
+            let Some(lock) = profile.claim().unwrap_or_else(|err| startup_error(err)) else {
+                std::process::exit(0);
+            };
+            (profile, lock)
+        });
 
         let home = home_dir_string();
         let mut startup_err: Option<String> = None;
@@ -79,7 +100,6 @@ impl App {
                 }
             }
         }
-        let (socket, shared_endpoint) = profile::startup_socket(profile.as_ref());
         self.sock_path = std::path::absolute(&socket)
             .unwrap_or_else(|err| startup_error(format!("Could not resolve {socket}: {err}")))
             .display()
@@ -89,7 +109,7 @@ impl App {
                 .unwrap_or_else(|err| startup_error(err)),
         );
 
-        let browser_dir = if let Some(profile) = profile {
+        let (workspace_runtime, browser_dir) = if let Some((profile, lock)) = claimed_profile {
             let new_state = match persistence::load(&profile.dir) {
                 Ok(Some(loaded)) => {
                     self.state = loaded;
@@ -102,7 +122,7 @@ impl App {
                     false
                 }
             };
-            self.state.set_profile_id(profile.id);
+            self.state.set_profile_id(profile.id.clone());
             if new_state {
                 if let Err(err) = persistence::save(&profile.dir, &self.state) {
                     startup_err = Some(err);
@@ -112,16 +132,26 @@ impl App {
                 .unwrap_or_else(|err| startup_error(err));
             let browser_dir = profile.dir.join("browser");
             self.web_dialogs.load_site_permissions(&profile.dir);
-            self.state_dir = Some(profile.dir);
-            browser_dir
+            (
+                WorkspaceRuntime::Profile {
+                    profile,
+                    _lock: lock,
+                },
+                browser_dir,
+            )
         } else {
             let pid = std::process::id();
             self.state.is_private = true;
             self.state.profile_id = format!("private-{pid}");
-            let cef_dir = std::env::temp_dir().join(format!("koma-private-cef-{pid}"));
-            self.private_cef_dir = Some(cef_dir.clone());
-            cef_dir
+            let browser_dir = std::env::temp_dir().join(format!("koma-private-cef-{pid}"));
+            (
+                WorkspaceRuntime::Private {
+                    browser_dir: browser_dir.clone(),
+                },
+                browser_dir,
+            )
         };
+        self.workspace_runtime = Some(workspace_runtime);
         let web_runtime = Rc::new(RefCell::new(WebViewRuntime::new(browser_dir)));
         {
             let mut rt = web_runtime.borrow_mut();
@@ -212,7 +242,8 @@ impl App {
         self.sync_sheet_line_menu(cx);
         self.apply_focus(cx);
         self.update_status(cx);
-        if let Some(ipc) = self.ipc.as_mut().filter(|_| self.is_private) {
+        let is_private = self.is_private_workspace();
+        if let Some(ipc) = self.ipc.as_mut().filter(|_| is_private) {
             if let Err(err) = ipc.publish_private_endpoint(&self.state.profile_id) {
                 eprintln!("[koma:ipc] {err}");
                 if startup_err.is_none() {
@@ -255,19 +286,21 @@ impl App {
     }
 
     pub(super) fn shutdown_runtime(&mut self, cx: &mut Cx, event: &Event) {
-        if !self.is_private {
-            self.save_state(cx);
-        }
+        self.save_state(cx);
         self.ipc = None;
         self.ui.handle_event(cx, event, &mut Scope::empty());
         if let Some(runtime) = self.web_runtime.take() {
             runtime.borrow_mut().shutdown(cx);
         }
-        if let Some(dir) = self.private_cef_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-        if let Some(dir) = &self.state_dir {
-            let _ = profile::clear_endpoint(dir);
+        if let Some(workspace) = self.workspace_runtime.take() {
+            match &workspace {
+                WorkspaceRuntime::Profile { profile, .. } => {
+                    let _ = profile::clear_endpoint(&profile.dir);
+                }
+                WorkspaceRuntime::Private { browser_dir } => {
+                    let _ = std::fs::remove_dir_all(browser_dir);
+                }
+            }
         }
     }
 }

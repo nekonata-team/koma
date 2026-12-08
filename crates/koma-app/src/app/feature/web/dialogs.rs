@@ -353,7 +353,6 @@ impl WebDialogManager {
         ui: &WidgetRef,
         web_runtime: &RefCell<WebViewRuntime>,
         state_dir: Option<&Path>,
-        is_private: bool,
         accepted: bool,
     ) -> bool {
         let Some(request) = self.active_modal.take() else {
@@ -388,13 +387,7 @@ impl WebDialogManager {
                 );
             }
             WebModalRequest::Permission { view_id, req } => {
-                self.record_site_permission(
-                    &req.origin,
-                    req.permissions,
-                    accepted,
-                    state_dir,
-                    is_private,
-                );
+                self.record_site_permission(&req.origin, req.permissions, accepted, state_dir);
                 web_runtime.borrow_mut().resolve_permission_request(
                     cx,
                     view_id,
@@ -448,7 +441,6 @@ impl WebDialogManager {
         permissions: u32,
         granted: bool,
         state_dir: Option<&Path>,
-        is_private: bool,
     ) {
         if origin.is_empty() || (permissions & SITE_PERMISSION_OTHER) != 0 {
             return;
@@ -466,10 +458,8 @@ impl WebDialogManager {
         if (permissions & SITE_PERMISSION_DESKTOP_CAPTURE) != 0 {
             rec.desktop_capture = Some(granted);
         }
-        if !is_private {
-            if let Some(dir) = state_dir {
-                let _ = persistence::save_site_permissions(dir, &self.site_permissions);
-            }
+        if let Some(dir) = state_dir {
+            let _ = persistence::save_site_permissions(dir, &self.site_permissions);
         }
     }
 }

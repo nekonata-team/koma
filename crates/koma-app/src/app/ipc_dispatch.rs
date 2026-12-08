@@ -136,7 +136,7 @@ impl App {
                 });
             }
             WorkspaceCommand::ProfileActivate { id } => {
-                let result = if !self.is_private && id == self.state.profile_id {
+                let result = if !self.is_private_workspace() && id == self.state.profile_id {
                     self.ui.window(cx, ids!(main_window)).show(cx);
                     Ok(IpcPayload::Ack)
                 } else {
