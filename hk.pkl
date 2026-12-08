@@ -12,6 +12,7 @@ local linters = new Mapping<String, Step> {
     exclude = List("crates/koma-app/resources/icon_1024.png")
   }
   ["check-case-conflict"] = Builtins.check_case_conflict
+  ["forbid-submodules"] = Builtins.forbid_submodules
   ["detect-private-key"] = Builtins.detect_private_key
   ["taplo"] = Builtins.taplo
 
