@@ -483,6 +483,20 @@ fn require_main_branch() -> Res {
     Ok(())
 }
 
+fn require_origin_main_synced() -> Res {
+    run("git", &["fetch", "--quiet", "origin", "main"])?;
+    let behind: usize = capture("git", &["rev-list", "--count", "HEAD..FETCH_HEAD"])?
+        .trim()
+        .parse()?;
+    if behind > 0 {
+        return Err(format!(
+            "Local main is behind origin/main by {behind} commit(s) (run 'git pull' first)"
+        )
+        .into());
+    }
+    Ok(())
+}
+
 fn update_cargo_version(content: &str, ver: &str) -> Res<String> {
     let (mut out, mut in_pkg, mut updated) = (String::with_capacity(content.len()), false, false);
     for line in content.split_inclusive('\n') {
@@ -580,6 +594,7 @@ fn plist_buddy(cmd: &str) -> Res<String> {
 fn cmd_prepare(cfg: &Config, ver: &str) -> Res {
     validate_version(ver)?;
     require_main_branch()?;
+    require_origin_main_synced()?;
     if !capture("git", &["status", "--porcelain"])?
         .trim()
         .is_empty()
@@ -636,6 +651,7 @@ fn cmd_prepare(cfg: &Config, ver: &str) -> Res {
 fn cmd_publish(cfg: &Config, ver: &str) -> Res {
     validate_version(ver)?;
     require_main_branch()?;
+    require_origin_main_synced()?;
     let tag = format!("v{ver}");
     let tag_ref = format!("refs/tags/{tag}");
     let subject = format!("chore: {tag} をリリースする");
