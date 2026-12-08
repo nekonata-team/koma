@@ -117,8 +117,6 @@ pub enum InputMode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Koma {
     pub id: KomaId,
-    /// Absent while the Koma is in the Drawer.
-    pub sheet_id: Option<SheetId>,
     pub profile_id: String,
     pub label: String,
     pub content: KomaContent,
@@ -168,16 +166,9 @@ pub struct NotificationEntry {
 }
 
 impl Koma {
-    pub fn new(
-        id: KomaId,
-        sheet_id: Option<SheetId>,
-        profile_id: String,
-        label: String,
-        content: KomaContent,
-    ) -> Self {
+    pub fn new(id: KomaId, profile_id: String, label: String, content: KomaContent) -> Self {
         Self {
             id,
-            sheet_id,
             profile_id,
             label,
             content,
@@ -264,6 +255,13 @@ impl SheetState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+struct ClosedKoma {
+    koma: Koma,
+    original_sheet_id: SheetId,
+    original_index: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceState {
     pub profile_id: String,
     pub is_private: bool,
@@ -274,7 +272,7 @@ pub struct WorkspaceState {
     pub next_sheet_seq: usize,
     pub drawer: Vec<Koma>,
     pub discarded_drawer: Vec<Koma>,
-    closed_komas: Vec<(usize, Koma)>,
+    closed_komas: Vec<ClosedKoma>,
     pub drawer_open: bool,
     pub drawer_selected: usize,
     pub notifications: Vec<NotificationEntry>,
@@ -341,7 +339,7 @@ impl WorkspaceState {
             .flat_map(|sheet| &mut sheet.komas)
             .chain(&mut self.drawer)
             .chain(&mut self.discarded_drawer)
-            .chain(self.closed_komas.iter_mut().map(|(_, koma)| koma))
+            .chain(self.closed_komas.iter_mut().map(|closed| &mut closed.koma))
         {
             koma.profile_id.clone_from(&id);
         }
@@ -350,6 +348,12 @@ impl WorkspaceState {
 
     pub fn sheets(&self) -> &[SheetState] {
         &self.sheets
+    }
+
+    pub fn sheet_containing_koma(&self, id: &KomaId) -> Option<&SheetState> {
+        self.sheets
+            .iter()
+            .find(|sheet| sheet.komas.iter().any(|koma| &koma.id == id))
     }
 
     pub fn active_sheet_index(&self) -> usize {
@@ -536,7 +540,7 @@ impl WorkspaceState {
         }
 
         let src_sheet = &mut self.sheets[src_sheet_idx];
-        let mut koma = src_sheet.komas.remove(src_idx);
+        let koma = src_sheet.komas.remove(src_idx);
         if src_sheet_idx != target_sheet_idx
             && (focus_moved || src_sheet.focused_koma_id.as_ref() == Some(koma_id))
         {
@@ -550,7 +554,6 @@ impl WorkspaceState {
 
         let target_sheet = &mut self.sheets[target_sheet_idx];
         let target_was_empty = src_sheet_idx != target_sheet_idx && target_sheet.komas.is_empty();
-        koma.sheet_id = Some(target_sheet.id.clone());
         let clamped = adjusted.min(target_sheet.komas.len());
         target_sheet.komas.insert(clamped, koma);
         if focus_moved || target_was_empty {
@@ -729,7 +732,7 @@ impl WorkspaceState {
         let profile_id = self.profile_id.clone();
         let sheet = &mut self.sheets[sheet_idx];
         let was_empty = sheet.komas.is_empty();
-        let mut koma = Koma::new(id.clone(), Some(sheet.id.clone()), profile_id, label, spec);
+        let mut koma = Koma::new(id.clone(), profile_id, label, spec);
         koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
         sheet.komas.insert(insert_idx, koma.clone());
         if should_focus || was_empty {
@@ -813,10 +816,10 @@ impl WorkspaceState {
     }
 
     fn remove_koma_by_id(&mut self, koma_id: &KomaId) -> Option<Koma> {
-        self.take_koma(koma_id, false).map(|(_, koma)| koma)
+        self.take_koma(koma_id, false).map(|(_, _, koma)| koma)
     }
 
-    fn take_koma(&mut self, koma_id: &KomaId, prefer_left: bool) -> Option<(usize, Koma)> {
+    fn take_koma(&mut self, koma_id: &KomaId, prefer_left: bool) -> Option<(SheetId, usize, Koma)> {
         for sheet in &mut self.sheets {
             if let Some(idx) = sheet.komas.iter().position(|b| &b.id == koma_id) {
                 let removed = sheet.komas.remove(idx);
@@ -832,7 +835,7 @@ impl WorkspaceState {
                         Some(sheet.komas[next_idx].id.clone())
                     };
                 }
-                return Some((idx, removed));
+                return Some((sheet.id.clone(), idx, removed));
             }
         }
         None
@@ -869,7 +872,6 @@ impl WorkspaceState {
             focused_koma_id = Some(koma_id.clone());
             komas.push(Koma::new(
                 koma_id,
-                Some(sheet_id.clone()),
                 self.profile_id.clone(),
                 "Shell".into(),
                 KomaContent::terminal(None, None),
@@ -1089,11 +1091,7 @@ impl WorkspaceState {
         }
 
         if let Some(caller_id) = caller_koma_id {
-            if let Some(sheet) = self
-                .sheets
-                .iter()
-                .find(|d| d.komas.iter().any(|b| &b.id == caller_id))
-            {
+            if let Some(sheet) = self.sheet_containing_koma(caller_id) {
                 if let Some(caller) = sheet
                     .komas
                     .iter()
@@ -1115,7 +1113,10 @@ impl WorkspaceState {
             let used = self.koma_by_id(&candidate).is_some()
                 || self.drawer.iter().any(|b| b.id == candidate)
                 || self.discarded_drawer.iter().any(|b| b.id == candidate)
-                || self.closed_komas.iter().any(|(_, b)| b.id == candidate);
+                || self
+                    .closed_komas
+                    .iter()
+                    .any(|closed| closed.koma.id == candidate);
             if !used {
                 return candidate;
             }
@@ -1449,8 +1450,8 @@ mod tests {
         );
         assert_eq!(state.focused_koma().unwrap().id, s1_term);
         assert_eq!(
-            state.focused_koma().unwrap().sheet_id.as_ref(),
-            Some(&state.current_sheet().id)
+            state.sheet_containing_koma(&s1_term),
+            Some(state.current_sheet())
         );
 
         // Same-sheet reorder via drop gap index.

@@ -2,10 +2,9 @@ use super::{step_index, Koma, KomaContent, KomaId, WorkspaceState};
 
 impl WorkspaceState {
     pub fn stow_focused_koma_to_drawer(&mut self) -> Result<Koma, String> {
-        let mut koma = self
+        let koma = self
             .remove_focused_koma()
             .ok_or_else(|| "No focused koma to stow".to_string())?;
-        koma.sheet_id = None;
         self.drawer.push(koma.clone());
         self.drawer_selected = self.drawer.len() - 1;
         Ok(koma)
@@ -13,7 +12,7 @@ impl WorkspaceState {
 
     pub fn keep_koma_in_drawer(&mut self, label: String, spec: KomaContent) -> Koma {
         let id = self.allocate_koma_id();
-        let item = Koma::new(id, None, self.profile_id.clone(), label, spec);
+        let item = Koma::new(id, self.profile_id.clone(), label, spec);
         self.drawer.push(item.clone());
         self.drawer_selected = self.drawer.len() - 1;
         item
@@ -21,14 +20,13 @@ impl WorkspaceState {
 
     pub fn place_drawer_item(&mut self, id: Option<&KomaId>) -> Result<Koma, String> {
         let idx = self.resolve_drawer_index(id)?;
-        let mut koma = self.drawer.remove(idx);
+        let koma = self.drawer.remove(idx);
         self.clamp_drawer_selection();
         let sheet = self.current_sheet_mut();
         let insert_idx = sheet
             .focused_index()
             .map(|i| (i + 1).min(sheet.komas.len()))
             .unwrap_or(0);
-        koma.sheet_id = Some(sheet.id.clone());
         sheet.komas.insert(insert_idx, koma.clone());
         sheet.focused_koma_id = Some(koma.id.clone());
         self.drawer_open = false;
@@ -96,12 +94,11 @@ mod tests {
 
         let stowed = state.stow_focused_koma_to_drawer().unwrap();
         assert_eq!(stowed.id, term.id);
-        assert_eq!(stowed.sheet_id, None);
-        assert_eq!(state.drawer.len(), 1);
+        assert!(state.sheet_containing_koma(&stowed.id).is_none());
+        assert_eq!(state.drawer.as_slice(), std::slice::from_ref(&stowed));
         assert_eq!(state.sheets[0].komas.len(), 1);
 
         let kept = state.keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
-        assert_eq!(kept.sheet_id, None);
         assert_eq!(state.drawer.len(), 2);
 
         let discarded = state.discard_drawer_item(Some(&kept.id)).unwrap();
@@ -116,7 +113,10 @@ mod tests {
         state.switch_sheet(1);
         let placed = state.place_drawer_item(Some(&stowed.id)).unwrap();
         assert_eq!(placed.id, stowed.id);
-        assert_eq!(placed.sheet_id.as_ref(), Some(&state.current_sheet().id));
+        assert_eq!(
+            state.sheet_containing_koma(&placed.id),
+            Some(state.current_sheet())
+        );
         assert_eq!(state.focused_koma().unwrap().id, stowed.id);
         assert_eq!(state.drawer.len(), 1);
     }

@@ -65,7 +65,7 @@ impl SavedKoma {
         }
     }
 
-    fn into_koma(self, sheet_id: Option<SheetId>, profile_id: String) -> Result<Koma, String> {
+    fn into_koma(self, profile_id: String) -> Result<Koma, String> {
         if !self.width.is_finite() || self.width <= 0.0 {
             return Err(format!("Invalid Koma width: {}", self.width));
         }
@@ -86,7 +86,7 @@ impl SavedKoma {
                 vimium_override,
             },
         };
-        let mut koma = Koma::new(self.id.into(), sheet_id, profile_id, self.label, content);
+        let mut koma = Koma::new(self.id.into(), profile_id, self.label, content);
         koma.sizing = KomaSizing::Normal(match self.ratio {
             Some(ratio) => KomaWidth::Proportional(ratio),
             None => KomaWidth::Fixed(self.width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH)),
@@ -195,16 +195,15 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
     }
     let mut sheets = Vec::new();
     for d in saved.sheets {
-        let sheet_id = SheetId::from(d.id);
         let mut komas = Vec::new();
         for b in d.komas {
             komas.push(
-                b.into_koma(Some(sheet_id.clone()), saved.profile_id.clone())
+                b.into_koma(saved.profile_id.clone())
                     .map_err(ParseStateError::Corrupt)?,
             );
         }
         sheets.push(SheetState {
-            id: sheet_id,
+            id: SheetId::from(d.id),
             label: d.label,
             focused_koma_id: d.focused_koma_id.map(KomaId::from),
             komas,
@@ -213,7 +212,7 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
     let mut drawer = Vec::new();
     for b in saved.drawer.unwrap_or_default() {
         drawer.push(
-            b.into_koma(None, saved.profile_id.clone())
+            b.into_koma(saved.profile_id.clone())
                 .map_err(ParseStateError::Corrupt)?,
         );
     }
@@ -351,11 +350,6 @@ mod tests {
         save(&dir, &state).unwrap();
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(loaded, state);
-        assert_eq!(loaded.drawer[0].sheet_id, None);
-        assert_eq!(
-            loaded.sheets()[0].komas[0].sheet_id.as_ref(),
-            Some(&loaded.sheets()[0].id)
-        );
 
         assert!(state.focus_koma_by_id(&web.id));
         assert!(state.toggle_maximize_focused_koma());
@@ -371,7 +365,6 @@ mod tests {
         let mut koma = custom
             .insert_koma_after_focused("Custom".into(), KomaContent::web("https://example.com"));
         koma.id = "custom-web".into();
-        koma.sheet_id = Some("custom-sheet".into());
         let custom = WorkspaceState::restore_layout(
             "default".into(),
             vec![SheetState {
@@ -386,7 +379,13 @@ mod tests {
         .unwrap();
         save(&dir, &custom).unwrap();
         let loaded = load(&dir).unwrap().unwrap();
-        assert!(loaded.koma_by_id(&"custom-web".into()).is_some());
+        assert_eq!(
+            loaded
+                .sheet_containing_koma(&"custom-web".into())
+                .unwrap()
+                .id,
+            "custom-sheet".into()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

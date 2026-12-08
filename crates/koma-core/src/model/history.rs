@@ -1,26 +1,36 @@
 //! Closed Koma reopen stack and recently opened input history for `WorkspaceState`.
 
-use super::{Koma, KomaContent, KomaId, RecentEntry, TerminalLaunch, WorkspaceState, MAX_RECENTS};
+use super::{
+    ClosedKoma, Koma, KomaContent, KomaId, RecentEntry, TerminalLaunch, WorkspaceState, MAX_RECENTS,
+};
 
 const MAX_CLOSED_KOMAS: usize = 20;
 
 impl WorkspaceState {
     pub fn close_koma(&mut self, id: &KomaId, prefer_left: bool) -> Option<Koma> {
-        let (index, koma) = self.take_koma(id, prefer_left)?;
+        let (original_sheet_id, original_index, koma) = self.take_koma(id, prefer_left)?;
         self.remove_program_statuses(id);
         if self.closed_komas.len() == MAX_CLOSED_KOMAS {
             self.closed_komas.remove(0);
         }
-        self.closed_komas.push((index, koma.clone()));
+        self.closed_komas.push(ClosedKoma {
+            koma: koma.clone(),
+            original_sheet_id,
+            original_index,
+        });
         Some(koma)
     }
 
     pub fn reopen_closed_koma(&mut self, session_prefixes: &[String]) -> Option<Koma> {
-        let (original_index, mut koma) = self.closed_komas.pop()?;
+        let ClosedKoma {
+            mut koma,
+            original_sheet_id,
+            original_index,
+        } = self.closed_komas.pop()?;
         let origin = self
             .sheets
             .iter()
-            .position(|sheet| Some(&sheet.id) == koma.sheet_id.as_ref());
+            .position(|sheet| sheet.id == original_sheet_id);
         self.active_sheet = origin.unwrap_or(self.active_sheet);
         let sheet = self.current_sheet_mut();
         let index = if origin.is_some() {
@@ -28,7 +38,6 @@ impl WorkspaceState {
         } else {
             sheet.focused_index().map_or(0, |index| index + 1)
         };
-        koma.sheet_id = Some(sheet.id.clone());
         if let KomaContent::Terminal { command, .. } = &mut koma.content {
             if TerminalLaunch::classify(command.as_deref(), session_prefixes)
                 == TerminalLaunch::Command
@@ -147,13 +156,29 @@ mod tests {
         state.switch_sheet(0);
         state.close_koma(&id, false).unwrap();
         state.remove_current_sheet().unwrap();
-        let target = state.current_sheet().id.clone();
         let focused_id = state.focused_koma().unwrap().id.clone();
         let restored = state.reopen_closed_koma(&[]).unwrap();
-        assert_eq!(restored.sheet_id, Some(target));
         assert_eq!(state.current_sheet().komas[0].id, focused_id);
         assert_eq!(state.current_sheet().komas[1].id, id);
         assert_eq!(state.focused_koma(), Some(&restored));
+    }
+
+    #[test]
+    fn reopens_at_the_position_where_a_moved_koma_was_closed() {
+        let mut state = WorkspaceState::new();
+        let koma =
+            state.insert_koma_after_focused("Moved".into(), KomaContent::terminal(None, None));
+        let destination = state.add_sheet(true);
+        let sheet_id = state.current_sheet().id.clone();
+        assert!(state.move_koma_to_position(&koma.id, destination, 1));
+        let original_order = state.current_sheet().komas.clone();
+
+        state.close_koma(&koma.id, false).unwrap();
+        assert_eq!(state.move_sheet(destination, -1), Some(0));
+        assert!(state.switch_sheet(1));
+        assert_eq!(state.reopen_closed_koma(&[]), Some(koma));
+        assert_eq!(state.current_sheet().id, sheet_id);
+        assert_eq!(state.current_sheet().komas, original_order);
     }
 
     #[test]

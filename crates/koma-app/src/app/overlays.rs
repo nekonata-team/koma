@@ -21,10 +21,9 @@ impl App {
 
     /// Raises a toast for a background-created Koma whose `Open` action jumps to it.
     pub(super) fn show_created_koma_toast(&mut self, cx: &mut Cx, koma: &Koma) {
-        let sheet_label = koma
-            .sheet_id
-            .as_ref()
-            .and_then(|sid| self.state.sheets().iter().find(|s| &s.id == sid))
+        let sheet_label = self
+            .state
+            .sheet_containing_koma(&koma.id)
             .map(|s| s.label.as_str())
             .filter(|label| !label.is_empty());
         let title = match sheet_label {

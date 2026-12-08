@@ -341,13 +341,7 @@ impl App {
                     Some(id) => self.state.sheets().iter().find(|sheet| sheet.id == id),
                     None => Some(
                         caller
-                            .and_then(|id| self.state.koma_by_id(id))
-                            .and_then(|koma| {
-                                self.state
-                                    .sheets()
-                                    .iter()
-                                    .find(|sheet| Some(&sheet.id) == koma.sheet_id.as_ref())
-                            })
+                            .and_then(|id| self.state.sheet_containing_koma(id))
                             .unwrap_or_else(|| self.state.current_sheet()),
                     ),
                 }
