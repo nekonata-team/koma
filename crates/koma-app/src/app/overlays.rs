@@ -332,10 +332,8 @@ impl App {
         self.ui
             .view(cx, ids!(palette_overlay))
             .set_visible(cx, false);
-        self.state.mode = InputMode::ContentInput;
-        self.apply_focus(cx);
+        self.set_mode(cx, InputMode::ContentInput, false);
         self.ui.redraw(cx);
-        self.update_status(cx);
     }
 
     pub(super) fn submit_prompt(&mut self, cx: &mut Cx, raw: &str) {
@@ -380,9 +378,7 @@ impl App {
                         return;
                     }
                     Some(PaletteAction::Run(decision)) => {
-                        self.state.mode = InputMode::ContentInput;
-                        self.apply_focus(cx);
-                        self.update_status(cx);
+                        self.set_mode(cx, InputMode::ContentInput, false);
                         self.execute_route(cx, *decision);
                         return;
                     }
@@ -426,11 +422,9 @@ impl App {
             }
             PromptMode::SaveSheetPreset => match self.state.save_current_sheet_as_preset(raw) {
                 Ok(preset) => {
-                    self.state.mode = InputMode::ContentInput;
                     self.save_state(cx);
                     self.show_toast(cx, format!("Saved preset: {}", preset.name));
-                    self.apply_focus(cx);
-                    self.update_status(cx);
+                    self.set_mode(cx, InputMode::ContentInput, false);
                     return;
                 }
                 Err(err) => self.show_toast(cx, err),
@@ -483,9 +477,7 @@ impl App {
             },
         }
 
-        self.state.mode = InputMode::ContentInput;
-        self.apply_focus(cx);
+        self.set_mode(cx, InputMode::ContentInput, false);
         self.ui.redraw(cx);
-        self.update_status(cx);
     }
 }

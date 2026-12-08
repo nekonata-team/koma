@@ -132,16 +132,15 @@ impl App {
             }
             RouteDecision::ApplyWidthPreset(idx) => {
                 self.width_mode_open = false;
-                self.state.mode = InputMode::ContentInput;
                 if self
                     .state
                     .apply_width_preset(&self.config.width_presets, idx)
                 {
+                    self.state.mode = InputMode::ContentInput;
                     self.sync_after_mutation(cx, true);
                 } else {
                     self.show_toast(cx, format!("No width preset #{}", idx + 1));
-                    self.apply_focus(cx);
-                    self.update_status(cx);
+                    self.set_mode(cx, InputMode::ContentInput, false);
                 }
             }
             RouteDecision::EnterWidthMode => {
@@ -153,20 +152,21 @@ impl App {
                 self.update_status(cx);
             }
             RouteDecision::ToggleMaximizeFocusedKoma => {
-                if self.width_mode_open {
-                    self.width_mode_open = false;
-                    self.state.mode = InputMode::ContentInput;
-                }
+                let was_width_mode = self.width_mode_open;
+                self.width_mode_open = false;
                 if self.state.toggle_maximize_focused_koma() {
+                    if was_width_mode {
+                        self.state.mode = InputMode::ContentInput;
+                    }
                     self.sync_after_mutation(cx, true);
+                } else if was_width_mode {
+                    self.set_mode(cx, InputMode::ContentInput, false);
                 }
             }
             RouteDecision::CenterFocusedKoma => {
                 if self.width_mode_open {
                     self.width_mode_open = false;
-                    self.state.mode = InputMode::ContentInput;
-                    self.apply_focus(cx);
-                    self.update_status(cx);
+                    self.set_mode(cx, InputMode::ContentInput, false);
                 }
                 self.with_strip_mut(cx, |strip, cx| strip.center_focused_koma(cx));
             }
