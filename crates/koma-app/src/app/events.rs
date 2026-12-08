@@ -17,7 +17,7 @@ use crate::runtime::platform;
 use super::feature::web::dialogs::WebModalRequest;
 use super::feature::{screenshot, status::convert_program_status_event};
 use super::lifecycle::{self, WorkspaceRuntime};
-use super::{App, PromptMode};
+use super::{App, Overlay, PromptMode};
 
 fn sync_handled_key_down(
     handled_keys: &mut Vec<KeyCode>,
@@ -114,7 +114,7 @@ impl App {
             self.close_prompt(cx);
         }
 
-        if self.shortcuts_open {
+        if self.overlay == Some(Overlay::Shortcuts) {
             let search = self.ui.text_input(cx, ids!(shortcuts_card.overlay_input));
             if let Some(text) = search.changed(actions) {
                 self.ui
@@ -124,7 +124,7 @@ impl App {
                     .view(cx, ids!(shortcuts_scroll))
                     .set_scroll_pos(cx, dvec2(0.0, 0.0));
             } else if search.escaped(actions) {
-                self.toggle_shortcuts(cx);
+                self.toggle_list_overlay(cx, Overlay::Shortcuts);
             }
         }
     }
@@ -277,7 +277,7 @@ impl App {
                 }
             }
             SheetStripAction::OverviewSettled => {
-                if self.state.mode == InputMode::ContentInput && self.prompt_mode.is_none() {
+                if self.state.mode == InputMode::ContentInput && !self.palette_is_open() {
                     self.pending_focus_sync = true;
                     self.try_flush_pending_focus(cx);
                 }
@@ -288,7 +288,7 @@ impl App {
 
     fn handle_key_down(&mut self, cx: &mut Cx, event: &Event, ke: &KeyEvent) -> bool {
         self.suppress_text_input = false;
-        if self.prompt_mode.is_some()
+        if self.palette_is_open()
             && self
                 .ui
                 .text_input(cx, ids!(prompt_bar.overlay_input))
@@ -299,7 +299,7 @@ impl App {
             });
             return true;
         }
-        if self.shortcuts_open
+        if self.overlay == Some(Overlay::Shortcuts)
             && self
                 .ui
                 .text_input(cx, ids!(shortcuts_card.overlay_input))
@@ -310,7 +310,7 @@ impl App {
             });
             return true;
         }
-        if self.shortcuts_open
+        if self.overlay == Some(Overlay::Shortcuts)
             && !ke.modifiers.control
             && !ke.modifiers.alt
             && !ke.modifiers.logo
@@ -331,8 +331,10 @@ impl App {
             return true;
         }
         if matches!(
-            self.prompt_mode,
-            Some(PromptMode::OpenKoma | PromptMode::SwitchProfile)
+            self.overlay,
+            Some(Overlay::Palette(
+                PromptMode::OpenKoma | PromptMode::SwitchProfile
+            ))
         ) && !ke.modifiers.control
             && !ke.modifiers.alt
             && !ke.modifiers.logo
@@ -699,13 +701,7 @@ impl MatchEvent for App {
             .clicked(actions)
         {
             if let Some(id) = self.state.notifications.get(row).map(|n| n.id.clone()) {
-                match self.state.focus_notification_source(Some(&id)) {
-                    Ok(_) => {
-                        self.state.mode = InputMode::ContentInput;
-                        self.sync_after_mutation(cx, true);
-                    }
-                    Err(err) => self.show_toast(cx, err),
-                }
+                self.focus_notification_source(cx, Some(&id));
             }
         }
 
@@ -714,13 +710,7 @@ impl MatchEvent for App {
             .overlay_list(cx, ids!(status_card.overlay_list))
             .clicked(actions)
         {
-            match self.state.focus_status_source(Some(row)) {
-                Ok(_) => {
-                    self.state.mode = InputMode::ContentInput;
-                    self.sync_after_mutation(cx, true);
-                }
-                Err(err) => self.show_toast(cx, err),
-            }
+            self.focus_status_source(cx, Some(row));
         }
 
         if let Some(sheet_live_id) = self.ui.line_menu(cx, ids!(sheet_line_menu)).jumped(actions) {

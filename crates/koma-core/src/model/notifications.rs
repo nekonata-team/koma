@@ -53,7 +53,6 @@ impl WorkspaceState {
             return Err(format!("Source koma no longer exists: {koma_id}"));
         }
         self.focus_koma_by_id(&koma_id);
-        self.notifications_open = false;
         Ok(koma_id)
     }
 
@@ -92,10 +91,8 @@ mod tests {
         assert_eq!(state.focused_koma().unwrap().id, focused);
         assert_eq!(state.unread_notification_count(), 0);
 
-        state.notifications_open = true;
         state.mark_notification_read(&n1.id, true).unwrap();
         assert_eq!(state.focus_notification_source(None).unwrap(), target);
         assert_eq!(state.unread_notification_count(), 0);
-        assert!(!state.notifications_open);
     }
 }

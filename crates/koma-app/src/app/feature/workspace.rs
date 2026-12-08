@@ -9,7 +9,7 @@ use koma_ipc::protocol::{
 };
 use makepad_widgets::*;
 
-use crate::app::{home_dir_string, App};
+use crate::app::{home_dir_string, App, Overlay};
 
 pub(super) fn derive_cwd_label(cwd: Option<&str>) -> String {
     let Some(path) = cwd.filter(|s| !s.trim().is_empty()) else {
@@ -379,8 +379,9 @@ impl App {
                 if self.state.koma_by_id(&koma_id).is_none() {
                     return Err(format!("Koma not found: {koma_id}"));
                 }
-                self.state.drawer_open = false;
-                self.state.notifications_open = false;
+                if matches!(self.overlay, Some(Overlay::Drawer | Overlay::Notifications)) {
+                    self.overlay = None;
+                }
                 self.width_mode_open = false;
                 let focus_changed = self.state.focus_koma_by_id(&koma_id);
                 self.close_prompt(cx);

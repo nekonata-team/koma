@@ -1,5 +1,6 @@
 use koma_core::model::{
-    ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate, WorkspaceState,
+    InputMode, ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
+    WorkspaceState,
 };
 use koma_ipc::protocol::{IpcPayload, StatusCommand, StatusListArgs, StatusSummary};
 use koma_terminal::{TermProgramStatusEvent, TermProgramStatusKind, TermProgramStatusState};
@@ -7,7 +8,7 @@ use makepad_widgets::*;
 
 use crate::app::ui::koma_header::{format_koma_header, home_dir};
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
-use crate::app::App;
+use crate::app::{App, Overlay};
 
 pub(in crate::app) fn convert_program_status_event(
     ev: TermProgramStatusEvent,
@@ -38,11 +39,21 @@ pub(in crate::app) fn convert_program_status_event(
 }
 
 impl App {
+    pub(in crate::app) fn focus_status_source(&mut self, cx: &mut Cx, index: Option<usize>) {
+        match self.state.focus_status_source(index) {
+            Ok(_) => {
+                self.close_list_overlay(&Overlay::Status);
+                self.state.mode = InputMode::ContentInput;
+                self.sync_after_mutation(cx, true);
+            }
+            Err(err) => self.show_toast(cx, err),
+        }
+    }
+
     pub(in crate::app) fn render_status_overlay(&self, cx: &mut Cx) {
-        self.ui
-            .view(cx, ids!(status_overlay))
-            .set_visible(cx, self.state.status_open);
-        if !self.state.status_open {
+        let open = self.overlay == Some(Overlay::Status);
+        self.ui.view(cx, ids!(status_overlay)).set_visible(cx, open);
+        if !open {
             return;
         }
         let items = self

@@ -8,16 +8,15 @@ use makepad_widgets::*;
 
 use crate::app::ipc_dispatch::validate_koma_api_url;
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
-use crate::app::{home_dir_string, App};
+use crate::app::{home_dir_string, App, Overlay};
 
 use super::workspace::derive_cwd_label;
 
 impl App {
     pub(in crate::app) fn render_drawer_overlay(&self, cx: &mut Cx) {
-        self.ui
-            .view(cx, ids!(drawer_overlay))
-            .set_visible(cx, self.state.drawer_open);
-        if !self.state.drawer_open {
+        let open = self.overlay == Some(Overlay::Drawer);
+        self.ui.view(cx, ids!(drawer_overlay)).set_visible(cx, open);
+        if !open {
             return;
         }
         let items = self
@@ -55,6 +54,7 @@ impl App {
         id: Option<&KomaId>,
     ) -> Result<Koma, String> {
         let koma = self.state.place_drawer_item(id)?;
+        self.close_list_overlay(&Overlay::Drawer);
         self.state.mode = InputMode::ContentInput;
         self.sync_after_mutation(cx, true);
         Ok(koma)

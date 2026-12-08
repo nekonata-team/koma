@@ -29,7 +29,6 @@ impl WorkspaceState {
             .unwrap_or(0);
         sheet.komas.insert(insert_idx, koma.clone());
         sheet.focused_koma_id = Some(koma.id.clone());
-        self.drawer_open = false;
         Ok(koma)
     }
 

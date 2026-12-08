@@ -1,4 +1,4 @@
-use koma_core::model::{KomaId, NotificationEntry};
+use koma_core::model::{InputMode, KomaId, NotificationEntry};
 use koma_ipc::protocol::{
     IpcPayload, NotificationCommand, NotificationListArgs, NotificationSendArgs,
     NotificationSummary,
@@ -7,7 +7,7 @@ use makepad_widgets::*;
 
 use crate::app::ui::koma_header::{format_koma_summary, home_dir};
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
-use crate::app::App;
+use crate::app::{App, Overlay};
 
 impl App {
     fn notification_source_context(&self, koma_id: &KomaId) -> Option<String> {
@@ -65,10 +65,11 @@ impl App {
     }
 
     pub(in crate::app) fn render_notifications_overlay(&self, cx: &mut Cx) {
+        let open = self.overlay == Some(Overlay::Notifications);
         self.ui
             .view(cx, ids!(notifications_overlay))
-            .set_visible(cx, self.state.notifications_open);
-        if !self.state.notifications_open {
+            .set_visible(cx, open);
+        if !open {
             return;
         }
         let items = self
@@ -93,6 +94,17 @@ impl App {
         self.ui
             .overlay_list(cx, ids!(notifications_card.overlay_list))
             .set_items(cx, items, self.state.notification_selected);
+    }
+
+    pub(in crate::app) fn focus_notification_source(&mut self, cx: &mut Cx, id: Option<&str>) {
+        match self.state.focus_notification_source(id) {
+            Ok(_) => {
+                self.close_list_overlay(&Overlay::Notifications);
+                self.state.mode = InputMode::ContentInput;
+                self.sync_after_mutation(cx, true);
+            }
+            Err(err) => self.show_toast(cx, err),
+        }
     }
 
     pub(in crate::app) fn dispatch_notification(

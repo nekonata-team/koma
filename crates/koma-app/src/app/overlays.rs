@@ -8,7 +8,7 @@ use makepad_widgets::*;
 
 use super::feature::profile;
 
-use super::{App, PromptMode};
+use super::{App, Overlay, PromptMode};
 
 impl App {
     /// Says `msg` in the single result toast, replacing the previous one in place.
@@ -44,13 +44,7 @@ impl App {
             .map(|n| n.id.clone())
         {
             self.ui.toaster(cx, ids!(toaster)).dismiss(cx, id);
-            match self.state.focus_notification_source(Some(&notification_id)) {
-                Ok(_) => {
-                    self.state.mode = InputMode::ContentInput;
-                    self.sync_after_mutation(cx, true);
-                }
-                Err(err) => self.show_toast(cx, err),
-            }
+            self.focus_notification_source(cx, Some(&notification_id));
             self.render_notifications_overlay(cx);
             self.update_status(cx);
             return;
@@ -77,10 +71,11 @@ impl App {
     }
 
     pub(super) fn render_shortcuts_overlay(&self, cx: &mut Cx) {
+        let open = self.overlay == Some(Overlay::Shortcuts);
         self.ui
             .view(cx, ids!(shortcuts_overlay))
-            .set_visible(cx, self.shortcuts_open);
-        if !self.shortcuts_open {
+            .set_visible(cx, open);
+        if !open {
             return;
         }
         let entries = shortcut_help_entries(&self.config.keybindings);
@@ -89,79 +84,38 @@ impl App {
             .set_entries(cx, entries);
     }
 
-    pub(super) fn toggle_drawer(&mut self, cx: &mut Cx) {
-        self.state.drawer_open = !self.state.drawer_open;
-        if self.state.drawer_open {
-            self.state.notifications_open = false;
-            self.state.status_open = false;
-            self.shortcuts_open = false;
+    pub(super) fn close_list_overlay(&mut self, overlay: &Overlay) {
+        if self.overlay.as_ref() == Some(overlay) {
+            self.overlay = None;
         }
-        self.render_drawer_overlay(cx);
-        self.render_notifications_overlay(cx);
-        self.render_status_overlay(cx);
-        self.render_shortcuts_overlay(cx);
-        self.apply_focus(cx);
-        self.update_status(cx);
-        self.ui.redraw(cx);
     }
 
-    pub(super) fn toggle_notifications(&mut self, cx: &mut Cx) {
-        self.state.notifications_open = !self.state.notifications_open;
-        if self.state.notifications_open {
-            self.state.drawer_open = false;
-            self.state.status_open = false;
-            self.shortcuts_open = false;
+    pub(super) fn toggle_list_overlay(&mut self, cx: &mut Cx, overlay: Overlay) {
+        self.close_prompt(cx);
+        self.overlay = (self.overlay.as_ref() != Some(&overlay)).then_some(overlay);
+        match self.overlay {
+            Some(Overlay::Status) => self.state.status_selected = 0,
+            Some(Overlay::Shortcuts) => {
+                self.width_mode_open = false;
+                self.ui
+                    .text_input(cx, ids!(shortcuts_card.overlay_input))
+                    .set_text(cx, "");
+                self.ui
+                    .shortcut_help(cx, ids!(shortcuts_help))
+                    .set_query(cx, "");
+                self.ui
+                    .view(cx, ids!(shortcuts_scroll))
+                    .set_scroll_pos(cx, dvec2(0.0, 0.0));
+                self.pending_focus_sync = true;
+            }
+            _ => {}
         }
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
         self.render_status_overlay(cx);
         self.render_shortcuts_overlay(cx);
         self.apply_focus(cx);
-        self.update_status(cx);
-        self.ui.redraw(cx);
-    }
-
-    pub(super) fn toggle_status(&mut self, cx: &mut Cx) {
-        self.state.status_open = !self.state.status_open;
-        if self.state.status_open {
-            self.state.drawer_open = false;
-            self.state.notifications_open = false;
-            self.shortcuts_open = false;
-            self.state.status_selected = 0;
-        }
-        self.render_drawer_overlay(cx);
-        self.render_notifications_overlay(cx);
-        self.render_status_overlay(cx);
-        self.render_shortcuts_overlay(cx);
-        self.apply_focus(cx);
-        self.update_status(cx);
-        self.ui.redraw(cx);
-    }
-
-    pub(super) fn toggle_shortcuts(&mut self, cx: &mut Cx) {
-        self.shortcuts_open = !self.shortcuts_open;
-        if self.shortcuts_open {
-            self.state.drawer_open = false;
-            self.state.notifications_open = false;
-            self.state.status_open = false;
-            self.width_mode_open = false;
-            self.ui
-                .text_input(cx, ids!(shortcuts_card.overlay_input))
-                .set_text(cx, "");
-            self.ui
-                .shortcut_help(cx, ids!(shortcuts_help))
-                .set_query(cx, "");
-            self.ui
-                .view(cx, ids!(shortcuts_scroll))
-                .set_scroll_pos(cx, dvec2(0.0, 0.0));
-            self.pending_focus_sync = true;
-        }
-        self.render_drawer_overlay(cx);
-        self.render_notifications_overlay(cx);
-        self.render_status_overlay(cx);
-        self.render_shortcuts_overlay(cx);
-        self.apply_focus(cx);
-        if self.shortcuts_open {
+        if self.overlay == Some(Overlay::Shortcuts) {
             self.try_flush_pending_focus(cx);
         }
         self.update_status(cx);
@@ -169,9 +123,11 @@ impl App {
     }
 
     pub(super) fn refresh_palette_candidates(&mut self, cx: &mut Cx, query: &str) {
-        self.palette_items = match self.prompt_mode {
-            Some(PromptMode::OpenKoma) => candidates(query, &self.state, &self.config),
-            Some(PromptMode::SwitchProfile) => {
+        self.palette_items = match self.overlay {
+            Some(Overlay::Palette(PromptMode::OpenKoma)) => {
+                candidates(query, &self.state, &self.config)
+            }
+            Some(Overlay::Palette(PromptMode::SwitchProfile)) => {
                 let needle = query.trim().to_ascii_lowercase();
                 match profile::list() {
                     Ok(ids) => ids
@@ -240,17 +196,15 @@ impl App {
         let initial_text = initial_override.unwrap_or(default_text);
 
         self.width_mode_open = false;
-        self.shortcuts_open = false;
-        self.state.drawer_open = false;
-        self.state.notifications_open = false;
-        self.render_drawer_overlay(cx);
-        self.render_notifications_overlay(cx);
-        self.render_shortcuts_overlay(cx);
         let empty_text = match mode {
             PromptMode::NewSheet => "Name (optional)",
             _ => "URL, search, :terminal [path], or command",
         };
-        self.prompt_mode = Some(mode);
+        self.overlay = Some(Overlay::Palette(mode));
+        self.render_drawer_overlay(cx);
+        self.render_notifications_overlay(cx);
+        self.render_status_overlay(cx);
+        self.render_shortcuts_overlay(cx);
         self.apply_focus(cx);
 
         self.ui
@@ -271,7 +225,7 @@ impl App {
     }
 
     pub(super) fn try_flush_pending_focus(&mut self, cx: &mut Cx) {
-        if self.prompt_mode.is_some() {
+        if self.palette_is_open() {
             let area = self.ui.widget(cx, ids!(prompt_bar.overlay_input)).area();
             if !area.is_empty() && area.is_valid(cx) {
                 let input = self.ui.text_input(cx, ids!(prompt_bar.overlay_input));
@@ -283,7 +237,7 @@ impl App {
                 }
                 self.pending_focus_sync = false;
             }
-        } else if self.shortcuts_open {
+        } else if self.overlay == Some(Overlay::Shortcuts) {
             let area = self
                 .ui
                 .widget(cx, ids!(shortcuts_card.overlay_input))
@@ -323,10 +277,10 @@ impl App {
     }
 
     pub(super) fn close_prompt(&mut self, cx: &mut Cx) {
-        if self.prompt_mode.is_none() {
+        if !self.palette_is_open() {
             return;
         }
-        self.prompt_mode = None;
+        self.overlay = None;
         self.palette_items.clear();
         self.ui
             .view(cx, ids!(palette_overlay))
@@ -336,7 +290,10 @@ impl App {
     }
 
     pub(super) fn submit_prompt(&mut self, cx: &mut Cx, raw: &str) {
-        let Some(mode) = self.prompt_mode.take() else {
+        let Some(Overlay::Palette(mode)) = self
+            .overlay
+            .take_if(|overlay| matches!(overlay, Overlay::Palette(_)))
+        else {
             return;
         };
         let selected = self
@@ -360,7 +317,7 @@ impl App {
                     }
                     Some(PaletteAction::OpenInput(input)) => input.as_str(),
                     Some(PaletteAction::Prefill(prefix)) => {
-                        self.prompt_mode = Some(PromptMode::OpenKoma);
+                        self.overlay = Some(Overlay::Palette(PromptMode::OpenKoma));
                         self.ui
                             .view(cx, ids!(palette_overlay))
                             .set_visible(cx, true);

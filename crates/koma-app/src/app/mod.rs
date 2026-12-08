@@ -28,7 +28,7 @@ mod ui;
 
 use feature::web::dialogs::WebDialogManager;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum PromptMode {
     OpenKoma,
     NewSheet,
@@ -38,6 +38,15 @@ enum PromptMode {
     RenameSheet(SheetId),
     NewProfile,
     SwitchProfile,
+}
+
+#[derive(PartialEq, Eq)]
+enum Overlay {
+    Palette(PromptMode),
+    Drawer,
+    Notifications,
+    Status,
+    Shortcuts,
 }
 
 #[derive(Script, ScriptHook)]
@@ -51,11 +60,9 @@ pub struct App {
     #[rust]
     ipc: Option<IpcServer>,
     #[rust]
-    prompt_mode: Option<PromptMode>,
+    overlay: Option<Overlay>,
     #[rust]
     width_mode_open: bool,
-    #[rust]
-    shortcuts_open: bool,
     #[rust]
     sheet_menu_open: bool,
     #[rust]
@@ -156,23 +163,20 @@ impl App {
         });
     }
 
+    fn palette_is_open(&self) -> bool {
+        matches!(self.overlay, Some(Overlay::Palette(_)))
+    }
+
     fn current_overlay(&self) -> OverlayKind {
-        if self.prompt_mode.is_some() {
-            OverlayKind::Prompt
-        } else if self.state.drawer_open {
-            OverlayKind::Drawer
-        } else if self.state.notifications_open {
-            OverlayKind::Notifications
-        } else if self.state.status_open {
-            OverlayKind::Status
-        } else if self.shortcuts_open {
-            OverlayKind::Shortcuts
-        } else if self.width_mode_open {
-            OverlayKind::Width
-        } else if self.sheet_menu_open {
-            OverlayKind::SheetMenu
-        } else {
-            OverlayKind::None
+        match self.overlay {
+            Some(Overlay::Palette(_)) => OverlayKind::Prompt,
+            Some(Overlay::Drawer) => OverlayKind::Drawer,
+            Some(Overlay::Notifications) => OverlayKind::Notifications,
+            Some(Overlay::Status) => OverlayKind::Status,
+            Some(Overlay::Shortcuts) => OverlayKind::Shortcuts,
+            None if self.width_mode_open => OverlayKind::Width,
+            None if self.sheet_menu_open => OverlayKind::SheetMenu,
+            None => OverlayKind::None,
         }
     }
 
@@ -216,7 +220,7 @@ impl App {
             {
                 return;
             }
-            if self.prompt_mode.is_none() && !self.sheet_menu_open {
+            if !self.palette_is_open() && !self.sheet_menu_open {
                 cx.set_key_focus(Area::Empty);
             }
             return;
@@ -253,7 +257,7 @@ impl App {
 
     fn sync_focus_from_ui(&mut self, cx: &mut Cx) {
         if self.pending_focus_sync
-            || self.prompt_mode.is_some()
+            || self.palette_is_open()
             || self.sheet_menu_open
             || self.state.mode != InputMode::ContentInput
         {

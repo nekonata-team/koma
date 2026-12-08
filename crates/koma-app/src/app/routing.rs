@@ -6,7 +6,7 @@ use makepad_widgets::*;
 
 use super::feature::terminal::query_external_sessions;
 use super::feature::web::latest_web_url_with;
-use super::{App, PromptMode};
+use super::{App, Overlay, PromptMode};
 #[cfg(target_os = "macos")]
 use crate::runtime::platform::default_browser;
 use koma_app::data::config::default_vimium_enabled;
@@ -257,11 +257,13 @@ impl App {
                     self.web_runtime().borrow_mut().go_forward(cx, &id);
                 }
             }
-            RouteDecision::ToggleDrawer => self.toggle_drawer(cx),
+            RouteDecision::ToggleDrawer => self.toggle_list_overlay(cx, Overlay::Drawer),
             RouteDecision::StowFocusedToDrawer => self.stow_focused_to_drawer(cx),
-            RouteDecision::ToggleNotifications => self.toggle_notifications(cx),
-            RouteDecision::ToggleStatus => self.toggle_status(cx),
-            RouteDecision::ToggleShortcuts => self.toggle_shortcuts(cx),
+            RouteDecision::ToggleNotifications => {
+                self.toggle_list_overlay(cx, Overlay::Notifications)
+            }
+            RouteDecision::ToggleStatus => self.toggle_list_overlay(cx, Overlay::Status),
+            RouteDecision::ToggleShortcuts => self.toggle_list_overlay(cx, Overlay::Shortcuts),
             RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
             RouteDecision::SheetMenuSelect(delta) => {
                 let last = self.state.sheets().len().saturating_sub(1);
@@ -325,15 +327,7 @@ impl App {
                 self.render_notifications_overlay(cx);
                 self.ui.redraw(cx);
             }
-            RouteDecision::NotificationFocusSource => {
-                match self.state.focus_notification_source(None) {
-                    Ok(_) => {
-                        self.state.mode = InputMode::ContentInput;
-                        self.sync_after_mutation(cx, true);
-                    }
-                    Err(err) => self.show_toast(cx, err),
-                }
-            }
+            RouteDecision::NotificationFocusSource => self.focus_notification_source(cx, None),
             RouteDecision::NotificationToggleRead => {
                 if let Some(n) = self
                     .state
@@ -352,13 +346,7 @@ impl App {
                 self.render_status_overlay(cx);
                 self.ui.redraw(cx);
             }
-            RouteDecision::StatusFocusSource => match self.state.focus_status_source(None) {
-                Ok(_) => {
-                    self.state.mode = InputMode::ContentInput;
-                    self.sync_after_mutation(cx, true);
-                }
-                Err(err) => self.show_toast(cx, err),
-            },
+            RouteDecision::StatusFocusSource => self.focus_status_source(cx, None),
             #[cfg(target_os = "macos")]
             RouteDecision::ShowDefaultBrowser => default_browser::show(),
             #[cfg(target_os = "macos")]
