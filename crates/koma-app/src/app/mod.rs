@@ -205,7 +205,7 @@ impl App {
         let profile = if self.is_private_workspace() {
             "Private"
         } else {
-            feature::profile::label(&self.state.profile_id)
+            self.current_profile_id().map_or("Default", |id| id.label())
         };
         let title = format!("Koma [{profile} / {}] — {mode_label}{badge}", sheet.label);
         self.ui.window(cx, ids!(main_window)).set_title(cx, &title);

@@ -10,6 +10,8 @@ use makepad_widgets::*;
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
 use crate::app::App;
 
+use super::profile::ProfileId;
+
 pub const MAX_CANDIDATES: usize = 10;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,7 +22,7 @@ pub enum PaletteAction {
     Prefill(String),
     ApplyPreset(String),
     FocusKoma(KomaId),
-    SwitchProfile(String),
+    SwitchProfile(ProfileId),
     Run(RouteDecision),
 }
 

@@ -126,21 +126,26 @@ impl App {
             WorkspaceCommand::ProfileList => {
                 send_result(
                     reply,
-                    profile::list().map(|profiles| IpcPayload::ProfileList { profiles }),
+                    profile::list().map(|ids| IpcPayload::ProfileList {
+                        profiles: ids.into_iter().map(|id| id.to_string()).collect(),
+                    }),
                 );
             }
             WorkspaceCommand::ProfileOpen { id } => {
-                self.open_profile(cx, id, false, move |result| {
+                self.open_profile(cx, profile::ProfileId::parse(&id), false, move |result| {
                     send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileNew { id } => {
-                self.open_profile(cx, id, true, move |result| {
+                self.open_profile(cx, profile::ProfileId::parse(&id), true, move |result| {
                     send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileActivate { id } => {
-                let result = if !self.is_private_workspace() && id == self.state.profile_id {
+                let result = if self
+                    .current_profile_id()
+                    .is_some_and(|current| current.as_str() == id)
+                {
                     self.ui.window(cx, ids!(main_window)).show(cx);
                     Ok(IpcPayload::Ack)
                 } else {

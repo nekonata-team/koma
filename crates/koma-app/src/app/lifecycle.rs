@@ -8,7 +8,7 @@ use koma_app::data::{ghostty_config, persistence};
 use koma_ipc::protocol::WorkspaceEndpoint;
 use makepad_widgets::*;
 
-use super::feature::profile;
+use super::feature::profile::{self, ProfileId};
 use super::feature::web::views::WebViewRuntime;
 use crate::runtime::ipc_server::IpcServer;
 
@@ -46,20 +46,28 @@ impl WorkspaceRuntime {
 }
 
 impl App {
+    pub(super) fn current_profile_id(&self) -> Option<&ProfileId> {
+        match self.workspace_runtime.as_ref()? {
+            WorkspaceRuntime::Profile { profile, .. } => Some(&profile.id),
+            WorkspaceRuntime::Private { .. } => None,
+        }
+    }
+
     pub(super) fn open_profile(
         &mut self,
         cx: &mut Cx,
-        id: String,
+        id: Result<ProfileId, String>,
         create: bool,
         complete: impl FnOnce(Result<WorkspaceEndpoint, String>) + Send + 'static,
     ) {
-        profile::open(
-            self.workspace_endpoint(),
-            id,
-            create,
-            || self.ui.window(cx, ids!(main_window)).show(cx),
-            complete,
-        );
+        match id {
+            Ok(id) if !create && self.current_profile_id() == Some(&id) => {
+                self.ui.window(cx, ids!(main_window)).show(cx);
+                complete(Ok(self.workspace_endpoint()));
+            }
+            Ok(id) => profile::open(id, create, complete),
+            Err(err) => complete(Err(err)),
+        }
     }
 
     pub(super) fn workspace_endpoint(&self) -> WorkspaceEndpoint {
@@ -126,7 +134,7 @@ impl App {
                     false
                 }
             };
-            self.state.set_profile_id(profile.id.clone());
+            self.state.set_profile_id(profile.id.to_string());
             if new_state {
                 if let Err(err) = persistence::save(&profile.dir, &self.state) {
                     startup_err = Some(err);

@@ -132,10 +132,10 @@ impl App {
                 match profile::list() {
                     Ok(ids) => ids
                         .into_iter()
-                        .filter(|id| id.contains(&needle))
+                        .filter(|id| id.as_str().contains(&needle))
                         .take(MAX_CANDIDATES)
                         .map(|id| PaletteItem {
-                            label: profile::label(&id).to_owned(),
+                            label: id.label().to_owned(),
                             action: PaletteAction::SwitchProfile(id),
                         })
                         .collect(),
@@ -361,20 +361,15 @@ impl App {
                 }
             }
             PromptMode::NewProfile | PromptMode::SwitchProfile => {
-                let id = match selected.as_ref() {
-                    Some(PaletteAction::SwitchProfile(id)) => id,
-                    _ => raw,
+                let id = match selected {
+                    Some(PaletteAction::SwitchProfile(id)) => Ok(id),
+                    _ => profile::ProfileId::parse(raw),
                 };
-                self.open_profile(
-                    cx,
-                    id.to_owned(),
-                    matches!(mode, PromptMode::NewProfile),
-                    |result| {
-                        if let Err(err) = result {
-                            Cx::post_action(super::lifecycle::ProfileOpenError(err));
-                        }
-                    },
-                );
+                self.open_profile(cx, id, matches!(mode, PromptMode::NewProfile), |result| {
+                    if let Err(err) = result {
+                        Cx::post_action(super::lifecycle::ProfileOpenError(err));
+                    }
+                });
             }
             PromptMode::SaveSheetPreset => match self.state.save_current_sheet_as_preset(raw) {
                 Ok(preset) => {

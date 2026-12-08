@@ -24,59 +24,77 @@ fn root() -> Result<PathBuf, String> {
     workspaces::state_root()
 }
 
-pub(in crate::app) fn list() -> Result<Vec<String>, String> {
+pub(in crate::app) fn list() -> Result<Vec<ProfileId>, String> {
     Profile::list(&root()?)
 }
 
-fn profile_id(raw: &str) -> Result<String, String> {
-    let id = raw.trim().to_ascii_lowercase();
-    let reserved = matches!(id.as_str(), "private" | "con" | "prn" | "aux" | "nul")
-        || matches!(
-            id.as_bytes(),
-            [b'c', b'o', b'm', b'0'..=b'9'] | [b'l', b'p', b't', b'0'..=b'9']
-        );
-    if (1..=32).contains(&id.len())
-        && id.as_bytes()[0].is_ascii_alphanumeric()
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        && !reserved
-    {
-        Ok(id)
-    } else {
-        Err("Use a Profile name of 1–32 letters, digits, or hyphens, starting with a letter or digit, and avoid reserved names".into())
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::app) struct ProfileId(String);
+
+impl ProfileId {
+    pub(in crate::app) fn parse(raw: &str) -> Result<Self, String> {
+        let id = raw.trim().to_ascii_lowercase();
+        let reserved = matches!(id.as_str(), "private" | "con" | "prn" | "aux" | "nul")
+            || matches!(
+                id.as_bytes(),
+                [b'c', b'o', b'm', b'0'..=b'9'] | [b'l', b'p', b't', b'0'..=b'9']
+            );
+        if (1..=32).contains(&id.len())
+            && id.as_bytes()[0].is_ascii_alphanumeric()
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !reserved
+        {
+            Ok(Self(id))
+        } else {
+            Err("Use a Profile name of 1–32 letters, digits, or hyphens, starting with a letter or digit, and avoid reserved names".into())
+        }
+    }
+
+    pub(in crate::app) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_default(&self) -> bool {
+        self.0 == DEFAULT_PROFILE
+    }
+
+    pub(in crate::app) fn label(&self) -> &str {
+        if self.is_default() {
+            "Default"
+        } else {
+            self.as_str()
+        }
     }
 }
 
-pub(in crate::app) fn label(id: &str) -> &str {
-    if id == DEFAULT_PROFILE {
-        "Default"
-    } else {
-        id
+impl std::fmt::Display for ProfileId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
 pub(in crate::app) struct Profile {
-    pub(in crate::app) id: String,
+    pub(in crate::app) id: ProfileId,
     pub(in crate::app) dir: PathBuf,
 }
 
 impl Profile {
-    fn paths(root: &Path, raw: &str) -> Result<Self, String> {
-        let id = profile_id(raw)?;
-        let dir = workspaces::profile_dir(root, &id);
-        Ok(Self { id, dir })
+    fn paths(root: &Path, id: ProfileId) -> Self {
+        let dir = workspaces::profile_dir(root, id.as_str());
+        Self { id, dir }
     }
 
-    fn find(root: &Path, raw: &str) -> Result<Self, String> {
-        let profile = Self::paths(root, raw)?;
-        if profile.id != DEFAULT_PROFILE && !profile.dir.is_dir() {
+    fn find(root: &Path, id: ProfileId) -> Result<Self, String> {
+        let profile = Self::paths(root, id);
+        if !profile.id.is_default() && !profile.dir.is_dir() {
             return Err(format!("Profile not found: {}", profile.id));
         }
         Ok(profile)
     }
 
-    fn create(root: &Path, raw: &str) -> Result<Self, String> {
-        let profile = Self::paths(root, raw)?;
-        if profile.id == DEFAULT_PROFILE {
+    fn create(root: &Path, id: ProfileId) -> Result<Self, String> {
+        let profile = Self::paths(root, id);
+        if profile.id.is_default() {
             return Err("Profile already exists: Default".into());
         }
         fs::create_dir_all(workspaces::profiles_dir(root)).map_err(|e| e.to_string())?;
@@ -90,19 +108,24 @@ impl Profile {
         Ok(profile)
     }
 
-    fn list(root: &Path) -> Result<Vec<String>, String> {
-        let mut ids = vec![DEFAULT_PROFILE.into()];
+    fn list(root: &Path) -> Result<Vec<ProfileId>, String> {
+        let mut ids = vec![ProfileId(DEFAULT_PROFILE.into())];
         match fs::read_dir(workspaces::profiles_dir(root)) {
             Ok(entries) => {
                 for entry in entries {
                     let entry = entry.map_err(|e| e.to_string())?;
-                    if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-                        let name = entry.file_name();
-                        if let Some(id) = name.to_str() {
-                            if id != DEFAULT_PROFILE && profile_id(id).as_deref() == Ok(id) {
-                                ids.push(id.to_owned());
-                            }
-                        }
+                    if !entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+                        continue;
+                    }
+                    let name = entry.file_name();
+                    let Some(name) = name.to_str() else {
+                        continue;
+                    };
+                    let Ok(id) = ProfileId::parse(name) else {
+                        continue;
+                    };
+                    if !id.is_default() && id.as_str() == name {
+                        ids.push(id);
                     }
                 }
             }
@@ -130,7 +153,7 @@ impl Profile {
     fn activate(&self) -> Result<WorkspaceEndpoint, String> {
         let endpoint_path = workspaces::profile_endpoint_path(&self.dir);
         let request = IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::ProfileActivate {
-            id: self.id.clone(),
+            id: self.id.to_string(),
         }));
         retry_until_ready(ACTIVATE_RETRY_ATTEMPTS, ACTIVATE_RETRY_DELAY, || {
             let socket = fs::read_to_string(&endpoint_path)
@@ -141,7 +164,7 @@ impl Profile {
             }
             send_request(socket, &request)?.into_result()?;
             Ok(WorkspaceEndpoint {
-                id: self.id.clone(),
+                id: self.id.to_string(),
                 is_private: false,
                 socket: socket.to_owned(),
             })
@@ -169,15 +192,13 @@ pub(in crate::app) fn startup_profile() -> Result<Option<Profile>, String> {
         }
         return Ok(None);
     }
-    Ok(Some(Profile::find(
-        &root()?,
-        id.as_deref().unwrap_or(DEFAULT_PROFILE),
-    )?))
+    let id = ProfileId::parse(id.as_deref().unwrap_or(DEFAULT_PROFILE))?;
+    Ok(Some(Profile::find(&root()?, id)?))
 }
 
 pub(in crate::app) fn startup_socket(profile: Option<&Profile>) -> (String, bool) {
     match profile {
-        Some(profile) if profile.id == DEFAULT_PROFILE => (resolve_socket_path(None), true),
+        Some(profile) if profile.id.is_default() => (resolve_socket_path(None), true),
         Some(_) => (process_socket("profile"), false),
         None => match std::env::var("KOMA_SOCKET").ok().filter(|s| !s.is_empty()) {
             Some(path) => (path, true),
@@ -187,19 +208,12 @@ pub(in crate::app) fn startup_socket(profile: Option<&Profile>) -> (String, bool
 }
 
 pub(in crate::app) fn open(
-    current: WorkspaceEndpoint,
-    id: String,
+    id: ProfileId,
     create: bool,
-    show_current: impl FnOnce(),
     complete: impl FnOnce(Result<WorkspaceEndpoint, String>) + Send + 'static,
 ) {
-    if !create && !current.is_private && id.trim().eq_ignore_ascii_case(&current.id) {
-        show_current();
-        complete(Ok(current));
-    } else {
-        // Two Profiles can ask to switch to each other at the same time.
-        thread::spawn(move || launch_profile(&id, create, complete));
-    }
+    // Two Profiles can ask to switch to each other at the same time.
+    thread::spawn(move || launch_profile(id, create, complete));
 }
 
 pub(in crate::app) fn open_private_workspace(
@@ -226,7 +240,7 @@ pub(in crate::app) fn publish_endpoint(dir: &Path, socket: &str) -> Result<(), S
 }
 
 fn launch_profile(
-    id: &str,
+    id: ProfileId,
     create: bool,
     complete: impl FnOnce(Result<WorkspaceEndpoint, String>),
 ) {
@@ -257,7 +271,7 @@ fn launch_profile(
         Err(err) => return complete(Err(format!("Failed to locate executable: {err}"))),
     };
     let mut child = match Command::new(exe)
-        .args(["--profile", &profile.id])
+        .args(["--profile", profile.id.as_str()])
         .env_remove("KOMA_SOCKET")
         .env_remove("KOMA_PRIVATE")
         .stdin(Stdio::null())
@@ -267,7 +281,8 @@ fn launch_profile(
         Ok(child) => child,
         Err(err) => return complete(Err(format!("Failed to open Profile {}: {err}", profile.id))),
     };
-    let result = wait_for_workspace_endpoint(&endpoint_path, &profile.id, false, &mut child);
+    let result =
+        wait_for_workspace_endpoint(&endpoint_path, profile.id.as_str(), false, &mut child);
     complete(result);
     let _ = child.wait();
 }
@@ -431,18 +446,24 @@ mod tests {
     fn profiles_have_distinct_locations_and_one_owner_each() {
         let root = std::env::temp_dir().join(format!("koma-profile-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let default = Profile::find(&root, "Default").unwrap();
-        let work = Profile::create(&root, "Work").unwrap();
+        let default = Profile::find(&root, ProfileId::parse("Default").unwrap()).unwrap();
+        let work = Profile::create(&root, ProfileId::parse(" Work ").unwrap()).unwrap();
         assert_eq!(default.dir, root.join("profiles/default"));
         assert_eq!(work.dir, root.join("profiles/work"));
-        assert_eq!(Profile::find(&root, "work").unwrap().dir, work.dir);
-        assert_eq!(Profile::list(&root).unwrap(), ["default", "work"]);
-        assert!(Profile::create(&root, "WORK").is_err());
-        assert!(Profile::create(&root, "../escape").is_err());
-        for reserved in ["private", "CON", "aux", "CoM1", "lpt9"] {
-            assert!(profile_id(reserved).is_err());
+        let work_id = ProfileId::parse("WORK").unwrap();
+        assert_eq!(Profile::find(&root, work_id.clone()).unwrap().dir, work.dir);
+        fs::create_dir(root.join("profiles/ noncanonical ")).unwrap();
+        fs::create_dir(root.join("profiles/private")).unwrap();
+        assert_eq!(
+            Profile::list(&root).unwrap(),
+            [default.id.clone(), work_id.clone()]
+        );
+        assert!(Profile::create(&root, work_id).is_err());
+        assert!(Profile::create(&root, default.id.clone()).is_err());
+        for invalid in ["../escape", "private", "CON", "aux", "CoM1", "lpt9"] {
+            assert!(ProfileId::parse(invalid).is_err());
         }
-        assert!(Profile::find(&root, "missing").is_err());
+        assert!(Profile::find(&root, ProfileId::parse("missing").unwrap()).is_err());
 
         let default_lock = default.try_lock().unwrap().unwrap();
         let work_lock = work.try_lock().unwrap().unwrap();
