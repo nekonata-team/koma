@@ -108,12 +108,12 @@ architecture:
     ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
 
 # Koma の静的チェックを並列実行する
-check:
-    hk check --all --no-fail-fast
+check *args:
+    hk check --all --no-fail-fast -q {{args}}
 
 # 自動修正可能な整形・衛生チェックを適用し、残りを検査する
-fix:
-    hk fix --all --no-fail-fast
+fix *args:
+    hk fix --all --no-fail-fast -q {{args}}
 
 # 検査とテストを一括実行する
 ci: check test::ci
