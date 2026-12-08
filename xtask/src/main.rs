@@ -1,3 +1,5 @@
+mod sync_check;
+
 use std::error::Error;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -62,9 +64,11 @@ fn main() -> ExitCode {
         ["icns", src, dst] => build_icns(Path::new(src), Path::new(dst)),
         ["prepare", ver] => cmd_prepare(&cfg, ver),
         ["publish", ver] => cmd_publish(&cfg, ver),
-        _ => {
-            Err("Usage: xtask <macos|icns <src> <dst>|prepare <version>|publish <version>>".into())
-        }
+        ["sync-check"] => sync_check::run(),
+        _ => Err(
+            "Usage: xtask <macos|icns <src> <dst>|prepare <version>|publish <version>|sync-check>"
+                .into(),
+        ),
     };
     match res {
         Ok(()) => ExitCode::SUCCESS,

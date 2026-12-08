@@ -53,6 +53,10 @@ local linters = new Mapping<String, Step> {
     glob = List("crates/**/*.rs", "xtask/**/*.rs", "checks/*.yml")
     check = "just architecture"
   }
+  ["nix-sync"] = new Step {
+    glob = List("mise.toml", "flake.nix", "nix/settings.nix", "crates/koma-app/src/data/config.rs", "xtask/src/sync_check.rs")
+    check = "cargo run --locked -p xtask -- sync-check"
+  }
 }
 
 hooks {
