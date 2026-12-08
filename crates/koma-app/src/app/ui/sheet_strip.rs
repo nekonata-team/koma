@@ -6,7 +6,7 @@ use super::koma_header::{format_koma_header, home_dir};
 use koma_app::data::config::{CenterFocused, ScaleConfig};
 use koma_app::data::ghostty_config::TerminalSettings;
 use koma_core::model::{
-    InputMode, KomaContent, KomaId, ProgramStatusState, SheetId, MIN_PROPORTIONAL_WIDTH,
+    InputMode, KomaContent, KomaId, KomaWidth, ProgramStatusState, SheetId, MIN_PROPORTIONAL_WIDTH,
 };
 use makepad_widgets::event::ScrollPhase;
 use makepad_widgets::turtle::RowAlign;
@@ -137,8 +137,7 @@ struct KomaSlot {
     label: String,
     detail: String,
     status: Option<ProgramStatusState>,
-    raw_width: f64,
-    ratio: Option<f64>,
+    display_width: KomaWidth,
     width: f64,
     focused: bool,
 }
@@ -601,12 +600,7 @@ impl SheetStrip {
                     .as_ref()
                     .filter(|drag| drag.koma_id == slot.koma_id)
                     .and_then(|drag| drag.preview_width)
-                    .unwrap_or_else(|| match slot.ratio {
-                        Some(r) => {
-                            (r * usable - (1.0 - r) * self.koma_gap).max(MIN_PROPORTIONAL_WIDTH)
-                        }
-                        None => slot.raw_width,
-                    });
+                    .unwrap_or_else(|| slot.display_width.effective_width(usable, self.koma_gap));
                 if slot.content.is_web() {
                     if let Some(live_url) = self
                         .koma_widgets

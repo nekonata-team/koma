@@ -96,12 +96,40 @@ pub struct Koma {
     pub profile_id: String,
     pub label: String,
     pub content: KomaContent,
-    /// Pixel width used when `ratio` is `None`.
-    pub width: f64,
-    /// Fraction of the strip's usable width; follows window resizes when set.
-    pub ratio: Option<f64>,
-    /// Sizing saved while maximized (`ratio == Some(1.0)`).
-    pub restore: Option<(f64, Option<f64>)>,
+    pub sizing: KomaSizing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KomaWidth {
+    Fixed(f64),
+    Proportional(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KomaSizing {
+    Normal(KomaWidth),
+    Maximized { previous: KomaWidth },
+}
+
+impl KomaSizing {
+    pub fn display_width(self) -> KomaWidth {
+        match self {
+            Self::Normal(width) => width,
+            Self::Maximized { .. } => KomaWidth::Proportional(1.0),
+        }
+    }
+}
+
+impl KomaWidth {
+    /// Niri-style proportion: `n` equal komas plus gaps exactly fill `usable`.
+    pub fn effective_width(self, usable: f64, gap: f64) -> f64 {
+        match self {
+            Self::Fixed(pixels) => pixels,
+            Self::Proportional(ratio) => {
+                (ratio * usable - (1.0 - ratio) * gap).max(MIN_PROPORTIONAL_WIDTH)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,9 +155,7 @@ impl Koma {
             profile_id,
             label,
             content,
-            width: DEFAULT_KOMA_WIDTH,
-            ratio: None,
-            restore: None,
+            sizing: KomaSizing::Normal(KomaWidth::Fixed(DEFAULT_KOMA_WIDTH)),
         }
     }
 
@@ -185,12 +211,8 @@ impl Koma {
         }
     }
 
-    /// Niri-style proportion: `n` equal komas plus gaps exactly fill `usable`.
     pub fn effective_width(&self, usable: f64, gap: f64) -> f64 {
-        match self.ratio {
-            Some(r) => (r * usable - (1.0 - r) * gap).max(MIN_PROPORTIONAL_WIDTH),
-            None => self.width,
-        }
+        self.sizing.display_width().effective_width(usable, gap)
     }
 }
 
@@ -521,10 +543,9 @@ impl WorkspaceState {
         let koma = self
             .koma_by_id_mut(koma_id)
             .ok_or_else(|| format!("Koma not found: {koma_id}"))?;
-        koma.width = width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
-        koma.ratio = None;
-        koma.restore = None;
-        Ok(koma.width)
+        let width = width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
+        koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
+        Ok(width)
     }
 
     /// Steps the pixel width (converting a proportional width first).
@@ -539,9 +560,7 @@ impl WorkspaceState {
         if (next - current).abs() < 0.5 {
             return false;
         }
-        koma.width = next;
-        koma.ratio = None;
-        koma.restore = None;
+        koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(next));
         true
     }
 
@@ -554,12 +573,12 @@ impl WorkspaceState {
             return false;
         };
         let koma = &mut self.current_sheet_mut().komas[idx];
-        let next = koma
-            .ratio
-            .and_then(|r| presets.iter().position(|p| (p - r).abs() < 1e-3))
-            .map_or(first, |i| presets[(i + 1) % presets.len()]);
-        koma.ratio = Some(next);
-        koma.restore = None;
+        let current = match koma.sizing.display_width() {
+            KomaWidth::Fixed(_) => None,
+            KomaWidth::Proportional(ratio) => presets.iter().position(|p| (p - ratio).abs() < 1e-3),
+        };
+        let next = current.map_or(first, |i| presets[(i + 1) % presets.len()]);
+        koma.sizing = KomaSizing::Normal(KomaWidth::Proportional(next));
         true
     }
 
@@ -571,8 +590,7 @@ impl WorkspaceState {
             return false;
         };
         let koma = &mut self.current_sheet_mut().komas[idx];
-        koma.ratio = Some(ratio);
-        koma.restore = None;
+        koma.sizing = KomaSizing::Normal(KomaWidth::Proportional(ratio));
         true
     }
 
@@ -608,16 +626,10 @@ impl WorkspaceState {
             return false;
         };
         let koma = &mut self.current_sheet_mut().komas[idx];
-        match koma.restore.take() {
-            Some((width, ratio)) => {
-                koma.width = width;
-                koma.ratio = ratio;
-            }
-            None => {
-                koma.restore = Some((koma.width, koma.ratio));
-                koma.ratio = Some(1.0);
-            }
-        }
+        koma.sizing = match koma.sizing {
+            KomaSizing::Normal(previous) => KomaSizing::Maximized { previous },
+            KomaSizing::Maximized { previous } => KomaSizing::Normal(previous),
+        };
         true
     }
 
@@ -688,7 +700,7 @@ impl WorkspaceState {
         let sheet = &mut self.sheets[sheet_idx];
         let was_empty = sheet.komas.is_empty();
         let mut koma = Koma::new(id.clone(), Some(sheet.id.clone()), profile_id, label, spec);
-        koma.width = width;
+        koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
         sheet.komas.insert(insert_idx, koma.clone());
         if should_focus || was_empty {
             sheet.focused_koma_id = Some(id);
@@ -1195,8 +1207,8 @@ mod tests {
 
         assert!(state.resize_focused_koma(KOMA_WIDTH_STEP, 1260.0, 10.0));
         assert_eq!(
-            state.focused_koma().unwrap().width,
-            DEFAULT_KOMA_WIDTH + KOMA_WIDTH_STEP
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Fixed(DEFAULT_KOMA_WIDTH + KOMA_WIDTH_STEP))
         );
 
         let removed = state.remove_focused_koma().unwrap();
@@ -1227,17 +1239,23 @@ mod tests {
     }
 
     #[test]
-    fn width_presets_cycle_maximize_toggles_and_resize_clears_ratio() {
+    fn width_presets_cycle_and_maximize_restores_previous_sizing() {
         let mut state = WorkspaceState::new();
         let term = state
             .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None))
             .id;
         let presets = DEFAULT_WIDTH_PRESETS;
         assert!(state.cycle_width_preset(&presets));
-        assert_eq!(state.focused_koma().unwrap().ratio, Some(presets[0]));
+        assert_eq!(
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Proportional(presets[0]))
+        );
         for expected in [presets[1], presets[2], presets[3], presets[0]] {
             state.cycle_width_preset(&presets);
-            assert_eq!(state.focused_koma().unwrap().ratio, Some(expected));
+            assert_eq!(
+                state.focused_koma().unwrap().sizing,
+                KomaSizing::Normal(KomaWidth::Proportional(expected))
+            );
         }
         assert!(!state.cycle_width_preset(&[]));
 
@@ -1247,18 +1265,49 @@ mod tests {
         assert!((half * 2.0 + 10.0 - 1000.0).abs() < 1e-6);
 
         assert!(state.toggle_maximize_focused_koma());
-        assert_eq!(state.focused_koma().unwrap().ratio, Some(1.0));
+        assert_eq!(
+            state.focused_koma().unwrap().effective_width(1000.0, 10.0),
+            1000.0
+        );
         assert!(state.toggle_maximize_focused_koma());
-        assert_eq!(state.focused_koma().unwrap().ratio, Some(0.5));
+        assert_eq!(
+            state.focused_koma().unwrap().effective_width(1000.0, 10.0),
+            half
+        );
 
         assert!(state.resize_focused_koma(KOMA_WIDTH_STEP, 1000.0, 10.0));
         let koma = state.focused_koma().unwrap();
-        assert_eq!(koma.ratio, None);
-        assert_eq!(koma.width, half + KOMA_WIDTH_STEP);
+        assert_eq!(
+            koma.sizing,
+            KomaSizing::Normal(KomaWidth::Fixed(half + KOMA_WIDTH_STEP))
+        );
 
         assert!(state.apply_width_preset(&presets, 2));
-        assert_eq!(state.focused_koma().unwrap().ratio, Some(presets[2]));
+        assert_eq!(
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Proportional(presets[2]))
+        );
         assert!(!state.apply_width_preset(&presets, 99));
+
+        assert!(state.apply_width_preset(&presets, 3));
+        assert!(state.toggle_maximize_focused_koma());
+        assert_eq!(
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Maximized {
+                previous: KomaWidth::Proportional(1.0)
+            }
+        );
+        assert!(state.toggle_maximize_focused_koma());
+        assert_eq!(
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Proportional(1.0))
+        );
+        assert!(state.toggle_maximize_focused_koma());
+        state.set_koma_width(&term, 800.0).unwrap();
+        assert_eq!(
+            state.focused_koma().unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Fixed(800.0))
+        );
 
         assert_eq!(
             state.rename_koma(&term, "  API Server  ").unwrap(),
@@ -1505,7 +1554,7 @@ mod tests {
             .unwrap();
         assert!(!focused);
         assert_eq!(state.active_sheet_index(), 0);
-        assert_eq!(placed.width, 880.0);
+        assert_eq!(placed.sizing, KomaSizing::Normal(KomaWidth::Fixed(880.0)));
         assert_eq!(state.sheets[1].komas[0].id, placed.id);
 
         // Removing a non-empty sheet by ID requires force.

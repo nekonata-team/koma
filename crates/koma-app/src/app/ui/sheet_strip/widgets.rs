@@ -496,8 +496,7 @@ impl SheetStrip {
                             label: b.label.clone(),
                             detail,
                             status: state.effective_program_status(&b.id).map(|r| r.state),
-                            raw_width: b.width,
-                            ratio: b.ratio,
+                            display_width: b.sizing.display_width(),
                             width: b.effective_width(usable, self.koma_gap),
                             focused: focused_id.as_ref() == Some(&b.id),
                         }
@@ -624,7 +623,8 @@ impl SheetStrip {
                         bind(&mut web, koma.id.clone(), url.clone(), self.scale.web);
                     }
                     if !should_paint_now {
-                        web.ensure_started(cx, dvec2(koma.width, 680.0));
+                        let width = koma.effective_width(self.usable_width(), self.koma_gap);
+                        web.ensure_started(cx, dvec2(width, 680.0));
                     }
                 }
                 self.koma_widgets
@@ -983,8 +983,7 @@ mod tests {
                         label: k.label.clone(),
                         detail: String::new(),
                         status: state.effective_program_status(&k.id).map(|r| r.state),
-                        raw_width: k.width,
-                        ratio: k.ratio,
+                        display_width: k.sizing.display_width(),
                         width: k.effective_width(usable, gap),
                         focused: focused_id.as_ref() == Some(&k.id),
                     })

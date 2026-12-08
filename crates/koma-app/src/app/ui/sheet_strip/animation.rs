@@ -293,7 +293,7 @@ impl SheetStrip {
 mod tests {
     use std::collections::HashMap;
 
-    use koma_core::model::KomaContent;
+    use koma_core::model::{KomaContent, KomaWidth};
 
     use super::*;
     use crate::app::ui::sheet_strip::STRIP_SPACING;
@@ -305,8 +305,7 @@ mod tests {
             label: String::new(),
             detail: String::new(),
             status: None,
-            raw_width: width,
-            ratio: None,
+            display_width: KomaWidth::Fixed(width),
             width,
             focused: false,
         }

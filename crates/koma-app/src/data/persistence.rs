@@ -6,8 +6,8 @@ use std::path::Path;
 use makepad_micro_serde::*;
 
 use koma_core::model::{
-    Koma, KomaContent, KomaId, PersonalSheetPreset, RecentEntry, SheetId, SheetState,
-    WorkspaceState, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
+    Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, RecentEntry, SheetId,
+    SheetState, WorkspaceState, DEFAULT_KOMA_WIDTH, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
 
@@ -51,12 +51,17 @@ impl SavedKoma {
                 vimium_override: *vimium_override,
             },
         };
+        // Reopening a workspace keeps the displayed width. The maximize toggle is transient.
+        let (width, ratio) = match b.sizing.display_width() {
+            KomaWidth::Fixed(width) => (width, None),
+            KomaWidth::Proportional(ratio) => (DEFAULT_KOMA_WIDTH, Some(ratio)),
+        };
         Self {
             id: b.id.to_string(),
             label: b.label.clone(),
             content,
-            width: b.width,
-            ratio: b.ratio,
+            width,
+            ratio,
         }
     }
 
@@ -82,8 +87,10 @@ impl SavedKoma {
             },
         };
         let mut koma = Koma::new(self.id.into(), sheet_id, profile_id, self.label, content);
-        koma.width = self.width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
-        koma.ratio = self.ratio;
+        koma.sizing = KomaSizing::Normal(match self.ratio {
+            Some(ratio) => KomaWidth::Proportional(ratio),
+            None => KomaWidth::Fixed(self.width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH)),
+        });
         Ok(koma)
     }
 }
@@ -348,6 +355,15 @@ mod tests {
         assert_eq!(
             loaded.sheets()[0].komas[0].sheet_id.as_ref(),
             Some(&loaded.sheets()[0].id)
+        );
+
+        assert!(state.focus_koma_by_id(&web.id));
+        assert!(state.toggle_maximize_focused_koma());
+        save(&dir, &state).unwrap();
+        let loaded = load(&dir).unwrap().unwrap();
+        assert_eq!(
+            loaded.koma_by_id(&web.id).unwrap().sizing,
+            KomaSizing::Normal(KomaWidth::Proportional(1.0))
         );
 
         // Unique IDs that do not follow the current allocation format are still valid.
