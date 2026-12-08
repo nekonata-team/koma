@@ -458,7 +458,7 @@ impl SheetStrip {
     }
 
     pub(super) fn handle_overview_event(&mut self, cx: &mut Cx, event: &Event) {
-        let area_rect = self.draw_strip_bg.area().rect(cx);
+        let area_rect = self.draw_overview_bg.area().rect(cx);
         match event {
             Event::MouseMove(me) => {
                 if let Some(mut drag) = self.overview.drag.take() {
