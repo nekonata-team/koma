@@ -666,6 +666,23 @@ impl MatchEvent for App {
         self.handle_dialog_actions(cx, actions);
         self.handle_prompt_actions(cx, actions);
 
+        if self
+            .ui
+            .button(
+                cx,
+                ids!(
+                    main_window
+                        .caption_bar
+                        .caption_label
+                        .overview_actions
+                        .overview_button
+                ),
+            )
+            .clicked(actions)
+        {
+            self.execute_route(cx, RouteDecision::ToggleOverview);
+        }
+
         if let Some(row) = self
             .ui
             .overlay_list(cx, ids!(drawer_card.overlay_list))

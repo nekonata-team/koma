@@ -54,6 +54,27 @@ script_mod! {
                             return Pal.premul(self.color_unfocused.mix(c, self.window_focus))
                         }
                     }
+                    caption_label +: {
+                        flow: Overlay
+                        overview_actions := View{
+                            width: Fill
+                            height: Fill
+                            align: Align{x: 1.0 y: 0.5}
+                            padding: Inset{right: 6}
+
+                            overview_button := ButtonFlatter{
+                                text: ""
+                                grab_key_focus: false
+                                width: 24
+                                height: 22
+                                padding: Inset{left: 4 right: 4 top: 2 bottom: 2}
+                                icon_walk: Walk{width: 14 height: 14}
+                                draw_icon +: {
+                                    svg: crate_resource("makepad_widgets:resources/icons/icon_layout.svg")
+                                }
+                            }
+                        }
+                    }
                 }
                 body +: {
                     flow: Overlay
