@@ -728,10 +728,9 @@ fn cmd_publish(cfg: &Config, ver: &str) -> Res {
         }
         println!("Resuming publish of {tag} from push");
     }
-    run(
-        "git",
-        &["push", "--atomic", "origin", "refs/heads/main", &tag_ref],
-    )?;
+    // hk の betterleaks (scan = "commits") が単一 ref しか受けないため分けて push する
+    run("git", &["push", "origin", "refs/heads/main"])?;
+    run("git", &["push", "origin", &tag_ref])?;
     run(
         "gh",
         &[
