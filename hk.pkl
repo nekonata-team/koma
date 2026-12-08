@@ -49,6 +49,11 @@ hooks {
     stash = "git"
     steps = linters
   }
+  ["commit-msg"] {
+    steps {
+      ["check-conventional-commit"] = Builtins.check_conventional_commit
+    }
+  }
   ["pre-push"] {
     steps = new Mapping<String, Step> {
       ...linters
