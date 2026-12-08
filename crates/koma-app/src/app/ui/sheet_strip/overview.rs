@@ -669,6 +669,16 @@ impl SheetStrip {
                 }
                 self.redraw(cx);
             }
+            Event::Pinch(pinch)
+                if pinch.phase != PinchPhase::End
+                    && pinch.scale.is_finite()
+                    && pinch.scale > 0.0 =>
+            {
+                if let Hit::FingerPinch(hit) = event.hits(cx, self.draw_overview_bg.area()) {
+                    self.zoom_overview_at(self.overview.scale * pinch.scale, hit.abs);
+                    self.redraw(cx);
+                }
+            }
             _ => {}
         }
     }
