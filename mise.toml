@@ -1,5 +1,6 @@
 [tools]
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+actionlint = "1.7.12"
 ast-grep = "0.51.3"
 betterleaks = "1.10.1"
 cargo-deny = "0.22.0"

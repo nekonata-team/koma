@@ -16,6 +16,7 @@ local linters = new Mapping<String, Step> {
   ["detect-private-key"] = Builtins.detect_private_key
   ["betterleaks"] = Builtins.betterleaks
   ["taplo"] = Builtins.taplo
+  ["actionlint"] = Builtins.actionlint
   ["zizmor"] = (Builtins.zizmor) {
     env {
       ["ZIZMOR_OFFLINE"] = "true"

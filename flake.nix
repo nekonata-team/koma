@@ -97,6 +97,7 @@
 
       devShells.x86_64-linux.default = linuxPkgs.mkShell {
         nativeBuildInputs = with linuxPkgs; [
+          actionlint
           ast-grep
           betterleaks
           cargo
