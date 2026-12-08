@@ -26,12 +26,17 @@ impl TestApp {
     }
 
     fn send_primary_key(&self, key_code: KeyCode, time: f64) {
+        self.send_primary_key_with_shift(key_code, false, time);
+    }
+
+    fn send_primary_key_with_shift(&self, key_code: KeyCode, shift: bool, time: f64) {
         self.send_batch(vec![
             StudioToApp::KeyDown(KeyEvent {
                 key_code,
                 modifiers: KeyModifiers {
                     logo: cfg!(target_os = "macos"),
                     control: !cfg!(target_os = "macos"),
+                    shift,
                     ..Default::default()
                 },
                 time,
@@ -123,11 +128,11 @@ fn startup_profile_isolation_and_keyboard_flows() {
     };
     assert!(sheets[0].komas.is_empty());
 
-    // Drive UI via StudioToApp::KeyDown: Ctrl+, (Koma Mode) then 't' (CreateTerminal).
-    app.send_koma_key(KeyCode::KeyT, 1.0);
+    // Drive UI via StudioToApp::KeyDown: Primary+Shift+T (CreateTerminal).
+    app.send_primary_key_with_shift(KeyCode::KeyT, true, 1.0);
     app.wait_until(
         Duration::from_secs(5),
-        "Ctrl+, then 't' via StudioToApp did not create a Terminal Koma",
+        "Primary+Shift+T via StudioToApp did not create a Terminal Koma",
         || {
             matches!(
                 app.ipc(IpcCommand::Sheet(SheetCommand::Overview)).unwrap(),
