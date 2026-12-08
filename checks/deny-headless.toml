@@ -2,6 +2,8 @@
 allow = [
   "koma-cli",
   "koma-ipc",
+  # CDP WebSocket handshake
+  "sha1",
   # clap and its transitive dependencies, including Windows support
   "anstream",
   "anstyle",

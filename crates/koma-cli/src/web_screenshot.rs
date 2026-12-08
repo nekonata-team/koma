@@ -3,8 +3,10 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::STANDARD, Engine};
 use koma_ipc::protocol::WebScriptTargetData;
 use makepad_micro_serde::*;
+use sha1::{Digest, Sha1};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
@@ -60,12 +62,15 @@ pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String,
     let _ = stream.set_read_timeout(Some(TIMEOUT));
     let _ = stream.set_write_timeout(Some(TIMEOUT));
 
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut nonce).map_err(|e| format!("CDP WebSocket key generation failed: {e}"))?;
+    let key = STANDARD.encode(nonce);
     let req = format!(
         "GET /devtools/page/{target_id} HTTP/1.1\r\n\
          Host: 127.0.0.1:{port}\r\n\
          Upgrade: websocket\r\n\
          Connection: Upgrade\r\n\
-         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Sec-WebSocket-Key: {key}\r\n\
          Sec-WebSocket-Version: 13\r\n\r\n"
     );
     stream
@@ -73,7 +78,7 @@ pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String,
         .map_err(|e| format!("CDP handshake write failed: {e}"))?;
 
     let mut reader = WsReader::new(stream);
-    reader.read_http_upgrade()?;
+    reader.read_http_upgrade(&websocket_accept(&key))?;
 
     let payload = r#"{"id":1,"method":"Page.captureScreenshot","params":{"format":"png"}}"#;
     write_ws_frame(&mut reader.stream, 0x1, payload.as_bytes())?;
@@ -110,6 +115,13 @@ pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String,
     }
 }
 
+fn websocket_accept(key: &str) -> String {
+    let mut sha1 = Sha1::new();
+    sha1.update(key);
+    sha1.update(b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+    STANDARD.encode(sha1.finalize())
+}
+
 struct WsReader<R> {
     stream: R,
     buf: Vec<u8>,
@@ -125,7 +137,7 @@ impl<R: Read> WsReader<R> {
         }
     }
 
-    fn read_http_upgrade(&mut self) -> Result<(), String> {
+    fn read_http_upgrade(&mut self, expected_accept: &str) -> Result<(), String> {
         let mut chunk = [0u8; 1024];
         loop {
             if let Some(end) = self.buf[self.pos..]
@@ -133,15 +145,20 @@ impl<R: Read> WsReader<R> {
                 .position(|w| w == b"\r\n\r\n")
             {
                 let header_end = self.pos + end;
-                let status_line = String::from_utf8_lossy(&self.buf[self.pos..header_end])
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                self.pos = header_end + 4;
-                if !status_line.contains(" 101 ") {
+                let headers = String::from_utf8_lossy(&self.buf[self.pos..header_end]);
+                let mut lines = headers.split("\r\n");
+                let status_line = lines.next().unwrap_or_default();
+                if status_line.split_ascii_whitespace().nth(1) != Some("101") {
                     return Err(format!("CDP WebSocket upgrade failed: {status_line}"));
                 }
+                let mut accept_values = lines
+                    .filter_map(|line| line.split_once(':'))
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("Sec-WebSocket-Accept"))
+                    .map(|(_, value)| value.trim_matches([' ', '\t']));
+                if accept_values.next() != Some(expected_accept) || accept_values.next().is_some() {
+                    return Err("CDP WebSocket upgrade failed: invalid Sec-WebSocket-Accept".into());
+                }
+                self.pos = header_end + 4;
                 return Ok(());
             }
             if self.buf.len() - self.pos > MAX_HTTP_HEADER_BYTES {
@@ -292,6 +309,7 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 
     #[test]
@@ -303,10 +321,22 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
+            sock.set_read_timeout(Some(TIMEOUT)).unwrap();
+            let request = BufReader::new(&mut sock)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect::<Vec<_>>();
+            let key = request
+                .iter()
+                .find_map(|line| line.strip_prefix("Sec-WebSocket-Key: "))
+                .unwrap();
+            assert_eq!(STANDARD.decode(key).unwrap().len(), 16);
+            let accept = websocket_accept(key);
             let mut buf = [0u8; 1024];
-            let _ = sock.read(&mut buf);
-            sock.write_all(
-                b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+            write!(
+                sock,
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nsec-websocket-accept:\t{accept} \r\n\r\n",
             )
             .unwrap();
             let _ = sock.read(&mut buf);
@@ -328,10 +358,28 @@ mod tests {
     }
 
     #[test]
+    fn validates_websocket_accept() {
+        let accept = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
+        assert_eq!(websocket_accept("dGhlIHNhbXBsZSBub25jZQ=="), accept);
+        for headers in [
+            String::new(),
+            "Sec-WebSocket-Accept: wrong\r\n".into(),
+            format!("Sec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Accept: {accept}\r\n"),
+        ] {
+            let response = format!("HTTP/1.1 101 Switching Protocols\r\n{headers}\r\n");
+            let mut reader = WsReader::new(response.as_bytes());
+            assert!(reader
+                .read_http_upgrade(accept)
+                .unwrap_err()
+                .contains("invalid Sec-WebSocket-Accept"));
+        }
+    }
+
+    #[test]
     fn rejects_oversized_http_upgrade_and_ws_frames() {
         let huge_header = vec![b'A'; MAX_HTTP_HEADER_BYTES + 2048];
         let mut reader = WsReader::new(std::io::Cursor::new(huge_header));
-        let err = reader.read_http_upgrade().unwrap_err();
+        let err = reader.read_http_upgrade("unused").unwrap_err();
         assert!(err.contains("exceeded"), "unexpected error: {err}");
 
         let mut oversized_frame = vec![0x81, 127];
