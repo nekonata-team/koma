@@ -15,6 +15,11 @@ local linters = new Mapping<String, Step> {
   ["forbid-submodules"] = Builtins.forbid_submodules
   ["detect-private-key"] = Builtins.detect_private_key
   ["taplo"] = Builtins.taplo
+  ["zizmor"] = (Builtins.zizmor) {
+    env {
+      ["ZIZMOR_OFFLINE"] = "true"
+    }
+  }
 
   // Builtins は default-members のみ対象になるため、全パッケージ指定の just レシピを使う
   ["rustfmt"] = new Step {

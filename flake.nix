@@ -111,6 +111,7 @@
           rustfmt
           taplo
           zig
+          zizmor
         ];
 
         buildInputs = linuxLibs;

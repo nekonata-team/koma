@@ -8,6 +8,7 @@ hk = "2.15.0"
 just = "1.59.0"
 taplo = "0.10.0"
 zig = "0.17.1"
+zizmor = "1.33.1"
 
 [env]
 RUSTC_WRAPPER = "kache"
