@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use koma_core::model::KomaContent;
+use koma_core::model::{KomaContent, TerminalLaunch};
 
 /// Cached user home directory for path shortening.
 pub fn home_dir() -> Option<&'static str> {
@@ -62,20 +62,6 @@ pub fn shorten_url(url: &str) -> String {
     without_scheme.trim_end_matches('/').to_string()
 }
 
-/// Extracts the session name from a terminal command matching `session_prefixes`.
-pub fn extract_session_name<'a>(
-    command: Option<&'a str>,
-    session_prefixes: &[String],
-) -> Option<&'a str> {
-    let cmd = command?;
-    session_prefixes
-        .iter()
-        .filter(|p| !p.is_empty())
-        .find_map(|p| cmd.strip_prefix(p.as_str()))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-}
-
 /// Returns `(primary, secondary)` header text for a Koma.
 pub fn format_koma_header(
     content: &KomaContent,
@@ -88,8 +74,9 @@ pub fn format_koma_header(
     match content {
         KomaContent::Terminal { command, .. } => {
             let short_cwd = shorten_path(detail, home);
-            let session = extract_session_name(command.as_deref(), session_prefixes);
-            if let Some(session) = session {
+            if let TerminalLaunch::AttachSession { name: session, .. } =
+                TerminalLaunch::classify(command.as_deref(), session_prefixes)
+            {
                 let primary = if label.is_empty() || label == "Terminal" || label == session {
                     format!("[{session}]")
                 } else {

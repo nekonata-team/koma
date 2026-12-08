@@ -1,6 +1,6 @@
 //! Closed Koma reopen stack and recently opened input history for `WorkspaceState`.
 
-use super::{Koma, KomaContent, KomaId, RecentEntry, WorkspaceState, MAX_RECENTS};
+use super::{Koma, KomaContent, KomaId, RecentEntry, TerminalLaunch, WorkspaceState, MAX_RECENTS};
 
 const MAX_CLOSED_KOMAS: usize = 20;
 
@@ -30,14 +30,11 @@ impl WorkspaceState {
         };
         koma.sheet_id = Some(sheet.id.clone());
         if let KomaContent::Terminal { command, .. } = &mut koma.content {
-            *command = command.take().filter(|cmd| {
-                session_prefixes.iter().any(|prefix| {
-                    !prefix.is_empty()
-                        && cmd
-                            .strip_prefix(prefix.as_str())
-                            .is_some_and(|name| !name.trim().is_empty())
-                })
-            });
+            if TerminalLaunch::classify(command.as_deref(), session_prefixes)
+                == TerminalLaunch::Command
+            {
+                *command = None;
+            }
         }
         sheet.komas.insert(index, koma.clone());
         sheet.focused_koma_id = Some(koma.id.clone());
@@ -118,9 +115,14 @@ mod tests {
     fn reopens_terminal_with_its_session_command() {
         let mut state = WorkspaceState::new();
         let prefixes = ["zmx attach ".to_string()];
-        for (command, expected) in [
-            ("zmx attach work-2", Some("zmx attach work-2")),
-            ("zmx attach  ", None),
+        for (command, current_prefixes, expected) in [
+            (
+                "zmx attach work-2",
+                prefixes.as_slice(),
+                Some("zmx attach work-2"),
+            ),
+            ("zmx attach work-2", &[], None),
+            ("zmx attach  ", prefixes.as_slice(), None),
         ] {
             let terminal = state.insert_koma_after_focused(
                 "Terminal".into(),
@@ -128,7 +130,7 @@ mod tests {
             );
             state.close_koma(&terminal.id, false).unwrap();
 
-            let restored = state.reopen_closed_koma(&prefixes).unwrap();
+            let restored = state.reopen_closed_koma(current_prefixes).unwrap();
             assert_eq!(restored.id, terminal.id);
             assert_eq!(restored.command(), expected);
             assert_eq!(state.focused_koma(), Some(&restored));

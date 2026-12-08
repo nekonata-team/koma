@@ -1,7 +1,7 @@
 //! Keyboard action execution for `App`.
 
 use koma_app::input::RouteDecision;
-use koma_core::model::{InputMode, KomaContent};
+use koma_core::model::{InputMode, Koma, KomaContent, TerminalLaunch};
 use makepad_widgets::*;
 
 use super::feature::terminal::query_external_sessions;
@@ -25,30 +25,27 @@ impl App {
             .state
             .focused_koma()
             .and_then(|b| latest_web_url_with(&self.web_runtime().borrow(), b));
-        let had_terminal_command = self
-            .state
-            .focused_koma()
-            .is_some_and(|b| b.command().is_some());
-        let needs_sessions = self.state.focused_koma().is_some_and(|b| {
-            b.command().is_some_and(|cmd| {
-                self.config
-                    .terminal
-                    .session_prefixes
-                    .iter()
-                    .any(|p| !p.is_empty() && cmd.starts_with(p.as_str()))
-            })
-        });
-        let extra_sessions = if needs_sessions {
-            if let Some(cmd) = self.config.terminal.session_list_command.as_deref() {
-                match query_external_sessions(cmd, self.config.terminal.shell.as_deref()) {
-                    Ok(names) => names,
-                    Err(err) => {
-                        self.show_toast(cx, err);
-                        return;
-                    }
+        let (session_list_command, shell_notice) = match TerminalLaunch::classify(
+            self.state.focused_koma().and_then(Koma::command),
+            &self.config.terminal.session_prefixes,
+        ) {
+            TerminalLaunch::Shell => (None, None),
+            TerminalLaunch::Command => (
+                None,
+                Some("Opened plain shell (command did not match terminal.session_prefixes)"),
+            ),
+            TerminalLaunch::AttachSession { .. } => (
+                self.config.terminal.session_list_command.as_deref(),
+                Some("Opened plain shell (could not derive next session name)"),
+            ),
+        };
+        let extra_sessions = if let Some(cmd) = session_list_command {
+            match query_external_sessions(cmd, self.config.terminal.shell.as_deref()) {
+                Ok(names) => names,
+                Err(err) => {
+                    self.show_toast(cx, err);
+                    return;
                 }
-            } else {
-                Vec::new()
             }
         } else {
             Vec::new()
@@ -61,12 +58,7 @@ impl App {
             Ok(duplicated) => {
                 self.state.mode = InputMode::ContentInput;
                 self.sync_after_mutation(cx, true);
-                if had_terminal_command && duplicated.command().is_none() {
-                    let msg = if needs_sessions {
-                        "Opened plain shell (could not derive next session name)"
-                    } else {
-                        "Opened plain shell (command did not match terminal.session_prefixes)"
-                    };
+                if let Some(msg) = shell_notice.filter(|_| duplicated.command().is_none()) {
                     self.show_toast(cx, msg);
                 }
             }

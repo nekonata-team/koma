@@ -52,6 +52,32 @@ pub enum KomaContent {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalLaunch<'a> {
+    Shell,
+    Command,
+    AttachSession { prefix: &'a str, name: &'a str },
+}
+
+impl<'a> TerminalLaunch<'a> {
+    /// Interprets the stored command using the current session prefixes.
+    pub fn classify(command: Option<&'a str>, session_prefixes: &'a [String]) -> Self {
+        let Some(command) = command else {
+            return Self::Shell;
+        };
+        for prefix in session_prefixes.iter().filter(|prefix| !prefix.is_empty()) {
+            if let Some(name) = command
+                .strip_prefix(prefix.as_str())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                return Self::AttachSession { prefix, name };
+            }
+        }
+        Self::Command
+    }
+}
+
 impl KomaContent {
     pub fn kind_str(&self) -> &'static str {
         match self {
@@ -728,9 +754,12 @@ impl WorkspaceState {
                 Ok(self.insert_koma_after_focused(label, KomaContent::web(url)))
             }
             KomaContent::Terminal { cwd, command } => {
-                let command = command.as_deref().and_then(|cmd| {
-                    self.next_session_command(cmd, session_prefixes, extra_session_names)
-                });
+                let command = match TerminalLaunch::classify(command.as_deref(), session_prefixes) {
+                    TerminalLaunch::AttachSession { prefix, name } => {
+                        self.next_session_command(prefix, name, extra_session_names)
+                    }
+                    TerminalLaunch::Shell | TerminalLaunch::Command => None,
+                };
                 let label = if let Some(cmd) = &command {
                     cmd.split_whitespace()
                         .last()
@@ -746,23 +775,16 @@ impl WorkspaceState {
 
     fn next_session_command(
         &self,
-        cmd: &str,
-        session_prefixes: &[String],
+        prefix: &str,
+        name: &str,
         extra_session_names: &[String],
     ) -> Option<String> {
-        let prefix = session_prefixes
-            .iter()
-            .find(|p| !p.is_empty() && cmd.starts_with(p.as_str()))?;
-        let rest = cmd[prefix.len()..].trim();
-        if rest.is_empty() {
-            return None;
-        }
-        let base = rest
+        let base = name
             .rsplit_once('-')
             .and_then(|(head, tail)| {
                 (!head.is_empty() && tail.chars().all(|c| c.is_ascii_digit())).then_some(head)
             })
-            .unwrap_or(rest);
+            .unwrap_or(name);
         for n in 2usize..1000 {
             let candidate_name = format!("{base}-{n}");
             let candidate = format!("{prefix}{candidate_name}");
@@ -1456,6 +1478,33 @@ mod tests {
         assert_eq!(removed.id.as_str(), "sheet-2");
         assert_eq!(multi.sheets.len(), 1);
         assert_eq!(multi.active_sheet, 0);
+    }
+
+    #[test]
+    fn terminal_launch_uses_first_prefix_with_a_session_name() {
+        let prefixes = ["".into(), "zmx attach ".into(), "zmx ".into()];
+        assert_eq!(
+            TerminalLaunch::classify(None, &prefixes),
+            TerminalLaunch::Shell
+        );
+        assert_eq!(
+            TerminalLaunch::classify(Some("zmx attach dev"), &prefixes),
+            TerminalLaunch::AttachSession {
+                prefix: "zmx attach ",
+                name: "dev"
+            }
+        );
+        assert_eq!(
+            TerminalLaunch::classify(Some("zmx attach dev"), &[]),
+            TerminalLaunch::Command
+        );
+        assert_eq!(
+            TerminalLaunch::classify(Some("zmx attach "), &prefixes),
+            TerminalLaunch::AttachSession {
+                prefix: "zmx ",
+                name: "attach"
+            }
+        );
     }
 
     #[test]
