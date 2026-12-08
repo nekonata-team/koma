@@ -804,6 +804,116 @@ fn terminal_zoom_and_reopen() {
 }
 
 #[test]
+fn overview_mode_navigation_zoom_and_exit() {
+    let app = TestApp::spawn("overview-mode", write_test_ghostty_config);
+
+    let key = |key_code, time| {
+        let event = KeyEvent {
+            key_code,
+            time,
+            ..Default::default()
+        };
+        [StudioToApp::KeyDown(event), StudioToApp::KeyUp(event)]
+    };
+    let send_key = |key_code, time| {
+        let mut events = key(key_code, time).to_vec();
+        events.push(StudioToApp::Tick);
+        app.send_batch(events);
+    };
+    let focused_id = || -> String {
+        let IpcPayload::KomaFocused(focused) =
+            app.ipc(IpcCommand::Koma(KomaCommand::Focused)).unwrap()
+        else {
+            panic!("expected KomaFocused payload");
+        };
+        focused.koma.expect("expected focused koma").id
+    };
+    let spawn_term = || -> String {
+        let IpcPayload::KomaId { koma_id } = app
+            .ipc(IpcCommand::Terminal(TerminalCommand::New(
+                TerminalNewArgs::default(),
+            )))
+            .unwrap()
+        else {
+            panic!("expected KomaId payload");
+        };
+        koma_id
+    };
+
+    let term_a = spawn_term();
+    let term_b = spawn_term();
+    app.ipc(IpcCommand::Sheet(SheetCommand::New {
+        label: "Second".into(),
+        focus: true,
+    }))
+    .unwrap();
+    let term_c = spawn_term();
+    assert_eq!(focused_id(), term_c);
+
+    // Enter Overview via Primary+Shift+O, navigate sheets/komas, zoom, and verify text does not leak.
+    app.send_primary_key_with_shift(KeyCode::KeyO, true, 1.0);
+    app.tick();
+    app.send_batch(vec![
+        StudioToApp::TextInput(TextInputEvent {
+            input: "OVERVIEW_LEAK".into(),
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+    ]);
+
+    send_key(KeyCode::KeyK, 1.1);
+    app.wait_until(
+        Duration::from_secs(5),
+        "k in Overview did not switch back to sheet 0",
+        || focused_id() == term_b,
+    );
+    send_key(KeyCode::KeyH, 1.2);
+    app.wait_until(
+        Duration::from_secs(5),
+        "h in Overview did not focus previous Koma",
+        || focused_id() == term_a,
+    );
+
+    send_key(KeyCode::Minus, 1.3);
+    send_key(KeyCode::Equals, 1.4);
+    send_key(KeyCode::Key0, 1.5);
+    app.tick();
+
+    // Exit Overview via ReturnKey and let the settle animation finish before typing.
+    send_key(KeyCode::ReturnKey, 1.6);
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(20));
+        app.tick();
+    }
+    app.send_batch(vec![
+        StudioToApp::TextInput(TextInputEvent {
+            input: "echo OVERVIEW_EXITED".into(),
+            ..Default::default()
+        }),
+        StudioToApp::KeyDown(KeyEvent {
+            key_code: KeyCode::ReturnKey,
+            time: 1.7,
+            ..Default::default()
+        }),
+        StudioToApp::Tick,
+    ]);
+    app.wait_for_text(Some(&term_a), "OVERVIEW_EXITED");
+
+    let IpcPayload::Text { text, .. } = app
+        .ipc(IpcCommand::Terminal(TerminalCommand::Text(
+            koma_ipc::protocol::TerminalTextArgs {
+                koma_id: Some(term_c),
+                lines: None,
+            },
+        )))
+        .unwrap()
+    else {
+        panic!("expected Text payload");
+    };
+    assert!(!text.contains("OVERVIEW_LEAK"), "unexpected leak: {text}");
+}
+
+#[test]
 #[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
 fn web_popup_notifications_survive_navigation() {
     use std::io::{Read, Write};
