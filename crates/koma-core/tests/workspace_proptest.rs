@@ -1,0 +1,216 @@
+use std::collections::HashSet;
+
+use koma_core::model::{
+    KomaContent, KomaSizing, KomaWidth, WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH,
+    MIN_KOMA_WIDTH,
+};
+use proptest::prelude::*;
+
+#[derive(Clone, Debug)]
+enum Op {
+    InsertTerminal,
+    InsertWeb,
+    CloseFocused { prefer_left: bool },
+    ReopenClosed,
+    StowToDrawer,
+    PlaceDrawerItem,
+    DiscardDrawerItem,
+    RestoreDiscardedDrawerItem,
+    AddSheet { with_default_terminal: bool },
+    RemoveCurrentSheet,
+    SwitchSheetRelative { delta: isize, wrap: bool },
+    MoveCurrentSheet { delta: isize },
+    FocusRelativeKoma { delta: isize },
+    MoveFocusedKoma { delta: isize },
+    MoveFocusedKomaToSheet { delta: isize },
+    ToggleMaximize,
+    ResizeFocused { delta: f64 },
+    CycleWidthPreset,
+    DuplicateFocused,
+}
+
+fn op_strategy() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        Just(Op::InsertTerminal),
+        Just(Op::InsertWeb),
+        any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
+        Just(Op::ReopenClosed),
+        Just(Op::StowToDrawer),
+        Just(Op::PlaceDrawerItem),
+        Just(Op::DiscardDrawerItem),
+        Just(Op::RestoreDiscardedDrawerItem),
+        any::<bool>().prop_map(|with_default_terminal| Op::AddSheet {
+            with_default_terminal,
+        }),
+        Just(Op::RemoveCurrentSheet),
+        (-3isize..=3, any::<bool>())
+            .prop_map(|(delta, wrap)| Op::SwitchSheetRelative { delta, wrap }),
+        (-3isize..=3).prop_map(|delta| Op::MoveCurrentSheet { delta }),
+        (-3isize..=3).prop_map(|delta| Op::FocusRelativeKoma { delta }),
+        (-3isize..=3).prop_map(|delta| Op::MoveFocusedKoma { delta }),
+        (-2isize..=2).prop_map(|delta| Op::MoveFocusedKomaToSheet { delta }),
+        Just(Op::ToggleMaximize),
+        (-500.0f64..=500.0).prop_map(|delta| Op::ResizeFocused { delta }),
+        Just(Op::CycleWidthPreset),
+        Just(Op::DuplicateFocused),
+    ]
+}
+
+fn apply_op(state: &mut WorkspaceState, op: &Op) {
+    let prefixes = vec!["tmux new -As ".to_string()];
+    match *op {
+        Op::InsertTerminal => {
+            state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        }
+        Op::InsertWeb => {
+            state.insert_koma_after_focused(
+                "Example".into(),
+                KomaContent::web("https://example.com"),
+            );
+        }
+        Op::CloseFocused { prefer_left } => {
+            if let Some(id) = state.focused_koma().map(|k| k.id.clone()) {
+                let _ = state.close_koma(&id, prefer_left);
+            }
+        }
+        Op::ReopenClosed => {
+            let _ = state.reopen_closed_koma(&prefixes);
+        }
+        Op::StowToDrawer => {
+            let _ = state.stow_focused_koma_to_drawer();
+        }
+        Op::PlaceDrawerItem => {
+            let _ = state.place_drawer_item(None);
+        }
+        Op::DiscardDrawerItem => {
+            let _ = state.discard_drawer_item(None);
+        }
+        Op::RestoreDiscardedDrawerItem => {
+            let _ = state.restore_discarded_drawer_item();
+        }
+        Op::AddSheet {
+            with_default_terminal,
+        } => {
+            let _ = state.add_sheet(with_default_terminal);
+        }
+        Op::RemoveCurrentSheet => {
+            let _ = state.remove_current_sheet();
+        }
+        Op::SwitchSheetRelative { delta, wrap } => {
+            let _ = state.switch_sheet_relative(delta, wrap);
+        }
+        Op::MoveCurrentSheet { delta } => {
+            let _ = state.move_current_sheet(delta);
+        }
+        Op::FocusRelativeKoma { delta } => {
+            let _ = state.focus_relative_koma(delta);
+        }
+        Op::MoveFocusedKoma { delta } => {
+            let _ = state.move_focused_koma(delta);
+        }
+        Op::MoveFocusedKomaToSheet { delta } => {
+            let _ = state.move_focused_koma_to_sheet(delta);
+        }
+        Op::ToggleMaximize => {
+            let _ = state.toggle_maximize_focused_koma();
+        }
+        Op::ResizeFocused { delta } => {
+            let _ = state.resize_focused_koma(delta, 1280.0, 12.0);
+        }
+        Op::CycleWidthPreset => {
+            let _ = state.cycle_width_preset(&DEFAULT_WIDTH_PRESETS);
+        }
+        Op::DuplicateFocused => {
+            let _ = state.duplicate_focused_koma(&prefixes, &[], None);
+        }
+    }
+}
+
+fn assert_width_valid(width: KomaWidth) {
+    match width {
+        KomaWidth::Fixed(w) => {
+            assert!(
+                w.is_finite() && (MIN_KOMA_WIDTH..=MAX_KOMA_WIDTH).contains(&w),
+                "invalid fixed width: {w}"
+            );
+        }
+        KomaWidth::Proportional(r) => {
+            assert!(r.is_finite() && r > 0.0, "invalid proportional width: {r}");
+        }
+    }
+}
+
+fn assert_invariants(state: &WorkspaceState) {
+    let sheets = state.sheets();
+    assert!(!sheets.is_empty(), "workspace must always have >= 1 sheet");
+    assert!(
+        state.active_sheet_index() < sheets.len(),
+        "active_sheet_index out of bounds"
+    );
+
+    let mut seen_sheets = HashSet::new();
+    let mut seen_komas = HashSet::new();
+
+    for sheet in sheets {
+        assert!(
+            seen_sheets.insert(sheet.id.clone()),
+            "duplicate sheet id: {}",
+            sheet.id
+        );
+        if sheet.komas.is_empty() {
+            assert!(
+                sheet.focused_koma_id.is_none(),
+                "empty sheet {} must not have focused_koma_id",
+                sheet.id
+            );
+        } else {
+            assert!(
+                sheet.focused_koma().is_some(),
+                "non-empty sheet {} must have a valid focused koma",
+                sheet.id
+            );
+        }
+        for koma in &sheet.komas {
+            assert!(
+                seen_komas.insert(koma.id.clone()),
+                "duplicate koma id: {}",
+                koma.id
+            );
+            match koma.sizing {
+                KomaSizing::Normal(w) | KomaSizing::Maximized { previous: w } => {
+                    assert_width_valid(w);
+                }
+            }
+        }
+    }
+
+    for koma in state.drawer.iter().chain(state.discarded_drawer.iter()) {
+        assert!(
+            seen_komas.insert(koma.id.clone()),
+            "duplicate koma id in drawer: {}",
+            koma.id
+        );
+    }
+
+    if state.drawer.is_empty() {
+        assert_eq!(state.drawer_selected, 0);
+    } else {
+        assert!(state.drawer_selected < state.drawer.len());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn workspace_state_invariants_hold_under_arbitrary_ops(
+        ops in prop::collection::vec(op_strategy(), 1..=60),
+    ) {
+        let mut state = WorkspaceState::new();
+        assert_invariants(&state);
+        for op in &ops {
+            apply_op(&mut state, op);
+            assert_invariants(&state);
+        }
+    }
+}

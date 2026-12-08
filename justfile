@@ -91,7 +91,8 @@ clippy *args:
 
 # 依存境界・脆弱性・ソースを検査する
 deny:
-    cargo deny --locked --all-features --manifest-path crates/koma-core/Cargo.toml --config checks/deny-core.toml check bans
+    # proptest 用の dev-dependencies のみ除外し、koma-core の本番非依存は維持する
+    cargo deny --locked --all-features --exclude-dev --manifest-path crates/koma-core/Cargo.toml --config checks/deny-core.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-cli/Cargo.toml --config checks/deny-headless.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-ipc/Cargo.toml --config checks/deny-headless.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-app/Cargo.toml --config checks/deny-app.toml check bans
