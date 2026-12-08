@@ -47,6 +47,14 @@ impl TestApp {
     }
 
     fn send_koma_key(&self, key_code: KeyCode, time: f64) {
+        self.send_koma_key_with_shift(key_code, false, time);
+    }
+
+    fn send_koma_key_with_shift(&self, key_code: KeyCode, shift: bool, time: f64) {
+        let modifiers = KeyModifiers {
+            shift,
+            ..Default::default()
+        };
         self.send_batch(vec![
             StudioToApp::KeyDown(KeyEvent {
                 key_code: KeyCode::Comma,
@@ -59,13 +67,13 @@ impl TestApp {
             }),
             StudioToApp::KeyDown(KeyEvent {
                 key_code,
-                modifiers: KeyModifiers::default(),
+                modifiers,
                 is_repeat: false,
                 time: time + 0.05,
             }),
             StudioToApp::KeyUp(KeyEvent {
                 key_code,
-                modifiers: KeyModifiers::default(),
+                modifiers,
                 is_repeat: false,
                 time: time + 0.06,
             }),
@@ -452,6 +460,72 @@ fn ipc_sheet_koma_and_pty_lifecycle() {
         app.ipc(IpcCommand::Terminal(TerminalCommand::Kill(input("TERM"))))
             .unwrap();
         app.wait_for_text(Some(&koma_id), "FOREGROUND-DONE");
+    }
+}
+
+#[test]
+fn ipc_focus_returns_keyboard_input_from_overlays_to_terminal() {
+    let app = TestApp::spawn("ipc-overlay-focus", write_test_ghostty_config);
+    let IpcPayload::KomaId { koma_id } = app
+        .ipc(IpcCommand::Terminal(TerminalCommand::New(
+            TerminalNewArgs {
+                run: Some("echo FOCUS-READY".into()),
+                ..Default::default()
+            },
+        )))
+        .unwrap()
+    else {
+        panic!("expected new Koma ID");
+    };
+    app.wait_for_text(Some(&koma_id), "\nFOCUS-READY");
+
+    let focus = |id: &str| app.ipc(IpcCommand::Koma(KomaCommand::Focus { koma_id: id.into() }));
+    focus(&koma_id).unwrap();
+
+    for (index, (overlay, key)) in [
+        ("Sheet menu", KeyCode::KeyS),
+        ("Drawer", KeyCode::Tab),
+        ("Notifications", KeyCode::KeyM),
+        ("Status", KeyCode::KeyG),
+        ("Shortcuts", KeyCode::Slash),
+        ("Width mode", KeyCode::KeyW),
+        ("Palette", KeyCode::KeyT),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let time = 1.0 + index as f64;
+        match overlay {
+            "Sheet menu" => app.send_primary_key_with_shift(key, true, time),
+            "Shortcuts" => app.send_koma_key_with_shift(key, true, time),
+            "Palette" => app.send_primary_key(key, time),
+            _ => app.send_koma_key(key, time),
+        }
+        app.tick();
+
+        assert!(focus("missing").is_err());
+        app.send_batch(vec![StudioToApp::TextInput(TextInputEvent {
+            input: "input-before-focus ".into(),
+            ..Default::default()
+        })]);
+        app.tick();
+
+        focus(&koma_id).unwrap();
+        app.tick();
+        let marker = format!("FOCUS-RETURNED-{index}");
+        app.send_batch(vec![
+            StudioToApp::TextInput(TextInputEvent {
+                input: format!("echo {marker}"),
+                ..Default::default()
+            }),
+            StudioToApp::KeyDown(KeyEvent {
+                key_code: KeyCode::ReturnKey,
+                time: time + 0.25,
+                ..Default::default()
+            }),
+            StudioToApp::Tick,
+        ]);
+        app.wait_for_text(Some(&koma_id), &format!("\n{marker}"));
     }
 }
 

@@ -14,7 +14,7 @@ use koma_app::data::config::default_vimium_enabled;
 impl App {
     pub(super) fn set_mode(&mut self, cx: &mut Cx, next: InputMode, reveal: bool) {
         if next == InputMode::Overview {
-            self.sheet_menu_open = false;
+            self.clear_sheet_menu();
         }
         self.state.mode = next;
         self.sync_workspace_ui(cx, reveal);
@@ -69,7 +69,7 @@ impl App {
     pub(super) fn execute_route(&mut self, cx: &mut Cx, decision: RouteDecision) {
         match decision {
             RouteDecision::ToggleMode => {
-                self.width_mode_open = false;
+                self.clear_overlay_if(&Overlay::Width);
                 let next = match self.state.mode {
                     InputMode::ContentInput => InputMode::KomaMode,
                     InputMode::KomaMode | InputMode::Overview => InputMode::ContentInput,
@@ -77,11 +77,11 @@ impl App {
                 self.set_mode(cx, next, false);
             }
             RouteDecision::EnterContentInput | RouteDecision::ExitOverview => {
-                self.width_mode_open = false;
+                self.clear_overlay_if(&Overlay::Width);
                 self.set_mode(cx, InputMode::ContentInput, true);
             }
             RouteDecision::ToggleOverview => {
-                self.width_mode_open = false;
+                self.clear_overlay_if(&Overlay::Width);
                 self.toggle_overview(cx);
             }
             RouteDecision::ClosePrompt => self.close_prompt(cx),
@@ -123,7 +123,7 @@ impl App {
                 }
             }
             RouteDecision::ApplyWidthPreset(idx) => {
-                self.width_mode_open = false;
+                self.clear_overlay_if(&Overlay::Width);
                 if self
                     .state
                     .apply_width_preset(&self.config.width_presets, idx)
@@ -136,16 +136,20 @@ impl App {
                 }
             }
             RouteDecision::EnterWidthMode => {
-                self.width_mode_open = true;
-                self.update_status(cx);
+                if self.overlay.is_none() {
+                    self.overlay = Some(Overlay::Width);
+                    self.apply_focus(cx);
+                    self.update_status(cx);
+                }
             }
             RouteDecision::ExitWidthMode => {
-                self.width_mode_open = false;
-                self.update_status(cx);
+                if self.clear_overlay_if(&Overlay::Width) {
+                    self.apply_focus(cx);
+                    self.update_status(cx);
+                }
             }
             RouteDecision::ToggleMaximizeFocusedKoma => {
-                let was_width_mode = self.width_mode_open;
-                self.width_mode_open = false;
+                let was_width_mode = self.clear_overlay_if(&Overlay::Width);
                 if self.state.toggle_maximize_focused_koma() {
                     if was_width_mode {
                         self.state.mode = InputMode::ContentInput;
@@ -156,8 +160,7 @@ impl App {
                 }
             }
             RouteDecision::CenterFocusedKoma => {
-                if self.width_mode_open {
-                    self.width_mode_open = false;
+                if self.clear_overlay_if(&Overlay::Width) {
                     self.set_mode(cx, InputMode::ContentInput, false);
                 }
                 self.with_strip_mut(cx, |strip, cx| strip.center_focused_koma(cx));
@@ -266,33 +269,37 @@ impl App {
             RouteDecision::ToggleShortcuts => self.toggle_list_overlay(cx, Overlay::Shortcuts),
             RouteDecision::ToggleSheetMenu => self.toggle_sheet_menu(cx),
             RouteDecision::SheetMenuSelect(delta) => {
+                let Some(Overlay::SheetMenu { cursor }) = &mut self.overlay else {
+                    return;
+                };
                 let last = self.state.sheets().len().saturating_sub(1);
                 let key_code = match delta {
                     isize::MIN => {
-                        self.sheet_menu_cursor = 0;
+                        *cursor = 0;
                         KeyCode::Home
                     }
                     isize::MAX => {
-                        self.sheet_menu_cursor = last;
+                        *cursor = last;
                         KeyCode::End
                     }
                     d if d > 0 => {
-                        self.sheet_menu_cursor = (self.sheet_menu_cursor + 1).min(last);
+                        *cursor = (*cursor + 1).min(last);
                         KeyCode::ArrowDown
                     }
                     _ => {
-                        self.sheet_menu_cursor = self.sheet_menu_cursor.saturating_sub(1);
+                        *cursor = cursor.saturating_sub(1);
                         KeyCode::ArrowUp
                     }
                 };
                 self.send_sheet_menu_key(cx, key_code);
             }
             RouteDecision::SheetMenuMove(delta) => {
-                let cursor = self
-                    .sheet_menu_cursor
-                    .min(self.state.sheets().len().saturating_sub(1));
-                if let Some(next_cursor) = self.state.move_sheet(cursor, delta) {
-                    self.sheet_menu_cursor = next_cursor;
+                let Some(Overlay::SheetMenu { cursor }) = &mut self.overlay else {
+                    return;
+                };
+                let index = (*cursor).min(self.state.sheets().len().saturating_sub(1));
+                if let Some(next_cursor) = self.state.move_sheet(index, delta) {
+                    *cursor = next_cursor;
                     self.sync_after_mutation(cx, false);
                     // Restore LineMenu keyboard highlight after set_sections resets key_row.
                     self.send_sheet_menu_key(cx, KeyCode::Home);

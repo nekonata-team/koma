@@ -106,29 +106,35 @@ impl App {
     }
 
     pub(in crate::app) fn toggle_sheet_menu(&mut self, cx: &mut Cx) {
-        if self.sheet_menu_open {
+        if matches!(self.overlay, Some(Overlay::SheetMenu { .. })) {
             self.close_sheet_menu(cx);
             return;
         }
-        if self.state.mode == InputMode::Overview {
+        if self.overlay.is_some() || self.state.mode == InputMode::Overview {
             return;
         }
         let menu_area = self.ui.line_menu(cx, ids!(sheet_line_menu)).area();
         if menu_area.is_empty() {
             return;
         }
-        self.sheet_menu_open = true;
-        self.sheet_menu_cursor = self.state.active_sheet_index();
+        self.overlay = Some(Overlay::SheetMenu {
+            cursor: self.state.active_sheet_index(),
+        });
         self.with_strip_mut(cx, |strip, cx| strip.blur_all(cx));
         cx.set_key_focus(menu_area);
         self.update_status(cx);
     }
 
+    pub(in crate::app) fn clear_sheet_menu(&mut self) -> bool {
+        self.overlay
+            .take_if(|overlay| matches!(overlay, Overlay::SheetMenu { .. }))
+            .is_some()
+    }
+
     pub(in crate::app) fn close_sheet_menu(&mut self, cx: &mut Cx) {
-        if !self.sheet_menu_open {
+        if !self.clear_sheet_menu() {
             return;
         }
-        self.sheet_menu_open = false;
         self.apply_focus(cx);
         self.update_status(cx);
     }
@@ -379,12 +385,8 @@ impl App {
                 if self.state.koma_by_id(&koma_id).is_none() {
                     return Err(format!("Koma not found: {koma_id}"));
                 }
-                if matches!(self.overlay, Some(Overlay::Drawer | Overlay::Notifications)) {
-                    self.overlay = None;
-                }
-                self.width_mode_open = false;
                 let focus_changed = self.state.focus_koma_by_id(&koma_id);
-                self.close_prompt(cx);
+                self.clear_active_overlay(cx);
                 if focus_changed {
                     self.save_state(cx);
                 }

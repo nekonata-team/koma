@@ -714,7 +714,7 @@ impl MatchEvent for App {
         }
 
         if let Some(sheet_live_id) = self.ui.line_menu(cx, ids!(sheet_line_menu)).jumped(actions) {
-            self.sheet_menu_open = false;
+            self.clear_sheet_menu();
             let switched = self
                 .state
                 .sheets()
@@ -900,14 +900,14 @@ impl AppMain for App {
         // Let Makepad dispatch widget actions so Window can handle its caption buttons.
         self.ui.handle_event(cx, event, &mut Scope::empty());
 
-        if self.sheet_menu_open {
+        if matches!(self.overlay, Some(Overlay::SheetMenu { .. })) {
             let menu_area = self.ui.line_menu(cx, ids!(sheet_line_menu)).area();
             match event {
                 Event::MouseDown(me) if me.handled.get() == menu_area => {
                     self.close_sheet_menu(cx);
                 }
                 Event::KeyFocus(kf) if kf.prev == menu_area && kf.focus != menu_area => {
-                    self.sheet_menu_open = false;
+                    self.clear_sheet_menu();
                     self.update_status(cx);
                 }
                 _ => {}

@@ -47,6 +47,8 @@ enum Overlay {
     Notifications,
     Status,
     Shortcuts,
+    Width,
+    SheetMenu { cursor: usize },
 }
 
 #[derive(Script, ScriptHook)]
@@ -61,12 +63,6 @@ pub struct App {
     ipc: Option<IpcServer>,
     #[rust]
     overlay: Option<Overlay>,
-    #[rust]
-    width_mode_open: bool,
-    #[rust]
-    sheet_menu_open: bool,
-    #[rust]
-    sheet_menu_cursor: usize,
     #[rust]
     suppress_text_input: bool,
     #[rust]
@@ -174,8 +170,8 @@ impl App {
             Some(Overlay::Notifications) => OverlayKind::Notifications,
             Some(Overlay::Status) => OverlayKind::Status,
             Some(Overlay::Shortcuts) => OverlayKind::Shortcuts,
-            None if self.width_mode_open => OverlayKind::Width,
-            None if self.sheet_menu_open => OverlayKind::SheetMenu,
+            Some(Overlay::Width) => OverlayKind::Width,
+            Some(Overlay::SheetMenu { .. }) => OverlayKind::SheetMenu,
             None => OverlayKind::None,
         }
     }
@@ -220,7 +216,10 @@ impl App {
             {
                 return;
             }
-            if !self.palette_is_open() && !self.sheet_menu_open {
+            if !matches!(
+                self.overlay,
+                Some(Overlay::Palette(_) | Overlay::SheetMenu { .. })
+            ) {
                 cx.set_key_focus(Area::Empty);
             }
             return;
@@ -258,7 +257,7 @@ impl App {
     fn sync_focus_from_ui(&mut self, cx: &mut Cx) {
         if self.pending_focus_sync
             || self.palette_is_open()
-            || self.sheet_menu_open
+            || matches!(self.overlay, Some(Overlay::SheetMenu { .. }))
             || self.state.mode != InputMode::ContentInput
         {
             return;

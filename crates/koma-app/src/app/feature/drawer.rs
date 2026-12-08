@@ -54,7 +54,7 @@ impl App {
         id: Option<&KomaId>,
     ) -> Result<Koma, String> {
         let koma = self.state.place_drawer_item(id)?;
-        self.close_list_overlay(&Overlay::Drawer);
+        self.clear_overlay_if(&Overlay::Drawer);
         self.state.mode = InputMode::ContentInput;
         self.sync_after_mutation(cx, true);
         Ok(koma)

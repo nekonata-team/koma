@@ -84,10 +84,8 @@ impl App {
             .set_entries(cx, entries);
     }
 
-    pub(super) fn close_list_overlay(&mut self, overlay: &Overlay) {
-        if self.overlay.as_ref() == Some(overlay) {
-            self.overlay = None;
-        }
+    pub(super) fn clear_overlay_if(&mut self, overlay: &Overlay) -> bool {
+        self.overlay.take_if(|current| current == overlay).is_some()
     }
 
     pub(super) fn toggle_list_overlay(&mut self, cx: &mut Cx, overlay: Overlay) {
@@ -96,7 +94,6 @@ impl App {
         match self.overlay {
             Some(Overlay::Status) => self.state.status_selected = 0,
             Some(Overlay::Shortcuts) => {
-                self.width_mode_open = false;
                 self.ui
                     .text_input(cx, ids!(shortcuts_card.overlay_input))
                     .set_text(cx, "");
@@ -195,7 +192,6 @@ impl App {
         };
         let initial_text = initial_override.unwrap_or(default_text);
 
-        self.width_mode_open = false;
         let empty_text = match mode {
             PromptMode::NewSheet => "Name (optional)",
             _ => "URL, search, :terminal [path], or command",
@@ -248,7 +244,7 @@ impl App {
                     .take_key_focus(cx);
                 self.pending_focus_sync = false;
             }
-        } else if self.state.mode == InputMode::ContentInput {
+        } else if self.overlay.is_none() && self.state.mode == InputMode::ContentInput {
             let focused_id = self.state.focused_koma().map(|b| b.id.clone());
             let ready = self
                 .with_strip_mut(cx, |strip, cx| strip.focus_koma(cx, focused_id.as_ref()))
@@ -280,13 +276,31 @@ impl App {
         if !self.palette_is_open() {
             return;
         }
-        self.overlay = None;
-        self.palette_items.clear();
-        self.ui
-            .view(cx, ids!(palette_overlay))
-            .set_visible(cx, false);
+        self.clear_active_overlay(cx);
         self.set_mode(cx, InputMode::ContentInput, false);
         self.ui.redraw(cx);
+    }
+
+    // The caller synchronizes the workspace after changing its focus.
+    pub(super) fn clear_active_overlay(&mut self, cx: &mut Cx) {
+        match self.overlay.take() {
+            Some(Overlay::Palette(_)) => {
+                self.palette_items.clear();
+                self.ui
+                    .view(cx, ids!(palette_overlay))
+                    .set_visible(cx, false);
+            }
+            Some(Overlay::Shortcuts) => self.render_shortcuts_overlay(cx),
+            Some(
+                Overlay::Drawer
+                | Overlay::Notifications
+                | Overlay::Status
+                | Overlay::Width
+                | Overlay::SheetMenu { .. },
+            )
+            | None => {}
+        }
+        self.pending_focus_sync = false;
     }
 
     pub(super) fn submit_prompt(&mut self, cx: &mut Cx, raw: &str) {

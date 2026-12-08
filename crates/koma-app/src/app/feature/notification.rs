@@ -99,7 +99,7 @@ impl App {
     pub(in crate::app) fn focus_notification_source(&mut self, cx: &mut Cx, id: Option<&str>) {
         match self.state.focus_notification_source(id) {
             Ok(_) => {
-                self.close_list_overlay(&Overlay::Notifications);
+                self.clear_overlay_if(&Overlay::Notifications);
                 self.state.mode = InputMode::ContentInput;
                 self.sync_after_mutation(cx, true);
             }

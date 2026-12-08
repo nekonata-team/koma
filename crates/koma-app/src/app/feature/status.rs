@@ -42,7 +42,7 @@ impl App {
     pub(in crate::app) fn focus_status_source(&mut self, cx: &mut Cx, index: Option<usize>) {
         match self.state.focus_status_source(index) {
             Ok(_) => {
-                self.close_list_overlay(&Overlay::Status);
+                self.clear_overlay_if(&Overlay::Status);
                 self.state.mode = InputMode::ContentInput;
                 self.sync_after_mutation(cx, true);
             }
