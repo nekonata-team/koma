@@ -85,7 +85,7 @@ fn parse_hex_color(raw: &str, key: &str) -> Result<[f32; 4], String> {
             "theme.{key} must be a 6- or 8-digit hex color (e.g. #3b82f6)"
         ));
     }
-    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0) as f32 / 255.0;
+    let byte = |i: usize| f32::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0)) / 255.0;
     let a = if hex.len() == 8 { byte(6) } else { 1.0 };
     Ok([byte(0), byte(2), byte(4), a])
 }

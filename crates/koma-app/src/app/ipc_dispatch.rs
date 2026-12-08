@@ -18,6 +18,10 @@ use super::App;
 
 pub(super) type IpcReply = SyncSender<IpcResponse>;
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "takes ownership of one-shot reply channel"
+)]
 pub(super) fn send_result(reply: IpcReply, result: Result<IpcPayload, String>) {
     let _ = reply.send(match result {
         Ok(payload) => IpcResponse::Ok(payload),

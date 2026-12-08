@@ -610,12 +610,12 @@ impl KomaTerm {
         let mut glyph_metrics = None;
         if let Some(run) = self.draw_text.prepare_single_line_run(cx, "M") {
             let g = &run.glyphs[0];
-            self.cell_w = g.advance_in_lpxs as f64;
-            let glyph_h = (run.ascender_in_lpxs - run.descender_in_lpxs) as f64;
+            self.cell_w = f64::from(g.advance_in_lpxs);
+            let glyph_h = f64::from(run.ascender_in_lpxs - run.descender_in_lpxs);
             let (scale, pixels) = self.cell_height_adjustment;
-            let base_h = glyph_h * self.draw_text.text_style.line_spacing as f64;
+            let base_h = glyph_h * f64::from(self.draw_text.text_style.line_spacing);
             self.cell_h = (base_h * scale + pixels / dpi).max(1.0);
-            glyph_metrics = Some((glyph_h, run.ascender_in_lpxs as f64));
+            glyph_metrics = Some((glyph_h, f64::from(run.ascender_in_lpxs)));
         }
         if self.cell_w <= 0.0 {
             self.cell_w = font_size * 0.6;
@@ -663,7 +663,7 @@ impl KomaTerm {
         self.draw_text.text_style = saved_style;
         let cached = prepared.and_then(|run| {
             run.glyphs.first().map(|g| {
-                let available = self.cell_w as f32 * columns.max(1) as f32;
+                let available = self.cell_w as f32 * f32::from(columns.max(1));
                 let advance = run.width_in_lpxs;
                 let fit = fit_scale(advance, available);
                 let font_size = g.font_size_in_lpxs;
@@ -702,7 +702,7 @@ impl KomaTerm {
         let mut pending = false;
         let cached = prepared.map(|run| {
             let fit = columns.map_or(1.0, |columns| {
-                fit_scale(run.width_in_lpxs, columns as f32 * self.cell_w as f32)
+                fit_scale(run.width_in_lpxs, f32::from(columns) * self.cell_w as f32)
             });
             // Ligature runs (no fixed column count) use the font's natural advance,
             // while single glyphs sit on the pixel-snapped cell grid. Rescale x so a run
@@ -754,10 +754,10 @@ impl KomaTerm {
     fn grid_size(&self) -> (u16, u16) {
         let cols = ((self.rect.size.x - PAD_X * 2.0) / self.cell_w)
             .floor()
-            .clamp(2.0, u16::MAX as f64) as u16;
+            .clamp(2.0, f64::from(u16::MAX)) as u16;
         let rows = ((self.rect.size.y - PAD_Y * 2.0) / self.cell_h)
             .floor()
-            .clamp(2.0, u16::MAX as f64) as u16;
+            .clamp(2.0, f64::from(u16::MAX)) as u16;
         (cols, rows)
     }
 
@@ -974,7 +974,12 @@ impl KomaTerm {
     }
 
     fn rgb_to_vec4(r: u8, g: u8, b: u8, a: f32) -> Vec4f {
-        vec4(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a)
+        vec4(
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+            a,
+        )
     }
 
     fn upload_texture(
@@ -993,25 +998,30 @@ impl KomaTerm {
         match format {
             ImageFormat::Rgba => {
                 for px in pixels.chunks_exact(4) {
-                    let (r, g, b, a) = (px[0] as u32, px[1] as u32, px[2] as u32, px[3] as u32);
+                    let (r, g, b, a) = (
+                        u32::from(px[0]),
+                        u32::from(px[1]),
+                        u32::from(px[2]),
+                        u32::from(px[3]),
+                    );
                     bgra.push((a << 24) | (r << 16) | (g << 8) | b);
                 }
             }
             ImageFormat::Rgb => {
                 for px in pixels.chunks_exact(3) {
-                    let (r, g, b) = (px[0] as u32, px[1] as u32, px[2] as u32);
+                    let (r, g, b) = (u32::from(px[0]), u32::from(px[1]), u32::from(px[2]));
                     bgra.push((0xff << 24) | (r << 16) | (g << 8) | b);
                 }
             }
             ImageFormat::GrayAlpha => {
                 for px in pixels.chunks_exact(2) {
-                    let (v, a) = (px[0] as u32, px[1] as u32);
+                    let (v, a) = (u32::from(px[0]), u32::from(px[1]));
                     bgra.push((a << 24) | (v << 16) | (v << 8) | v);
                 }
             }
             ImageFormat::Gray => {
                 for &v in pixels {
-                    let v = v as u32;
+                    let v = u32::from(v);
                     bgra.push((0xff << 24) | (v << 16) | (v << 8) | v);
                 }
             }
@@ -1256,7 +1266,7 @@ impl KomaTerm {
                                     Underline::Dashed => 5.0,
                                     _ => 1.0,
                                 };
-                                let w = columns as f64 * cell_w;
+                                let w = f64::from(columns) * cell_w;
                                 if ul_kind > 0.0 || style.strikethrough || style.overline {
                                     let ul_color = match style.underline_color {
                                         StyleColor::Rgb(c) => {
@@ -1374,12 +1384,12 @@ impl KomaTerm {
                         }
                     }
 
-                    let col = pl.viewport_col().unwrap_or(0) as f64;
-                    let row = pl.viewport_row().unwrap_or(0) as f64;
-                    let off_x = pl.cell_offset_x().unwrap_or(0) as f64 / dpi;
-                    let off_y = pl.cell_offset_y().unwrap_or(0) as f64 / dpi;
-                    let dst_w = pl.pixel_width().unwrap_or(img_w) as f64 / dpi;
-                    let dst_h = pl.pixel_height().unwrap_or(img_h) as f64 / dpi;
+                    let col = f64::from(pl.viewport_col().unwrap_or(0));
+                    let row = f64::from(pl.viewport_row().unwrap_or(0));
+                    let off_x = f64::from(pl.cell_offset_x().unwrap_or(0)) / dpi;
+                    let off_y = f64::from(pl.cell_offset_y().unwrap_or(0)) / dpi;
+                    let dst_w = f64::from(pl.pixel_width().unwrap_or(img_w)) / dpi;
+                    let dst_h = f64::from(pl.pixel_height().unwrap_or(img_h)) / dpi;
 
                     let sx = pl.source_x().unwrap_or(0) as f32 / img_w as f32;
                     let sy = pl.source_y().unwrap_or(0) as f32 / img_h as f32;
@@ -1427,7 +1437,7 @@ impl KomaTerm {
                     decos.push(DecoDraw {
                         x,
                         y,
-                        w: cluster.width as f64 * cell_w,
+                        w: f64::from(cluster.width) * cell_w,
                         color: def_fg,
                         kind: 1.0,
                         strike: false,
@@ -1496,8 +1506,8 @@ impl KomaTerm {
                 );
             } else if let Some(vp) = cursor.viewport {
                 self.cursor_ime_pos = dvec2(
-                    PAD_X + vp.x as f64 * cell_w,
-                    PAD_Y + (vp.y as f64 + 1.0) * cell_h,
+                    PAD_X + f64::from(vp.x) * cell_w,
+                    PAD_Y + (f64::from(vp.y) + 1.0) * cell_h,
                 );
             }
             if preedit_origin.is_none() && cursor.visible {
@@ -1513,7 +1523,7 @@ impl KomaTerm {
                         cell_w
                     };
                     let cx_x = origin_x + cursor_col as f64 * cell_w;
-                    let cx_y = origin_y + vp.y as f64 * cell_h;
+                    let cx_y = origin_y + f64::from(vp.y) * cell_h;
                     let rect = match cursor.visual_style {
                         CursorStyle::Bar => Rect {
                             pos: dvec2(cx_x, cx_y),

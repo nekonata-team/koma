@@ -23,7 +23,7 @@ const VERSION: &str = "2026-07-28";
 const LEGACY_VERSION: &str = "2025-11-25";
 
 #[cfg(unix)]
-fn legacy_post(message: Value, session_id: Option<&HeaderValue>) -> Request<Body> {
+fn legacy_post(message: &Value, session_id: Option<&HeaderValue>) -> Request<Body> {
     let mut request = Request::post("/mcp")
         .header("host", "127.0.0.1")
         .header("content-type", "application/json")
@@ -125,7 +125,7 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     );
 
     let initialize = legacy_post(
-        json!({
+        &json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
                 "protocolVersion": LEGACY_VERSION,
@@ -142,7 +142,7 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
         LEGACY_VERSION
     );
     let initialized = legacy_post(
-        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
         Some(&session_id),
     );
     assert_eq!(
@@ -152,14 +152,14 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
     let response = app
         .clone()
-        .oneshot(legacy_post(list.clone(), Some(&session_id)))
+        .oneshot(legacy_post(&list, Some(&session_id)))
         .await
         .unwrap();
     let legacy_tools = response_result(response).await;
     assert_eq!(legacy_tools["tools"], tools["tools"]);
 
     for version in [VERSION, LEGACY_VERSION, "2025-06-18"] {
-        let mut request = legacy_post(list.clone(), None);
+        let mut request = legacy_post(&list, None);
         request
             .headers_mut()
             .insert("mcp-protocol-version", version.parse().unwrap());
@@ -175,7 +175,7 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
         json!({"koma_id": "koma-1", "lines": 50}),
     );
     let legacy_read = legacy_post(
-        json!({
+        &json!({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
             "params": { "name": "read_terminal", "arguments": { "koma_id": "koma-1", "lines": 50 } },
         }),

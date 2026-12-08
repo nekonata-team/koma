@@ -14,7 +14,7 @@ use crate::runtime::ipc_server::IpcServer;
 
 use super::{home_dir_string, App};
 
-fn startup_error(err: String) -> ! {
+fn startup_error(err: &str) -> ! {
     eprintln!("[koma:startup] {err}");
     #[expect(
         clippy::exit,
@@ -84,10 +84,10 @@ impl App {
             return;
         }
 
-        let profile = profile::startup_profile().unwrap_or_else(|err| startup_error(err));
+        let profile = profile::startup_profile().unwrap_or_else(|err| startup_error(&err));
         let (socket, shared_endpoint) = profile::startup_socket(profile.as_ref());
         let claimed_profile = profile.map(|profile| {
-            let Some(lock) = profile.claim().unwrap_or_else(|err| startup_error(err)) else {
+            let Some(lock) = profile.claim().unwrap_or_else(|err| startup_error(&err)) else {
                 std::process::exit(0);
             };
             (profile, lock)
@@ -105,12 +105,12 @@ impl App {
             }
         }
         self.sock_path = std::path::absolute(&socket)
-            .unwrap_or_else(|err| startup_error(format!("Could not resolve {socket}: {err}")))
+            .unwrap_or_else(|err| startup_error(&format!("Could not resolve {socket}: {err}")))
             .display()
             .to_string();
         self.ipc = Some(
             IpcServer::start(self.sock_path.clone(), shared_endpoint)
-                .unwrap_or_else(|err| startup_error(err)),
+                .unwrap_or_else(|err| startup_error(&err)),
         );
 
         let (workspace_runtime, browser_dir) = if let Some((profile, lock)) = claimed_profile {
@@ -133,7 +133,7 @@ impl App {
                 }
             }
             profile::publish_endpoint(&profile.dir, &self.sock_path)
-                .unwrap_or_else(|err| startup_error(err));
+                .unwrap_or_else(|err| startup_error(&err));
             let browser_dir = profile.dir.join("browser");
             self.web_dialogs.load_site_permissions(&profile.dir);
             (

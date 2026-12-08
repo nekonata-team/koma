@@ -308,7 +308,8 @@ impl Widget for WebKoma {
                     rt.resolve_context_menu(cx, view_id, new_menu.request_id, None);
                 });
             } else {
-                let at = self.area.rect(cx).pos + dvec2(new_menu.x as f64, new_menu.y as f64);
+                let at =
+                    self.area.rect(cx).pos + dvec2(f64::from(new_menu.x), f64::from(new_menu.y));
                 self.radial_menu.set_items(cx, items);
                 self.radial_menu.open_at(cx, at);
                 self.redraw(cx);
@@ -522,7 +523,7 @@ impl WebKoma {
             let ime_caret =
                 bid.and_then(|bid| self.with_runtime(|rt| rt.koma_ime_caret(bid)).flatten());
             let raw_pos = match ime_caret {
-                Some((x, y, _w, h)) => dvec2(x as f64, (y + h.max(16)) as f64),
+                Some((x, y, _w, h)) => dvec2(f64::from(x), f64::from(y + h.max(16))),
                 None => self.last_click_local.unwrap_or_else(|| dvec2(16.0, 24.0)),
             };
             let pos = dvec2(

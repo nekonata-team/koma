@@ -44,6 +44,8 @@ inefficient_to_string = "deny"
 explicit_iter_loop = "deny"
 uninlined_format_args = "deny"
 trivially_copy_pass_by_ref = "deny"
+cast_lossless = "deny"
+needless_pass_by_value = "deny"
 
 [workspace.dependencies]
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = [

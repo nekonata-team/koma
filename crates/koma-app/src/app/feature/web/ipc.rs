@@ -222,19 +222,19 @@ impl App {
             WebCommand::Read(WebReadArgs { koma_id, within }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_read_expr(within.as_deref());
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_read_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_read_response);
                 });
             }
             WebCommand::Text(KomaTarget { koma_id }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_text_expr();
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_text_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_text_response);
                 });
             }
             WebCommand::Click(WebClickArgs { koma_id, selector }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_click_expr(&selector);
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_action_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_action_response);
                 });
             }
             WebCommand::Fill(WebFillArgs {
@@ -244,7 +244,7 @@ impl App {
             }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_fill_expr(&selector, &text);
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_action_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_action_response);
                 });
             }
             WebCommand::Url(KomaTarget { koma_id }) => {
@@ -261,7 +261,7 @@ impl App {
             WebCommand::Eval(WebEvalArgs { koma_id, script }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = script.trim().trim_end_matches(';');
-                    evaluate_for_ipc(rt, cx, id, expression, reply, |id, value| {
+                    evaluate_for_ipc(rt, cx, &id, expression, reply, |id, value| {
                         IpcResponse::Ok(IpcPayload::WebEval {
                             koma_id: id.into_string(),
                             value,
@@ -292,7 +292,7 @@ impl App {
             }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_snapshot_expr(within.as_deref(), full);
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_snapshot_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_snapshot_response);
                 });
             }
             WebCommand::Type(KomaTextArgs { koma_id, text }) => {
@@ -309,13 +309,13 @@ impl App {
             WebCommand::Press(KomaTextArgs { koma_id, text }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_press_expr(&text);
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_action_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_action_response);
                 });
             }
             WebCommand::Scroll(KomaTextArgs { koma_id, text }) => {
                 self.with_resolved_web_koma(koma_id, caller, reply, |rt, id, reply| {
                     let expression = build_koma_scroll_expr(&text);
-                    evaluate_for_ipc(rt, cx, id, &expression, reply, parse_action_response);
+                    evaluate_for_ipc(rt, cx, &id, &expression, reply, parse_action_response);
                 });
             }
             WebCommand::BenchSpawnWebs { count } => {
@@ -388,13 +388,13 @@ fn reply_when_loaded(
 fn evaluate_for_ipc(
     runtime: &mut WebViewRuntime,
     cx: &mut Cx,
-    koma_id: KomaId,
+    koma_id: &KomaId,
     expr: &str,
     reply: IpcReply,
     convert: impl FnOnce(KomaId, String) -> IpcResponse + 'static,
 ) {
     let id = koma_id.clone();
-    runtime.evaluate(cx, &koma_id, expr, move |result| {
+    runtime.evaluate(cx, koma_id, expr, move |result| {
         let response = match result {
             Ok(value) => convert(id, value),
             Err(error) => IpcResponse::err(error),
@@ -432,6 +432,10 @@ struct ActionResult {
     error: Option<String>,
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches evaluate_for_ipc callback signature"
+)]
 fn parse_snapshot_response(koma_id: KomaId, val: String) -> IpcResponse {
     match SnapshotResult::deserialize_json(&val) {
         Ok(res) if res.ok => IpcResponse::Ok(IpcPayload::WebSnapshot(WebSnapshotData {
@@ -443,6 +447,10 @@ fn parse_snapshot_response(koma_id: KomaId, val: String) -> IpcResponse {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches evaluate_for_ipc callback signature"
+)]
 fn parse_read_response(koma_id: KomaId, val: String) -> IpcResponse {
     match ReadResult::deserialize_json(&val) {
         Ok(res) if res.ok => IpcResponse::Ok(IpcPayload::WebRead(WebReadData {
@@ -456,6 +464,10 @@ fn parse_read_response(koma_id: KomaId, val: String) -> IpcResponse {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches evaluate_for_ipc callback signature"
+)]
 fn parse_text_response(koma_id: KomaId, val: String) -> IpcResponse {
     match TextResult::deserialize_json(&val) {
         Ok(res) if res.ok => IpcResponse::Ok(IpcPayload::Text {
@@ -467,6 +479,10 @@ fn parse_text_response(koma_id: KomaId, val: String) -> IpcResponse {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches evaluate_for_ipc callback signature"
+)]
 fn parse_action_response(koma_id: KomaId, val: String) -> IpcResponse {
     match ActionResult::deserialize_json(&val) {
         Ok(res) if res.ok => IpcResponse::Ok(IpcPayload::KomaId {

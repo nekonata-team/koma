@@ -98,7 +98,7 @@ enum RevealAction {
     ResetEmpty,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OverviewTransition {
     None,
     Enter { from_sheet: usize },

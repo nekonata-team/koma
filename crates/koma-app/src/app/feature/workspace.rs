@@ -269,7 +269,7 @@ impl App {
         Ok(idx)
     }
 
-    pub(in crate::app) fn finish_remove_koma(&mut self, cx: &mut Cx, removed: Koma) {
+    pub(in crate::app) fn finish_remove_koma(&mut self, cx: &mut Cx, removed: &Koma) {
         self.with_strip_mut(cx, |strip, cx| {
             strip.close_koma(cx, &removed.id);
         });
@@ -295,7 +295,7 @@ impl App {
             .state
             .close_koma(id, prefer_left)
             .ok_or_else(|| format!("Koma not found: {id}"))?;
-        self.finish_remove_koma(cx, removed);
+        self.finish_remove_koma(cx, &removed);
         Ok(())
     }
 

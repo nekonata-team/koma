@@ -122,7 +122,7 @@ impl IpcServer {
                             let _ = stream.set_read_timeout(Some(timeout));
                             let _ = stream.set_write_timeout(Some(timeout));
                             if let Ok(cloned) = stream.try_clone() {
-                                handle_client(cloned, stream, tx);
+                                handle_client(cloned, stream, &tx);
                             }
                         });
                     }
@@ -156,7 +156,7 @@ impl IpcServer {
 fn handle_client<R: std::io::Read, W: std::io::Write>(
     reader: R,
     mut writer: W,
-    tx: mpsc::Sender<PendingIpc>,
+    tx: &mpsc::Sender<PendingIpc>,
 ) {
     use std::io::{BufRead, BufReader};
 
