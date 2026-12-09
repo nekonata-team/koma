@@ -30,5 +30,10 @@ in
     xdg.configFile = lib.mkIf (cfg.settings != { }) {
       "koma/config.toml".source = toml.generate "koma-config.toml" cfg.settings;
     };
+
+    home.activation.reloadKoma = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      run --quiet "${cfg.package}/bin/koma" settings reload --all ||
+        warnEcho "Koma settings reload failed"
+    '';
   };
 }
