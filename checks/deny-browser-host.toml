@@ -1,3 +1,10 @@
 [bans]
 multiple-versions = "allow"
-deny = ["koma-app", "koma-core", "koma-ipc", "koma-cli", "koma-terminal", "koma-cef-fetch"]
+deny = [
+  "koma-app",
+  "koma-core",
+  "koma-ipc",
+  "koma-cli",
+  "koma-terminal",
+  "koma-cef-fetch",
+]
