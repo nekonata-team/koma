@@ -103,6 +103,7 @@ Koma が起動していなければ Default Profile の復元先 Sheet、起動�
 設定を変えるには、`~/.config/koma/config.toml` を編集します。
 設定ファイルの場所は `KOMA_CONFIG` で変更できます。
 保存後、Palette の `> Reload config` で読み直せます。
+起動中のすべての Workspace に反映するには、`koma settings reload --all` を実行します。
 
 ```toml
 [layout]

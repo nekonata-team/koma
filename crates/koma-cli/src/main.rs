@@ -102,6 +102,19 @@ fn run(args: Args) -> Result<(), String> {
     let socket_override = args.socket.clone();
     match args.into_action(CliEnv::from_process())? {
         CliAction::Settings { path_only } => run_settings(path_only, json),
+        CliAction::SettingsReloadAll => {
+            let result = workspace::reload_all();
+            if json {
+                let response = match &result {
+                    Ok(()) => IpcResponse::ok(),
+                    Err(err) => IpcResponse::err(err.as_str()),
+                };
+                println!("{}", response.serialize_json());
+                return result;
+            }
+            result?;
+            print_ipc_payload(IpcPayload::Ack, false)
+        }
         CliAction::WorkspaceList => workspace::list(json),
         CliAction::Mcp {
             port,

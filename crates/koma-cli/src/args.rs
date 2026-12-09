@@ -101,6 +101,7 @@ pub(super) enum CliAction {
     Settings {
         path_only: bool,
     },
+    SettingsReloadAll,
     WorkspaceList,
     Mcp {
         port: u16,
@@ -237,7 +238,11 @@ enum Command {
 #[derive(Debug, Subcommand)]
 enum SettingsAction {
     /// Reload `config.toml` and Ghostty settings in the running Koma instance.
-    Reload,
+    Reload {
+        /// Reload settings in every running Workspace.
+        #[arg(long)]
+        all: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -560,6 +565,15 @@ enum Bench {
 impl Args {
     pub(super) fn validate(self) -> Result<Self, clap::Error> {
         match &self.command {
+            Command::Settings {
+                command: Some(SettingsAction::Reload { all: true }),
+                ..
+            } if self.socket.is_some() => {
+                return Err(Self::command().error(
+                    ErrorKind::ArgumentConflict,
+                    "--all cannot be used with --socket",
+                ));
+            }
             Command::Move { placement, .. } if placement.is_empty() => {
                 return Err(Self::command().error(
                     ErrorKind::MissingRequiredArgument,
@@ -908,7 +922,11 @@ impl Args {
                 IpcCommand::Web(WebCommand::BenchSpawnWebs { count })
             }
             Command::Settings {
-                command: Some(SettingsAction::Reload),
+                command: Some(SettingsAction::Reload { all: true }),
+                ..
+            } => return Ok(CliAction::SettingsReloadAll),
+            Command::Settings {
+                command: Some(SettingsAction::Reload { all: false }),
                 ..
             } => IpcCommand::Workspace(WorkspaceCommand::SettingsReload),
         };
@@ -1132,6 +1150,14 @@ mod tests {
                 .unwrap(),
             CliAction::Settings { path_only: true }
         );
+        assert_eq!(
+            parse(&["settings", "reload", "--all"])
+                .unwrap()
+                .into_action(env.clone())
+                .unwrap(),
+            CliAction::SettingsReloadAll
+        );
+        assert!(parse(&["--socket", "work.sock", "settings", "reload", "--all"]).is_err());
         assert_eq!(
             parse(&["workspace", "list"])
                 .unwrap()

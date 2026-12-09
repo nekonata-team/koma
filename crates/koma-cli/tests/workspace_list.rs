@@ -21,7 +21,7 @@ impl Drop for TestDir {
 }
 
 #[test]
-fn discovers_live_workspaces_without_default_and_routes_to_selected_socket() {
+fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
     let root = TestDir(std::env::temp_dir().join(format!("koma-ws-{}", std::process::id())));
     fs::create_dir_all(root.0.join("private-workspaces")).unwrap();
     for profile in ["work", "closed"] {
@@ -66,6 +66,16 @@ fn discovers_live_workspaces_without_default_and_routes_to_selected_socket() {
             if endpoint.id == "private-2" {
                 respond(WorkspaceCommand::Health, IpcResponse::ok());
             }
+            respond(
+                WorkspaceCommand::Inspect,
+                IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(endpoint.clone())),
+            );
+            let response = if endpoint.id == "work" {
+                IpcResponse::err("invalid config")
+            } else {
+                IpcResponse::ok()
+            };
+            respond(WorkspaceCommand::SettingsReload, response);
         }));
     }
 
@@ -93,9 +103,35 @@ fn discovers_live_workspaces_without_default_and_routes_to_selected_socket() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{:?}", output.stderr);
+
+    let output = cli()
+        .args(["settings", "reload", "--all"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("work (") && error.contains("invalid config"),
+        "{error}"
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        IpcResponse::err(error.trim()).serialize_json()
+    );
+
     for server in servers {
         server.join().unwrap();
     }
+
+    let output = cli()
+        .args(["settings", "reload", "--all", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        IpcResponse::ok().serialize_json()
+    );
 }
 
 #[test]

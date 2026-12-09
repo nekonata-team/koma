@@ -4,13 +4,52 @@ use std::path::Path;
 use std::time::Duration;
 
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
-use koma_ipc::transport::send_request_with_timeout;
+use koma_ipc::transport::{send_request, send_request_with_timeout};
 use koma_ipc::workspaces::{
     private_endpoints_dir, profile_endpoint_path, profiles_dir, state_root,
 };
 use makepad_micro_serde::SerJson;
 
 pub(super) fn list(json: bool) -> Result<(), String> {
+    let workspaces = discover()?;
+    if json {
+        println!("{{\"workspaces\":{}}}", workspaces.serialize_json());
+    } else {
+        for workspace in workspaces {
+            let kind = if workspace.is_private {
+                "private"
+            } else {
+                "profile"
+            };
+            println!("{kind}\t{}\t{}", workspace.id, workspace.socket);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn reload_all() -> Result<(), String> {
+    let request = IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::SettingsReload));
+    let mut errors = Vec::new();
+    for workspace in discover()? {
+        let result = send_request(&workspace.socket, &request).and_then(|response| {
+            let payload = response.into_result()?;
+            match payload {
+                IpcPayload::Ack => Ok(()),
+                _ => Err("Unexpected reload response".into()),
+            }
+        });
+        if let Err(err) = result {
+            errors.push(format!("{} ({}): {err}", workspace.id, workspace.socket));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+fn discover() -> Result<Vec<WorkspaceEndpoint>, String> {
     let root = state_root()?;
     let mut workspaces = Vec::new();
     let request = IpcRequest::new(IpcCommand::Workspace(WorkspaceCommand::Inspect));
@@ -40,19 +79,7 @@ pub(super) fn list(json: bool) -> Result<(), String> {
         }
     }
     workspaces.sort_by(|a, b| (a.is_private, &a.id).cmp(&(b.is_private, &b.id)));
-    if json {
-        println!("{{\"workspaces\":{}}}", workspaces.serialize_json());
-    } else {
-        for workspace in workspaces {
-            let kind = if workspace.is_private {
-                "private"
-            } else {
-                "profile"
-            };
-            println!("{kind}\t{}\t{}", workspace.id, workspace.socket);
-        }
-    }
-    Ok(())
+    Ok(workspaces)
 }
 
 fn inspect(marker: &Path, request: &IpcRequest) -> Option<WorkspaceEndpoint> {
