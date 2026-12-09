@@ -23,6 +23,7 @@ enum Op {
     FocusRelativeKoma { delta: isize },
     MoveFocusedKoma { delta: isize },
     MoveFocusedKomaToSheet { delta: isize },
+    MoveKomaWithoutFocusing { target: usize },
     ToggleMaximize,
     ResizeFocused { delta: f64 },
     CycleWidthPreset,
@@ -49,6 +50,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         (-3isize..=3).prop_map(|delta| Op::FocusRelativeKoma { delta }),
         (-3isize..=3).prop_map(|delta| Op::MoveFocusedKoma { delta }),
         (-2isize..=2).prop_map(|delta| Op::MoveFocusedKomaToSheet { delta }),
+        (0usize..=3).prop_map(|target| Op::MoveKomaWithoutFocusing { target }),
         Just(Op::ToggleMaximize),
         (-500.0f64..=500.0).prop_map(|delta| Op::ResizeFocused { delta }),
         Just(Op::CycleWidthPreset),
@@ -111,6 +113,12 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         Op::MoveFocusedKomaToSheet { delta } => {
             let _ = state.move_focused_koma_to_sheet(delta);
         }
+        Op::MoveKomaWithoutFocusing { target } => {
+            if let Some(id) = state.current_sheet().focused_koma_id().cloned() {
+                let target = target % state.sheets().len();
+                let _ = state.move_koma_without_focusing(&id, target, 0);
+            }
+        }
         Op::ToggleMaximize => {
             let _ = state.toggle_maximize_focused_koma();
         }
@@ -157,20 +165,19 @@ fn assert_invariants(state: &WorkspaceState) {
             "duplicate sheet id: {}",
             sheet.id
         );
-        if sheet.komas.is_empty() {
-            assert!(
-                sheet.focused_koma_id.is_none(),
-                "empty sheet {} must not have focused_koma_id",
-                sheet.id
-            );
-        } else {
-            assert!(
-                sheet.focused_koma().is_some(),
-                "non-empty sheet {} must have a valid focused koma",
-                sheet.id
-            );
-        }
-        for koma in &sheet.komas {
+        assert_eq!(
+            sheet.focused_koma_id().is_none(),
+            sheet.komas().is_empty(),
+            "only empty sheets may lack a selected Koma: {}",
+            sheet.id
+        );
+        assert_eq!(
+            sheet.focused_koma().map(|koma| &koma.id),
+            sheet.focused_koma_id(),
+            "selected Koma must belong to its Sheet: {}",
+            sheet.id
+        );
+        for koma in sheet.komas() {
             assert!(
                 seen_komas.insert(koma.id.clone()),
                 "duplicate koma id: {}",

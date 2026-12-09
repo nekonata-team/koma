@@ -237,16 +237,41 @@ impl Koma {
 pub struct SheetState {
     pub id: SheetId,
     pub label: String,
-    pub focused_koma_id: Option<KomaId>,
-    pub komas: Vec<Koma>,
+    focused_koma_id: Option<KomaId>,
+    komas: Vec<Koma>,
 }
 
 impl SheetState {
+    /// Use the saved selection if it still belongs to this Sheet.
+    pub fn from_layout(
+        id: SheetId,
+        label: String,
+        komas: Vec<Koma>,
+        focused_koma_id: Option<KomaId>,
+    ) -> Self {
+        let focused_koma_id = focused_koma_id
+            .filter(|id| komas.iter().any(|koma| &koma.id == id))
+            .or_else(|| komas.first().map(|koma| koma.id.clone()));
+        Self {
+            id,
+            label,
+            focused_koma_id,
+            komas,
+        }
+    }
+
+    pub fn komas(&self) -> &[Koma] {
+        &self.komas
+    }
+
+    pub fn focused_koma_id(&self) -> Option<&KomaId> {
+        self.focused_koma_id.as_ref()
+    }
+
     pub fn focused_index(&self) -> Option<usize> {
         self.focused_koma_id
             .as_ref()
             .and_then(|id| self.komas.iter().position(|b| &b.id == id))
-            .or_else(|| (!self.komas.is_empty()).then_some(0))
     }
 
     pub fn focused_koma(&self) -> Option<&Koma> {
@@ -306,12 +331,12 @@ impl WorkspaceState {
             active_sheet: 0,
             next_koma_seq: 1,
             next_sheet_seq: 2,
-            sheets: vec![SheetState {
-                id: "sheet-1".into(),
-                label: "Sheet 1".into(),
-                focused_koma_id: None,
-                komas: Vec::new(),
-            }],
+            sheets: vec![SheetState::from_layout(
+                "sheet-1".into(),
+                "Sheet 1".into(),
+                Vec::new(),
+                None,
+            )],
             drawer: Vec::new(),
             discarded_drawer: Vec::new(),
             closed_komas: Vec::new(),
@@ -440,11 +465,10 @@ impl WorkspaceState {
         };
         let max_idx = sheet.komas.len().saturating_sub(1) as isize;
         let next_idx = (cur_idx as isize + delta).clamp(0, max_idx) as usize;
-        let next_id = sheet.komas[next_idx].id.clone();
-        if sheet.focused_koma_id.as_ref() == Some(&next_id) && next_idx == cur_idx {
+        if next_idx == cur_idx {
             return false;
         }
-        sheet.focused_koma_id = Some(next_id);
+        sheet.focused_koma_id = Some(sheet.komas[next_idx].id.clone());
         true
     }
 
@@ -860,10 +884,8 @@ impl WorkspaceState {
     ) -> usize {
         let (sheet_id, label) = self.allocate_sheet_identity();
         let mut komas = Vec::new();
-        let mut focused_koma_id = None;
         if with_default_terminal {
             let koma_id = self.allocate_koma_id();
-            focused_koma_id = Some(koma_id.clone());
             komas.push(Koma::new(
                 koma_id,
                 self.profile_id.clone(),
@@ -874,12 +896,12 @@ impl WorkspaceState {
         let index = (self.active_sheet + 1).min(self.sheets.len());
         self.sheets.insert(
             index,
-            SheetState {
-                id: sheet_id,
-                label: custom_label.map_or(label, str::to_owned),
-                focused_koma_id,
+            SheetState::from_layout(
+                sheet_id,
+                custom_label.map_or(label, str::to_owned),
                 komas,
-            },
+                None,
+            ),
         );
         index
     }

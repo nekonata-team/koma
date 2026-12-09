@@ -56,7 +56,7 @@ impl App {
             .enumerate()
             .find_map(|(sheet_idx, sheet)| {
                 sheet
-                    .komas
+                    .komas()
                     .iter()
                     .find(|k| LiveId::from_str(k.id.as_str()) == id)
                     .map(|k| (sheet_idx, k.id.clone()))
@@ -262,7 +262,13 @@ impl App {
             .state
             .focused_koma()
             .filter(|b| b.is_web())
-            .or_else(|| self.state.current_sheet().komas.iter().find(|b| b.is_web()))
+            .or_else(|| {
+                self.state
+                    .current_sheet()
+                    .komas()
+                    .iter()
+                    .find(|b| b.is_web())
+            })
             .map(|b| b.id.clone());
 
         if let Some(koma_id) = target_id {

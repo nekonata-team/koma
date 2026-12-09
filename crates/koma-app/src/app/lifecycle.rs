@@ -238,7 +238,7 @@ impl App {
                 .state
                 .sheets()
                 .iter()
-                .flat_map(|d| d.komas.iter())
+                .flat_map(|d| d.komas().iter())
                 .chain(self.state.drawer.iter())
             {
                 if koma.koma_api_enabled() {

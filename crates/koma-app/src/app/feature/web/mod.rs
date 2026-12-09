@@ -125,7 +125,13 @@ impl App {
             .state
             .focused_koma()
             .filter(|b| b.is_web())
-            .or_else(|| self.state.current_sheet().komas.iter().find(|b| b.is_web()))
+            .or_else(|| {
+                self.state
+                    .current_sheet()
+                    .komas()
+                    .iter()
+                    .find(|b| b.is_web())
+            })
             .cloned()
             .ok_or_else(|| "No Web Koma in current sheet".to_string())?;
         let url = self

@@ -49,7 +49,7 @@ impl App {
             id: koma.id.to_string(),
             label: koma.label.clone(),
             content,
-            is_focused: sheet.focused_koma_id.as_ref() == Some(&koma.id),
+            is_focused: sheet.focused_koma_id() == Some(&koma.id),
         }
     }
 
@@ -178,7 +178,7 @@ impl App {
                 let id = SheetId::from(id.as_str());
                 sheets
                     .find(|(_, sheet)| sheet.id == id)
-                    .map(|(index, sheet)| (index, sheet.komas.len()))
+                    .map(|(index, sheet)| (index, sheet.komas().len()))
                     .ok_or_else(|| format!("Sheet not found: {id}"))
             }
             KomaPlacement::LeftOf(id) | KomaPlacement::RightOf(id) => {
@@ -187,7 +187,7 @@ impl App {
                 sheets
                     .find_map(|(index, sheet)| {
                         sheet
-                            .komas
+                            .komas()
                             .iter()
                             .position(|koma| koma.id == id)
                             .map(|position| (index, position + offset))

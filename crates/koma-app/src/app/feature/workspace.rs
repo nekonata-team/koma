@@ -201,10 +201,10 @@ impl App {
             return Err("Cannot close the last sheet".into());
         }
         let sheet = self.state.current_sheet();
-        if sheet.komas.is_empty() {
+        if sheet.komas().is_empty() {
             return self.close_current_sheet(cx);
         }
-        let count = sheet.komas.len();
+        let count = sheet.komas().len();
         let noun = if count == 1 { "koma" } else { "komas" };
         let title = format!("Close \"{}\"?", sheet.label);
         let body = format!("This sheet has {count} open {noun}. Closing it will terminate them.");
@@ -220,13 +220,13 @@ impl App {
     pub(in crate::app) fn close_current_sheet(&mut self, cx: &mut Cx) -> Result<(), String> {
         let removed = self.state.remove_current_sheet()?;
         self.with_strip_mut(cx, |strip, cx| {
-            for koma in &removed.komas {
+            for koma in removed.komas() {
                 strip.remove_koma(cx, &koma.id);
             }
         });
         {
             let mut rt = self.web_runtime().borrow_mut();
-            for koma in &removed.komas {
+            for koma in removed.komas() {
                 rt.close_koma(cx, &koma.id);
             }
         }
@@ -242,13 +242,13 @@ impl App {
     ) -> Result<SheetState, String> {
         let (removed, was_active) = self.state.remove_sheet_by_id(sheet_id, force)?;
         self.with_strip_mut(cx, |strip, cx| {
-            for koma in &removed.komas {
+            for koma in removed.komas() {
                 strip.remove_koma(cx, &koma.id);
             }
         });
         {
             let mut rt = self.web_runtime().borrow_mut();
-            for koma in &removed.komas {
+            for koma in removed.komas() {
                 rt.close_koma(cx, &koma.id);
             }
         }
@@ -353,7 +353,7 @@ impl App {
                 }
                 .ok_or_else(|| format!("Sheet not found: {}", args.sheet_id.unwrap_or_default()))?;
                 let komas = sheet
-                    .komas
+                    .komas()
                     .iter()
                     .map(|koma| self.summarize_koma(sheet, koma))
                     .collect();
@@ -445,7 +445,7 @@ impl App {
                         id: sheet.id.to_string(),
                         label: sheet.label.clone(),
                         is_active: index == self.state.active_sheet_index(),
-                        koma_count: sheet.komas.len(),
+                        koma_count: sheet.komas().len(),
                     })
                     .collect();
                 Ok(IpcPayload::SheetList { sheets })
@@ -505,7 +505,7 @@ impl App {
                         label: sheet.label.clone(),
                         is_active: i == self.state.active_sheet_index(),
                         komas: sheet
-                            .komas
+                            .komas()
                             .iter()
                             .map(|koma| self.summarize_koma(sheet, koma))
                             .collect(),

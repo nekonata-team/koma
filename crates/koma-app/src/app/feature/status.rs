@@ -63,7 +63,7 @@ impl App {
             .filter_map(|(koma_id, rec)| {
                 let (sheet_label, koma) = self.state.sheets().iter().find_map(|sheet| {
                     sheet
-                        .komas
+                        .komas()
                         .iter()
                         .find(|k| k.id == koma_id)
                         .map(|k| (sheet.label.as_str(), k))
@@ -171,7 +171,7 @@ fn list_statuses(
         .filter_map(|(koma_id, rec)| {
             let (sheet, koma) = state.sheets().iter().find_map(|sheet| {
                 sheet
-                    .komas
+                    .komas()
                     .iter()
                     .find(|k| k.id == koma_id)
                     .map(|k| (sheet, k))

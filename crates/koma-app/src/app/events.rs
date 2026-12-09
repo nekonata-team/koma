@@ -551,7 +551,7 @@ impl App {
                     if let Some(id) = self
                         .state
                         .current_sheet()
-                        .komas
+                        .komas()
                         .first()
                         .map(|k| k.id.clone())
                     {
@@ -564,7 +564,7 @@ impl App {
                     if let Some(id) = self
                         .state
                         .current_sheet()
-                        .komas
+                        .komas()
                         .last()
                         .map(|k| k.id.clone())
                     {
@@ -634,7 +634,7 @@ impl App {
                         .state
                         .sheets()
                         .iter()
-                        .find(|s| s.komas.iter().any(|k| k.id == ev.koma_id))
+                        .find(|s| s.komas().iter().any(|k| k.id == ev.koma_id))
                         .unwrap_or_else(|| self.state.current_sheet())
                         .id
                         .clone();

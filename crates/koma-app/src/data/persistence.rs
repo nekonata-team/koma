@@ -143,8 +143,8 @@ pub fn to_json(state: &WorkspaceState) -> String {
             .map(|d| SavedSheet {
                 id: d.id.to_string(),
                 label: d.label.clone(),
-                focused_koma_id: d.focused_koma_id.as_ref().map(ToString::to_string),
-                komas: d.komas.iter().map(SavedKoma::from_koma).collect(),
+                focused_koma_id: d.focused_koma_id().map(ToString::to_string),
+                komas: d.komas().iter().map(SavedKoma::from_koma).collect(),
             })
             .collect(),
         drawer: (!state.drawer.is_empty())
@@ -202,12 +202,12 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
                     .map_err(ParseStateError::Corrupt)?,
             );
         }
-        sheets.push(SheetState {
-            id: SheetId::from(d.id),
-            label: d.label,
-            focused_koma_id: d.focused_koma_id.map(KomaId::from),
+        sheets.push(SheetState::from_layout(
+            SheetId::from(d.id),
+            d.label,
             komas,
-        });
+            d.focused_koma_id.map(KomaId::from),
+        ));
     }
     let mut drawer = Vec::new();
     for b in saved.drawer.unwrap_or_default() {
@@ -331,7 +331,7 @@ mod tests {
         let dir = temp_dir("roundtrip");
         let empty = WorkspaceState::default();
         assert_eq!(empty.sheets().len(), 1);
-        assert!(empty.current_sheet().komas.is_empty());
+        assert!(empty.current_sheet().komas().is_empty());
         save(&dir, &empty).unwrap();
         let saved = std::fs::read_to_string(dir.join("state.json")).unwrap();
         assert!(saved.lines().count() > 1);
@@ -367,12 +367,12 @@ mod tests {
         koma.id = "custom-web".into();
         let custom = WorkspaceState::restore_layout(
             "default".into(),
-            vec![SheetState {
-                id: "custom-sheet".into(),
-                label: "Custom".into(),
-                focused_koma_id: Some("custom-web".into()),
-                komas: vec![koma],
-            }],
+            vec![SheetState::from_layout(
+                "custom-sheet".into(),
+                "Custom".into(),
+                vec![koma],
+                Some("custom-web".into()),
+            )],
             0,
             vec![],
         )
@@ -421,6 +421,21 @@ mod tests {
             .collect();
         assert_eq!(entries, vec!["state.json"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restored_selection_can_be_stowed_to_drawer() {
+        let mut state = WorkspaceState::new();
+        let first =
+            state.insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
+        let second =
+            state.insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
+        let mut saved = SavedState::deserialize_json(&to_json(&state)).unwrap();
+        saved.sheets[0].focused_koma_id = Some("missing".into());
+
+        let mut restored = from_json(&saved.serialize_json()).unwrap();
+        assert_eq!(restored.stow_focused_koma_to_drawer().unwrap().id, first.id);
+        assert_eq!(restored.current_sheet().focused_koma_id(), Some(&second.id));
     }
 
     #[test]

@@ -154,12 +154,12 @@ fn plan_sheet_sync(
         old.komas
             .iter()
             .map(|slot| &slot.koma_id)
-            .eq(new.komas.iter().map(|koma| &koma.id))
+            .eq(new.komas().iter().map(|koma| &koma.id))
     });
     let old_focused_anchor = if !reveal_focused && !in_overview {
         same_sheet.and_then(|(old, new)| {
             let fid = old.focused_koma_id.as_ref()?;
-            (new.focused_koma_id.as_ref() == Some(fid)).then(|| {
+            (new.focused_koma_id() == Some(fid)).then(|| {
                 koma_start_x(&old.komas, fid, ctx.koma_gap).map(|old_x| (fid.clone(), old_x))
             })?
         })
@@ -180,7 +180,7 @@ fn plan_sheet_sync(
             .and_then(|(old, new)| {
                 ReorderSlide::between(
                     &old.komas,
-                    new.komas.iter().map(|koma| &koma.id),
+                    new.komas().iter().map(|koma| &koma.id),
                     ctx.koma_gap,
                     ctx.close_gaps,
                     ctx.reorder_slide,
@@ -232,7 +232,7 @@ fn plan_sheet_sync(
     } else if let Some((fid, old_x)) = old_focused_anchor {
         let new_x = state.sheets().get(new_active).and_then(|sheet| {
             let mut x = 0.0;
-            for koma in &sheet.komas {
+            for koma in sheet.komas() {
                 if koma.id == fid {
                     return Some(x);
                 }
@@ -255,7 +255,7 @@ fn plan_sheet_sync(
             Some(sheet) => {
                 if let Some(focused) = sheet.focused_koma() {
                     RevealAction::RevealKoma(focused.id.clone())
-                } else if sheet.komas.is_empty() {
+                } else if sheet.komas().is_empty() {
                     RevealAction::ResetEmpty
                 } else {
                     RevealAction::None
@@ -447,7 +447,7 @@ impl SheetStrip {
                 .sheet_slide
                 .as_ref()
                 .is_some_and(|s| s.prev_sheet_id == sheet.id);
-            for koma in &sheet.komas {
+            for koma in sheet.komas() {
                 self.ensure_koma_widget(
                     cx,
                     koma,
@@ -478,7 +478,7 @@ impl SheetStrip {
             .map(|sheet| {
                 let focused_id = sheet.focused_koma().map(|b| b.id.clone());
                 let komas = sheet
-                    .komas
+                    .komas()
                     .iter()
                     .map(|b| {
                         let detail = match &b.content {
@@ -975,7 +975,7 @@ mod tests {
             .map(|sheet| {
                 let focused_id = sheet.focused_koma().map(|k| k.id.clone());
                 let komas = sheet
-                    .komas
+                    .komas()
                     .iter()
                     .map(|k| KomaSlot {
                         koma_id: k.id.clone(),

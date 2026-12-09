@@ -8,7 +8,7 @@ impl WorkspaceState {
     /// Restore Sheets and Drawer while initializing transient state as for a new Workspace.
     pub fn restore_layout(
         profile_id: String,
-        mut sheets: Vec<SheetState>,
+        sheets: Vec<SheetState>,
         active_sheet_index: usize,
         drawer: Vec<Koma>,
     ) -> Result<Self, String> {
@@ -52,12 +52,6 @@ impl WorkspaceState {
             }
         }
 
-        for sheet in &mut sheets {
-            sheet.focused_koma_id = sheet
-                .focused_koma_id
-                .take()
-                .filter(|id| sheet.komas.iter().any(|koma| &koma.id == id));
-        }
         Ok(Self {
             profile_id,
             sheets,
@@ -70,6 +64,8 @@ impl WorkspaceState {
 
 #[cfg(test)]
 mod tests {
+    use crate::model::KomaContent;
+
     use super::*;
 
     #[test]
@@ -82,13 +78,32 @@ mod tests {
     }
 
     #[test]
-    fn restore_layout_drops_a_stale_koma_focus() {
+    fn restored_sheet_uses_existing_selection_or_selects_its_first_koma() {
         let mut state = WorkspaceState::new();
-        state.add_sheet(true);
-        let mut sheets = state.sheets;
-        sheets[1].focused_koma_id = Some("missing".into());
-        let state = WorkspaceState::restore_layout("profile-a".into(), sheets, 1, vec![]).unwrap();
-        assert_eq!(state.active_sheet_index(), 1);
-        assert_eq!(state.current_sheet().focused_koma_id, None);
+        let first =
+            state.insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
+        let second =
+            state.insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
+        for (saved, expected) in [
+            (None, &first.id),
+            (Some("missing".into()), &first.id),
+            (Some(second.id.clone()), &second.id),
+        ] {
+            let sheet = SheetState::from_layout(
+                "sheet-1".into(),
+                "Sheet 1".into(),
+                state.current_sheet().komas().to_vec(),
+                saved,
+            );
+            assert_eq!(sheet.focused_koma_id(), Some(expected));
+            assert_eq!(sheet.focused_koma().map(|koma| &koma.id), Some(expected));
+        }
+        let empty = SheetState::from_layout(
+            "sheet-2".into(),
+            "Sheet 2".into(),
+            Vec::new(),
+            Some(first.id),
+        );
+        assert_eq!(empty.focused_koma_id(), None);
     }
 }

@@ -17,7 +17,7 @@ impl App {
             .iter()
             .find_map(|sheet| {
                 sheet
-                    .komas
+                    .komas()
                     .iter()
                     .find(|k| &k.id == koma_id)
                     .map(|k| (Some(sheet.label.as_str()), k))

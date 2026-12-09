@@ -149,7 +149,7 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
         }
     }
     for sheet in state.sheets() {
-        for koma in &sheet.komas {
+        for koma in sheet.komas() {
             let label = format!("{} / {} [{}]", sheet.label, koma.label, koma.kind_str());
             if matches(&label) {
                 items.push(PaletteItem {
