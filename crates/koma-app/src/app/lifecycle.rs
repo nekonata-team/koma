@@ -23,12 +23,6 @@ fn startup_error(err: &str) -> ! {
     std::process::exit(1)
 }
 
-#[derive(Debug)]
-pub(super) struct ProfileOpenError(pub String);
-
-#[derive(Debug)]
-pub(super) struct RunCommandResult(pub String);
-
 pub(super) enum WorkspaceRuntime {
     Profile {
         profile: profile::Profile,

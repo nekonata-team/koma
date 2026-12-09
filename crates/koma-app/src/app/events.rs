@@ -16,7 +16,8 @@ use crate::runtime::platform;
 
 use super::feature::web::dialogs::WebModalRequest;
 use super::feature::{screenshot, status::convert_program_status_event};
-use super::lifecycle::{self, WorkspaceRuntime};
+use super::lifecycle::WorkspaceRuntime;
+use super::overlays::ToastMessage;
 use super::{App, Overlay, PromptMode};
 
 fn sync_handled_key_down(
@@ -741,7 +742,7 @@ impl MatchEvent for App {
                 );
                 continue;
             }
-            if let Some(toast) = action.downcast_ref::<screenshot::ScreenshotToast>() {
+            if let Some(toast) = action.downcast_ref::<ToastMessage>() {
                 self.show_toast(cx, toast.0.clone());
                 continue;
             }
@@ -754,21 +755,6 @@ impl MatchEvent for App {
                 };
                 self.web_dialogs
                     .handle_file_dialog_action(cx, web_runtime, file_action);
-                continue;
-            }
-            if let Some(error) = action.downcast_ref::<lifecycle::ProfileOpenError>() {
-                self.show_toast(cx, error.0.clone());
-                continue;
-            }
-            if let Some(result) = action.downcast_ref::<lifecycle::RunCommandResult>() {
-                self.show_toast(cx, result.0.clone());
-                continue;
-            }
-            #[cfg(target_os = "macos")]
-            if let Some(status) =
-                action.downcast_ref::<platform::default_browser::DefaultBrowserStatus>()
-            {
-                self.show_toast(cx, status.0.clone());
                 continue;
             }
             let Some(widget_action) = action.as_widget_action() else {

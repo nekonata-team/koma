@@ -13,6 +13,13 @@ use super::feature::profile;
 
 use super::{App, Overlay, PromptMode};
 
+#[derive(Debug)]
+pub(in crate::app) struct ToastMessage(pub(in crate::app) String);
+
+pub(in crate::app) fn post_toast(msg: String) {
+    Cx::post_action(ToastMessage(msg));
+}
+
 impl App {
     /// Says `msg` in the single result toast, replacing the previous one in place.
     pub(super) fn show_toast(&mut self, cx: &mut Cx, msg: impl Into<String>) {
@@ -392,7 +399,7 @@ impl App {
                 };
                 self.open_profile(cx, id, matches!(mode, PromptMode::NewProfile), |result| {
                     if let Err(err) = result {
-                        Cx::post_action(super::lifecycle::ProfileOpenError(err));
+                        post_toast(err);
                     }
                 });
             }
@@ -476,7 +483,7 @@ impl App {
         let cmd = cmd.to_string();
         std::thread::spawn(move || {
             let msg = run_palette_command(&cmd, shell.as_deref(), &envs);
-            Cx::post_action(super::lifecycle::RunCommandResult(msg));
+            post_toast(msg);
         });
     }
 }

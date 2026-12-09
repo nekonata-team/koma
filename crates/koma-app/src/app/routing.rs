@@ -196,7 +196,7 @@ impl App {
             RouteDecision::OpenPrivateWorkspace => {
                 self.spawn_private_workspace(cx, |result| {
                     if let Err(err) = result {
-                        Cx::post_action(super::lifecycle::ProfileOpenError(err));
+                        super::overlays::post_toast(err);
                     }
                 });
             }
@@ -355,9 +355,9 @@ impl App {
             }
             RouteDecision::StatusFocusSource => self.focus_status_source(cx, None),
             #[cfg(target_os = "macos")]
-            RouteDecision::ShowDefaultBrowser => default_browser::show(),
+            RouteDecision::ShowDefaultBrowser => default_browser::show(super::overlays::post_toast),
             #[cfg(target_os = "macos")]
-            RouteDecision::SetDefaultBrowser => default_browser::set(),
+            RouteDecision::SetDefaultBrowser => default_browser::set(super::overlays::post_toast),
             RouteDecision::Forward | RouteDecision::Consume => {}
         }
     }

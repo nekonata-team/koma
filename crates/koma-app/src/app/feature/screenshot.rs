@@ -11,6 +11,7 @@ use makepad_zune_png::{
 };
 
 use crate::app::ipc_dispatch::{send_result, IpcReply};
+use crate::app::overlays::post_toast;
 use crate::app::App;
 use crate::runtime::platform;
 
@@ -19,9 +20,6 @@ pub(in crate::app) struct ScreenshotReadyForSave {
     pub(in crate::app) filename: String,
     pub(in crate::app) png: Vec<u8>,
 }
-
-#[derive(Debug)]
-pub(in crate::app) struct ScreenshotToast(pub(in crate::app) String);
 
 pub(in crate::app) enum TerminalScreenshotOutput {
     File(Option<String>),
@@ -53,16 +51,16 @@ impl App {
                                 Ok(()) => "Copied screenshot to clipboard".into(),
                                 Err(err) => err,
                             };
-                            Cx::post_action(ScreenshotToast(msg));
+                            post_toast(msg);
                         }
                         Ok((w, h, rgba)) => match encode_png_rgba(w, h, &rgba) {
                             Ok(png) => Cx::post_action(ScreenshotReadyForSave {
                                 filename: suggested_screenshot_filename(&label),
                                 png,
                             }),
-                            Err(err) => Cx::post_action(ScreenshotToast(err)),
+                            Err(err) => post_toast(err),
                         },
-                        Err(err) => Cx::post_action(ScreenshotToast(err)),
+                        Err(err) => post_toast(err),
                     });
                 }),
             )

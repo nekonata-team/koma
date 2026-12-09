@@ -51,54 +51,52 @@ pub mod default_browser {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use makepad_apple_sys::*;
-    use makepad_widgets::{makepad_hal, Cx};
+    use makepad_widgets::makepad_hal;
 
     const SCHEMES: [&str; 2] = ["https", "http"];
     static CHANGE_PENDING: AtomicBool = AtomicBool::new(false);
 
-    #[derive(Debug)]
-    pub struct DefaultBrowserStatus(pub String);
-
-    pub fn show() {
+    pub fn show(notify: fn(String)) {
         // SAFETY: `dispatch_main` runs the closure on the AppKit main thread, where `NSWorkspace` and `status` are valid.
-        if !makepad_hal::dispatch_main(|| unsafe {
+        if !makepad_hal::dispatch_main(move || unsafe {
             let workspace: ObjcId = msg_send![class!(NSWorkspace), sharedWorkspace];
-            Cx::post_action(DefaultBrowserStatus(status(workspace)));
+            notify(status(workspace));
         }) {
-            Cx::post_action(DefaultBrowserStatus(
-                "macOS workspace is unavailable".into(),
-            ));
+            notify("macOS workspace is unavailable".into());
         }
     }
 
-    pub fn set() {
+    pub fn set(notify: fn(String)) {
         if CHANGE_PENDING.swap(true, Ordering::Relaxed) {
             return;
         }
-        queue_request(0);
+        queue_request(0, notify);
     }
 
-    fn queue_request(index: usize) {
+    fn queue_request(index: usize, notify: fn(String)) {
         // SAFETY: `dispatch_main` runs `request` on the AppKit main thread as required by `NSWorkspace`.
-        if !makepad_hal::dispatch_main(move || unsafe { request(index) }) {
-            finish("macOS workspace is unavailable".into());
+        if !makepad_hal::dispatch_main(move || unsafe { request(index, notify) }) {
+            finish("macOS workspace is unavailable".into(), notify);
         }
     }
 
-    fn finish(message: String) {
+    fn finish(message: String, notify: fn(String)) {
         CHANGE_PENDING.store(false, Ordering::Relaxed);
-        Cx::post_action(DefaultBrowserStatus(message));
+        notify(message);
     }
 
     // All NSWorkspace operations run on the AppKit thread. Its callback may run on another thread.
-    unsafe fn request(index: usize) {
+    unsafe fn request(index: usize, notify: fn(String)) {
         let workspace: ObjcId = msg_send![class!(NSWorkspace), sharedWorkspace];
         let bundle: ObjcId = msg_send![class!(NSBundle), mainBundle];
         let app: ObjcId = msg_send![bundle, bundleURL];
         let extension: ObjcId = msg_send![app, pathExtension];
         let bundled: BOOL = msg_send![extension, isEqualToString: str_to_nsstring("app")];
         if bundled == NO {
-            finish("Open Koma.app to set it as the default browser".into());
+            finish(
+                "Open Koma.app to set it as the default browser".into(),
+                notify,
+            );
             return;
         }
         let is_koma = |scheme| {
@@ -115,11 +113,14 @@ pub mod default_browser {
             .skip(index)
             .find(|&(_, scheme)| !is_koma(scheme))
         else {
-            finish(if SCHEMES.into_iter().all(is_koma) {
-                "Koma is the default browser".into()
-            } else {
-                format!("Change incomplete. {}", status(workspace))
-            });
+            finish(
+                if SCHEMES.into_iter().all(is_koma) {
+                    "Koma is the default browser".into()
+                } else {
+                    format!("Change incomplete. {}", status(workspace))
+                },
+                notify,
+            );
             return;
         };
         let supported: BOOL = msg_send![
@@ -127,24 +128,30 @@ pub mod default_browser {
             respondsToSelector: sel!(setDefaultApplicationAtURL:toOpenURLsWithScheme:completionHandler:)
         ];
         if supported == NO {
-            finish("Use System Settings to change the default browser".into());
+            finish(
+                "Use System Settings to change the default browser".into(),
+                notify,
+            );
             return;
         }
 
         // macOS may change both schemes after the first request. Check before asking again.
         let completion = objc_block!(move |error: ObjcId| {
             if error == nil {
-                queue_request(index + 1);
+                queue_request(index + 1, notify);
             } else {
                 let description: ObjcId = msg_send![error, localizedDescription];
                 if description != nil {
                     eprintln!("[koma:default-browser] {}", nsstring_to_string(description));
                 }
-                if !makepad_hal::dispatch_main(|| {
+                if !makepad_hal::dispatch_main(move || {
                     let workspace: ObjcId = msg_send![class!(NSWorkspace), sharedWorkspace];
-                    finish(format!("Change not completed. {}", status(workspace)));
+                    finish(
+                        format!("Change not completed. {}", status(workspace)),
+                        notify,
+                    );
                 }) {
-                    finish("Default browser change not completed".into());
+                    finish("Default browser change not completed".into(), notify);
                 }
             }
         });
