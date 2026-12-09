@@ -8,27 +8,45 @@ use makepad_widgets::*;
 
 use crate::app::{home_dir_string, App};
 
-pub(in crate::app) fn query_external_sessions(
+fn run_shell_output(
     cmd: &str,
     shell: Option<&str>,
-) -> Result<Vec<String>, String> {
+    envs: &[(String, String)],
+    cwd: Option<std::path::PathBuf>,
+) -> std::io::Result<std::process::Output> {
     #[cfg(windows)]
-    let output = {
+    let mut command = {
         let _ = shell;
-        std::process::Command::new("cmd").args(["/C", cmd]).output()
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", cmd]);
+        c
     };
     #[cfg(not(windows))]
-    let output = {
+    let mut command = {
         let shell = shell
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
             .or_else(|| std::env::var("SHELL").ok().filter(|s| !s.is_empty()))
             .unwrap_or_else(|| "/bin/zsh".to_owned());
-        std::process::Command::new(&shell)
-            .args(["-l", "-c", cmd])
-            .output()
+        let mut c = std::process::Command::new(&shell);
+        c.args(["-l", "-c", cmd]);
+        c
     };
-    let out = output.map_err(|e| format!("Failed to run session_list_command: {e}"))?;
+    if let Some(dir) = cwd {
+        command.current_dir(dir);
+    }
+    for (k, v) in envs {
+        command.env(k, v);
+    }
+    command.output()
+}
+
+pub(in crate::app) fn query_external_sessions(
+    cmd: &str,
+    shell: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let out = run_shell_output(cmd, shell, &[], None)
+        .map_err(|e| format!("Failed to run session_list_command: {e}"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(format!(
@@ -43,6 +61,51 @@ pub(in crate::app) fn query_external_sessions(
         .filter(|l| !l.is_empty())
         .map(str::to_string)
         .collect())
+}
+
+fn first_non_empty_line(bytes: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
+}
+
+fn truncate_summary(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+pub(in crate::app) fn run_palette_command(
+    cmd: &str,
+    shell: Option<&str>,
+    envs: &[(String, String)],
+) -> String {
+    let out = match run_shell_output(cmd, shell, envs, koma_ipc::workspaces::home_dir()) {
+        Ok(out) => out,
+        Err(e) => return format!("Failed to run command: {e}"),
+    };
+    if !out.status.success() {
+        let detail =
+            first_non_empty_line(&out.stderr).or_else(|| first_non_empty_line(&out.stdout));
+        return match detail {
+            Some(line) => format!(
+                "Command failed ({}): {}",
+                out.status,
+                truncate_summary(&line, 120)
+            ),
+            None => format!("Command failed ({})", out.status),
+        };
+    }
+    match first_non_empty_line(&out.stdout) {
+        Some(line) => truncate_summary(&line, 120),
+        None => format!("Done: {}", truncate_summary(cmd, 48)),
+    }
 }
 
 pub(super) fn trim_terminal_rows(mut rows: Vec<String>, lines: Option<usize>) -> String {
@@ -206,7 +269,7 @@ impl App {
 
 #[cfg(all(test, not(windows)))]
 mod session_query_tests {
-    use super::query_external_sessions;
+    use super::{query_external_sessions, run_palette_command};
 
     #[test]
     fn query_external_sessions_runs_via_login_shell_and_parses_lines() {
@@ -220,6 +283,24 @@ mod session_query_tests {
         let err = query_external_sessions("echo boom >&2; exit 2", Some("/bin/sh")).unwrap_err();
         assert!(err.contains("session_list_command failed"));
         assert!(err.contains("boom"));
+    }
+
+    #[test]
+    fn run_palette_command_passes_env_and_formats_output() {
+        let envs = vec![("KOMA_TEST_VAR".into(), "copied 3 links".into())];
+        let msg = run_palette_command(
+            "printf '%s\\nignored\\n' \"$KOMA_TEST_VAR\"",
+            Some("/bin/sh"),
+            &envs,
+        );
+        assert_eq!(msg, "copied 3 links");
+
+        let silent = run_palette_command("true", Some("/bin/sh"), &[]);
+        assert_eq!(silent, "Done: true");
+
+        let failed = run_palette_command("echo oops >&2; exit 3", Some("/bin/sh"), &[]);
+        assert!(failed.contains("Command failed"));
+        assert!(failed.contains("oops"));
     }
 }
 

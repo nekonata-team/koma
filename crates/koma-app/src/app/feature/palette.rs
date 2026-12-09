@@ -3,6 +3,7 @@
 use koma_app::data::config::Config;
 use koma_app::data::sheet_presets::available_sheet_presets;
 use koma_app::input::RouteDecision;
+use koma_core::input::parse_run_command;
 use koma_core::model::{KomaId, WorkspaceState};
 
 use makepad_widgets::*;
@@ -101,8 +102,12 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
     let matches = |text: &str| needle.is_empty() || text.to_lowercase().contains(&needle);
     let mut items = Vec::new();
     if !query.is_empty() {
+        let label = match parse_run_command(query) {
+            Ok(Some(cmd)) => format!("Run: {cmd}"),
+            _ => format!("Open: {query}"),
+        };
         items.push(PaletteItem {
-            label: format!("Open: {query}"),
+            label,
             action: PaletteAction::Open,
         });
     }
@@ -348,5 +353,12 @@ komas = [":terminal", ":terminal /tmp"]
             move_sheet[1].action,
             PaletteAction::Run(RouteDecision::MoveCurrentSheet(1))
         );
+    }
+
+    #[test]
+    fn run_query_shows_run_label() {
+        let items = candidates(":run echo hi", &WorkspaceState::new(), &Config::default());
+        assert_eq!(items[0].label, "Run: echo hi");
+        assert_eq!(items[0].action, PaletteAction::Open);
     }
 }

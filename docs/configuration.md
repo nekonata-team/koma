@@ -63,16 +63,19 @@ accent = "#3b82f6"
 
 `[aliases]` には、名前と空でない展開先文字列の組を指定します。
 既定ではエイリアスは空です。
-名前の途中に空白は使えず、`terminal` と `term` は組み込みコマンド用の予約名です。
+名前の途中に空白は使えず、`terminal`、`term`、`run` は組み込みコマンド用の予約名です。
 
 ```toml
 [aliases]
 repo = ":terminal ~/projects"
 gh = "https://github.com/{}"
+copy-urls = ":run koma list --json | jq -r '.Ok[0].KomaList.komas[].content.Web.url // empty' | pbcopy"
 ```
 
 Palette に `:repo` と入力すると `~/projects` で端末を開きます。
 `:gh owner/repo` では `{}` が `owner/repo` に置き換わります。
+`:run <コマンド>` を指定すると、Koma を開かずに `terminal.shell`（Windows では `cmd /C`）でコマンドを非同期実行し、結果を Toast で表示します。
+実行時の環境変数には `KOMA_SOCKET`、`KOMA_PROFILE`、`KOMA_KOMA_ID`、`KOMA_SHEET_ID` が設定されます。
 `{}` を含むエイリアスには引数が必要です。
 `{}` を省いたエイリアスは引数を取らず、展開先には別のエイリアスも指定できます。
 設定は再読み込み後の入力から反映されます。

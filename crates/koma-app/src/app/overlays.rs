@@ -1,8 +1,11 @@
 //! Overlay rendering and prompt / palette / toast interactions for `App`.
 
 use super::feature::palette::{candidates, PaletteAction, PaletteItem, MAX_CANDIDATES};
+use super::feature::terminal::run_palette_command;
 use koma_app::input::shortcut_help_entries;
-use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine};
+use koma_core::input::{
+    parse_open_koma_input_with_engine, parse_run_command, resolve_web_url_with_engine,
+};
 use koma_core::model::{InputMode, Koma};
 use makepad_widgets::*;
 
@@ -194,7 +197,7 @@ impl App {
 
         let empty_text = match mode {
             PromptMode::NewSheet => "Name (optional)",
-            _ => "URL, search, :terminal [path], or command",
+            _ => "URL, search, :terminal [path], :run [cmd], or command",
         };
         self.overlay = Some(Overlay::Palette(mode));
         self.render_drawer_overlay(cx);
@@ -360,22 +363,24 @@ impl App {
                     }
                     Some(PaletteAction::Open | PaletteAction::SwitchProfile(_)) | None => raw,
                 };
-                let expanded = match self.config.expand_alias(input) {
-                    Ok(Some(v)) => v,
-                    Ok(None) => input.to_string(),
-                    Err(err) => {
-                        self.show_toast(cx, err);
-                        return;
-                    }
-                };
-                match parse_open_koma_input_with_engine(
-                    &expanded,
-                    home_dir.as_deref(),
-                    self.config.search_engine,
-                ) {
-                    Ok(koma) => {
-                        self.create_koma(cx, koma, Some(input));
-                        return;
+                match self.config.expand_alias(input) {
+                    Ok(expanded) => {
+                        let expanded = expanded.as_deref().unwrap_or(input);
+                        match parse_run_command(expanded) {
+                            Ok(Some(cmd)) => self.spawn_run_command(cmd),
+                            Ok(None) => match parse_open_koma_input_with_engine(
+                                expanded,
+                                home_dir.as_deref(),
+                                self.config.search_engine,
+                            ) {
+                                Ok(koma) => {
+                                    self.create_koma(cx, koma, Some(input));
+                                    return;
+                                }
+                                Err(err) => self.show_toast(cx, err),
+                            },
+                            Err(err) => self.show_toast(cx, err),
+                        }
                     }
                     Err(err) => self.show_toast(cx, err),
                 }
@@ -450,5 +455,28 @@ impl App {
 
         self.set_mode(cx, InputMode::ContentInput, false);
         self.ui.redraw(cx);
+    }
+
+    fn spawn_run_command(&self, cmd: &str) {
+        let mut envs = vec![
+            ("KOMA_SOCKET".into(), self.sock_path.clone()),
+            (
+                "KOMA_SHEET_ID".into(),
+                self.state.current_sheet().id.to_string(),
+            ),
+            ("PATH".into(), self.path_env.clone()),
+        ];
+        if let Some(profile_id) = self.current_profile_id() {
+            envs.push(("KOMA_PROFILE".into(), profile_id.as_str().to_string()));
+        }
+        if let Some(koma) = self.state.focused_koma() {
+            envs.push(("KOMA_KOMA_ID".into(), koma.id.to_string()));
+        }
+        let shell = self.config.terminal.shell.clone();
+        let cmd = cmd.to_string();
+        std::thread::spawn(move || {
+            let msg = run_palette_command(&cmd, shell.as_deref(), &envs);
+            Cx::post_action(super::lifecycle::RunCommandResult(msg));
+        });
     }
 }

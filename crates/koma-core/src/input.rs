@@ -55,6 +55,21 @@ pub fn expand_tilde(path: &str, home_dir: Option<&str>) -> String {
     }
 }
 
+pub fn parse_run_command(raw: &str) -> Result<Option<&str>, String> {
+    let trimmed = raw.trim();
+    let Some(rest) = trimmed.strip_prefix(":run") else {
+        return Ok(None);
+    };
+    if !rest.is_empty() && !rest.chars().next().is_some_and(char::is_whitespace) {
+        return Ok(None);
+    }
+    let cmd = rest.trim();
+    if cmd.is_empty() {
+        return Err("Missing command for :run".into());
+    }
+    Ok(Some(cmd))
+}
+
 pub fn parse_open_koma_input(raw: &str, home_dir: Option<&str>) -> Result<KomaInput, String> {
     parse_open_koma_input_with_engine(raw, home_dir, SearchEngine::default())
 }
@@ -67,6 +82,10 @@ pub fn parse_open_koma_input_with_engine(
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("Empty input".into());
+    }
+
+    if parse_run_command(trimmed)?.is_some() {
+        return Err(":run cannot open a Koma".into());
     }
 
     if let Some((cwd, command)) = parse_terminal_command(trimmed, home_dir) {
@@ -433,5 +452,20 @@ mod tests {
         );
         assert_eq!(SearchEngine::parse("Google").unwrap(), SearchEngine::Google);
         assert!(SearchEngine::parse("yahoo").is_err());
+    }
+
+    #[test]
+    fn parses_run_commands_and_rejects_them_as_koma_input() {
+        assert_eq!(parse_run_command(":run echo hi").unwrap(), Some("echo hi"));
+        assert_eq!(
+            parse_run_command("  :run   koma list --json | jq .  ").unwrap(),
+            Some("koma list --json | jq .")
+        );
+        assert_eq!(parse_run_command(":runner foo").unwrap(), None);
+        assert_eq!(parse_run_command("https://example.com").unwrap(), None);
+        assert!(parse_run_command(":run").is_err());
+        assert!(parse_run_command(":run   ").is_err());
+        assert!(parse_open_koma_input(":run echo hi", None).is_err());
+        assert!(parse_open_koma_input(":run", None).is_err());
     }
 }

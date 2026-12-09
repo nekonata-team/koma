@@ -760,6 +760,10 @@ impl MatchEvent for App {
                 self.show_toast(cx, error.0.clone());
                 continue;
             }
+            if let Some(result) = action.downcast_ref::<lifecycle::RunCommandResult>() {
+                self.show_toast(cx, result.0.clone());
+                continue;
+            }
             #[cfg(target_os = "macos")]
             if let Some(status) =
                 action.downcast_ref::<platform::default_browser::DefaultBrowserStatus>()

@@ -314,7 +314,7 @@ impl Config {
                                 "aliases.{key} must not be empty or contain spaces"
                             ));
                         }
-                        if name == "terminal" || name == "term" {
+                        if matches!(name, "terminal" | "term" | "run") {
                             return Err(format!("aliases.{name} is reserved"));
                         }
                         let target = val
@@ -647,6 +647,7 @@ komas = [":terminal", "https://example.com"]
         );
 
         assert!(Config::parse("[aliases]\nterminal = \"x\"").is_err());
+        assert!(Config::parse("[aliases]\nrun = \"x\"").is_err());
         assert!(Config::parse("[aliases]\n\"\" = \"x\"").is_err());
         assert!(Config::parse("[[sheet_presets]]\nname = \"Dev\"\nkomas = []").is_err());
         assert!(Config::parse("[[sheet_presets]]\nname = \"Dev\"\nkomas = [123]").is_err());
