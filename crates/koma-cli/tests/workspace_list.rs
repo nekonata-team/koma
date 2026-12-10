@@ -114,10 +114,7 @@ fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
         error.contains("work (") && error.contains("invalid config"),
         "{error}"
     );
-    assert_eq!(
-        String::from_utf8(output.stdout).unwrap().trim(),
-        IpcResponse::err(error.trim()).serialize_json()
-    );
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "");
 
     for server in servers {
         server.join().unwrap();
@@ -130,7 +127,7 @@ fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
     assert!(output.status.success(), "{:?}", output.stderr);
     assert_eq!(
         String::from_utf8(output.stdout).unwrap().trim(),
-        IpcResponse::ok().serialize_json()
+        r#"{"ok":true}"#
     );
 }
 
@@ -195,8 +192,7 @@ fn private_and_profile_open_return_workspace_endpoint_json() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{:?}", output.stderr);
-        let expected_json =
-            IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(endpoint)).serialize_json();
+        let expected_json = endpoint.serialize_json();
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
             expected_json

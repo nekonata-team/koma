@@ -11,10 +11,10 @@ use koma_ipc::protocol::{
     KomaSummaryContent, WorkspaceCommand,
 };
 use koma_ipc::transport::{resolve_socket_path, send_request};
-use makepad_micro_serde::SerJson;
 
 mod args;
 mod mcp;
+mod output;
 mod web_screenshot;
 mod web_script;
 mod workspace;
@@ -39,10 +39,9 @@ fn run_settings(path_only: bool, json: bool) -> Result<(), String> {
         .ok_or_else(|| "HOME is not set and KOMA_CONFIG is empty".to_string())?;
     if path_only {
         if json {
-            println!(
-                "{{\"ok\":true,\"path\":{}}}",
-                path.display().to_string().serialize_json()
-            );
+            output::print_json(&serde_json::json!({
+                "path": path.display().to_string(),
+            }))?;
         } else {
             println!("{}", path.display());
         }
@@ -103,17 +102,12 @@ fn run(args: Args) -> Result<(), String> {
     match args.into_action(CliEnv::from_process())? {
         CliAction::Settings { path_only } => run_settings(path_only, json),
         CliAction::SettingsReloadAll => {
-            let result = workspace::reload_all();
+            workspace::reload_all()?;
             if json {
-                let response = match &result {
-                    Ok(()) => IpcResponse::ok(),
-                    Err(err) => IpcResponse::err(err.as_str()),
-                };
-                println!("{}", response.serialize_json());
-                return result;
+                output::print_json(&output::ok_json())
+            } else {
+                print_ipc_payload(IpcPayload::Ack, false)
             }
-            result?;
-            print_ipc_payload(IpcPayload::Ack, false)
         }
         CliAction::WorkspaceList => workspace::list(json),
         CliAction::Mcp {
@@ -140,11 +134,10 @@ fn run(args: Args) -> Result<(), String> {
             let path = web_screenshot::capture(output.as_deref(), &target)?;
             let path_str = path.display().to_string();
             if json {
-                let output = web_screenshot::ScreenshotOutput {
-                    koma_id: target.koma_id,
-                    path: path_str,
-                };
-                println!("{}", output.to_json_response());
+                output::print_json(&serde_json::json!({
+                    "koma_id": target.koma_id,
+                    "path": path_str,
+                }))?;
             } else {
                 println!("{path_str}");
             }
@@ -152,12 +145,12 @@ fn run(args: Args) -> Result<(), String> {
         }
         CliAction::Ipc(req) => {
             let is_health = matches!(req.command, IpcCommand::Workspace(WorkspaceCommand::Health));
-            let resp = send_cli_request(socket_override.as_deref(), req)?;
+            let payload = send_cli_request(socket_override.as_deref(), req)?.into_result()?;
             if json {
-                println!("{}", resp.serialize_json());
-                return resp.into_result().map(|_| ());
+                let value = output::payload_json(payload)?;
+                return output::print_json(&value);
             }
-            print_ipc_payload(resp.into_result()?, is_health)
+            print_ipc_payload(payload, is_health)
         }
     }
 }
@@ -202,7 +195,7 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
             for sheet in sheets {
                 let active = if sheet.is_active { "*" } else { " " };
                 println!(
-                    "{active} {} ({}, {} Komas)",
+                    "{active} {} ({}, {} komas)",
                     sheet.label, sheet.id, sheet.koma_count
                 );
             }

@@ -6,18 +6,18 @@
 
 | 目的 | コマンド | JSON から読むフィールド |
 | --- | --- | --- |
-| 見出し・リンク・表を含む本文を読む | `koma web read` | `.Ok.WebRead.markdown`（`.title`, `.url` 含む） |
-| プレーンテキストや API 応答を読む | `koma web text` | `.Ok.Text.text` |
-| 操作要素と `@eN` 参照を取得する | `koma web snapshot` | `.Ok.WebSnapshot.snapshot` |
-| 描画結果・レイアウト・Canvas を確認する | `koma web screenshot [path]` | `.Ok.WebScreenshot.path` |
-| 現在の URL とタイトルを確認する | `koma web url` | `.Ok.WebUrl.url`, `.Ok.WebUrl.title` |
+| 見出し・リンク・表を含む本文を読む | `koma web read` | `.markdown`（`.title`, `.url` 含む） |
+| プレーンテキストや API 応答を読む | `koma web text` | `.text` |
+| 操作要素と `@eN` 参照を取得する | `koma web snapshot` | `.snapshot` |
+| 描画結果・レイアウト・Canvas を確認する | `koma web screenshot [path]` | `.path` |
+| 現在の URL とタイトルを確認する | `koma web url` | `.url`, `.title` |
 
 ## Web Koma の作成と再利用
 
-既存の Web Koma を再利用する場合は `koma list --json` から `.Ok.KomaList.komas[].id` を取得する。新しく作業枠を作る場合は `new --wait` を使う。
+既存の Web Koma を再利用する場合は `koma list --json` から `.komas[].id` を取得する。新しく作業枠を作る場合は `new --wait` を使う。
 
 ```sh
-koma_id="$(koma web new https://example.com --wait --json | jq -er '.Ok.WebKoma.koma_id')"
+koma_id="$(koma web new https://example.com --wait --json | jq -er '.koma_id')"
 ```
 
 同じ Koma で別 URL へ遷移するときは `navigate` を使う。
@@ -78,4 +78,4 @@ koma web reload --wait --koma "$koma_id" --json
 koma web screenshot /tmp/koma-page.png --koma "$koma_id" --json
 ```
 
-`screenshot` は現在の表示領域を PNG 保存する。パスを省略すると一時ファイルに保存され、`.Ok.WebScreenshot.path` でパスを取得できる。
+`screenshot` は現在の表示領域を PNG 保存する。パスを省略すると一時ファイルに保存され、`.path` でパスを取得できる。

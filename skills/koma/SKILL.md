@@ -20,11 +20,11 @@ description: >
 
 ## CLI の基本とターゲティング
 
-- **JSON 出力**: `--json` 指定時および非 TTY 時は自動で JSON（`{"Ok":{...}}` / `{"Err":"..."}`）を返す。スクリプトでは `--json` を明示して `.Ok` を読む。
+- **JSON 出力**: `--json` 指定時および非 TTY 時は自動でフラットな JSON（例: `{"koma_id":"..."}`、返却データなしは `{"ok":true}`）を返す。失敗時は stdout 空・stderr にエラー・終了コード 1。スクリプトでは `--json` を明示してトップレベルを読む。
 - **Ambient Targeting**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE`・`KOMA_SOCKET` が自動設定され、現在位置の対象指定を省略できる。
 - **ID 発見と明示指定**: Koma や Sheet の ID は `koma list --json` / `koma sheet list --json` / `koma focused --json` で取得する。別 Koma や `exists` / `focus` / `move` / `resize` / `close` には `--koma <ID>` を指定する。
 - **フォーカスと配置**: `new` 系は既定でフォーカスを奪わない（移動時のみ `--focus`）。配置は `--left-of` / `--right-of` / `--end-of`、幅は `--width` で指定する。
-- **別 Workspace への接続**: `koma workspace list --json` で稼働中の接続先を確認できる。`koma private` / `koma profile open <name>` / `koma profile new <name>` は起動完了を待って `Ok.WorkspaceEndpoint.socket` を返すため、`--socket <path>` または `KOMA_SOCKET` に渡す。
+- **別 Workspace への接続**: `koma workspace list --json` で稼働中の接続先を確認できる。`koma private` / `koma profile open <name>` / `koma profile new <name>` は起動完了を待って `.socket` を返すため、`--socket <path>` または `KOMA_SOCKET` に渡す。
 
 ## Sheet・Preset・Drawer・Notification
 
@@ -42,7 +42,7 @@ description: >
 ## Terminal Koma
 
 ```sh
-koma_id="$(koma terminal new . --json | jq -er '.Ok.KomaId.koma_id')"
+koma_id="$(koma terminal new . --json | jq -er '.koma_id')"
 koma terminal run "git status" --koma "$koma_id" --json
 koma terminal text --lines 100 --koma "$koma_id" --json
 koma terminal press Enter --koma "$koma_id" --json   # Escape, Shift+Tab, Ctrl+C 等

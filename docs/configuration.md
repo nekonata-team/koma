@@ -69,7 +69,7 @@ accent = "#3b82f6"
 [aliases]
 repo = ":terminal ~/projects"
 gh = "https://github.com/{}"
-copy-urls = ":run koma list --json | jq -r '.Ok[0].KomaList.komas[].content.Web.url // empty' | pbcopy"
+copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy"
 ```
 
 Palette に `:repo` と入力すると `~/projects` で端末を開きます。

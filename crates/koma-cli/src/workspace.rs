@@ -8,12 +8,11 @@ use koma_ipc::transport::{send_request, send_request_with_timeout};
 use koma_ipc::workspaces::{
     private_endpoints_dir, profile_endpoint_path, profiles_dir, state_root,
 };
-use makepad_micro_serde::SerJson;
 
 pub(super) fn list(json: bool) -> Result<(), String> {
     let workspaces = discover()?;
     if json {
-        println!("{{\"workspaces\":{}}}", workspaces.serialize_json());
+        crate::output::print_json(&crate::output::workspaces_json(workspaces))?;
     } else {
         for workspace in workspaces {
             let kind = if workspace.is_private {

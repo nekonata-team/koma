@@ -12,18 +12,6 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
 const MAX_WS_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Debug, PartialEq, SerJson, DeJson)]
-pub struct ScreenshotOutput {
-    pub koma_id: String,
-    pub path: String,
-}
-
-impl ScreenshotOutput {
-    pub(super) fn to_json_response(&self) -> String {
-        format!("{{\"Ok\":{{\"WebScreenshot\":{}}}}}", self.serialize_json())
-    }
-}
-
 pub(super) fn capture(
     output: Option<&Path>,
     target: &WebScriptTargetData,
@@ -394,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn creates_missing_parent_directories_and_formats_json_output() {
+    fn creates_missing_parent_directories() {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -404,14 +392,5 @@ mod tests {
         write_screenshot_file(&dest, b"\x89PNG\r\n").unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"\x89PNG\r\n");
         let _ = std::fs::remove_dir_all(&root);
-
-        let output = ScreenshotOutput {
-            koma_id: "k-1".into(),
-            path: "/tmp/shot.png".into(),
-        };
-        assert_eq!(
-            output.to_json_response(),
-            r#"{"Ok":{"WebScreenshot":{"koma_id":"k-1","path":"/tmp/shot.png"}}}"#
-        );
     }
 }
