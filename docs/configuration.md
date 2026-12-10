@@ -21,6 +21,8 @@
 | `layout.radius` | 数値 | `0` | 0 以上の有限な数。Koma の角丸半径（論理ピクセル）。 |
 | `layout.center_focused` | 文字列 | `"never"` | `"never"` は画面内に収まる位置まで移動。`"always"` は可能な範囲で中央寄せ。`"on-overflow"` はフォーカスした Koma が画面外にはみ出した場合に中央寄せ。 |
 | `web.search_engine` | 文字列 | `"duckduckgo"` | `"duckduckgo"`、`"google"`、`"brave"`。Palette に検索語を入力したときに使う。 |
+| `web.vimium_enabled` | 真偽値 | `true` | Web Koma の Vimium 風ナビゲーションを既定で有効にするか。再読み込み時に既存の Web Koma へ反映される。 |
+| `web.vimium_ignored_hosts` | 文字列の配列 | `[]` | Vimium 風ナビゲーションを既定で無効にするホスト名（サブドメインにも一致）。再読み込み時に既存の Web Koma へ反映される。 |
 
 レイアウトの隙間と角丸は再読み込み時に更新されます。
 中央寄せ、幅プリセット、検索エンジンの設定は、対応する次の操作から使われます。
@@ -154,7 +156,7 @@ Palette、Drawer、通知一覧、幅調整モードが開いている間は、�
 | 幅と表示位置 | `narrow_koma`、`widen_koma`、`cycle_width`、`enter_width_mode`、`toggle_maximize`、`center_koma` |
 | Overview のズーム | `overview_zoom_in`、`overview_zoom_out`、`overview_zoom_reset` |
 | Koma の作成と編集 | `open_palette`、`new_terminal`、`rename_koma`、`duplicate_koma`、`close_koma`、`close_koma_focus_left`、`reopen_koma` |
-| Web | `edit_url`、`reload_web`、`web_back`、`web_forward`、`open_devtools` |
+| Web | `edit_url`、`reload_web`、`web_back`、`web_forward`、`toggle_vimium`、`open_devtools` |
 | Drawer と通知 | `toggle_drawer`、`stow_drawer`、`restore_drawer`、`toggle_notifications` |
 | Workspace と設定 | `new_private_workspace`、`reload_config` |
 | 割り当ての無効化 | `none` |

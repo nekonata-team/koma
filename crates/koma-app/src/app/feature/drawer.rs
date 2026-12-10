@@ -80,6 +80,12 @@ impl App {
         if item.koma_api_enabled() {
             self.enable_koma_api(cx, &item.id);
         }
+        if let Some(override_val) = item.vimium_override() {
+            if let Some(rt) = &self.web_runtime {
+                rt.borrow_mut()
+                    .set_vimium_override(cx, &item.id, Some(override_val));
+            }
+        }
         self.sync_after_mutation(cx, false);
         Ok(item)
     }

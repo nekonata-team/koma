@@ -517,12 +517,7 @@ impl App {
         }
         for ev in events.web_nav {
             match ev.action.as_str() {
-                "openKoma" => {
-                    if let Some(url) = ev.url {
-                        let _ = self.create_web_koma(cx, url, None);
-                    }
-                }
-                "commandOpenKoma" => {
+                "openKoma" | "commandOpenKoma" => {
                     if let Some(url) = ev.url {
                         let label = koma_core::input::derive_url_label(&url);
                         let opts = koma_core::model::InsertKomaOptions {
@@ -550,6 +545,7 @@ impl App {
                     let _ = self.close_koma_by_id(cx, &ev.koma_id, false);
                 }
                 "restoreKoma" => self.execute_route(cx, RouteDecision::ReopenClosedKoma),
+                "duplicateKoma" => self.execute_route(cx, RouteDecision::DuplicateFocusedKoma),
                 "focusFirstKoma" => {
                     if let Some(id) = self
                         .state
@@ -579,8 +575,13 @@ impl App {
                 "focusNextKoma" => self.execute_route(cx, RouteDecision::FocusRelativeKoma(1)),
                 "focusPreviousKoma" => self.execute_route(cx, RouteDecision::FocusRelativeKoma(-1)),
                 "showOverview" => self.execute_route(cx, RouteDecision::ToggleOverview),
-                "openPalette" | "showEssentials" => {
-                    self.execute_route(cx, RouteDecision::OpenKomaPrompt)
+                "openPalette" => self.execute_route(cx, RouteDecision::OpenKomaPrompt),
+                "openURL" => {
+                    self.open_prompt_with_text(
+                        cx,
+                        PromptMode::EditKomaUrl(ev.koma_id),
+                        Some(String::new()),
+                    );
                 }
                 "editCurrentPage" => self.execute_route(cx, RouteDecision::EditFocusedUrl),
                 "openCurrentPageInNewKoma" => {

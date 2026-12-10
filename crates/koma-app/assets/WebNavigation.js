@@ -1,5 +1,4 @@
 (() => {
-  // src/web-navigation/entry.ts
   (() => {
     if (window.__komaWebNavigation)
       return;
@@ -93,6 +92,15 @@
           if (url)
             postMessage({ action: "keepInDrawer", url });
         }
+      },
+      copyLinkURL: {
+        selector: "a[href]",
+        accepts: isSupportedWebLink,
+        activate(target) {
+          const url = supportedWebUrl(target);
+          if (url)
+            postMessage({ action: "copyURL", url });
+        }
       }
     };
     function isEditable(element) {
@@ -100,10 +108,6 @@
     }
     function hasDisallowedModifier(event) {
       return event.metaKey || event.altKey || event.ctrlKey;
-    }
-    function bodyHasFocus() {
-      const active = document.activeElement;
-      return !active || active === document.body || active === document.documentElement;
     }
     function consume(event) {
       event.preventDefault();
@@ -427,8 +431,8 @@
       } catch (_) {}
       if (typeof CSS !== "undefined" && CSS.highlights) {
         try {
-          CSS.highlights.delete("den-find");
-          CSS.highlights.delete("den-find-active");
+          CSS.highlights.delete("koma-find");
+          CSS.highlights.delete("koma-find-active");
         } catch (_) {}
       }
       findHighlight = null;
@@ -446,7 +450,7 @@
       findInitialScroll = null;
       findState = "inactive";
       clearHighlights();
-      document.getElementById("den-find-styles")?.remove();
+      document.getElementById("koma-find-styles")?.remove();
       closeFind();
     }
     function closeHelp() {
@@ -481,8 +485,8 @@
       container.append(title, subtitle);
       const sections = [
         ["Scrolling", [["j / k", "scroll down / up"], ["d / u", "scroll half page down / up"], ["h / l", "scroll left / right"], ["gg / G", "top / bottom"], ["zH / zL", "left / right edge"]]],
-        ["Hints", [["f", "activate a target or select a scrollable area"], ["Escape", "cancel hints or return to document scrolling"], ["F", "open link as a new Koma"], ["a", "keep link in Drawer"]]],
-        ["Komas and Web History", [["gt / gT", "next / previous Koma in the Sheet"], ["g0 / g$", "first / last Koma in the Sheet"], ["g[ / g]", "First / latest history entry"], ["H / L", "back / forward in Web History"], ["r", "reload Current Page"], ["gu / gU", "URL parent / root"], ["ge / gE", "edit URL / open URL in new Koma"], ["o", "open Essentials; press an Essential key"], ["t / T", "Open Koma / Overview"], ["x", "remove Koma"], ["yy / ym / yk / ys", "copy Current Page URL / Markdown link / Koma ID / Sheet ID"]]],
+        ["Hints", [["f", "activate a target or select a scrollable area"], ["Escape", "cancel hints or return to document scrolling"], ["F", "open link in a background Koma"], ["yf", "copy link URL"], ["a", "keep link in Drawer"]]],
+        ["Komas and Web History", [["gt / gT, K / J", "next / previous Koma in the Sheet"], ["g0 / g$", "first / last Koma in the Sheet"], ["H / L", "back / forward in Web History"], ["r", "reload Current Page"], ["gu / gU", "URL parent / root"], ["ge / gE", "edit URL / open URL in new Koma"], ["o", "open URL in Current Koma"], ["O / t / T", "Open Palette / Overview"], ["yt / x / X", "duplicate / remove / restore Koma"], ["yy / ym / yk / ys", "copy Current Page URL / Markdown link / Koma ID / Sheet ID"]]],
         ["Find", [["/", "find in Current Page"], ["n / N", "next / previous match"]]]
       ];
       for (const [sectionTitle, commands] of sections) {
@@ -508,16 +512,16 @@
       helpOverlay = container;
     }
     function ensureFindStyles() {
-      if (document.getElementById("den-find-styles"))
+      if (document.getElementById("koma-find-styles"))
         return;
       const style = document.createElement("style");
-      style.id = "den-find-styles";
+      style.id = "koma-find-styles";
       style.textContent = `
-      ::highlight(den-find) {
+      ::highlight(koma-find) {
         background-color: #ffd75a;
         color: #171100;
       }
-      ::highlight(den-find-active) {
+      ::highlight(koma-find-active) {
         background-color: #ff922b;
         color: #000000;
       }
@@ -604,7 +608,7 @@
         ensureFindStyles();
         if (!findHighlight) {
           findHighlight = new Highlight;
-          CSS.highlights.set("den-find", findHighlight);
+          CSS.highlights.set("koma-find", findHighlight);
         } else {
           findHighlight.clear();
         }
@@ -613,7 +617,7 @@
         }
         if (!findActiveHighlight) {
           findActiveHighlight = new Highlight;
-          CSS.highlights.set("den-find-active", findActiveHighlight);
+          CSS.highlights.set("koma-find-active", findActiveHighlight);
         } else {
           findActiveHighlight.clear();
         }
@@ -737,11 +741,13 @@
         updateFindStatus();
       }
     }
-    function goUp(root) {
+    function goUp(root, count = 1) {
       const url = new URL(location.href);
       const parts = url.pathname.split("/").filter(Boolean);
-      if (!root)
-        parts.pop();
+      if (!root) {
+        for (let i = 0; i < count && parts.length > 0; i++)
+          parts.pop();
+      }
       url.pathname = root || parts.length === 0 ? "/" : `/${parts.join("/")}/`;
       url.search = "";
       url.hash = "";
@@ -754,7 +760,7 @@
           scrollToEdge("y", false);
           break;
         case "gu":
-          goUp(false);
+          goUp(false, count);
           break;
         case "gU":
           goUp(true);
@@ -780,12 +786,6 @@
         case "gT":
           postMessage({ action: "focusPreviousKoma" });
           break;
-        case "g[":
-          postMessage({ action: "goToFirstHistoryEntry" });
-          break;
-        case "g]":
-          postMessage({ action: "goToLatestHistoryEntry" });
-          break;
         case "zH":
           scrollToEdge("x", false);
           break;
@@ -794,6 +794,12 @@
           break;
         case "yy":
           postMessage({ action: "copyURL", url: location.href });
+          break;
+        case "yf":
+          openHints("copyLinkURL");
+          break;
+        case "yt":
+          postMessage({ action: "duplicateKoma" });
           break;
         case "ym":
           postMessage({
@@ -867,10 +873,16 @@
           openHints("keepInDrawer");
           break;
         case "H":
-          history.back();
+          history.go(-count);
           break;
         case "L":
-          history.forward();
+          history.go(count);
+          break;
+        case "J":
+          postMessage({ action: "focusPreviousKoma" });
+          break;
+        case "K":
+          postMessage({ action: "focusNextKoma" });
           break;
         case "p":
           postMessage({ action: "pasteURL" });
@@ -879,8 +891,9 @@
           postMessage({ action: "pasteURLInNewKoma" });
           break;
         case "o":
-          postMessage({ action: "showEssentials" });
+          postMessage({ action: "openURL" });
           break;
+        case "O":
         case "t":
           postMessage({ action: "openPalette" });
           break;
@@ -963,7 +976,7 @@
       }
       if (isEditable(document.activeElement))
         return;
-      if (event.key === "?" && bodyHasFocus()) {
+      if (event.key === "?") {
         consume(event);
         openHelp();
         return;
