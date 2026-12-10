@@ -154,6 +154,12 @@ pub struct KomaListArgs {
     pub sheet_id: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+pub struct KomaResizeAllArgs {
+    pub sheet_id: Option<String>,
+    pub width: f64,
+}
+
 // Variants that carry `Option` fields wrap a struct because `makepad-micro-serde`'s
 // enum struct-variant serializer can emit a trailing comma when an `Option` is `None`.
 #[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
@@ -186,6 +192,7 @@ pub enum KomaCommand {
         koma_id: String,
         width: f64,
     },
+    ResizeAll(KomaResizeAllArgs),
     Close {
         koma_id: String,
     },
@@ -427,6 +434,11 @@ pub enum IpcPayload {
         koma_id: String,
         width: f64,
     },
+    KomaResizedAll {
+        sheet_id: String,
+        width: f64,
+        count: usize,
+    },
     SheetList {
         sheets: Vec<SheetListEntry>,
     },
@@ -544,6 +556,14 @@ mod tests {
                 koma_id: "k-1".into(),
                 width: 640.5,
             }),
+            IpcCommand::Koma(KomaCommand::ResizeAll(KomaResizeAllArgs {
+                sheet_id: None,
+                width: 500.0,
+            })),
+            IpcCommand::Koma(KomaCommand::ResizeAll(KomaResizeAllArgs {
+                sheet_id: Some("s-1".into()),
+                width: 500.0,
+            })),
             IpcCommand::Koma(KomaCommand::Close {
                 koma_id: "k-1".into(),
             }),
@@ -747,6 +767,7 @@ mod tests {
                     | KomaCommand::Focus { .. }
                     | KomaCommand::Move { .. }
                     | KomaCommand::Resize { .. }
+                    | KomaCommand::ResizeAll(_)
                     | KomaCommand::Close { .. } => {}
                 },
                 IpcCommand::Sheet(c) => match c {
@@ -900,6 +921,11 @@ mod tests {
                 koma_id: "k-1".into(),
                 width: 720.0,
             },
+            IpcPayload::KomaResizedAll {
+                sheet_id: "s-1".into(),
+                width: 500.0,
+                count: 3,
+            },
             IpcPayload::SheetList {
                 sheets: vec![SheetListEntry {
                     id: "s-1".into(),
@@ -1045,6 +1071,7 @@ mod tests {
                 | IpcPayload::KomaFocused(_)
                 | IpcPayload::KomaExists { .. }
                 | IpcPayload::KomaResized { .. }
+                | IpcPayload::KomaResizedAll { .. }
                 | IpcPayload::SheetList { .. }
                 | IpcPayload::SheetId { .. }
                 | IpcPayload::WebKoma(_)

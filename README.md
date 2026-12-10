@@ -113,6 +113,7 @@ gap = 8
 repo = ":terminal ~/projects"
 zmx = ":terminal ~ zmx attach {}"
 copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy" # シート内の全 URL をコピー（macOS）
+resize-all = ":run koma resize --all --width {}"                              # シート内の全 Koma を一括リサイズ
 
 [terminal]
 session_prefixes = ["zmx attach "]        # 開き直しで再接続し、複製時は名前に -2、-3 などを付ける

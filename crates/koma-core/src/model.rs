@@ -595,6 +595,26 @@ impl WorkspaceState {
         Ok(width)
     }
 
+    pub fn set_sheet_komas_width(
+        &mut self,
+        sheet_id: &SheetId,
+        width: f64,
+    ) -> Result<(f64, usize), String> {
+        if !width.is_finite() || width <= 0.0 {
+            return Err("Koma width must be finite and positive".into());
+        }
+        let sheet = self
+            .sheets
+            .iter_mut()
+            .find(|sheet| &sheet.id == sheet_id)
+            .ok_or_else(|| format!("Sheet not found: {sheet_id}"))?;
+        let width = width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
+        for koma in &mut sheet.komas {
+            koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
+        }
+        Ok((width, sheet.komas.len()))
+    }
+
     /// Steps the pixel width (converting a proportional width first).
     pub fn resize_focused_koma(&mut self, delta: f64, usable: f64, gap: f64) -> bool {
         let sheet = self.current_sheet_mut();
@@ -1679,5 +1699,47 @@ mod tests {
         assert!(state.update_terminal_metadata(&koma.id, Some("  ".into()), None));
         assert_eq!(state.koma_by_id(&koma.id).unwrap().label, "Terminal");
         assert!(!state.update_terminal_metadata(&koma.id, Some("".into()), None));
+    }
+
+    #[test]
+    fn set_sheet_komas_width_updates_all_komas_clamps_and_handles_empty_sheet() {
+        let mut state = WorkspaceState::new();
+        let sheet_id = state.current_sheet().id.clone();
+
+        // Empty sheet succeeds with count 0.
+        assert_eq!(
+            state.set_sheet_komas_width(&sheet_id, 500.0),
+            Ok((500.0, 0))
+        );
+
+        let k1 = state.insert_koma_after_focused("A".into(), KomaContent::terminal(None, None));
+        let k2 = state.insert_koma_after_focused("B".into(), KomaContent::terminal(None, None));
+        assert!(state.toggle_maximize_focused_koma());
+
+        assert_eq!(
+            state.set_sheet_komas_width(&sheet_id, 500.0),
+            Ok((500.0, 2))
+        );
+        for id in [&k1.id, &k2.id] {
+            assert_eq!(
+                state.koma_by_id(id).unwrap().sizing,
+                KomaSizing::Normal(KomaWidth::Fixed(500.0))
+            );
+        }
+
+        // Clamps to MIN/MAX bounds and rejects non-positive / non-finite / unknown sheet.
+        assert_eq!(
+            state.set_sheet_komas_width(&sheet_id, 10.0),
+            Ok((MIN_KOMA_WIDTH, 2))
+        );
+        assert_eq!(
+            state.set_sheet_komas_width(&sheet_id, MAX_KOMA_WIDTH + 999.0),
+            Ok((MAX_KOMA_WIDTH, 2))
+        );
+        assert!(state.set_sheet_komas_width(&sheet_id, 0.0).is_err());
+        assert!(state.set_sheet_komas_width(&sheet_id, f64::NAN).is_err());
+        assert!(state
+            .set_sheet_komas_width(&SheetId::from("missing"), 500.0)
+            .is_err());
     }
 }

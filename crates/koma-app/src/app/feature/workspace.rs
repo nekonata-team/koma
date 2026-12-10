@@ -411,6 +411,25 @@ impl App {
                     width,
                 })
             }
+            KomaCommand::ResizeAll(args) => {
+                let sheet_id = match args.sheet_id.map(SheetId::from) {
+                    Some(id) => id,
+                    None => caller
+                        .and_then(|id| self.state.sheet_containing_koma(id))
+                        .unwrap_or_else(|| self.state.current_sheet())
+                        .id
+                        .clone(),
+                };
+                let (width, count) = self.state.set_sheet_komas_width(&sheet_id, args.width)?;
+                if count > 0 {
+                    self.sync_after_mutation(cx, false);
+                }
+                Ok(IpcPayload::KomaResizedAll {
+                    sheet_id: sheet_id.into_string(),
+                    width,
+                    count,
+                })
+            }
             KomaCommand::Close { koma_id } => {
                 let koma_id = KomaId::from(koma_id);
                 self.close_koma_by_id(cx, &koma_id, false)?;

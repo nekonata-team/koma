@@ -229,6 +229,13 @@ pub(crate) fn payload_json(payload: IpcPayload) -> Result<Value, String> {
         IpcPayload::KomaResized { koma_id, width } => {
             json!({ "koma_id": koma_id, "width": width })
         }
+        IpcPayload::KomaResizedAll {
+            sheet_id,
+            width,
+            count,
+        } => {
+            json!({ "sheet_id": sheet_id, "width": width, "count": count })
+        }
         IpcPayload::SheetList { sheets } => {
             let sheets: Vec<_> = sheets.into_iter().map(SheetListOutput::from).collect();
             json!({ "sheets": sheets })

@@ -26,6 +26,7 @@ enum Op {
     MoveKomaWithoutFocusing { target: usize },
     ToggleMaximize,
     ResizeFocused { delta: f64 },
+    ResizeSheetAll { width: f64 },
     CycleWidthPreset,
     DuplicateFocused,
 }
@@ -53,6 +54,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         (0usize..=3).prop_map(|target| Op::MoveKomaWithoutFocusing { target }),
         Just(Op::ToggleMaximize),
         (-500.0f64..=500.0).prop_map(|delta| Op::ResizeFocused { delta }),
+        (1.0f64..=5000.0).prop_map(|width| Op::ResizeSheetAll { width }),
         Just(Op::CycleWidthPreset),
         Just(Op::DuplicateFocused),
     ]
@@ -124,6 +126,10 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         }
         Op::ResizeFocused { delta } => {
             let _ = state.resize_focused_koma(delta, 1280.0, 12.0);
+        }
+        Op::ResizeSheetAll { width } => {
+            let sheet_id = state.current_sheet().id.clone();
+            let _ = state.set_sheet_komas_width(&sheet_id, width);
         }
         Op::CycleWidthPreset => {
             let _ = state.cycle_width_preset(&DEFAULT_WIDTH_PRESETS);

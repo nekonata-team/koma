@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand};
 use koma_ipc::protocol::{
     DrawerCommand, DrawerKeepArgs, IpcCommand, IpcRequest, KomaCommand, KomaListArgs,
-    KomaPlacement, KomaTarget, KomaTextArgs, NotificationCommand, NotificationListArgs,
-    NotificationSendArgs, SheetCloseArgs, SheetCommand, StatusCommand, StatusListArgs,
-    TerminalCommand, TerminalNewArgs, TerminalScreenshotArgs, TerminalTextArgs, WebClickArgs,
-    WebCommand, WebEvalArgs, WebFillArgs, WebNavigateArgs, WebNewArgs, WebReadArgs, WebReloadArgs,
-    WebSnapshotArgs, WorkspaceCommand,
+    KomaPlacement, KomaResizeAllArgs, KomaTarget, KomaTextArgs, NotificationCommand,
+    NotificationListArgs, NotificationSendArgs, SheetCloseArgs, SheetCommand, StatusCommand,
+    StatusListArgs, TerminalCommand, TerminalNewArgs, TerminalScreenshotArgs, TerminalTextArgs,
+    WebClickArgs, WebCommand, WebEvalArgs, WebFillArgs, WebNavigateArgs, WebNewArgs, WebReadArgs,
+    WebReloadArgs, WebSnapshotArgs, WorkspaceCommand,
 };
 
 fn parse_non_empty(raw: &str) -> Result<String, String> {
@@ -197,10 +197,29 @@ enum Command {
         #[command(flatten)]
         placement: PlacementFlags,
     },
-    /// Set the fixed width of --koma in points.
+    /// Set the fixed width of --koma or every Koma on a Sheet in points.
     Resize {
-        #[command(flatten)]
-        target: RequiredKoma,
+        /// Target a specific Koma.
+        #[arg(
+            long,
+            value_name = "ID",
+            allow_hyphen_values = true,
+            value_parser = parse_non_empty,
+            conflicts_with_all = ["all", "sheet"],
+            required_unless_present = "all"
+        )]
+        koma: Option<String>,
+        /// Resize every Koma on the specified or ambient Sheet.
+        #[arg(long, conflicts_with = "koma")]
+        all: bool,
+        /// Target Sheet for --all (defaults to ambient Sheet).
+        #[arg(
+            long,
+            value_name = "ID",
+            requires = "all",
+            value_parser = parse_non_empty
+        )]
+        sheet: Option<String>,
         #[arg(long)]
         width: f64,
     },
@@ -693,10 +712,25 @@ impl Args {
                     "one of --left-of, --right-of, or --end-of is required".to_string()
                 })?,
             }),
-            Command::Resize { target, width } => IpcCommand::Koma(KomaCommand::Resize {
-                koma_id: target.koma,
+            Command::Resize {
+                koma,
+                all,
+                sheet,
                 width,
-            }),
+            } => {
+                if all {
+                    IpcCommand::Koma(KomaCommand::ResizeAll(KomaResizeAllArgs {
+                        sheet_id: sheet,
+                        width,
+                    }))
+                } else {
+                    IpcCommand::Koma(KomaCommand::Resize {
+                        koma_id: koma
+                            .ok_or_else(|| "either --koma or --all is required".to_string())?,
+                        width,
+                    })
+                }
+            }
             Command::Close { target } => IpcCommand::Koma(KomaCommand::Close {
                 koma_id: target.koma,
             }),
@@ -1245,6 +1279,24 @@ mod tests {
         assert!(parse(&["move", "--koma", "b1"]).is_err());
         assert!(parse(&["move", "--koma", "b1", "--left-of", "b2", "--end-of", "d1"]).is_err());
         assert!(parse(&["resize", "--koma", "b1", "--width", "NaN"]).is_err());
+        assert!(parse(&["resize", "--width", "500"]).is_err());
+        assert!(parse(&["resize", "--koma", "b1", "--all", "--width", "500"]).is_err());
+        assert!(parse(&["resize", "--sheet", "s1", "--width", "500"]).is_err());
+        assert!(parse(&["resize", "--all", "--width", "0"]).is_err());
+        assert_eq!(
+            parse_ipc(&["resize", "--all", "--width", "500"]).command,
+            IpcCommand::Koma(KomaCommand::ResizeAll(KomaResizeAllArgs {
+                sheet_id: None,
+                width: 500.0,
+            }))
+        );
+        assert_eq!(
+            parse_ipc(&["resize", "--all", "--sheet", "s1", "--width", "640"]).command,
+            IpcCommand::Koma(KomaCommand::ResizeAll(KomaResizeAllArgs {
+                sheet_id: Some("s1".into()),
+                width: 640.0,
+            }))
+        );
         let request = parse_ipc(&["move", "--koma", "b1", "--end-of", "d1"]);
         assert_eq!(
             request.command,

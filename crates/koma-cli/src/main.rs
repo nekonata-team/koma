@@ -191,6 +191,10 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
         }
         IpcPayload::KomaExists { exists, .. } => println!("{exists}"),
         IpcPayload::KomaResized { width, .. } => println!("{width}"),
+        IpcPayload::KomaResizedAll { width, count, .. } => {
+            let unit = if count == 1 { "koma" } else { "komas" };
+            println!("Resized {count} {unit} to {width}");
+        }
         IpcPayload::SheetList { sheets } => {
             for sheet in sheets {
                 let active = if sheet.is_active { "*" } else { " " };
