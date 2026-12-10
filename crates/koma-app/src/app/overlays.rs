@@ -130,11 +130,11 @@ impl App {
     }
 
     pub(super) fn refresh_palette_candidates(&mut self, cx: &mut Cx, query: &str) {
-        self.palette_items = match self.overlay {
-            Some(Overlay::Palette(PromptMode::OpenKoma)) => {
+        let items = match &self.overlay {
+            Some(Overlay::Palette(palette)) if palette.mode == PromptMode::OpenKoma => {
                 candidates(query, &self.state, &self.config)
             }
-            Some(Overlay::Palette(PromptMode::SwitchProfile)) => {
+            Some(Overlay::Palette(palette)) if palette.mode == PromptMode::SwitchProfile => {
                 let needle = query.trim().to_ascii_lowercase();
                 match profile::list() {
                     Ok(ids) => ids
@@ -154,7 +154,10 @@ impl App {
             }
             _ => Vec::new(),
         };
-        self.palette_selected = 0;
+        if let Some(Overlay::Palette(palette)) = &mut self.overlay {
+            palette.items = items;
+            palette.selected = 0;
+        }
         self.render_palette_candidates(cx);
     }
 
@@ -206,7 +209,7 @@ impl App {
             PromptMode::NewSheet => "Name (optional)",
             _ => "URL, search, :terminal [path], :run [cmd], or command",
         };
-        self.overlay = Some(Overlay::Palette(mode));
+        self.overlay = Some(Overlay::Palette(super::PaletteOverlay::new(mode)));
         self.render_drawer_overlay(cx);
         self.render_notifications_overlay(cx);
         self.render_status_overlay(cx);
@@ -301,7 +304,6 @@ impl App {
     pub(super) fn clear_active_overlay(&mut self, cx: &mut Cx) {
         match self.overlay.take() {
             Some(Overlay::Palette(_)) => {
-                self.palette_items.clear();
                 self.ui
                     .view(cx, ids!(palette_overlay))
                     .set_visible(cx, false);
@@ -320,23 +322,22 @@ impl App {
     }
 
     pub(super) fn submit_prompt(&mut self, cx: &mut Cx, raw: &str) {
-        let Some(Overlay::Palette(mode)) = self
+        let Some(Overlay::Palette(palette)) = self
             .overlay
             .take_if(|overlay| matches!(overlay, Overlay::Palette(_)))
         else {
             return;
         };
-        let selected = self
-            .palette_items
-            .get(self.palette_selected)
+        let selected = palette
+            .items
+            .get(palette.selected)
             .map(|item| item.action.clone());
-        self.palette_items.clear();
         self.ui
             .view(cx, ids!(palette_overlay))
             .set_visible(cx, false);
         let home_dir = super::home_dir_string();
 
-        match mode {
+        match palette.mode {
             PromptMode::OpenKoma => {
                 let input = match selected.as_ref() {
                     Some(PaletteAction::FocusKoma(koma_id)) => {
@@ -347,7 +348,9 @@ impl App {
                     }
                     Some(PaletteAction::OpenInput(input)) => input.as_str(),
                     Some(PaletteAction::Prefill(prefix)) => {
-                        self.overlay = Some(Overlay::Palette(PromptMode::OpenKoma));
+                        self.overlay = Some(Overlay::Palette(super::PaletteOverlay::new(
+                            PromptMode::OpenKoma,
+                        )));
                         self.ui
                             .view(cx, ids!(palette_overlay))
                             .set_visible(cx, true);
@@ -392,7 +395,7 @@ impl App {
                     Err(err) => self.show_toast(cx, err),
                 }
             }
-            PromptMode::NewProfile | PromptMode::SwitchProfile => {
+            mode @ (PromptMode::NewProfile | PromptMode::SwitchProfile) => {
                 let id = match selected {
                     Some(PaletteAction::SwitchProfile(id)) => Ok(id),
                     _ => profile::ProfileId::parse(raw),

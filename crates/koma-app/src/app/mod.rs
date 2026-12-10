@@ -40,9 +40,26 @@ enum PromptMode {
     SwitchProfile,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq)]
+struct PaletteOverlay {
+    mode: PromptMode,
+    items: Vec<PaletteItem>,
+    selected: usize,
+}
+
+impl PaletteOverlay {
+    fn new(mode: PromptMode) -> Self {
+        Self {
+            mode,
+            items: Vec::new(),
+            selected: 0,
+        }
+    }
+}
+
+#[derive(PartialEq)]
 enum Overlay {
-    Palette(PromptMode),
+    Palette(PaletteOverlay),
     Drawer,
     Notifications,
     Status,
@@ -79,10 +96,6 @@ pub struct App {
     workspace_runtime: Option<WorkspaceRuntime>,
     #[rust]
     last_caption_overview_t: f64,
-    #[rust]
-    palette_items: Vec<PaletteItem>,
-    #[rust]
-    palette_selected: usize,
     #[rust]
     window_focused: bool,
     #[rust]

@@ -9,7 +9,7 @@ use koma_core::model::{KomaId, WorkspaceState};
 use makepad_widgets::*;
 
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
-use crate::app::App;
+use crate::app::{App, Overlay};
 
 use super::profile::ProfileId;
 
@@ -180,17 +180,21 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
 impl App {
     pub(in crate::app) fn render_palette_candidates(&self, cx: &mut Cx) {
         let list = self.ui.overlay_list(cx, ids!(palette_candidates));
-        let has_items = !self.palette_items.is_empty();
+        let Some(Overlay::Palette(palette)) = &self.overlay else {
+            list.set_visible(cx, false);
+            return;
+        };
+        let has_items = !palette.items.is_empty();
         list.set_visible(cx, has_items);
         if !has_items {
             return;
         }
-        let items = self
-            .palette_items
+        let items = palette
+            .items
             .iter()
             .map(|item| OverlayListItem::simple(item.label.clone(), String::new()))
             .collect();
-        list.set_items(cx, items, self.palette_selected);
+        list.set_items(cx, items, palette.selected);
     }
 }
 

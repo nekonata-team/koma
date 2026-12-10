@@ -102,11 +102,13 @@ impl App {
             .overlay_list(cx, ids!(palette_candidates))
             .clicked(actions)
         {
-            if row < self.palette_items.len() {
-                self.palette_selected = row;
-                let text = prompt_input.text();
-                self.submit_prompt(cx, &text);
-                return;
+            if let Some(Overlay::Palette(palette)) = &mut self.overlay {
+                if row < palette.items.len() {
+                    palette.selected = row;
+                    let text = prompt_input.text();
+                    self.submit_prompt(cx, &text);
+                    return;
+                }
             }
         }
         if let Some((text, _)) = prompt_input.returned(actions) {
@@ -331,31 +333,31 @@ impl App {
             }
             return true;
         }
-        if matches!(
-            self.overlay,
-            Some(Overlay::Palette(
+        if let Some(Overlay::Palette(palette)) = &mut self.overlay {
+            if matches!(
+                palette.mode,
                 PromptMode::OpenKoma | PromptMode::SwitchProfile
-            ))
-        ) && !ke.modifiers.control
-            && !ke.modifiers.alt
-            && !ke.modifiers.logo
-            && !self.palette_items.is_empty()
-        {
-            let len = self.palette_items.len();
-            match ke.key_code {
-                KeyCode::ArrowDown => {
-                    self.palette_selected = (self.palette_selected + 1) % len;
-                    self.render_palette_candidates(cx);
-                    self.ui.redraw(cx);
-                    return true;
+            ) && !ke.modifiers.control
+                && !ke.modifiers.alt
+                && !ke.modifiers.logo
+                && !palette.items.is_empty()
+            {
+                let len = palette.items.len();
+                match ke.key_code {
+                    KeyCode::ArrowDown => {
+                        palette.selected = (palette.selected + 1) % len;
+                        self.render_palette_candidates(cx);
+                        self.ui.redraw(cx);
+                        return true;
+                    }
+                    KeyCode::ArrowUp => {
+                        palette.selected = (palette.selected + len - 1) % len;
+                        self.render_palette_candidates(cx);
+                        self.ui.redraw(cx);
+                        return true;
+                    }
+                    _ => {}
                 }
-                KeyCode::ArrowUp => {
-                    self.palette_selected = (self.palette_selected + len - 1) % len;
-                    self.render_palette_candidates(cx);
-                    self.ui.redraw(cx);
-                    return true;
-                }
-                _ => {}
             }
         }
         let decision = route_key_with_bindings(
