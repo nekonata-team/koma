@@ -15,9 +15,9 @@
   },
   "packageRules": [
     {
-      "description": "Keep forked Makepad crates manually managed",
+      "description": "Keep Git-pinned Cargo dependencies manually managed",
       "matchManagers": ["cargo"],
-      "matchPackageNames": ["/^makepad-/"],
+      "matchDatasources": ["git-refs"],
       "enabled": false
     },
     {
