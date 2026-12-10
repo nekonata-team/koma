@@ -6,7 +6,7 @@
     let ignored = false;
     let paused = false;
     let forceEnabled = false;
-    let alphabet = "asdfghjkl";
+    let alphabet = "sadfjklewcmpgh";
     let hints = [];
     let hintAction = "activate";
     let prefix = "";

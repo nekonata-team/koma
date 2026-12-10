@@ -1,5 +1,6 @@
 //! JavaScript bridge assets, IIFE expression builders, and JSON result parsers for `WebViewRuntime`.
 
+use koma_app::data::config::DEFAULT_VIMIUM_HINT_CHARACTERS;
 use koma_core::model::KomaId;
 use koma_ipc::WEB_DOM_JS;
 use makepad_micro_serde::*;
@@ -151,6 +152,7 @@ pub fn build_koma_api_inject_expr(token: &str) -> String {
 pub struct WebNavigationConfig {
     pub enabled: bool,
     pub ignored_hosts: Vec<String>,
+    pub hint_characters: String,
 }
 
 impl Default for WebNavigationConfig {
@@ -158,6 +160,7 @@ impl Default for WebNavigationConfig {
         Self {
             enabled: true,
             ignored_hosts: Vec::new(),
+            hint_characters: DEFAULT_VIMIUM_HINT_CHARACTERS.to_string(),
         }
     }
 }
@@ -177,8 +180,9 @@ fn web_navigation_configure_call(
         Some(true) => (false, true),
         None => (false, false),
     };
+    let alphabet = js_string(&config.hint_characters);
     format!(
-        "window.__komaWebNavigation?.configure({{ enabled: {}, alphabet: 'asdfghjkl', reduceMotion: false, ignoredHosts: [{hosts}], paused: {paused}, forceEnabled: {force_enabled} }});",
+        "window.__komaWebNavigation?.configure({{ enabled: {}, alphabet: {alphabet}, reduceMotion: false, ignoredHosts: [{hosts}], paused: {paused}, forceEnabled: {force_enabled} }});",
         config.enabled
     )
 }
@@ -311,6 +315,7 @@ mod tests {
         let nav = build_web_navigation_inject_expr(&token, &WebNavigationConfig::default(), None);
         assert!(nav.contains("if (window.top !== window) return false;"));
         assert!(nav.contains(&format!("\"__KOMA_WEB_NAV__:{token}:\"")));
+        assert!(nav.contains(&format!("alphabet: \"{DEFAULT_VIMIUM_HINT_CHARACTERS}\"")));
 
         let api = build_koma_api_inject_expr(&token);
         assert!(api.contains("if (window.top !== window) return false;"));

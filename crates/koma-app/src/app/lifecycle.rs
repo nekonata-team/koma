@@ -169,6 +169,7 @@ impl App {
                 cx,
                 self.config.vimium_enabled,
                 self.config.vimium_ignored_hosts.clone(),
+                self.config.vimium_hint_characters.clone(),
             );
         }
         self.web_runtime = Some(Rc::clone(&web_runtime));
@@ -277,6 +278,7 @@ impl App {
                 cx,
                 self.config.vimium_enabled,
                 self.config.vimium_ignored_hosts.clone(),
+                self.config.vimium_hint_characters.clone(),
             );
         }
         self.with_strip_mut(cx, |strip, _| {

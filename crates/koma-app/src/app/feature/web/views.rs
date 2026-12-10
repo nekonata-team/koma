@@ -104,10 +104,12 @@ impl WebViewRuntime {
         cx: &mut Cx,
         enabled: bool,
         ignored_hosts: Vec<String>,
+        hint_characters: String,
     ) {
         let next = WebNavigationConfig {
             enabled,
             ignored_hosts,
+            hint_characters,
         };
         if self.web_nav_config == next {
             return;

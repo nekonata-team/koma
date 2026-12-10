@@ -23,6 +23,7 @@
 | `web.search_engine` | 文字列 | `"duckduckgo"` | `"duckduckgo"`、`"google"`、`"brave"`。Palette に検索語を入力したときに使う。 |
 | `web.vimium_enabled` | 真偽値 | `true` | Web Koma の Vimium 風ナビゲーションを既定で有効にするか。再読み込み時に既存の Web Koma へ反映される。 |
 | `web.vimium_ignored_hosts` | 文字列の配列 | `[]` | Vimium 風ナビゲーションを既定で無効にするホスト名（サブドメインにも一致）。再読み込み時に既存の Web Koma へ反映される。 |
+| `web.vimium_hint_characters` | 文字列 | `"sadfjklewcmpgh"` | ヒントラベルに使う文字（重複を除き 2 文字以上、空白不可）。再読み込み時に既存の Web Koma へ反映される。 |
 
 レイアウトの隙間と角丸は再読み込み時に更新されます。
 中央寄せ、幅プリセット、検索エンジンの設定は、対応する次の操作から使われます。

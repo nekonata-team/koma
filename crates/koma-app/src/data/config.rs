@@ -126,6 +126,8 @@ pub struct SheetPresetConfig {
     pub komas: Vec<String>,
 }
 
+pub const DEFAULT_VIMIUM_HINT_CHARACTERS: &str = "sadfjklewcmpgh";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     /// Fractions of the strip's usable width cycled by the width-preset key.
@@ -142,6 +144,7 @@ pub struct Config {
     pub search_engine: SearchEngine,
     pub vimium_enabled: bool,
     pub vimium_ignored_hosts: Vec<String>,
+    pub vimium_hint_characters: String,
     pub terminal: TerminalConfig,
     pub scale: ScaleConfig,
     pub theme: ThemeConfig,
@@ -196,6 +199,7 @@ impl Default for Config {
             search_engine: SearchEngine::default(),
             vimium_enabled: true,
             vimium_ignored_hosts: Vec::new(),
+            vimium_hint_characters: DEFAULT_VIMIUM_HINT_CHARACTERS.to_string(),
             terminal: TerminalConfig::default(),
             scale: ScaleConfig::default(),
             theme: ThemeConfig::default(),
@@ -396,6 +400,25 @@ impl Config {
                                     }
                                     config.vimium_ignored_hosts.push(host);
                                 }
+                            }
+                            "vimium_hint_characters" => {
+                                let raw = val
+                                    .as_str()
+                                    .ok_or("web.vimium_hint_characters must be a string")?;
+                                let trimmed = raw.trim();
+                                if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                                    return Err("web.vimium_hint_characters must not contain whitespace or control characters".into());
+                                }
+                                let mut unique = String::new();
+                                for ch in trimmed.to_lowercase().chars() {
+                                    if !unique.contains(ch) {
+                                        unique.push(ch);
+                                    }
+                                }
+                                if unique.chars().count() < 2 {
+                                    return Err("web.vimium_hint_characters must contain at least 2 unique characters".into());
+                                }
+                                config.vimium_hint_characters = unique;
                             }
                             other => return Err(format!("Unknown web.{other} key")),
                         }
@@ -663,7 +686,7 @@ komas = [":terminal", "https://example.com"]
     #[test]
     fn parses_web_vimium_settings() {
         let cfg = Config::parse(
-            "[web]\nvimium_enabled = false\nvimium_ignored_hosts = [\"GitHub.com.\", \"docs.google.com\"]",
+            "[web]\nvimium_enabled = false\nvimium_ignored_hosts = [\"GitHub.com.\", \"docs.google.com\"]\nvimium_hint_characters = \"ASDFa\"",
         )
         .unwrap();
         assert!(!cfg.vimium_enabled);
@@ -671,8 +694,16 @@ komas = [":terminal", "https://example.com"]
             cfg.vimium_ignored_hosts,
             vec!["github.com".to_string(), "docs.google.com".to_string()]
         );
+        assert_eq!(cfg.vimium_hint_characters, "asdf");
+        assert_eq!(
+            Config::default().vimium_hint_characters,
+            DEFAULT_VIMIUM_HINT_CHARACTERS
+        );
         assert!(Config::parse("[web]\nvimium_enabled = \"yes\"").is_err());
         assert!(Config::parse("[web]\nvimium_ignored_hosts = [\"\"]").is_err());
+        assert!(Config::parse("[web]\nvimium_hint_characters = \"a\"").is_err());
+        assert!(Config::parse("[web]\nvimium_hint_characters = \"aa\"").is_err());
+        assert!(Config::parse("[web]\nvimium_hint_characters = \"a b\"").is_err());
 
         assert_eq!(
             url_host("https://Gist.GitHub.com.:443/user").as_deref(),
