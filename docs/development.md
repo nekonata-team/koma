@@ -4,6 +4,7 @@
 Rust のバージョンは `rust-toolchain.toml`、Zig のバージョンは `mise.toml` を参照してください。
 `mise exec -- just run` は、libghostty-vt を `ReleaseFast` でビルドして起動します。
 NixOS では `nix develop` に入ると、これらのツールとシステムライブラリが揃い、libghostty-vt も `ReleaseFast` でビルドされます。
+Koma リポジトリのルートから `nix develop` に入ると、Git フックも自動で登録されます。
 リポジトリのルートで次のコマンドを実行します。
 `just setup` は約 300 MB の CEF ランタイムを取得します。
 

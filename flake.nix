@@ -105,6 +105,7 @@
           cargo-machete
           cargo-nextest
           clippy
+          git
           hk
           kache
           just
@@ -118,6 +119,12 @@
         ];
 
         buildInputs = linuxLibs;
+
+        shellHook = ''
+          if [ -f hk.pkl ] && git ls-files --error-unmatch -- hk.pkl crates/koma-app/Cargo.toml >/dev/null 2>&1; then
+            hk install
+          fi
+        '';
 
         LD_LIBRARY_PATH = linuxPkgs.lib.makeLibraryPath linuxLibs;
         RUSTC_WRAPPER = "kache";
