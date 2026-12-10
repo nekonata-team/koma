@@ -12,14 +12,14 @@ macos:
 [macos]
 [no-cd]
 prepare $version:
-    cargo run --locked -p xtask -- prepare "$version"
+    caffeinate -i cargo run --locked -p xtask -- prepare "$version"
 
 # prepare 済みのリリースをコミット・タグ付け・GitHub Releases へ公開する
 [macos]
 [no-cd]
 [confirm("Publish prepared release to GitHub Releases?")]
 publish $version:
-    cargo run --locked -p xtask -- publish "$version"
+    caffeinate -i cargo run --locked -p xtask -- publish "$version"
 
 # 開始時に確認し、macOS リリースの準備から GitHub Releases への公開まで実行する
 [macos]
