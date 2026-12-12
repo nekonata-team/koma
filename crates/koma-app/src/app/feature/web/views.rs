@@ -7,7 +7,7 @@ use std::time::Instant;
 use koma_core::model::KomaId;
 use makepad_browser_view::{
     AuthRequestEvent, BrowserViews, DownloadRequestEvent, DownloadUpdateEvent, FileDialogEvent,
-    JsDialogEvent, RingShown, SitePermissionEvent, ViewId, ViewOp,
+    JsDialogEvent, PopupView, RingShown, SitePermissionEvent, ViewId, ViewOp,
 };
 use makepad_widgets::*;
 
@@ -47,7 +47,7 @@ struct KomaViewState {
 #[derive(Default)]
 pub struct PendingWebEvents {
     pub popups: Vec<String>,
-    pub popup_views: Vec<(ViewId, String)>,
+    pub popup_views: Vec<PopupView>,
     pub external_urls: Vec<String>,
     pub file_dialogs: Vec<(ViewId, FileDialogEvent)>,
     pub download_requests: Vec<(ViewId, DownloadRequestEvent)>,
@@ -209,6 +209,41 @@ impl WebViewRuntime {
         (bridge, token)
     }
 
+    fn build_document_script(
+        &self,
+        bridge: Option<&NotificationBridge>,
+        token: Option<&str>,
+        vimium_override: Option<bool>,
+    ) -> String {
+        let mut script = String::new();
+        if let Some(bridge) = bridge {
+            script.push_str(&bridge.script());
+            script.push('\n');
+        }
+        if let Some(token) = token {
+            script.push_str(&build_web_navigation_inject_expr(
+                token,
+                &self.web_nav_config,
+                vimium_override,
+            ));
+            script.push(';');
+        }
+        script
+    }
+
+    fn send_popup_document_script(&mut self, id: ViewId) {
+        const POPUP_TOKEN_PLACEHOLDER: &str = "__MAKEPAD_POPUP_TOKEN__";
+        let popup_bridge = NotificationBridge::from_token(POPUP_TOKEN_PLACEHOLDER);
+        let popup_script =
+            self.build_document_script(Some(&popup_bridge), Some(POPUP_TOKEN_PLACEHOLDER), None);
+        self.views.send(
+            id,
+            ViewOp::SetPopupDocumentScript {
+                script: Some(popup_script),
+            },
+        );
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn register_view(
         &mut self,
@@ -244,6 +279,7 @@ impl WebViewRuntime {
                 },
             );
         }
+        self.send_popup_document_script(id);
         self.views.service(cx);
     }
 
@@ -260,23 +296,12 @@ impl WebViewRuntime {
             return Some(id);
         }
         let (bridge, token) = Self::new_view_bridges();
-        let mut document_script = String::new();
-        if let Some(bridge) = bridge.as_ref() {
-            document_script.push_str(&bridge.script());
-            document_script.push('\n');
-        }
         let vimium_override = self
             .koma_states
             .get(koma_id)
             .and_then(|s| s.vimium_override);
-        if let Some(token) = token.as_deref() {
-            document_script.push_str(&build_web_navigation_inject_expr(
-                token,
-                &self.web_nav_config,
-                vimium_override,
-            ));
-            document_script.push(';');
-        }
+        let document_script =
+            self.build_document_script(bridge.as_ref(), token.as_deref(), vimium_override);
         let id =
             self.views
                 .open_with_document_script(url, true, 0xffff_ffff, Some(document_script))?;
@@ -562,9 +587,19 @@ impl WebViewRuntime {
         self.views.service(cx);
     }
 
-    pub fn bind_popup_view(&mut self, cx: &mut Cx, koma_id: &KomaId, view_id: ViewId, url: &str) {
+    pub fn bind_popup_view(
+        &mut self,
+        cx: &mut Cx,
+        koma_id: &KomaId,
+        view_id: ViewId,
+        url: &str,
+        popup_token: Option<String>,
+    ) {
         let (size, dpi) = self.last_size.unwrap_or((dvec2(640.0, 680.0), 2.0));
-        let (bridge, token) = Self::new_view_bridges();
+        let (bridge, token) = match popup_token {
+            Some(token) => (Some(NotificationBridge::from_token(&token)), Some(token)),
+            None => Self::new_view_bridges(),
+        };
         let vimium_override = self
             .koma_states
             .get(koma_id)

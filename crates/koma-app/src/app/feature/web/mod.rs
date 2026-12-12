@@ -81,21 +81,24 @@ impl App {
     pub(in crate::app) fn create_web_koma_with_view(
         &mut self,
         cx: &mut Cx,
-        view_id: makepad_browser_view::ViewId,
-        url: String,
+        popup: makepad_browser_view::PopupView,
     ) -> Koma {
-        let display_url = if url.is_empty() {
+        let display_url = if popup.url.is_empty() {
             "about:blank".to_string()
         } else {
-            url
+            popup.url
         };
         let label = derive_url_label(&display_url);
         let (koma, focused_active) =
             self.state
                 .insert_koma_after(label, KomaContent::web(display_url.clone()), None);
-        self.web_runtime()
-            .borrow_mut()
-            .bind_popup_view(cx, &koma.id, view_id, &display_url);
+        self.web_runtime().borrow_mut().bind_popup_view(
+            cx,
+            &koma.id,
+            popup.view_id,
+            &display_url,
+            popup.popup_token,
+        );
         if focused_active {
             self.state.mode = InputMode::ContentInput;
         }

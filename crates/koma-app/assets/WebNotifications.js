@@ -1,10 +1,10 @@
 ((prefix) => {
-  if (window.top !== window || !window.isSecureContext || !/^https?:$/.test(location.protocol)) return;
-  const origin = window.origin;
+  if (window.top !== window || !window.isSecureContext || !/^(?:https?|about):$/.test(location.protocol)) return;
   const emit = console.info.bind(console);
   const stringify = JSON.stringify;
   function notify(title, options) {
-    emit(prefix + stringify({ origin, title: title.slice(0, 120), body: (options?.body ?? "").toString().slice(0, 360) }));
+    if (!window.isSecureContext || !/^https?:$/.test(location.protocol)) return;
+    emit(prefix + stringify({ origin: window.origin, title: title.slice(0, 120), body: (options?.body ?? "").toString().slice(0, 360) }));
   }
 
   class KomaNotification extends EventTarget {

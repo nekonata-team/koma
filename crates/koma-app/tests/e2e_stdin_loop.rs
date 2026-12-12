@@ -1015,13 +1015,28 @@ fn web_popup_notifications_survive_navigation() {
                 r#"<!doctype html><title>Open popup</title>
 <button style="display:block;width:280px;height:200px">Open</button>
 <script>
+window.openerMessages = [];
+window.addEventListener('message', (event) => {
+  window.openerMessages.push(event.data);
+});
 document.querySelector('button').onclick = () => {
   window.child = window.open(window.openBlank ? '' : '/popup', '_blank', 'popup,width=500,height=600');
 };
 </script>"#.into()
             } else if request.starts_with(b"GET /popup ") {
                 navigation += 1;
-                format!("<!doctype html><title>Popup {navigation}</title>")
+                format!(
+                    r#"<!doctype html><title>Popup {navigation}</title>
+<script>
+window.komaInjectionAtStart = {{
+  notification: globalThis.Notification?.name ?? 'absent',
+  webNavigation: !!window.__komaWebNavigation,
+}};
+if (window.opener) {{
+  window.opener.postMessage('popup-' + {navigation}, '*');
+}}
+</script>"#
+                )
             } else {
                 String::new()
             };
@@ -1122,10 +1137,16 @@ document.querySelector('button').onclick = () => {
     let assert_notification = |id: &str, navigation| {
         let title = format!("Popup {navigation}");
         let script = format!(
-            r#"document.title === '{title}' && globalThis.Notification?.name === 'KomaNotification' && (new Notification('{title}'), true)"#
+            r#"document.title === '{title}' && window.komaInjectionAtStart?.notification === 'KomaNotification' && window.komaInjectionAtStart?.webNavigation === true && globalThis.Notification?.name === 'KomaNotification' && (new Notification('{title}'), true)"#
         );
         app.wait_until(Duration::from_secs(5), &format!("{title} has no notification bridge"), || {
             matches!(eval(id, script.clone()), Ok(IpcPayload::WebEval { value, .. }) if value == "true")
+        });
+        app.wait_until(Duration::from_secs(5), &format!("{title} did not postMessage opener"), || {
+            matches!(
+                eval(&source.koma_id, format!("window.openerMessages.includes('popup-{navigation}')")),
+                Ok(IpcPayload::WebEval { value, .. }) if value == "true"
+            )
         });
         app.wait_until(
             Duration::from_secs(5),

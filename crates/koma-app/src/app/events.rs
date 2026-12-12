@@ -393,8 +393,8 @@ impl App {
         for popup_url in events.popups {
             let _ = self.create_web_koma(cx, popup_url, None);
         }
-        for (view_id, url) in events.popup_views {
-            let _ = self.create_web_koma_with_view(cx, view_id, url);
+        for popup in events.popup_views {
+            let _ = self.create_web_koma_with_view(cx, popup);
         }
         for external_url in events.external_urls {
             if let Err(err) = platform::open_external_app_url(&external_url) {

@@ -31,6 +31,12 @@ impl NotificationBridge {
         })
     }
 
+    pub fn from_token(token: &str) -> Self {
+        Self {
+            prefix: format!("{MARK}{token}:"),
+        }
+    }
+
     pub fn script(&self) -> String {
         // Only this view's document-start closure has the key. A console log from an
         // embedded frame must not be able to impersonate the top-level page.
