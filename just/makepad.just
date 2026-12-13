@@ -3,7 +3,6 @@ makepad_dir := env("MAKEPAD_DIR", "")
 _repo := '"https://github.com/tyPhoon-collab/makepad"'
 _patch := "--config 'patch." + _repo + ".makepad-app-browser-host.path=\"" + makepad_dir + "/apps/browser_host\"' " + \
           "--config 'patch." + _repo + ".makepad-app-host.path=\"" + makepad_dir + "/libs/app_host\"' " + \
-          "--config 'patch." + _repo + ".makepad-app-terminal.path=\"" + makepad_dir + "/apps/terminal\"' " + \
           "--config 'patch." + _repo + ".makepad-apple-sys.path=\"" + makepad_dir + "/libs/apple_sys\"' " + \
           "--config 'patch." + _repo + ".makepad-browser-view.path=\"" + makepad_dir + "/libs/browser_view\"' " + \
           "--config 'patch." + _repo + ".makepad-cef-fetch.path=\"" + makepad_dir + "/tools/cef_fetch\"' " + \
@@ -36,7 +35,7 @@ build: (cargo "build" "--workspace")
 [no-cd]
 [positional-arguments]
 check *args: _require_dir
-    cargo clippy -p koma-app -p koma-cli -p koma-core -p koma-ipc -p koma-browser-host -p koma-cef-fetch -p xtask --all-targets --no-deps {{_patch}} "$@" -- -D warnings
+    cargo clippy -p koma-app -p koma-cli -p koma-core -p koma-ipc -p koma-terminal -p koma-browser-host -p koma-cef-fetch -p xtask --all-targets --no-deps {{_patch}} "$@" -- -D warnings
 
 # ローカルの makepad を参照してテストを実行する
 [no-cd]

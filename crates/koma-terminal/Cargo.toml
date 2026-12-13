@@ -9,7 +9,10 @@ bench = []
 [dependencies]
 libghostty-vt.workspace = true
 makepad-widgets.workspace = true
-makepad-app-terminal.workspace = true
+portable-pty = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [lints]
 workspace = true

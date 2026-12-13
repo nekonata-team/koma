@@ -15,7 +15,7 @@ flowchart TD
     App --> Term["koma-terminal<br/>libghostty-vt ベースの端末 Widget"]
     CLI["koma-cli<br/>実行ファイル: koma"] --> IPC
     App --> GUI["makepad-widgets / makepad-browser-view"]
-    Term --> VT["libghostty-vt / makepad-app-terminal (PTY)"]
+    Term --> VT["libghostty-vt / portable-pty"]
     Host["makepad-app-browser-host"] --> CEF["makepad-cef"]
 ```
 

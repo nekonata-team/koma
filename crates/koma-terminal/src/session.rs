@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
+use crate::pty::Pty;
 use libghostty_vt::color::Palette;
 use libghostty_vt::effect::{
     ClipboardLocation, ClipboardWriteError, ConformanceLevel, DeviceAttributeFeature,
@@ -17,7 +18,6 @@ use libghostty_vt::mode::Mode;
 use libghostty_vt::render::{CellIterator, ImageIterator, RowIterator};
 use libghostty_vt::report::{SizeReport, SizeReportSize};
 use libghostty_vt::{key, mouse, RenderState, Terminal};
-use makepad_app_terminal::pty::{Pty, PtyWriter};
 use makepad_widgets::makepad_platform::thread::SignalToUI;
 
 use crate::{
@@ -162,8 +162,7 @@ pub(crate) struct GhosttySession {
     pub(crate) key_encoder: key::Encoder<'static>,
     pub(crate) mouse_encoder: mouse::Encoder<'static>,
     osc99: Osc99Scanner,
-    pub(crate) pty: Pty,
-    writer: PtyWriter,
+    pub(crate) pty: Rc<Pty>,
     rx: Receiver<Vec<u8>>,
     pending_actions: Rc<RefCell<Vec<KomaTermAction>>>,
     reported_size: Rc<Cell<SizeReportSize>>,
@@ -192,40 +191,10 @@ impl GhosttySession {
         let cols = cols.max(2);
         let rows = rows.max(2);
 
-        let mut env_owned: Vec<(String, String)> = vec![
-            // xterm-ghostty is only safe once its terminfo entry is available on every target.
-            ("TERM".into(), "xterm-256color".into()),
-            ("COLORTERM".into(), "truecolor".into()),
-            ("TERM_PROGRAM".into(), "koma".into()),
-        ];
-        for (k, v) in extra_env {
-            env_owned.push((k.clone(), v.clone()));
-        }
-        let env_refs: Vec<(&str, &str)> = env_owned
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-
-        let mut pty = Pty::spawn(cols, rows, shell, command, &env_refs, cwd)
+        let (tx, rx) = mpsc::sync_channel(BACKLOG_CHUNKS);
+        let pty = Pty::spawn(cols, rows, shell, command, extra_env, cwd, tx)
             .map_err(|e| format!("Pty::spawn failed: {e}"))?;
-        let writer = pty.writer_clone();
-        let reply_writer = pty.writer_clone();
-        let mut reader = pty.take_reader();
-
-        let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(BACKLOG_CHUNKS);
-        std::thread::Builder::new()
-            .name("koma-pty-read".into())
-            .spawn(move || {
-                while let Some(bytes) = reader.read() {
-                    if tx.send(bytes).is_err() {
-                        return;
-                    }
-                    SignalToUI::set_ui_signal();
-                }
-                drop(tx);
-                SignalToUI::set_ui_signal();
-            })
-            .ok();
+        let reply_writer = Rc::clone(&pty);
 
         let mut terminal = Terminal::new(cols, rows).map_err(|e| format!("Terminal::new: {e}"))?;
         terminal
@@ -240,7 +209,7 @@ impl GhosttySession {
         let pending_actions = Rc::new(RefCell::new(Vec::new()));
         terminal
             .on_pty_write(move |_, data| {
-                let _ = reply_writer.send(data.to_vec());
+                let _ = reply_writer.write(data);
             })
             .map_err(|e| format!("on_pty_write: {e}"))?;
 
@@ -371,7 +340,6 @@ impl GhosttySession {
                 .map_err(|e| format!("mouse::Encoder::new: {e}"))?,
             osc99: Osc99Scanner::default(),
             pty,
-            writer,
             rx,
             pending_actions,
             reported_size,
@@ -482,7 +450,7 @@ impl GhosttySession {
     }
 
     pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
-        !self.exited && !bytes.is_empty() && self.writer.send(bytes.to_vec()).is_ok()
+        !self.exited && !bytes.is_empty() && self.pty.write(bytes).is_ok()
     }
 }
 

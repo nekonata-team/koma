@@ -4,6 +4,7 @@
 pub mod bench;
 mod input;
 mod links;
+mod pty;
 mod session;
 
 use std::collections::{HashMap, HashSet};
