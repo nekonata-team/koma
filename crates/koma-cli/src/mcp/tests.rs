@@ -185,7 +185,7 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     let legacy_result = response_result(app.oneshot(legacy_read).await.unwrap()).await;
     for response in [modern_result, legacy_result] {
         assert_eq!(
-            response["structuredContent"],
+            text_json(&response),
             json!({"koma_id": "koma-1", "text": "first\nsecond"})
         );
     }
@@ -245,7 +245,7 @@ async fn read_page_within_and_snapshot_page_forward_args() {
     )
     .await;
     assert_eq!(
-        read_res["structuredContent"],
+        text_json(&read_res),
         json!({
             "koma_id": "koma-2",
             "title": "Title",
@@ -264,7 +264,7 @@ async fn read_page_within_and_snapshot_page_forward_args() {
     )
     .await;
     assert_eq!(
-        snap_res["structuredContent"],
+        text_json(&snap_res),
         json!({
             "koma_id": "koma-2",
             "snapshot": "link \"Home\" @e2",
@@ -376,22 +376,11 @@ async fn tool_schemas_and_annotations_are_published() {
             "{name}"
         );
     }
-    for name in [
-        "overview",
-        "read_page",
-        "snapshot_page",
-        "read_terminal",
-        "create_terminal",
-        "open_page",
-        "create_sheet",
-        "close_koma",
-        "close_sheet",
-        "run_web_script",
-        "run_terminal_command",
-    ] {
+    for tool in tools {
         assert!(
-            find(name).get("outputSchema").is_some(),
-            "{name} missing outputSchema"
+            tool.get("outputSchema").is_none(),
+            "{} should not publish outputSchema",
+            tool["name"]
         );
     }
     let read_page = find("read_page");
@@ -535,7 +524,7 @@ async fn create_and_close_tools_forward_arguments() {
         ),
     ] {
         let response = result(&app, post("tools/call", Some(tool), args)).await;
-        assert_eq!(response["structuredContent"], expected, "{tool}");
+        assert_eq!(text_json(&response), expected, "{tool}");
     }
     mock.finish();
 }
@@ -567,7 +556,7 @@ async fn run_terminal_command_forwards_command_and_returns_target() {
         ),
     )
     .await;
-    assert_eq!(response["structuredContent"], json!({"koma_id": "koma-2"}));
+    assert_eq!(text_json(&response), json!({"koma_id": "koma-2"}));
     mock.finish();
 }
 
@@ -618,6 +607,17 @@ async fn log_http_error_preserves_oversized_error_body() {
         .await
         .unwrap();
     assert_eq!(body.as_ref(), expected.as_bytes());
+}
+
+fn text_json(response: &Value) -> Value {
+    assert!(
+        response.get("structuredContent").is_none(),
+        "unexpected structuredContent: {response}"
+    );
+    let content = response["content"].as_array().unwrap();
+    assert_eq!(content.len(), 1, "{response}");
+    assert_eq!(content[0]["type"], "text", "{response}");
+    serde_json::from_str(content[0]["text"].as_str().unwrap()).unwrap()
 }
 
 async fn result(app: &axum::Router, request: Request<Body>) -> Value {

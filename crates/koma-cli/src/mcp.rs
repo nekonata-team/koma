@@ -9,7 +9,7 @@ use koma_ipc::protocol::{
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::IntoCallToolResult;
-use rmcp::handler::server::wrapper::{Json, Parameters};
+use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResponse, CallToolResult, ContentBlock, Implementation, ProtocolVersion,
     ServerCapabilities, ServerConfig,
@@ -147,17 +147,17 @@ struct CreateSheetArgs {
     label: NonBlankString,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct OkOutput {
     ok: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct OverviewOutput {
     sheets: Vec<SheetSummaryOutput>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct SheetSummaryOutput {
     id: String,
     label: String,
@@ -165,7 +165,7 @@ struct SheetSummaryOutput {
     komas: Vec<KomaSummaryOutput>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct KomaSummaryOutput {
     id: String,
     label: String,
@@ -174,7 +174,7 @@ struct KomaSummaryOutput {
     url: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct WebReadOutput {
     koma_id: String,
     title: Option<String>,
@@ -182,35 +182,35 @@ struct WebReadOutput {
     markdown: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct WebSnapshotOutput {
     koma_id: String,
     snapshot: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct TerminalTextOutput {
     koma_id: String,
     text: String,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct SheetIdOutput {
     sheet_id: String,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct KomaIdOutput {
     koma_id: String,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct WebKomaOutput {
     koma_id: String,
     url: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 struct WebScriptOutput {
     result: Value,
 }
@@ -254,7 +254,7 @@ impl KomaMcp {
             open_world_hint = false
         )
     )]
-    async fn overview(&self) -> Result<Json<OverviewOutput>, ToolError> {
+    async fn overview(&self) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "overview",
             IpcCommand::Sheet(SheetCommand::Overview),
@@ -304,7 +304,7 @@ impl KomaMcp {
     async fn read_page(
         &self,
         Parameters(args): Parameters<PageArgs>,
-    ) -> Result<Json<WebReadOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "read_page",
             IpcCommand::Web(WebCommand::Read(WebReadArgs {
@@ -336,7 +336,7 @@ impl KomaMcp {
     async fn snapshot_page(
         &self,
         Parameters(args): Parameters<SnapshotArgs>,
-    ) -> Result<Json<WebSnapshotOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "snapshot_page",
             IpcCommand::Web(WebCommand::Snapshot(WebSnapshotArgs {
@@ -367,7 +367,7 @@ impl KomaMcp {
     async fn read_terminal(
         &self,
         Parameters(args): Parameters<TerminalArgs>,
-    ) -> Result<Json<TerminalTextOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "read_terminal",
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
@@ -447,7 +447,7 @@ impl KomaMcp {
     async fn create_terminal(
         &self,
         Parameters(args): Parameters<CreateTerminalArgs>,
-    ) -> Result<Json<KomaIdOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "create_terminal",
             IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
@@ -474,7 +474,7 @@ impl KomaMcp {
     async fn open_page(
         &self,
         Parameters(args): Parameters<CreateWebArgs>,
-    ) -> Result<Json<WebKomaOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "open_page",
             IpcCommand::Web(WebCommand::New(WebNewArgs {
@@ -508,7 +508,7 @@ impl KomaMcp {
     async fn create_sheet(
         &self,
         Parameters(args): Parameters<CreateSheetArgs>,
-    ) -> Result<Json<SheetIdOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "create_sheet",
             IpcCommand::Sheet(SheetCommand::New {
@@ -535,7 +535,7 @@ impl KomaMcp {
     async fn close_koma(
         &self,
         Parameters(args): Parameters<KomaIdArgs>,
-    ) -> Result<Json<KomaIdOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "close_koma",
             IpcCommand::Koma(KomaCommand::Close {
@@ -558,7 +558,7 @@ impl KomaMcp {
     async fn close_sheet(
         &self,
         Parameters(args): Parameters<SheetIdArgs>,
-    ) -> Result<Json<OkOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "close_sheet",
             IpcCommand::Sheet(SheetCommand::Close(SheetCloseArgs {
@@ -585,7 +585,7 @@ impl KomaMcp {
     async fn run_web_script(
         &self,
         Parameters(args): Parameters<WebScriptArgs>,
-    ) -> Result<Json<WebScriptOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         let script = args.script.into_inner();
         let command = self
             .request(
@@ -610,7 +610,7 @@ impl KomaMcp {
                 tool: "run_web_script",
                 message,
             })?;
-        Ok(Json(WebScriptOutput { result: value }))
+        json_text_result("run_web_script", &WebScriptOutput { result: value })
     }
 
     #[tool(
@@ -625,7 +625,7 @@ impl KomaMcp {
     async fn run_terminal_command(
         &self,
         Parameters(args): Parameters<TerminalRunArgs>,
-    ) -> Result<Json<KomaIdOutput>, ToolError> {
+    ) -> Result<CallToolResult, ToolError> {
         self.request_json(
             "run_terminal_command",
             IpcCommand::Terminal(TerminalCommand::Run(KomaTextArgs {
@@ -636,6 +636,17 @@ impl KomaMcp {
         )
         .await
     }
+}
+
+fn json_text_result<T: Serialize>(
+    tool: &'static str,
+    value: &T,
+) -> Result<CallToolResult, ToolError> {
+    let text = serde_json::to_string(value).map_err(|error| ToolError {
+        tool,
+        message: format!("Failed to serialize response: {error}"),
+    })?;
+    Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
 }
 
 fn expect_koma_id(payload: IpcPayload) -> Result<KomaIdOutput, String> {
@@ -664,16 +675,17 @@ impl KomaMcp {
         .map_err(|error| error.to_string())?
     }
 
-    async fn request_json<T: Send + 'static>(
+    async fn request_json<T: Serialize + Send + 'static>(
         &self,
         tool: &'static str,
         command: IpcCommand,
         handle: impl FnOnce(IpcPayload) -> Result<T, String> + Send + 'static,
-    ) -> Result<Json<T>, ToolError> {
-        self.request(command, handle)
+    ) -> Result<CallToolResult, ToolError> {
+        let output = self
+            .request(command, handle)
             .await
-            .map(Json)
-            .map_err(|message| ToolError { tool, message })
+            .map_err(|message| ToolError { tool, message })?;
+        json_text_result(tool, &output)
     }
 
     async fn screenshot(
