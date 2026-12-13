@@ -61,6 +61,8 @@ impl schemars::JsonSchema for NonBlankString {
     }
 }
 
+const DEFAULT_READ_PAGE_MAX_CHARS: usize = 10_000;
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PageArgs {
@@ -68,6 +70,10 @@ struct PageArgs {
     koma_id: NonBlankString,
     /// CSS selector or @eN ref to limit the read scope.
     within: Option<NonBlankString>,
+    /// Maximum number of Markdown characters to return. Defaults to 10000.
+    max_chars: Option<NonZeroUsize>,
+    /// Character offset into the Markdown to start reading from. Defaults to 0.
+    offset: Option<usize>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -180,6 +186,10 @@ struct WebReadOutput {
     title: Option<String>,
     url: Option<String>,
     markdown: Option<String>,
+    truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_offset: Option<usize>,
+    total_chars: usize,
 }
 
 #[derive(Serialize)]
@@ -293,7 +303,7 @@ impl KomaMcp {
     }
 
     #[tool(
-        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref.",
+        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref. Supports offset and max_chars pagination.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -305,19 +315,30 @@ impl KomaMcp {
         &self,
         Parameters(args): Parameters<PageArgs>,
     ) -> Result<CallToolResult, ToolError> {
+        let max_chars = args
+            .max_chars
+            .map_or(DEFAULT_READ_PAGE_MAX_CHARS, NonZeroUsize::get);
+        let offset = args.offset.unwrap_or(0);
         self.request_json(
             "read_page",
             IpcCommand::Web(WebCommand::Read(WebReadArgs {
                 koma_id: Some(args.koma_id.into_inner()),
                 within: args.within.map(NonBlankString::into_inner),
             })),
-            |payload| match payload {
-                IpcPayload::WebRead(page) => Ok(WebReadOutput {
-                    koma_id: page.koma_id,
-                    title: page.title,
-                    url: page.url,
-                    markdown: page.markdown,
-                }),
+            move |payload| match payload {
+                IpcPayload::WebRead(page) => {
+                    let (markdown, truncated, next_offset, total_chars) =
+                        paginate_markdown(page.markdown, offset, max_chars);
+                    Ok(WebReadOutput {
+                        koma_id: page.koma_id,
+                        title: page.title,
+                        url: page.url,
+                        markdown,
+                        truncated,
+                        next_offset,
+                        total_chars,
+                    })
+                }
                 _ => Err("Unexpected response from Koma".into()),
             },
         )
@@ -636,6 +657,25 @@ impl KomaMcp {
         )
         .await
     }
+}
+
+fn paginate_markdown(
+    markdown: Option<String>,
+    offset: usize,
+    max_chars: usize,
+) -> (Option<String>, bool, Option<usize>, usize) {
+    let Some(text) = markdown else {
+        return (None, false, None, 0);
+    };
+    let total_chars = text.chars().count();
+    if offset >= total_chars {
+        return (Some(String::new()), false, None, total_chars);
+    }
+    let slice: String = text.chars().skip(offset).take(max_chars).collect();
+    let end = offset.saturating_add(max_chars).min(total_chars);
+    let truncated = end < total_chars;
+    let next_offset = truncated.then_some(end);
+    (Some(slice), truncated, next_offset, total_chars)
 }
 
 fn json_text_result<T: Serialize>(

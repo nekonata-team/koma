@@ -251,6 +251,8 @@ async fn read_page_within_and_snapshot_page_forward_args() {
             "title": "Title",
             "url": "https://example.test",
             "markdown": "# Body",
+            "truncated": false,
+            "total_chars": 6,
         })
     );
 
@@ -268,6 +270,92 @@ async fn read_page_within_and_snapshot_page_forward_args() {
         json!({
             "koma_id": "koma-2",
             "snapshot": "link \"Home\" @e2",
+        })
+    );
+    mock.finish();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn read_page_paginates_by_chars_and_handles_boundaries() {
+    let page = || {
+        (
+            IpcCommand::Web(WebCommand::Read(WebReadArgs {
+                koma_id: Some("koma-2".into()),
+                within: None,
+            })),
+            IpcPayload::WebRead(koma_ipc::protocol::WebReadData {
+                koma_id: "koma-2".into(),
+                title: Some("記事".into()),
+                url: Some("https://example.test".into()),
+                markdown: Some("あいうえお".into()),
+            }),
+        )
+    };
+    let mock = MockIpc::start("paginate", [page(), page(), page()]);
+    let app = mock.router(false);
+
+    let first = result(
+        &app,
+        post(
+            "tools/call",
+            Some("read_page"),
+            json!({"koma_id": "koma-2", "max_chars": 2}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        text_json(&first),
+        json!({
+            "koma_id": "koma-2",
+            "title": "記事",
+            "url": "https://example.test",
+            "markdown": "あい",
+            "truncated": true,
+            "next_offset": 2,
+            "total_chars": 5,
+        })
+    );
+
+    let last = result(
+        &app,
+        post(
+            "tools/call",
+            Some("read_page"),
+            json!({"koma_id": "koma-2", "offset": 2, "max_chars": 10}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        text_json(&last),
+        json!({
+            "koma_id": "koma-2",
+            "title": "記事",
+            "url": "https://example.test",
+            "markdown": "うえお",
+            "truncated": false,
+            "total_chars": 5,
+        })
+    );
+
+    let past_end = result(
+        &app,
+        post(
+            "tools/call",
+            Some("read_page"),
+            json!({"koma_id": "koma-2", "offset": 5, "max_chars": 2}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        text_json(&past_end),
+        json!({
+            "koma_id": "koma-2",
+            "title": "記事",
+            "url": "https://example.test",
+            "markdown": "",
+            "truncated": false,
+            "total_chars": 5,
         })
     );
     mock.finish();
