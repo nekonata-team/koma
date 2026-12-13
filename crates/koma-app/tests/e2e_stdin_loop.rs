@@ -1203,6 +1203,141 @@ if (window.opener) {{
 
 #[test]
 #[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_window_open_about_blank_without_popup_feature_navigates() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    use koma_ipc::protocol::KomaTarget;
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseUp};
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let mut target_served = false;
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            let mut request = [0; 4096];
+            let Ok(size) = stream.read(&mut request) else {
+                continue;
+            };
+            let request = &request[..size];
+            let body = if request.starts_with(b"GET /source ") {
+                r#"<!doctype html><title>Open blank</title>
+<button style="display:block;width:280px;height:200px">Open</button>
+<script>
+document.querySelector('button').onclick = () => {
+  const child = window.open('about:blank', '_blank');
+  child.location.href = '/target';
+};
+</script>"#
+            } else if request.starts_with(b"GET /target ") {
+                target_served = true;
+                r#"<!doctype html><title>Blank target</title><p>loaded</p>"#
+            } else {
+                ""
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            if target_served {
+                break;
+            }
+        }
+    });
+
+    let app = TestApp::spawn("about-blank-window-open", write_test_ghostty_config);
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    let tick_sender = app.sender.clone();
+    let ticks = std::thread::spawn(move || {
+        while stopped.recv_timeout(Duration::from_millis(16))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
+            send_to_app(&tick_sender, vec![StudioToApp::Tick]);
+        }
+    });
+    let IpcPayload::WebKoma(source) = app
+        .ipc(IpcCommand::Web(WebCommand::New(WebNewArgs {
+            url: format!("http://{addr}/source"),
+            focus: true,
+            wait: true,
+            ..Default::default()
+        })))
+        .unwrap()
+    else {
+        panic!("expected opener Web Koma");
+    };
+    app.wait_until(Duration::from_secs(10), "opener page did not load", || {
+        matches!(
+            app.ipc(IpcCommand::Web(WebCommand::Url(KomaTarget {
+                koma_id: Some(source.koma_id.clone()),
+            }))),
+            Ok(IpcPayload::WebUrl { title, .. }) if title == "Open blank"
+        )
+    });
+
+    app.send_batch(vec![
+        StudioToApp::MouseDown(RemoteMouseDown {
+            x: 100.0,
+            y: 125.0,
+            time: 1.0,
+            button_raw_bits: 1,
+            ..Default::default()
+        }),
+        StudioToApp::MouseUp(RemoteMouseUp {
+            x: 100.0,
+            y: 125.0,
+            time: 1.01,
+            button_raw_bits: 1,
+            ..Default::default()
+        }),
+    ]);
+
+    let mut popup_id = None;
+    app.wait_until(
+        Duration::from_secs(10),
+        "about:blank window did not open",
+        || {
+            let IpcPayload::KomaList { komas, .. } = app
+                .ipc(IpcCommand::Koma(KomaCommand::List(KomaListArgs {
+                    sheet_id: None,
+                })))
+                .unwrap()
+            else {
+                panic!("expected Koma list");
+            };
+            popup_id = komas
+                .into_iter()
+                .find(|koma| koma.id != source.koma_id)
+                .map(|koma| koma.id);
+            popup_id.is_some()
+        },
+    );
+    let popup_id = popup_id.unwrap();
+    app.wait_until(
+        Duration::from_secs(10),
+        "about:blank child did not navigate to /target",
+        || {
+            matches!(
+                app.ipc(IpcCommand::Web(WebCommand::Url(KomaTarget {
+                    koma_id: Some(popup_id.clone()),
+                }))),
+                Ok(IpcPayload::WebUrl { url, title, .. })
+                    if url == format!("http://{addr}/target") && title == "Blank target"
+            )
+        },
+    );
+
+    drop(stop);
+    ticks.join().unwrap();
+    server.join().unwrap();
+}
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
 fn web_zoom() {
     use makepad_studio_protocol::{PinchPhase, RemotePinch};
 
