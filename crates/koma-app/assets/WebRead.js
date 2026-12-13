@@ -811,6 +811,11 @@ SOFTWARE.
   }
 
   // src/web-read/entry.ts
+  function isPageChrome(element) {
+    const isNavOrSidebar = element.matches('nav, aside, [role="navigation"], [role="complementary"]');
+    const isHeaderOrFooter = element.matches('header, footer, [role="banner"], [role="contentinfo"]');
+    return isNavOrSidebar || (isHeaderOrFooter && !element.closest('main, article, [role="main"]'));
+  }
   function hidesSubtree(element, style) {
     const parent = element.parentElement;
     return element.matches("script, style, template, noscript, [hidden]") || style.display === "none" || style.contentVisibility === "hidden" || parent instanceof HTMLDetailsElement && !parent.open && element !== parent.querySelector(":scope > summary");
@@ -874,12 +879,14 @@ SOFTWARE.
     "TR",
     "UL"
   ]);
-  function copyVisibleContent(root) {
+  function copyVisibleContent(root, excludeChrome = false) {
     const inertDocument = document.implementation.createHTMLDocument("");
     const container = inertDocument.createElement("div");
     function copyElement(original, inCode) {
       const style = getComputedStyle(original);
       if (hidesSubtree(original, style))
+        return null;
+      if (excludeChrome && original !== root && isPageChrome(original))
         return null;
       const copy = inertDocument.importNode(original, false);
       const visible = style.visibility !== "hidden" && style.visibility !== "collapse";
@@ -951,6 +958,7 @@ SOFTWARE.
     if (!document.body) {
       throw new Error("Markdown reading requires a document with an HTML body");
     }
+    const excludeChrome = within === null;
     let root = document.body;
     if (within !== null) {
       if (within.startsWith("@")) {
@@ -973,7 +981,7 @@ SOFTWARE.
         return { title: document.title, url: location.href, markdown: "" };
       }
     }
-    const { container } = copyVisibleContent(root);
+    const { container } = copyVisibleContent(root, excludeChrome);
     const inertDocument = container.ownerDocument;
     for (const table of container.querySelectorAll("table")) {
       if (table.rows.length === 0)

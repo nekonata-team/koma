@@ -303,7 +303,7 @@ impl KomaMcp {
     }
 
     #[tool(
-        description = "Read the title, URL and Markdown of an open Web Koma, optionally scoped by selector or @eN ref. Supports offset and max_chars pagination.",
+        description = "Read the title, URL and Markdown of an open Web Koma (omits page nav/aside/header/footer unless within is set). Supports offset and max_chars pagination.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

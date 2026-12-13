@@ -395,6 +395,7 @@ enum Web {
         #[arg(long)]
         full: bool,
     },
+    /// Read visible page content as Markdown (omits page nav/aside/header/footer unless --within is set).
     Read {
         #[command(flatten)]
         target: OptionalKoma,
