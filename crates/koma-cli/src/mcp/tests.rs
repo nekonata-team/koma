@@ -1,17 +1,15 @@
-#[cfg(unix)]
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(not(unix))]
+use std::net::TcpListener;
 #[cfg(unix)]
 use std::os::unix::net::UnixListener;
 use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
-#[cfg(unix)]
 use axum::http::HeaderValue;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
-#[cfg(unix)]
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
-#[cfg(unix)]
 use makepad_micro_serde::{DeJson, SerJson};
 use serde_json::json;
 use tower::ServiceExt;
@@ -19,10 +17,8 @@ use tower::ServiceExt;
 use super::*;
 
 const VERSION: &str = "2026-07-28";
-#[cfg(unix)]
 const LEGACY_VERSION: &str = "2025-11-25";
 
-#[cfg(unix)]
 fn legacy_post(message: &Value, session_id: Option<&HeaderValue>) -> Request<Body> {
     let mut request = Request::post("/mcp")
         .header("host", "127.0.0.1")
@@ -65,7 +61,6 @@ fn post(method: &str, name: Option<&str>, arguments: Value) -> Request<Body> {
         .unwrap()
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
     let expected_read = || {
@@ -202,7 +197,6 @@ async fn failed_tool_call_returns_mcp_error() {
     assert!(!response["content"][0]["text"].as_str().unwrap().is_empty());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn read_page_within_and_snapshot_page_forward_args() {
     let mock = MockIpc::start(
@@ -275,7 +269,6 @@ async fn read_page_within_and_snapshot_page_forward_args() {
     mock.finish();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn read_page_paginates_by_chars_and_handles_boundaries() {
     let page = || {
@@ -482,7 +475,6 @@ async fn tool_schemas_and_annotations_are_published() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn screenshot_terminal_returns_png_image() {
     let mock = MockIpc::start(
@@ -513,7 +505,6 @@ async fn screenshot_terminal_returns_png_image() {
     mock.finish();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn create_and_close_tools_forward_arguments() {
     use koma_ipc::protocol::WebKomaData;
@@ -617,7 +608,6 @@ async fn create_and_close_tools_forward_arguments() {
     mock.finish();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_terminal_command_forwards_command_and_returns_target() {
     let mock = MockIpc::start(
@@ -697,7 +687,6 @@ async fn log_http_error_preserves_oversized_error_body() {
     assert_eq!(body.as_ref(), expected.as_bytes());
 }
 
-#[cfg(unix)]
 fn text_json(response: &Value) -> Value {
     assert!(
         response.get("structuredContent").is_none(),
@@ -746,44 +735,66 @@ async fn response_result(response: Response) -> Value {
     message["result"].clone()
 }
 
-#[cfg(unix)]
 struct MockIpc {
-    socket: std::path::PathBuf,
+    endpoint: std::path::PathBuf,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
-#[cfg(unix)]
 impl MockIpc {
     fn start(name: &str, expected: impl IntoIterator<Item = (IpcCommand, IpcPayload)>) -> Self {
-        let socket =
-            std::env::temp_dir().join(format!("koma-mcp-{name}-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
         let expected: Vec<_> = expected.into_iter().collect();
-        let worker = std::thread::spawn(move || {
-            for (command, payload) in expected {
-                let (mut stream, _) = listener.accept().unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(5)))
-                    .unwrap();
-                let mut request = String::new();
-                BufReader::new(&stream).read_line(&mut request).unwrap();
-                assert_eq!(
-                    IpcRequest::deserialize_json(&request).unwrap(),
-                    IpcRequest::new(command),
-                );
-                writeln!(stream, "{}", IpcResponse::Ok(payload).serialize_json()).unwrap();
-            }
-        });
+        #[cfg(unix)]
+        let (endpoint, worker) = {
+            let socket =
+                std::env::temp_dir().join(format!("koma-mcp-{name}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let worker = std::thread::spawn(move || {
+                for (command, payload) in expected {
+                    let (stream, _) = listener.accept().unwrap();
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    Self::serve_one(stream, command, payload);
+                }
+            });
+            (socket, worker)
+        };
+        #[cfg(not(unix))]
+        let (endpoint, worker) = {
+            let port_file =
+                std::env::temp_dir().join(format!("koma-mcp-{name}-{}.port", std::process::id()));
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::fs::write(&port_file, port.to_string()).unwrap();
+            let worker = std::thread::spawn(move || {
+                for (command, payload) in expected {
+                    let (stream, _) = listener.accept().unwrap();
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    Self::serve_one(stream, command, payload);
+                }
+            });
+            (port_file, worker)
+        };
         Self {
-            socket,
+            endpoint,
             worker: Some(worker),
         }
     }
 
+    fn serve_one<S: Read + Write>(stream: S, command: IpcCommand, payload: IpcPayload) {
+        let mut request = String::new();
+        let mut reader = BufReader::new(stream);
+        reader.read_line(&mut request).unwrap();
+        assert_eq!(
+            IpcRequest::deserialize_json(&request).unwrap(),
+            IpcRequest::new(command),
+        );
+        let mut stream = reader.into_inner();
+        writeln!(stream, "{}", IpcResponse::Ok(payload).serialize_json()).unwrap();
+    }
+
     fn router(&self, enable_unsafe_tools: bool) -> axum::Router {
         router(
-            Some(self.socket.to_string_lossy().into_owned()),
+            Some(self.endpoint.to_string_lossy().into_owned()),
             None,
             enable_unsafe_tools,
         )
@@ -796,9 +807,8 @@ impl MockIpc {
     }
 }
 
-#[cfg(unix)]
 impl Drop for MockIpc {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.socket);
+        let _ = std::fs::remove_file(&self.endpoint);
     }
 }

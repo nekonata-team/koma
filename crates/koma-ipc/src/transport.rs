@@ -106,13 +106,15 @@ pub fn send_request_via_port_file_with_timeout(
     round_trip_stream(stream, req)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::{IpcCommand, WorkspaceCommand};
     use std::io::{BufRead, BufReader, Write};
+    #[cfg(unix)]
     use std::os::unix::net::UnixListener;
 
+    #[cfg(unix)]
     #[test]
     fn uds_round_trip() {
         let sock = std::env::temp_dir().join(format!("koma-test-{}.sock", std::process::id()));
