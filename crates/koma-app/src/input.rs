@@ -112,6 +112,7 @@ pub enum RouteDecision {
     ShowDefaultBrowser,
     #[cfg(target_os = "macos")]
     SetDefaultBrowser,
+    InstallKomaSkill,
     OpenDevTools,
     EditFocusedUrl,
     RenameFocusedKoma,

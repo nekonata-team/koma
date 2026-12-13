@@ -8,6 +8,9 @@ use makepad_widgets::*;
 
 use crate::app::{home_dir_string, App};
 
+pub(in crate::app) const INSTALL_KOMA_SKILL_COMMAND: &str =
+    "npx --yes skills@latest add nekonata-team/koma --skill koma --global";
+
 fn run_shell_output(
     cmd: &str,
     shell: Option<&str>,
@@ -128,6 +131,21 @@ impl App {
         self.create_terminal_koma_after(cx, cwd, None)
     }
 
+    pub(in crate::app) fn install_koma_skill(&mut self, cx: &mut Cx) {
+        let koma = self.create_terminal_koma(cx, None);
+        if let Err(err) = self.with_terminal(cx, &koma.id, |cx, term| {
+            term.run_command(cx, INSTALL_KOMA_SKILL_COMMAND)
+        }) {
+            self.show_toast(
+                cx,
+                format!(
+                    "Koma {} created, skill install command failed: {err}",
+                    koma.id
+                ),
+            );
+        }
+    }
+
     fn create_terminal_koma_after(
         &mut self,
         cx: &mut Cx,
@@ -181,12 +199,10 @@ impl App {
                     opts,
                 )?;
                 if let Some(command) = run {
-                    self.with_terminal_from_ipc(cx, &koma.id, |cx, term| {
-                        term.run_command(cx, &command)
-                    })
-                    .map_err(|err| {
-                        format!("Koma {} created, initial command failed: {err}", koma.id)
-                    })?;
+                    self.with_terminal(cx, &koma.id, |cx, term| term.run_command(cx, &command))
+                        .map_err(|err| {
+                            format!("Koma {} created, initial command failed: {err}", koma.id)
+                        })?;
                 }
                 Ok(IpcPayload::KomaId {
                     koma_id: koma.id.into_string(),
@@ -248,13 +264,13 @@ impl App {
         let koma = self
             .state
             .resolve_terminal(args.koma_id.map(KomaId::from).as_ref(), caller)?;
-        self.with_terminal_from_ipc(cx, &koma.id, |cx, term| operation(term, cx, &args.text))?;
+        self.with_terminal(cx, &koma.id, |cx, term| operation(term, cx, &args.text))?;
         Ok(IpcPayload::KomaId {
             koma_id: koma.id.to_string(),
         })
     }
 
-    fn with_terminal_from_ipc(
+    fn with_terminal(
         &self,
         cx: &mut Cx,
         koma_id: &KomaId,

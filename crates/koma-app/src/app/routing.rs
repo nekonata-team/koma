@@ -221,6 +221,7 @@ impl App {
             RouteDecision::CreateTerminal => {
                 let _ = self.create_terminal_koma(cx, None);
             }
+            RouteDecision::InstallKomaSkill => self.install_koma_skill(cx),
             RouteDecision::DuplicateFocusedKoma => self.duplicate_focused_koma(cx),
             RouteDecision::CloseFocusedKoma => self.close_focused_koma(cx, false),
             RouteDecision::CloseFocusedKomaFocusLeft => self.close_focused_koma(cx, true),

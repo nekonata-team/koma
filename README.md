@@ -147,6 +147,16 @@ Private Workspace も個別に表示されます。選んだパスを `koma --so
 スクリプトでは `koma workspace list --json` の `workspaces` 配列から `id`、`is_private`、`socket` を取得できます。
 コマンドの一覧は `koma --help`、個別の使い方は `koma web script --help` のように確認できます。
 
+### エージェントスキルをインストールする
+
+コーディングエージェントから Koma を操作するためのスキルは、Palette の `> Install Koma skill` から導入・更新できます（新しい Terminal Koma が開き、対話形式でインストールを進めます）。
+
+ターミナルから直接実行する場合は以下を実行してください。
+
+```sh
+npx --yes skills@latest add nekonata-team/koma --skill koma --global
+```
+
 ### MCP で接続する
 
 Koma を起動したマシンで `koma mcp --http` を実行し、MCP クライアントに `http://127.0.0.1:55662/mcp` を登録します。

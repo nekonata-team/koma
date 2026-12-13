@@ -52,6 +52,7 @@ const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Show default browser", RouteDecision::ShowDefaultBrowser),
     #[cfg(target_os = "macos")]
     ("Set as default browser", RouteDecision::SetDefaultBrowser),
+    ("Install Koma skill", RouteDecision::InstallKomaSkill),
     ("Open DevTools", RouteDecision::OpenDevTools),
     ("Open notifications", RouteDecision::ToggleNotifications),
     ("Open status", RouteDecision::ToggleStatus),
@@ -356,6 +357,21 @@ komas = [":terminal", ":terminal /tmp"]
         assert_eq!(
             move_sheet[1].action,
             PaletteAction::Run(RouteDecision::MoveCurrentSheet(1))
+        );
+    }
+
+    #[test]
+    fn install_koma_skill_command_is_offered_in_palette() {
+        let items = candidates(
+            "> install koma skill",
+            &WorkspaceState::new(),
+            &Config::default(),
+        );
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].label, "> Install Koma skill");
+        assert_eq!(
+            items[0].action,
+            PaletteAction::Run(RouteDecision::InstallKomaSkill)
         );
     }
 
