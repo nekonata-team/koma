@@ -697,6 +697,7 @@ async fn log_http_error_preserves_oversized_error_body() {
     assert_eq!(body.as_ref(), expected.as_bytes());
 }
 
+#[cfg(unix)]
 fn text_json(response: &Value) -> Value {
     assert!(
         response.get("structuredContent").is_none(),
