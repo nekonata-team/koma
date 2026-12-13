@@ -1,6 +1,7 @@
 //! Pointer drag, pinch zoom, and horizontal scroll routing for `SheetStrip`.
 
 use koma_core::model::{InputMode, KomaId, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH};
+use makepad_widgets::event::{ScrollEvent, ScrollPhase};
 use makepad_widgets::*;
 
 use super::widgets::KomaWidget;
@@ -78,7 +79,57 @@ pub(super) fn is_horizontal_scroll(scroll: Vec2d) -> bool {
     scroll.x != 0.0 && (scroll.y == 0.0 || scroll.x.abs() > scroll.y.abs())
 }
 
+pub(super) fn alt_scroll_delta(scroll: Vec2d) -> f64 {
+    if scroll.x.abs() >= scroll.y.abs() {
+        scroll.x
+    } else {
+        scroll.y
+    }
+}
+
+/// Decides whether `SheetStrip` should claim a scroll event as horizontal strip
+/// scrolling and returns the horizontal delta when claimed.
+pub(super) fn resolve_sheet_scroll(
+    gesture: &mut Option<bool>,
+    event: &ScrollEvent,
+    over_web_content: bool,
+) -> Option<f64> {
+    let should_claim_start =
+        || event.modifiers.alt || (is_horizontal_scroll(event.scroll) && !over_web_content);
+    let claimed = match event.phase {
+        ScrollPhase::Touched => return None,
+        ScrollPhase::Began => {
+            let claim = should_claim_start();
+            *gesture = Some(claim);
+            claim
+        }
+        ScrollPhase::Changed | ScrollPhase::Ended | ScrollPhase::Momentum => {
+            gesture.unwrap_or_else(should_claim_start)
+        }
+        ScrollPhase::MomentumEnded => gesture.take().unwrap_or(false),
+        ScrollPhase::None => {
+            *gesture = None;
+            should_claim_start()
+        }
+    };
+    claimed.then(|| alt_scroll_delta(event.scroll))
+}
+
 impl SheetStrip {
+    pub(super) fn is_over_web_content(&self, abs: Vec2d) -> bool {
+        self.koma_rects
+            .iter()
+            .rev()
+            .find(|(_, rect)| rect.contains(abs))
+            .is_some_and(|(id, rect)| {
+                abs.y > rect.pos.y + HEADER_HEIGHT + 4.0
+                    && self
+                        .koma_widgets
+                        .get(id)
+                        .is_some_and(|widget| !widget.is_terminal())
+            })
+    }
+
     pub fn adjust_content_zoom(&mut self, cx: &mut Cx, koma_id: &KomaId, step: i8) {
         self.end_content_pinch(cx);
         let Some(widget) = self.koma_widgets.get(koma_id) else {
@@ -359,5 +410,83 @@ mod tests {
         assert!(!is_horizontal_scroll(dvec2(3.0, 12.0)));
         assert!(is_horizontal_scroll(dvec2(12.0, 0.0)));
         assert!(is_horizontal_scroll(dvec2(-12.0, 4.0)));
+    }
+
+    fn scroll_event(scroll: Vec2d, alt: bool, phase: ScrollPhase) -> ScrollEvent {
+        ScrollEvent {
+            window_id: WindowId(0, 0),
+            scroll,
+            abs: dvec2(100.0, 100.0),
+            modifiers: KeyModifiers {
+                alt,
+                ..Default::default()
+            },
+            handled_x: std::cell::Cell::new(false),
+            handled_y: std::cell::Cell::new(false),
+            is_mouse: false,
+            time: 0.0,
+            phase,
+        }
+    }
+
+    #[test]
+    fn web_content_keeps_unmodified_horizontal_scroll() {
+        let mut gesture = None;
+        let ev = scroll_event(dvec2(18.0, 0.0), false, ScrollPhase::None);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &ev, true), None);
+    }
+
+    #[test]
+    fn header_margin_and_terminal_claim_unmodified_horizontal_scroll() {
+        let mut gesture = None;
+        let ev = scroll_event(dvec2(18.0, 0.0), false, ScrollPhase::None);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &ev, false), Some(18.0));
+
+        let vert = scroll_event(dvec2(0.0, 18.0), false, ScrollPhase::None);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &vert, false), None);
+    }
+
+    #[test]
+    fn alt_scroll_claims_both_vertical_and_horizontal_deltas_even_over_web() {
+        let mut gesture = None;
+        let vert = scroll_event(dvec2(0.0, 24.0), true, ScrollPhase::None);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &vert, true), Some(24.0));
+
+        let horiz = scroll_event(dvec2(-16.0, 3.0), true, ScrollPhase::None);
+        assert_eq!(
+            resolve_sheet_scroll(&mut gesture, &horiz, true),
+            Some(-16.0)
+        );
+    }
+
+    #[test]
+    fn gesture_continues_momentum_after_alt_is_released() {
+        let mut gesture = None;
+        let began = scroll_event(dvec2(0.0, 10.0), true, ScrollPhase::Began);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &began, true), Some(10.0));
+
+        let momentum = scroll_event(dvec2(0.0, 6.0), false, ScrollPhase::Momentum);
+        assert_eq!(
+            resolve_sheet_scroll(&mut gesture, &momentum, true),
+            Some(6.0)
+        );
+
+        let ended = scroll_event(dvec2(0.0, 0.0), false, ScrollPhase::MomentumEnded);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &ended, true), Some(0.0));
+        assert_eq!(gesture, None);
+    }
+
+    #[test]
+    fn web_gesture_stays_with_web_until_momentum_ends() {
+        let mut gesture = None;
+        let began = scroll_event(dvec2(12.0, 0.0), false, ScrollPhase::Began);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &began, true), None);
+
+        let changed = scroll_event(dvec2(8.0, 0.0), true, ScrollPhase::Changed);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &changed, false), None);
+
+        let ended = scroll_event(dvec2(0.0, 0.0), false, ScrollPhase::MomentumEnded);
+        assert_eq!(resolve_sheet_scroll(&mut gesture, &ended, false), None);
+        assert_eq!(gesture, None);
     }
 }

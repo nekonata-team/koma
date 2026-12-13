@@ -22,7 +22,7 @@ mod widgets;
 use animation::{CloseGap, StripAnimation};
 #[cfg(feature = "bench")]
 use bench::SheetDrawMetrics;
-use input::{is_horizontal_scroll, PinchTarget, ResizeDrag, StripDrag};
+use input::{resolve_sheet_scroll, PinchTarget, ResizeDrag, StripDrag};
 use overview::OverviewState;
 use widgets::KomaWidget;
 
@@ -557,6 +557,8 @@ pub struct SheetStrip {
     #[rust]
     discard_scroll_continuation: bool,
     #[rust]
+    strip_scroll_gesture: Option<bool>,
+    #[rust]
     center_focused: CenterFocused,
     #[rust]
     scale: ScaleConfig,
@@ -742,13 +744,17 @@ impl Widget for SheetStrip {
 
         if let Event::Scroll(scroll) = event {
             match scroll.phase {
-                ScrollPhase::Began => self.discard_scroll_continuation = false,
+                ScrollPhase::Began => {
+                    self.discard_scroll_continuation = false;
+                    self.strip_scroll_gesture = None;
+                }
                 ScrollPhase::Changed
                 | ScrollPhase::Ended
                 | ScrollPhase::Momentum
                 | ScrollPhase::MomentumEnded
                     if self.discard_scroll_continuation =>
                 {
+                    self.strip_scroll_gesture = None;
                     return;
                 }
                 _ => {}
@@ -781,38 +787,55 @@ impl Widget for SheetStrip {
         }
 
         let is_scroll = matches!(event, Event::Scroll(_));
-        let horiz_scroll = matches!(event, Event::Scroll(e) if is_horizontal_scroll(e.scroll));
-        if horiz_scroll {
+        let sheet_scroll_event = if let Event::Scroll(scroll) = event {
+            let over_web_content = self.is_over_web_content(scroll.abs);
+            resolve_sheet_scroll(&mut self.strip_scroll_gesture, scroll, over_web_content).map(
+                |delta_x| {
+                    let mut adjusted = scroll.clone();
+                    adjusted.scroll = dvec2(delta_x, 0.0);
+                    Event::Scroll(adjusted)
+                },
+            )
+        } else {
+            None
+        };
+        let strip_takes_scroll = sheet_scroll_event.is_some();
+        if strip_takes_scroll {
             self.anim.scroll_target_x = None;
         }
-        let axes = self.scroll_bars.scroll_container_axes(cx, event);
-        let strip_claims_x = horiz_scroll && axes[0];
+        let strip_claims_x = sheet_scroll_event
+            .as_ref()
+            .is_some_and(|ev| self.scroll_bars.scroll_container_axes(cx, ev)[0]);
 
         cx.begin_scroll_container([strip_claims_x, false]);
-        if let Some(sheet) = self.sheets.get(self.active_sheet) {
-            for slot in &sheet.komas {
-                if let Some(widget) = self.koma_widgets.get_mut(&slot.koma_id) {
-                    if is_scroll && horiz_scroll && (widget.is_terminal() || strip_claims_x) {
-                        continue;
+        if !strip_takes_scroll {
+            if let Some(sheet) = self.sheets.get(self.active_sheet) {
+                for slot in &sheet.komas {
+                    if let Some(widget) = self.koma_widgets.get_mut(&slot.koma_id) {
+                        widget.as_widget_mut().handle_event(cx, event, scope);
                     }
-                    widget.as_widget_mut().handle_event(cx, event, scope);
                 }
             }
         }
         cx.end_scroll_container([strip_claims_x, false]);
 
-        if !is_scroll || horiz_scroll {
+        if let Some(sheet_ev) = &sheet_scroll_event {
             #[cfg(feature = "bench")]
-            let previous_x = (horiz_scroll && self.draw_metrics.is_some())
+            let previous_x = self
+                .draw_metrics
+                .is_some()
                 .then(|| self.scroll_bars.get_scroll_pos().x);
             self.scroll_bars
-                .handle_scroll_event(cx, event, scope, &mut actions);
+                .handle_scroll_event(cx, sheet_ev, scope, &mut actions);
             #[cfg(feature = "bench")]
             if previous_x.is_some_and(|x| x != self.scroll_bars.get_scroll_pos().x) {
                 if let Some(metrics) = &mut self.draw_metrics {
                     metrics.pending = true;
                 }
             }
+        } else if !is_scroll {
+            self.scroll_bars
+                .handle_scroll_event(cx, event, scope, &mut actions);
         }
         if !actions.is_empty() {
             cx.redraw_area_and_children(self.scroll_bars.area());
