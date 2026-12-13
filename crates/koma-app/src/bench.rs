@@ -10,6 +10,7 @@ use makepad_widgets::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Metric {
     TerminalSignal,
+    TerminalDraw,
     WebPump,
     WebFrame,
     WebResize,
@@ -63,6 +64,7 @@ pub(crate) fn handle(event: &Event) -> bool {
     };
     let metric = match message.as_str() {
         "koma-bench:start:terminal" => Metric::TerminalSignal,
+        "koma-bench:start:terminal-draw" => Metric::TerminalDraw,
         "koma-bench:start:web" => Metric::WebPump,
         "koma-bench:start:web-frame" => Metric::WebFrame,
         "koma-bench:start:web-resize" => Metric::WebResize,

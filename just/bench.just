@@ -19,6 +19,13 @@ terminal-glyphs:
 terminal-output:
     cargo test -p koma-app --test bench_terminal --release --features bench --locked --offline -- --ignored --nocapture
 
+# 可視端末が複数並んだ状態で1端末だけ更新したときの描画回数と時間を release で計測する
+[no-cd]
+[macos]
+[linux]
+terminal-draw:
+    cargo test -p koma-app --test bench_terminal_draw --release --features bench --locked --offline -- --ignored --nocapture
+
 # Web ページの更新・スクロール・Koma リサイズ追従を計測する（要 CEF）
 [no-cd]
 [macos]

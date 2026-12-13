@@ -264,6 +264,63 @@ struct ImagePlacementDraw {
     uv_rect: Vec4f,
 }
 
+struct BgRun {
+    rect: Rect,
+    color: Vec4f,
+}
+
+struct GlyphDraw {
+    col: usize,
+    row: usize,
+    x: f64,
+    y: f64,
+    ch: char,
+    cluster: Option<String>,
+    color: Vec4f,
+    face: u8,
+    columns: u8,
+}
+
+struct DecoDraw {
+    x: f64,
+    y: f64,
+    w: f64,
+    color: Vec4f,
+    kind: f32,
+    strike: bool,
+    overline: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct DrawCacheKey {
+    dpi_bits: u64,
+    has_focus: bool,
+    ligatures: bool,
+}
+
+#[derive(Default)]
+struct DrawScratch {
+    placements: Vec<ImagePlacementDraw>,
+    active_keys: HashSet<(u32, u64)>,
+    bg_runs: Vec<BgRun>,
+    glyphs: Vec<GlyphDraw>,
+    decos: Vec<DecoDraw>,
+    grapheme: String,
+    ligature_run: String,
+}
+
+impl DrawScratch {
+    fn clear(&mut self) {
+        self.placements.clear();
+        self.active_keys.clear();
+        self.bg_runs.clear();
+        self.glyphs.clear();
+        self.decos.clear();
+        self.grapheme.clear();
+        self.ligature_run.clear();
+    }
+}
+
 #[derive(Script, ScriptHook, Widget)]
 pub struct KomaTerm {
     #[uid]
@@ -275,6 +332,8 @@ pub struct KomaTerm {
     #[layout]
     layout: Layout,
     #[redraw]
+    #[live]
+    draw_list: DrawList2d,
     #[live]
     draw_bg: DrawCellBg,
     #[live]
@@ -334,6 +393,12 @@ pub struct KomaTerm {
     selection_anchor: Option<(TrackedGridRef, u32)>,
     #[rust]
     pressed_link: Option<String>,
+    #[rust]
+    last_draw_key: Option<DrawCacheKey>,
+    #[rust]
+    last_ime: Option<Vec2d>,
+    #[rust]
+    draw_scratch: DrawScratch,
 
     #[rust]
     pub cwd: Option<PathBuf>,
@@ -392,7 +457,41 @@ impl KomaTerm {
         });
         self.glyph_cache.clear();
         self.run_cache.clear();
-        self.draw_bg.redraw(cx);
+        self.invalidate_draw_cache();
+        self.redraw_self(cx);
+    }
+
+    fn invalidate_draw_cache(&mut self) {
+        self.last_draw_key = None;
+    }
+
+    fn current_draw_cache_key(&self, cx: &Cx, dpi: f64) -> DrawCacheKey {
+        DrawCacheKey {
+            dpi_bits: dpi.to_bits(),
+            has_focus: cx.has_key_focus(self.area),
+            ligatures: self.ligatures,
+        }
+    }
+
+    fn redraw_self(&self, cx: &mut Cx) {
+        self.draw_list.redraw(cx);
+    }
+
+    fn current_ime_pos(&self) -> Vec2d {
+        if self.cursor_ime_pos.y > 0.0 {
+            self.cursor_ime_pos
+        } else {
+            dvec2(PAD_X, PAD_Y + self.cell_h)
+        }
+    }
+
+    fn show_ime_if_changed(&mut self, cx: &mut Cx) {
+        let ime = self.current_ime_pos();
+        let abs_ime = self.rect.pos + ime;
+        if self.last_ime != Some(abs_ime) {
+            cx.show_text_ime(self.area, ime);
+            self.last_ime = Some(abs_ime);
+        }
     }
 
     pub fn apply_font_overrides(
@@ -418,10 +517,12 @@ impl KomaTerm {
         self.cell_height_adjustment = (height_scale, height_pixels);
         self.glyph_cache.clear();
         self.run_cache.clear();
+        self.invalidate_draw_cache();
     }
 
     pub fn set_color_overrides(&mut self, colors: TerminalColors) {
         self.color_overrides = colors;
+        self.invalidate_draw_cache();
         if let Some(session) = self.session.as_mut() {
             apply_colors_to_terminal(&mut session.terminal, &self.color_overrides);
         }
@@ -435,7 +536,8 @@ impl KomaTerm {
         self.presentation_font_scale = clamped;
         self.glyph_cache.clear();
         self.run_cache.clear();
-        self.draw_bg.redraw(cx);
+        self.invalidate_draw_cache();
+        self.redraw_self(cx);
     }
 
     pub fn cell_size(&self) -> (DVec2, f64) {
@@ -462,7 +564,7 @@ impl KomaTerm {
         ) {
             Ok(session) => {
                 self.session = Some(session);
-                self.draw_bg.redraw(cx);
+                self.redraw_self(cx);
             }
             Err(err) => eprintln!("[koma-terminal] {err}"),
         }
@@ -471,7 +573,7 @@ impl KomaTerm {
     pub fn cancel_gestures(&mut self, cx: &mut Cx) {
         self.pressed_link = None;
         if self.selection_anchor.take().is_some() {
-            self.draw_bg.redraw(cx);
+            self.redraw_self(cx);
         }
     }
 
@@ -480,7 +582,8 @@ impl KomaTerm {
         self.selection_anchor = None;
         self.session = None;
         self.texture_cache.clear();
-        self.draw_bg.redraw(cx);
+        self.invalidate_draw_cache();
+        self.redraw_self(cx);
     }
 
     pub fn focus_area(&self) -> Area {
@@ -537,7 +640,7 @@ impl KomaTerm {
             .ok_or("Terminal session not started")?;
         if session.write(bytes) {
             let _ = session.terminal.scroll_viewport(ScrollViewport::Bottom);
-            self.draw_bg.redraw(cx);
+            self.redraw_self(cx);
             Ok(())
         } else {
             Err("Terminal session ended".into())
@@ -872,7 +975,7 @@ impl KomaTerm {
         let mut out = Vec::new();
         if session.mouse_encoder.encode_to_vec(&ev, &mut out).is_ok() && !out.is_empty() {
             session.write(&out);
-            self.draw_bg.redraw(cx);
+            self.redraw_self(cx);
             return true;
         }
         false
@@ -897,7 +1000,7 @@ impl KomaTerm {
         let mut out = Vec::new();
         if session.key_encoder.encode_to_vec(&event, &mut out).is_ok() && !out.is_empty() {
             session.write(&out);
-            self.draw_bg.redraw(cx);
+            self.redraw_self(cx);
             true
         } else {
             false
@@ -940,7 +1043,7 @@ impl KomaTerm {
                 |_mime, out| out.write_all(text.as_bytes()),
             )
             .unwrap_or(false);
-        self.draw_bg.redraw(cx);
+        self.redraw_self(cx);
         written
     }
 
@@ -1076,6 +1179,8 @@ impl KomaTerm {
         let Some(mut session) = self.session.take() else {
             return;
         };
+        #[cfg(feature = "bench")]
+        crate::bench::record_draw();
 
         let has_focus = cx.has_key_focus(self.area);
         let dpi = self.dpi_factor.max(1.0);
@@ -1085,41 +1190,23 @@ impl KomaTerm {
         let cell_h = self.cell_h;
         let bg_alpha = self.color_overrides.background_opacity.unwrap_or(1.0);
 
-        let mut placements: Vec<ImagePlacementDraw> = Vec::new();
-        let mut active_keys: HashSet<(u32, u64)> = HashSet::new();
+        let mut scratch = std::mem::take(&mut self.draw_scratch);
+        scratch.clear();
+        let DrawScratch {
+            placements,
+            active_keys,
+            bg_runs,
+            glyphs,
+            decos,
+            grapheme: grapheme_buf,
+            ligature_run: run_text,
+        } = &mut scratch;
         let mut cursor_on_wide = false;
-
-        struct BgRun {
-            rect: Rect,
-            color: Vec4f,
-        }
-        struct GlyphDraw {
-            col: usize,
-            row: usize,
-            x: f64,
-            y: f64,
-            ch: char,
-            cluster: Option<String>,
-            color: Vec4f,
-            face: u8,
-            columns: u8,
-        }
-        struct DecoDraw {
-            x: f64,
-            y: f64,
-            w: f64,
-            color: Vec4f,
-            kind: f32,
-            strike: bool,
-            overline: bool,
-        }
-        let mut bg_runs: Vec<BgRun> = Vec::with_capacity(128);
-        let mut glyphs: Vec<GlyphDraw> = Vec::with_capacity(2048);
-        let mut decos: Vec<DecoDraw> = Vec::new();
 
         let (default_bg, default_bg_opaque, cursor_info, preedit_origin) = {
             let Ok(snapshot) = session.render_state.update(&session.terminal) else {
                 self.session = Some(session);
+                self.draw_scratch = scratch;
                 return;
             };
 
@@ -1165,7 +1252,6 @@ impl KomaTerm {
                 .flatten();
 
             if let Ok(mut rows) = session.row_iter.update(&snapshot) {
-                let mut grapheme_buf = String::new();
                 while let Some(row) = rows.next() {
                     let vis_row = row.viewport_y().unwrap_or(0);
                     if vis_row < 0 {
@@ -1250,7 +1336,7 @@ impl KomaTerm {
                             let is_spacer =
                                 matches!(wide, CellWide::SpacerTail | CellWide::SpacerHead);
                             let has_text = !is_spacer
-                                && cell.graphemes_utf8(&mut grapheme_buf).is_ok()
+                                && cell.graphemes_utf8(grapheme_buf).is_ok()
                                 && !grapheme_buf.is_empty()
                                 && !grapheme_buf.starts_with('\u{10EEEE}');
 
@@ -1463,15 +1549,15 @@ impl KomaTerm {
         self.draw_bg.color = default_bg;
         self.draw_bg.draw_abs(cx, self.rect);
 
-        self.draw_image_layer(cx, &placements, ImageLayer::BelowBackground);
+        self.draw_image_layer(cx, placements, ImageLayer::BelowBackground);
 
         self.draw_bg.new_draw_call(cx);
-        for bg in &bg_runs {
+        for bg in bg_runs.iter() {
             self.draw_bg.color = bg.color;
             self.draw_bg.draw_abs(cx, bg.rect);
         }
 
-        self.draw_image_layer(cx, &placements, ImageLayer::BelowText);
+        self.draw_image_layer(cx, placements, ImageLayer::BelowText);
 
         let block_cursor_cell = cursor_info.and_then(|(cursor, _)| {
             if preedit_origin.is_none()
@@ -1578,7 +1664,7 @@ impl KomaTerm {
             }
             if self.ligatures && g.columns == 1 && g.ch.is_ascii_graphic() {
                 let mut end = i + 1;
-                let mut run_text = String::new();
+                run_text.clear();
                 run_text.push(g.ch);
                 while end < glyphs.len() {
                     let prev = &glyphs[end - 1];
@@ -1597,7 +1683,7 @@ impl KomaTerm {
                     end += 1;
                 }
                 if end - i >= 2 {
-                    if let Some(shaped) = self.cached_run(cx, &run_text, g.face, None) {
+                    if let Some(shaped) = self.cached_run(cx, run_text, g.face, None) {
                         for sg in shaped {
                             self.draw_cached_glyph(cx, pos, sg, color);
                         }
@@ -1616,7 +1702,7 @@ impl KomaTerm {
 
         if !decos.is_empty() {
             self.draw_underline.new_draw_call(cx);
-            for d in &decos {
+            for d in decos.iter() {
                 self.draw_underline.color = d.color;
                 self.draw_underline.kind = d.kind;
                 let (y, h) = if d.overline {
@@ -1641,9 +1727,10 @@ impl KomaTerm {
             }
         }
 
-        self.draw_image_layer(cx, &placements, ImageLayer::AboveText);
+        self.draw_image_layer(cx, placements, ImageLayer::AboveText);
 
         self.session = Some(session);
+        self.draw_scratch = scratch;
     }
 
     fn encode_and_send_key(&mut self, cx: &mut Cx, e: &KeyEvent, action: key::Action) -> bool {
@@ -1690,6 +1777,8 @@ impl KomaTerm {
 
         if paint {
             self.draw_terminal(cx);
+        } else {
+            self.invalidate_draw_cache();
         }
         cx.end_turtle_with_area(&mut self.area);
 
@@ -1700,19 +1789,31 @@ impl KomaTerm {
             }
         }
         if self.session.is_some() && cx.has_key_focus(self.area) {
-            let ime = if self.cursor_ime_pos.y > 0.0 {
-                self.cursor_ime_pos
-            } else {
-                dvec2(PAD_X, PAD_Y + self.cell_h)
-            };
-            cx.show_text_ime(self.area, ime);
+            self.show_ime_if_changed(cx);
         }
     }
 }
 
 impl Widget for KomaTerm {
     fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
+        let dpi = cx.current_dpi_factor().max(1.0);
+        let cache_key = self.current_draw_cache_key(cx, dpi);
+        let needs_forced_redraw = self.session.is_none() || self.last_draw_key != Some(cache_key);
+        let will_redraw = cx.will_redraw(&mut self.draw_list, walk) || needs_forced_redraw;
+        if self
+            .draw_list
+            .begin_maybe(cx, will_redraw)
+            .is_not_redrawing()
+        {
+            cx.walk_turtle_with_area(&mut self.area, walk);
+            if self.session.is_some() && cx.has_key_focus(self.area) {
+                self.show_ime_if_changed(cx);
+            }
+            return DrawStep::done();
+        }
         self.draw_content(cx, walk, true);
+        self.draw_list.end(cx);
+        self.last_draw_key = Some(cache_key);
         DrawStep::done()
     }
 
@@ -1765,7 +1866,7 @@ impl Widget for KomaTerm {
         if let Event::Signal = event {
             if let Some(session) = self.session.as_mut() {
                 if session.drain() {
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                 }
             }
             self.emit_pending_actions(cx);
@@ -1782,12 +1883,8 @@ impl Widget for KomaTerm {
             }
             Hit::FingerDown(e) => {
                 cx.set_key_focus(self.area);
-                let ime = if self.cursor_ime_pos.y > 0.0 {
-                    self.cursor_ime_pos
-                } else {
-                    dvec2(PAD_X, PAD_Y + self.cell_h)
-                };
-                cx.show_text_ime(self.area, ime);
+                self.last_ime = None;
+                self.show_ime_if_changed(cx);
                 let btn = match e.mouse_button() {
                     Some(MouseButton::SECONDARY) => mouse::Button::Right,
                     Some(MouseButton::MIDDLE) => mouse::Button::Middle,
@@ -1811,7 +1908,7 @@ impl Widget for KomaTerm {
                 ) && btn == mouse::Button::Left
                     && self.begin_selection(e.abs, e.tap_count).is_some()
                 {
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                 }
             }
             Hit::FingerMove(e) => {
@@ -1827,7 +1924,7 @@ impl Widget for KomaTerm {
                     true,
                 ) && self.extend_selection(e.abs).is_some()
                 {
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                 }
             }
             Hit::FingerUp(e) => {
@@ -1864,17 +1961,16 @@ impl Widget for KomaTerm {
             }
             Hit::KeyFocus(_) => {
                 self.report_focus(true);
-                let ime = if self.cursor_ime_pos.y > 0.0 {
-                    self.cursor_ime_pos
-                } else {
-                    dvec2(PAD_X, PAD_Y + self.cell_h)
-                };
-                cx.show_text_ime(self.area, ime);
+                self.last_ime = None;
+                self.show_ime_if_changed(cx);
+                self.redraw_self(cx);
             }
             Hit::KeyFocusLost(_) => {
                 self.pressed_link = None;
+                self.last_ime = None;
                 cx.hide_text_ime();
                 self.report_focus(false);
+                self.redraw_self(cx);
             }
             Hit::FingerScroll(e) => {
                 if matches!(e.phase, ScrollPhase::Touched)
@@ -1947,7 +2043,7 @@ impl Widget for KomaTerm {
                             .terminal
                             .scroll_viewport(ScrollViewport::Delta(delta));
                         let _ = self.extend_selection(e.abs);
-                        self.draw_bg.redraw(cx);
+                        self.redraw_self(cx);
                     }
                 }
             }
@@ -1967,7 +2063,7 @@ impl Widget for KomaTerm {
                     .filter(|session| session.terminal.selection().ok().flatten().is_some())
                 {
                     let _ = session.terminal.set_selection(None);
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                 }
                 if self.session.is_some()
                     && e.key_code == KeyCode::ReturnKey
@@ -2008,13 +2104,13 @@ impl Widget for KomaTerm {
             Hit::TextInput(e) => {
                 if e.replace_last {
                     self.ime_preedit = e.input.clone();
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                     return;
                 }
                 let committed_ime = !self.ime_preedit.is_empty();
                 if committed_ime {
                     self.ime_preedit.clear();
-                    self.draw_bg.redraw(cx);
+                    self.redraw_self(cx);
                 }
                 if e.was_paste {
                     self.paste_text(cx, &e.input, PasteSource::Clipboard);
@@ -2033,7 +2129,7 @@ impl Widget for KomaTerm {
                     if let Some(session) = self.session.as_mut() {
                         let _ = session.terminal.scroll_viewport(ScrollViewport::Bottom);
                         session.write(filtered.as_bytes());
-                        self.draw_bg.redraw(cx);
+                        self.redraw_self(cx);
                     }
                 }
             }

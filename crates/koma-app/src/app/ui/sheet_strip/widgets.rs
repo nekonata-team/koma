@@ -880,10 +880,17 @@ impl SheetStrip {
             cx.begin_pass(&pass, Some(dpi));
             draw_list.begin_always(cx);
             cx.begin_root_turtle(size, Layout::default());
-            let _ =
-                widget
-                    .as_widget_mut()
-                    .draw_walk(cx, scope, Walk::new(Size::fill(), Size::fill()));
+            if widget.is_terminal() {
+                if let Some(mut term) = widget.terminal_mut() {
+                    term.draw_content(cx, Walk::new(Size::fill(), Size::fill()), true);
+                }
+            } else {
+                let _ = widget.as_widget_mut().draw_walk(
+                    cx,
+                    scope,
+                    Walk::new(Size::fill(), Size::fill()),
+                );
+            }
             cx.end_pass_sized_turtle();
             draw_list.end(cx);
             cx.end_pass(&pass);

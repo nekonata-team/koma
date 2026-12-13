@@ -15,6 +15,10 @@ name = "bench_terminal"
 required-features = ["bench"]
 
 [[test]]
+name = "bench_terminal_draw"
+required-features = ["bench"]
+
+[[test]]
 name = "bench_web"
 required-features = ["bench"]
 

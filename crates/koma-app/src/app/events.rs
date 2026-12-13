@@ -890,8 +890,25 @@ impl AppMain for App {
 
         self.pump_web_runtime(cx, event);
 
+        #[cfg(feature = "bench")]
+        let terminal_draw_bench = matches!(event, Event::Draw(_))
+            .then(|| crate::bench::measure(crate::bench::Metric::TerminalDraw))
+            .flatten();
+        #[cfg(feature = "bench")]
+        if terminal_draw_bench.is_some() {
+            koma_terminal::bench::begin_draw();
+        }
+
         // Let Makepad dispatch widget actions so Window can handle its caption buttons.
         self.ui.handle_event(cx, event, &mut Scope::empty());
+
+        #[cfg(feature = "bench")]
+        if let Some(started) = terminal_draw_bench {
+            let drawn_terminals = koma_terminal::bench::finish_draw();
+            if drawn_terminals > 0 {
+                crate::bench::record(started.elapsed(), drawn_terminals);
+            }
+        }
 
         if matches!(self.overlay, Some(Overlay::SheetMenu { .. })) {
             let menu_area = self.ui.line_menu(cx, ids!(sheet_line_menu)).area();
