@@ -3,12 +3,14 @@
 #![allow(clippy::print_stdout)]
 
 use std::io::IsTerminal;
+use std::num::NonZeroU64;
 use std::process::{Command, ExitCode};
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use koma_ipc::protocol::{
-    DrawerItemContent, IpcCommand, IpcPayload, IpcRequest, IpcResponse, KomaSummary,
-    KomaSummaryContent, WorkspaceCommand,
+    DrawerItemContent, IpcCommand, IpcPayload, IpcRequest, IpcResponse, KomaCommand, KomaSummary,
+    KomaSummaryContent, StatusCommand, StatusListArgs, StatusSummary, WorkspaceCommand,
 };
 use koma_ipc::transport::{resolve_socket_path, send_request};
 
@@ -143,6 +145,29 @@ fn run(args: Args) -> Result<(), String> {
             }
             Ok(())
         }
+        CliAction::StatusWait {
+            env,
+            koma_id,
+            states,
+            timeout,
+        } => {
+            let summary = wait_for_status(
+                &koma_id,
+                &states,
+                timeout,
+                STATUS_WAIT_POLL_INTERVAL,
+                |command| {
+                    send_cli_request(socket_override.as_deref(), env.clone().request(command))?
+                        .into_result()
+                },
+            )?;
+            if json {
+                output::print_json(&output::StatusOutput::from(summary))?;
+            } else {
+                print_status_summary(&summary);
+            }
+            Ok(())
+        }
         CliAction::Ipc(req) => {
             let is_health = matches!(req.command, IpcCommand::Workspace(WorkspaceCommand::Health));
             let payload = send_cli_request(socket_override.as_deref(), req)?.into_result()?;
@@ -247,30 +272,7 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
         }
         IpcPayload::StatusList { statuses } => {
             for s in statuses {
-                let mut tag = s.state;
-                if let Some(kind) = s.kind {
-                    tag.push(':');
-                    tag.push_str(&kind);
-                }
-                if let Some(progress) = s.progress {
-                    tag.push_str(&format!(" {progress}%"));
-                }
-                let note = if !s.message.is_empty() {
-                    s.message.as_str()
-                } else {
-                    s.title.as_str()
-                };
-                if note.is_empty() {
-                    println!(
-                        "[{tag}] {} ({} / {})",
-                        s.koma_id, s.sheet_label, s.koma_label
-                    );
-                } else {
-                    println!(
-                        "[{tag}] {} ({} / {}) — {note}",
-                        s.koma_id, s.sheet_label, s.koma_label
-                    );
-                }
+                print_status_summary(&s);
             }
         }
         IpcPayload::PresetSaved { .. }
@@ -279,6 +281,86 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
         | IpcPayload::BenchSpawnWebs { .. } => println!("ok"),
     }
     Ok(())
+}
+
+const STATUS_WAIT_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+fn wait_for_status(
+    koma_id: &str,
+    states: &[String],
+    timeout: Option<NonZeroU64>,
+    poll_interval: Duration,
+    mut send: impl FnMut(IpcCommand) -> Result<IpcPayload, String>,
+) -> Result<StatusSummary, String> {
+    let deadline = timeout.map(|secs| Instant::now() + Duration::from_secs(secs.get()));
+    loop {
+        let payload = send(IpcCommand::Status(StatusCommand::List(StatusListArgs {
+            state: None,
+            koma_id: Some(koma_id.to_string()),
+            limit: None,
+        })))?;
+        let IpcPayload::StatusList { statuses } = payload else {
+            return Err("Expected status list response from Koma".into());
+        };
+
+        if let Some(summary) = statuses.into_iter().find(|s| s.koma_id == koma_id) {
+            if states.iter().any(|wanted| wanted == &summary.state) {
+                return Ok(summary);
+            }
+        } else {
+            let exists_payload = send(IpcCommand::Koma(KomaCommand::Exists {
+                koma_id: koma_id.to_string(),
+            }))?;
+            let IpcPayload::KomaExists { exists, .. } = exists_payload else {
+                return Err("Expected koma existence response from Koma".into());
+            };
+            if !exists {
+                return Err(format!("Koma {koma_id} does not exist"));
+            }
+        }
+
+        let wait_duration = match deadline {
+            Some(limit) => {
+                let now = Instant::now();
+                if now >= limit {
+                    return Err(format!(
+                        "Timed out waiting for Koma {koma_id} status ({})",
+                        states.join(", ")
+                    ));
+                }
+                poll_interval.min(limit.saturating_duration_since(now))
+            }
+            None => poll_interval,
+        };
+        std::thread::sleep(wait_duration);
+    }
+}
+
+fn print_status_summary(s: &StatusSummary) {
+    let mut tag = s.state.clone();
+    if let Some(kind) = &s.kind {
+        tag.push(':');
+        tag.push_str(kind);
+    }
+    if let Some(progress) = s.progress {
+        tag.push_str(&format!(" {progress}%"));
+    }
+    let note = if !s.message.is_empty() {
+        s.message.as_str()
+    } else {
+        s.title.as_str()
+    };
+    if note.is_empty() {
+        println!(
+            "[{tag}] {} ({} / {})",
+            s.koma_id, s.sheet_label, s.koma_label
+        );
+    } else {
+        println!(
+            "[{tag}] {} ({} / {}) — {note}",
+            s.koma_id, s.sheet_label, s.koma_label
+        );
+    }
 }
 
 fn print_koma(indent: &str, koma: KomaSummary) {
@@ -318,9 +400,100 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
+    fn status_summary(koma_id: &str, state: &str) -> StatusSummary {
+        StatusSummary {
+            koma_id: koma_id.into(),
+            sheet_id: "s1".into(),
+            sheet_label: "Main".into(),
+            koma_label: "Shell".into(),
+            cwd: None,
+            id: "job-1".into(),
+            state: state.into(),
+            kind: None,
+            progress: None,
+            app: "codex".into(),
+            title: "Build".into(),
+            message: String::new(),
+        }
+    }
+
     #[test]
     fn resolves_editor() {
         assert_eq!(resolve_editor(Some("nvim"), Some("vi")), "nvim");
         assert_eq!(resolve_editor(Some("  "), Some("hx")), "hx");
+    }
+
+    #[test]
+    fn wait_for_status_polls_until_matching_state() {
+        let mut step = 0;
+        let states = vec!["done".into(), "blocked".into(), "error".into()];
+        let result = wait_for_status("k1", &states, None, Duration::from_millis(1), |cmd| {
+            step += 1;
+            match (step, cmd) {
+                (1, IpcCommand::Status(StatusCommand::List(_))) => Ok(IpcPayload::StatusList {
+                    statuses: vec![status_summary("k1", "working")],
+                }),
+                (2, IpcCommand::Status(StatusCommand::List(_))) => {
+                    Ok(IpcPayload::StatusList { statuses: vec![] })
+                }
+                (3, IpcCommand::Koma(KomaCommand::Exists { .. })) => Ok(IpcPayload::KomaExists {
+                    koma_id: "k1".into(),
+                    exists: true,
+                }),
+                (4, IpcCommand::Status(StatusCommand::List(_))) => Ok(IpcPayload::StatusList {
+                    statuses: vec![status_summary("k1", "done")],
+                }),
+                other => panic!("unexpected call: {other:?}"),
+            }
+        })
+        .unwrap();
+
+        assert_eq!(result.state, "done");
+        assert_eq!(step, 4);
+    }
+
+    #[test]
+    fn wait_for_status_errors_when_koma_missing() {
+        let states = vec!["done".into()];
+        let err =
+            wait_for_status(
+                "missing",
+                &states,
+                None,
+                Duration::from_millis(1),
+                |cmd| match cmd {
+                    IpcCommand::Status(StatusCommand::List(_)) => {
+                        Ok(IpcPayload::StatusList { statuses: vec![] })
+                    }
+                    IpcCommand::Koma(KomaCommand::Exists { .. }) => Ok(IpcPayload::KomaExists {
+                        koma_id: "missing".into(),
+                        exists: false,
+                    }),
+                    other => panic!("unexpected call: {other:?}"),
+                },
+            )
+            .unwrap_err();
+
+        assert!(err.contains("missing"));
+    }
+
+    #[test]
+    fn wait_for_status_times_out() {
+        let states = vec!["done".into()];
+        let err = wait_for_status(
+            "k1",
+            &states,
+            Some(NonZeroU64::new(1).unwrap()),
+            Duration::from_millis(200),
+            |cmd| match cmd {
+                IpcCommand::Status(StatusCommand::List(_)) => Ok(IpcPayload::StatusList {
+                    statuses: vec![status_summary("k1", "working")],
+                }),
+                other => panic!("unexpected call: {other:?}"),
+            },
+        )
+        .unwrap_err();
+
+        assert!(err.contains("Timed out"));
     }
 }

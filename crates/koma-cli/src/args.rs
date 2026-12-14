@@ -117,6 +117,12 @@ pub(super) enum CliAction {
         request: IpcRequest,
         output: Option<PathBuf>,
     },
+    StatusWait {
+        env: CliEnv,
+        koma_id: String,
+        states: Vec<String>,
+        timeout: Option<NonZeroU64>,
+    },
     Ipc(IpcRequest),
 }
 
@@ -575,6 +581,17 @@ enum Status {
         #[arg(long)]
         limit: Option<NonZeroUsize>,
     },
+    /// Wait until a Koma's status reaches one of the expected states.
+    Wait {
+        #[command(flatten)]
+        target: RequiredKoma,
+        /// States to wait for (comma-separated or repeated; defaults to done,blocked,error).
+        #[arg(long, value_enum, value_delimiter = ',')]
+        state: Vec<StatusStateArg>,
+        /// Maximum seconds to wait before timing out.
+        #[arg(long, value_name = "SECONDS")]
+        timeout: Option<NonZeroU64>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -953,6 +970,23 @@ impl Args {
                 koma_id: target.koma,
                 limit: limit.map(NonZeroUsize::get),
             })),
+            Command::Status(Status::Wait {
+                target,
+                state,
+                timeout,
+            }) => {
+                let states = if state.is_empty() {
+                    vec!["done".into(), "blocked".into(), "error".into()]
+                } else {
+                    state.into_iter().map(|s| s.as_str().to_string()).collect()
+                };
+                return Ok(CliAction::StatusWait {
+                    env,
+                    koma_id: target.koma,
+                    states,
+                    timeout,
+                });
+            }
             Command::Bench(Bench::SpawnWebs { count }) => {
                 IpcCommand::Web(WebCommand::BenchSpawnWebs { count })
             }
@@ -1396,6 +1430,72 @@ mod tests {
         ] {
             let err = parse(argv).unwrap_err();
             assert_eq!(err.kind(), ErrorKind::UnknownArgument, "{argv:?}");
+        }
+    }
+
+    #[test]
+    fn status_wait_parses_and_validates() {
+        let env = CliEnv {
+            caller_koma_id: Some("caller-1".into()),
+            profile_id: Some("work".into()),
+        };
+        assert_eq!(
+            parse(&["status", "wait", "--koma", "k1"])
+                .unwrap()
+                .into_action(env.clone())
+                .unwrap(),
+            CliAction::StatusWait {
+                env: env.clone(),
+                koma_id: "k1".into(),
+                states: vec!["done".into(), "blocked".into(), "error".into()],
+                timeout: None,
+            }
+        );
+        assert_eq!(
+            parse(&[
+                "status",
+                "wait",
+                "--koma",
+                "k1",
+                "--state",
+                "done,error",
+                "--timeout",
+                "30",
+            ])
+            .unwrap()
+            .into_action(env.clone())
+            .unwrap(),
+            CliAction::StatusWait {
+                env: env.clone(),
+                koma_id: "k1".into(),
+                states: vec!["done".into(), "error".into()],
+                timeout: Some(NonZeroU64::new(30).unwrap()),
+            }
+        );
+        assert_eq!(
+            parse(&["status", "wait", "--koma", "k1", "--state", "idle", "--state", "working",])
+                .unwrap()
+                .into_action(env)
+                .unwrap(),
+            CliAction::StatusWait {
+                env: CliEnv {
+                    caller_koma_id: Some("caller-1".into()),
+                    profile_id: Some("work".into()),
+                },
+                koma_id: "k1".into(),
+                states: vec!["idle".into(), "working".into()],
+                timeout: None,
+            }
+        );
+
+        for argv in [
+            &["status", "wait"][..],
+            &["status", "wait", "--koma", "  "],
+            &["status", "wait", "--koma", "k1", "--timeout", "0"],
+            &["status", "wait", "--koma", "k1", "--state", "nope"],
+            &["status", "wait", "--koma", "k1", "--state", ""],
+        ] {
+            assert!(parse(argv).is_err(), "{argv:?}");
         }
     }
 }

@@ -136,7 +136,7 @@ impl From<NotificationSummary> for NotificationOutput {
 }
 
 #[derive(Serialize)]
-struct StatusOutput {
+pub(crate) struct StatusOutput {
     koma_id: String,
     sheet_id: String,
     sheet_label: String,
