@@ -1907,3 +1907,111 @@ for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'contextme
         drop(stop);
     });
 }
+
+#[test]
+fn ime_stays_active_across_focus_changes() {
+    use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseMove, RemoteMouseUp};
+    let app = TestApp::spawn("ime-focus", write_test_ghostty_config);
+
+    // Create two Terminal Komas side by side.
+    app.send_primary_key_with_shift(KeyCode::KeyT, true, 1.0);
+    app.wait_until(
+        Duration::from_secs(5),
+        "first terminal did not appear",
+        || {
+            matches!(
+                app.ipc(IpcCommand::Sheet(SheetCommand::Overview)),
+                Ok(IpcPayload::Overview { sheets }) if sheets[0].komas.len() == 1
+            )
+        },
+    );
+    app.send_primary_key_with_shift(KeyCode::KeyT, true, 1.2);
+    app.wait_until(
+        Duration::from_secs(5),
+        "second terminal did not appear",
+        || {
+            matches!(
+                app.ipc(IpcCommand::Sheet(SheetCommand::Overview)),
+                Ok(IpcPayload::Overview { sheets }) if sheets[0].komas.len() == 2
+            )
+        },
+    );
+
+    let focused_id = || -> String {
+        let IpcPayload::KomaFocused(focused) =
+            app.ipc(IpcCommand::Koma(KomaCommand::Focused)).unwrap()
+        else {
+            panic!("expected focused Koma");
+        };
+        focused.koma.expect("expected focused koma").id
+    };
+    let IpcPayload::Overview { sheets } =
+        app.ipc(IpcCommand::Sheet(SheetCommand::Overview)).unwrap()
+    else {
+        panic!("expected overview");
+    };
+    let first_id = sheets[0].komas[0].id.clone();
+    let second_id = sheets[0].komas[1].id.clone();
+    assert_eq!(focused_id(), second_id);
+
+    app.wait_until(
+        Duration::from_secs(5),
+        "IME did not become visible on focused terminal",
+        || app.ime_visible() == Some(true),
+    );
+
+    // Open Command Palette (TextInput) and close it with Escape to return focus to the terminal.
+    app.send_primary_key(KeyCode::KeyT, 2.0);
+    app.tick();
+    app.tick();
+    let esc = KeyEvent {
+        key_code: KeyCode::Escape,
+        time: 2.2,
+        ..Default::default()
+    };
+    app.send_batch(vec![StudioToApp::KeyDown(esc), StudioToApp::KeyUp(esc)]);
+    app.tick();
+    app.tick();
+    assert_eq!(focused_id(), second_id);
+    assert_eq!(
+        app.ime_visible(),
+        Some(true),
+        "IME should stay active after returning from Command Palette TextInput"
+    );
+
+    // Click the first (left) terminal so focus moves backwards in widget tree order.
+    app.send_batch(vec![
+        StudioToApp::MouseMove(RemoteMouseMove {
+            x: 150.0,
+            y: 300.0,
+            time: 3.0,
+            ..Default::default()
+        }),
+        StudioToApp::MouseDown(RemoteMouseDown {
+            x: 150.0,
+            y: 300.0,
+            time: 3.05,
+            button_raw_bits: 1,
+            ..Default::default()
+        }),
+    ]);
+    app.tick();
+    app.send_batch(vec![StudioToApp::MouseUp(RemoteMouseUp {
+        x: 150.0,
+        y: 300.0,
+        time: 3.1,
+        button_raw_bits: 1,
+        ..Default::default()
+    })]);
+    app.wait_until(
+        Duration::from_secs(5),
+        "click did not move focus to the first terminal",
+        || focused_id() == first_id,
+    );
+    app.tick();
+    assert_eq!(
+        app.ime_visible(),
+        Some(true),
+        "IME should stay active after moving focus to another terminal"
+    );
+}

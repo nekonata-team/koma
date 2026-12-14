@@ -396,8 +396,6 @@ pub struct KomaTerm {
     #[rust]
     last_draw_key: Option<DrawCacheKey>,
     #[rust]
-    last_ime: Option<Vec2d>,
-    #[rust]
     draw_scratch: DrawScratch,
 
     #[rust]
@@ -485,13 +483,8 @@ impl KomaTerm {
         }
     }
 
-    fn show_ime_if_changed(&mut self, cx: &mut Cx) {
-        let ime = self.current_ime_pos();
-        let abs_ime = self.rect.pos + ime;
-        if self.last_ime != Some(abs_ime) {
-            cx.show_text_ime(self.area, ime);
-            self.last_ime = Some(abs_ime);
-        }
+    fn show_ime(&self, cx: &mut Cx) {
+        cx.show_text_ime(self.area, self.current_ime_pos());
     }
 
     pub fn apply_font_overrides(
@@ -1789,7 +1782,7 @@ impl KomaTerm {
             }
         }
         if self.session.is_some() && cx.has_key_focus(self.area) {
-            self.show_ime_if_changed(cx);
+            self.show_ime(cx);
         }
     }
 }
@@ -1806,9 +1799,6 @@ impl Widget for KomaTerm {
             .is_not_redrawing()
         {
             cx.walk_turtle_with_area(&mut self.area, walk);
-            if self.session.is_some() && cx.has_key_focus(self.area) {
-                self.show_ime_if_changed(cx);
-            }
             return DrawStep::done();
         }
         self.draw_content(cx, walk, true);
@@ -1883,8 +1873,7 @@ impl Widget for KomaTerm {
             }
             Hit::FingerDown(e) => {
                 cx.set_key_focus(self.area);
-                self.last_ime = None;
-                self.show_ime_if_changed(cx);
+                self.show_ime(cx);
                 let btn = match e.mouse_button() {
                     Some(MouseButton::SECONDARY) => mouse::Button::Right,
                     Some(MouseButton::MIDDLE) => mouse::Button::Middle,
@@ -1961,14 +1950,13 @@ impl Widget for KomaTerm {
             }
             Hit::KeyFocus(_) => {
                 self.report_focus(true);
-                self.last_ime = None;
-                self.show_ime_if_changed(cx);
                 self.redraw_self(cx);
             }
-            Hit::KeyFocusLost(_) => {
+            Hit::KeyFocusLost(kf) => {
                 self.pressed_link = None;
-                self.last_ime = None;
-                cx.hide_text_ime();
+                if kf.focus == Area::Empty {
+                    cx.hide_text_ime();
+                }
                 self.report_focus(false);
                 self.redraw_self(cx);
             }

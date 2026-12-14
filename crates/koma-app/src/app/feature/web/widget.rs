@@ -99,8 +99,6 @@ pub struct WebKoma {
     page_zoom: f64,
     #[rust]
     context_menu_request_id: Option<u64>,
-    #[rust]
-    last_ime: Option<Vec2d>,
 }
 
 impl WebKoma {
@@ -216,7 +214,6 @@ impl WebKoma {
         let had_focus = cx.has_key_focus(self.area) || had_menu;
         if had_focus {
             cx.set_key_focus(Area::Empty);
-            self.last_ime = None;
             cx.hide_text_ime();
         }
         if let Some(bid) = self.koma_id.as_ref() {
@@ -374,7 +371,6 @@ impl Widget for WebKoma {
                         // cancellation came from focus moving elsewhere or the window deactivating.
                         let lost_focus = match event {
                             Event::KeyFocus(kf) if kf.focus != self.area => {
-                                self.last_ime = None;
                                 if kf.focus == Area::Empty {
                                     cx.hide_text_ime();
                                 }
@@ -417,14 +413,12 @@ impl Widget for WebKoma {
 
         match &hit {
             Hit::KeyFocus(_) => {
-                self.last_ime = None;
                 self.with_runtime(|rt| rt.focus_koma(cx, Some(&bid)));
                 self.redraw(cx);
             }
             Hit::KeyFocusLost(kf)
                 if self.context_menu_request_id.is_none() && !self.radial_menu.is_open() =>
             {
-                self.last_ime = None;
                 if kf.focus == Area::Empty {
                     cx.hide_text_ime();
                 }
@@ -565,11 +559,7 @@ impl WebKoma {
                 raw_pos.x.clamp(0.0, rect.size.x.max(1.0)),
                 raw_pos.y.clamp(0.0, rect.size.y.max(1.0)),
             );
-            let abs_ime = rect.pos + pos;
-            if self.last_ime != Some(abs_ime) {
-                cx.show_text_ime(self.area, pos);
-                self.last_ime = Some(abs_ime);
-            }
+            cx.show_text_ime(self.area, pos);
         }
         cx.add_nav_stop(self.area, NavRole::TextInput, Inset::default());
 

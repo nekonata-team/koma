@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::Sender;
@@ -11,6 +12,7 @@ use koma_ipc::protocol::{
 use koma_ipc::transport::send_request;
 use makepad_app_host::hub::{send_to_app, AppHub, HubEvent};
 use makepad_app_host::launch;
+use makepad_platform::ime::HostedImeState;
 use makepad_platform::Cx;
 use makepad_studio_protocol::{AppToStudio, StudioToApp};
 
@@ -23,6 +25,7 @@ pub(super) struct TestApp {
     child: Child,
     pub(super) tmp: PathBuf,
     sock_str: String,
+    ime_visible: Cell<Option<bool>>,
 }
 
 impl Drop for TestApp {
@@ -88,6 +91,7 @@ impl TestApp {
             child,
             tmp,
             sock_str,
+            ime_visible: Cell::new(None),
         };
 
         app.send_batch(vec![
@@ -125,8 +129,27 @@ impl TestApp {
         send_to_app(&self.sender, msgs);
     }
 
+    fn record_ime_from_msgs(&self, msgs: &[AppToStudio]) {
+        for msg in msgs {
+            if let AppToStudio::Custom(json) = msg {
+                if let Some(state) = HostedImeState::parse(json) {
+                    self.ime_visible.set(Some(state.visible));
+                }
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(super) fn ime_visible(&self) -> Option<bool> {
+        self.ime_visible.get()
+    }
+
     fn drain_hub(&self) {
-        while self.hub.rx.try_recv().is_ok() {}
+        while let Ok(ev) = self.hub.rx.try_recv() {
+            if let HubEvent::FromApp { msgs, .. } = ev {
+                self.record_ime_from_msgs(&msgs);
+            }
+        }
     }
 
     pub(super) fn tick(&self) {
@@ -135,10 +158,11 @@ impl TestApp {
         let deadline = Instant::now() + Duration::from_secs(5);
         while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
             match self.hub.rx.recv_timeout(remaining) {
-                Ok(HubEvent::FromApp { msgs, .. })
-                    if msgs.iter().any(|msg| matches!(msg, AppToStudio::TickDone)) =>
-                {
-                    return;
+                Ok(HubEvent::FromApp { msgs, .. }) => {
+                    self.record_ime_from_msgs(&msgs);
+                    if msgs.iter().any(|msg| matches!(msg, AppToStudio::TickDone)) {
+                        return;
+                    }
                 }
                 Ok(HubEvent::Disconnected { .. }) | Err(_) => return,
                 Ok(_) => {}
