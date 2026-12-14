@@ -94,7 +94,7 @@ enum ScrollAction {
 #[derive(Debug, PartialEq, Eq)]
 enum RevealAction {
     None,
-    RevealKoma(KomaId),
+    RevealKoma { koma_id: KomaId, animate: bool },
     ResetEmpty,
 }
 
@@ -254,7 +254,10 @@ fn plan_sheet_sync(
         match state.sheets().get(new_active) {
             Some(sheet) => {
                 if let Some(focused) = sheet.focused_koma() {
-                    RevealAction::RevealKoma(focused.id.clone())
+                    RevealAction::RevealKoma {
+                        koma_id: focused.id.clone(),
+                        animate: same_sheet.is_some(),
+                    }
                 } else if sheet.komas().is_empty() {
                     RevealAction::ResetEmpty
                 } else {
@@ -420,7 +423,9 @@ impl SheetStrip {
         }
 
         match plan.reveal {
-            RevealAction::RevealKoma(focused_id) => self.ensure_koma_visible(cx, &focused_id),
+            RevealAction::RevealKoma { koma_id, animate } => {
+                self.ensure_koma_visible(cx, &koma_id, animate);
+            }
             RevealAction::ResetEmpty => {
                 self.anim.scroll_target_x = None;
                 let _ = self.scroll_bars.set_scroll_pos_no_clip(cx, dvec2(0.0, 0.0));
@@ -1043,7 +1048,13 @@ mod tests {
         assert!(plan.stop_scroll_motion);
         assert!(plan.clear_strip_drag);
         assert_eq!(plan.scroll, ScrollAction::RestoreSheet(240.0));
-        assert_eq!(plan.reveal, RevealAction::RevealKoma(sheet1_focus));
+        assert_eq!(
+            plan.reveal,
+            RevealAction::RevealKoma {
+                koma_id: sheet1_focus,
+                animate: false,
+            }
+        );
         assert_eq!(
             plan.sheet_slide,
             SheetSlideTransition::Start(SheetSlide {
@@ -1147,7 +1158,13 @@ mod tests {
         assert!(plan.clear_motion_and_pinch);
         assert!(plan.reorder_slide.is_some());
         assert_eq!(plan.sheet_slide, SheetSlideTransition::Keep);
-        assert_eq!(plan.reveal, RevealAction::RevealKoma(second));
+        assert_eq!(
+            plan.reveal,
+            RevealAction::RevealKoma {
+                koma_id: second,
+                animate: true,
+            }
+        );
     }
 
     #[test]

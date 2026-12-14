@@ -694,7 +694,7 @@ impl SheetStrip {
         }
     }
 
-    fn ensure_koma_visible(&mut self, cx: &mut Cx, koma_id: &KomaId) {
+    fn ensure_koma_visible(&mut self, cx: &mut Cx, koma_id: &KomaId, animate: bool) {
         let view_w = self.scroll_bars.get_scroll_view_visible().x;
         if view_w <= 1.0 {
             self.pending_reveal_koma = Some(koma_id.clone());
@@ -702,7 +702,14 @@ impl SheetStrip {
         }
         self.pending_reveal_koma = None;
         if let Some(target_x) = self.target_reveal_scroll_x_for_koma(koma_id, view_w) {
-            self.animate_scroll_to(cx, target_x);
+            if animate {
+                self.animate_scroll_to(cx, target_x);
+            } else {
+                self.anim.scroll_target_x = None;
+                let _ = self
+                    .scroll_bars
+                    .set_scroll_pos_no_clip(cx, dvec2(target_x, 0.0));
+            }
         }
     }
 
