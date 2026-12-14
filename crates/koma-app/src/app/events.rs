@@ -3,12 +3,13 @@
 use std::path::Path;
 
 use koma_app::input::{route_key_with_bindings, KeyStroke, OverlayKind, RouteDecision};
-use koma_core::model::InputMode;
+use koma_core::model::{InputMode, KomaId};
 use koma_terminal::KomaTermAction;
 use makepad_widgets::makepad_platform::file_dialogs::{FileDialog, FileDialogAction};
 use makepad_widgets::*;
 
-use super::feature::web::widget::{self as web_koma, WebKomaAction};
+use super::feature::web::latest_web_url_with;
+use super::feature::web::widget::{self as web_koma, KomaMenuCommand, WebKomaAction};
 use super::ui::overlay_list::{self, OverlayListWidgetRefExt};
 use super::ui::sheet_strip::{self, SheetStripAction};
 use crate::app::feature::web::views::KomaApiEvent;
@@ -654,6 +655,35 @@ impl App {
     }
 }
 
+impl App {
+    fn run_koma_menu_command(&mut self, cx: &mut Cx, koma_id: &KomaId, command: KomaMenuCommand) {
+        match command {
+            KomaMenuCommand::Close => {
+                let _ = self.close_koma_by_id(cx, koma_id, false);
+            }
+            KomaMenuCommand::Duplicate => {
+                if self.state.focus_koma_by_id(koma_id) {
+                    self.sync_strip(cx, false);
+                }
+                self.execute_route(cx, RouteDecision::DuplicateFocusedKoma);
+            }
+            KomaMenuCommand::CopyUrl => {
+                let url = self
+                    .state
+                    .sheets()
+                    .iter()
+                    .flat_map(|s| s.komas())
+                    .find(|k| k.id == *koma_id)
+                    .and_then(|k| latest_web_url_with(&self.web_runtime().borrow(), k));
+                if let Some(url) = url {
+                    cx.copy_to_clipboard(&url);
+                    self.show_toast(cx, "URL copied");
+                }
+            }
+        }
+    }
+}
+
 impl MatchEvent for App {
     fn handle_startup(&mut self, cx: &mut Cx) {
         self.init_runtime(cx);
@@ -780,6 +810,9 @@ impl MatchEvent for App {
                         self.sync_strip(cx, false);
                         self.update_status(cx);
                     }
+                }
+                WebKomaAction::Command(koma_id, command) => {
+                    self.run_koma_menu_command(cx, &koma_id, command);
                 }
                 WebKomaAction::None => {}
             }

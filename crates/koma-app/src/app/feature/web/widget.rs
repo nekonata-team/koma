@@ -42,6 +42,31 @@ pub enum WebKomaAction {
     #[default]
     None,
     Focused(KomaId),
+    Command(KomaId, KomaMenuCommand),
+}
+
+/// Koma-level actions offered by the radial menu's `Koma` group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KomaMenuCommand {
+    Close,
+    Duplicate,
+    CopyUrl,
+}
+
+impl KomaMenuCommand {
+    const ALL: [(Self, &'static str, &'static str); 3] = [
+        (Self::Close, "koma:close", "Close"),
+        (Self::Duplicate, "koma:duplicate", "Duplicate"),
+        (Self::CopyUrl, "koma:copy_url", "Copy URL"),
+    ];
+
+    fn from_key(key: &str) -> Option<Self> {
+        let leaf = key.rsplit('/').next()?;
+        Self::ALL
+            .iter()
+            .find(|(_, k, _)| *k == leaf)
+            .map(|(c, ..)| *c)
+    }
 }
 
 #[derive(Script, ScriptHook, Widget)]
@@ -251,6 +276,14 @@ fn build_radial_menu_items(items: &[ContextMenuItem]) -> Vec<RadialNode> {
     } else if !more_nodes.is_empty() {
         primary.push(RadialNode::new("group:more", "More").children(more_nodes));
     }
+    primary.push(
+        RadialNode::new("group:koma", "Koma").children(
+            KomaMenuCommand::ALL
+                .iter()
+                .map(|(_, key, label)| RadialNode::new(key, label))
+                .collect(),
+        ),
+    );
     primary
 }
 
@@ -305,18 +338,10 @@ impl Widget for WebKoma {
                 self.with_runtime(|rt| rt.resolve_context_menu(cx, view_id, prev_id, None));
             }
             let items = build_radial_menu_items(&new_menu.items);
-            if items.is_empty() {
-                self.context_menu_request_id = None;
-                self.with_runtime(|rt| {
-                    rt.resolve_context_menu(cx, view_id, new_menu.request_id, None);
-                });
-            } else {
-                let at =
-                    self.area.rect(cx).pos + dvec2(f64::from(new_menu.x), f64::from(new_menu.y));
-                self.radial_menu.set_items(cx, items);
-                self.radial_menu.open_at(cx, at);
-                self.redraw(cx);
-            }
+            let at = self.area.rect(cx).pos + dvec2(f64::from(new_menu.x), f64::from(new_menu.y));
+            self.radial_menu.set_items(cx, items);
+            self.radial_menu.open_at(cx, at);
+            self.redraw(cx);
         }
 
         let menu_uid = self.radial_menu.widget_uid();
@@ -331,9 +356,13 @@ impl Widget for WebKoma {
                     RadialAction::Picked(pick) => {
                         self.context_menu_request_id = None;
                         let cmd = parse_radial_command_id(&pick.key);
+                        // Resolve CEF first: a Koma command such as Close destroys this widget.
                         self.with_runtime(|rt| {
                             rt.resolve_context_menu(cx, view_id, request_id, cmd);
                         });
+                        if let Some(command) = KomaMenuCommand::from_key(&pick.key) {
+                            cx.widget_action(self.uid, WebKomaAction::Command(bid, command));
+                        }
                         return;
                     }
                     RadialAction::Cancelled => {
@@ -593,7 +622,12 @@ mod tests {
             item(132, "View Page Source", true),
         ]);
         let keys: Vec<&str> = nodes.iter().map(|n| n.key.as_str()).collect();
-        assert_eq!(keys, vec!["cmd:102", "group:link", "cmd:132"]);
+        assert_eq!(keys, vec!["cmd:102", "group:link", "cmd:132", "group:koma"]);
+        assert_eq!(
+            KomaMenuCommand::from_key("group:koma/koma:close"),
+            Some(KomaMenuCommand::Close)
+        );
+        assert_eq!(KomaMenuCommand::from_key("cmd:102"), None);
         assert_eq!(parse_radial_command_id("group:link/cmd:26500"), Some(26500));
         assert_eq!(parse_radial_command_id("cmd:102"), Some(102));
         assert_eq!(parse_radial_command_id("group:link"), None);
