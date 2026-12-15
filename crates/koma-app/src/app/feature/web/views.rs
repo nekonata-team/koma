@@ -38,6 +38,7 @@ struct KomaViewState {
     adopted_popup: bool,
     load_scripts_epoch: Option<u64>,
     last_observed_url: Option<String>,
+    error_reported: bool,
     #[cfg(feature = "bench")]
     bench_frame: Option<(u64, u64, Instant)>,
     #[cfg(feature = "bench")]
@@ -56,6 +57,7 @@ pub struct PendingWebEvents {
     pub auth_requests: Vec<(ViewId, AuthRequestEvent)>,
     pub permission_requests: Vec<(ViewId, SitePermissionEvent)>,
     pub closed_komas: Vec<KomaId>,
+    pub view_errors: Vec<(KomaId, String)>,
     pub koma_api: Vec<KomaApiEvent>,
     pub web_nav: Vec<WebNavEvent>,
     pub web_notifications: Vec<WebNotification>,
@@ -661,6 +663,14 @@ impl WebViewRuntime {
         for id in ids {
             let koma_id_opt = self.view_to_koma.get(&id).cloned();
             if let Some(koma_id) = &koma_id_opt {
+                if let Some(err) = self.views.state(id).and_then(|s| s.error.clone()) {
+                    let state = self.koma_states.entry(koma_id.clone()).or_default();
+                    if !state.error_reported {
+                        state.error_reported = true;
+                        self.pending.view_errors.push((koma_id.clone(), err));
+                        changed = true;
+                    }
+                }
                 if let Some((loading, url, epoch)) = self
                     .views
                     .state(id)

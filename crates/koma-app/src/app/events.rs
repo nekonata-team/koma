@@ -468,6 +468,10 @@ impl App {
         for koma_id in events.closed_komas {
             let _ = self.close_koma_by_id(cx, &koma_id, false);
         }
+        for (koma_id, err) in events.view_errors {
+            eprintln!("Web Koma {koma_id} error: {err}");
+            self.show_toast(cx, format!("Web Koma error: {err}"));
+        }
         let mut url_state_changed = false;
         for (koma_id, url) in events.url_changes {
             let label = koma_core::input::derive_url_label(&url);
