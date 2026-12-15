@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use koma_core::input::SearchEngine;
-use koma_core::model::{DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
+use koma_core::model::{WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
 
 use crate::input::{parse_action, parse_key_stroke, Keybindings};
 
@@ -131,7 +131,7 @@ pub const DEFAULT_VIMIUM_HINT_CHARACTERS: &str = "sadfjklewcmpgh";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     /// Fractions of the strip's usable width cycled by the width-preset key.
-    pub width_presets: Vec<f64>,
+    pub width_presets: Vec<WidthRatio>,
     /// Pixels added or removed by the narrow/widen keys.
     pub width_step: f64,
     /// Horizontal gap in logical pixels between adjacent komas.
@@ -265,21 +265,18 @@ impl Config {
                                 let list = val
                                     .as_array()
                                     .ok_or("layout.width_presets must be an array")?;
-                                let presets: Vec<f64> = list
-                                    .iter()
-                                    .map(parse_number)
-                                    .collect::<Option<_>>()
-                                    .ok_or("layout.width_presets must contain numbers")?;
-                                if presets.is_empty()
-                                    || presets
-                                        .iter()
-                                        .any(|p| !(p.is_finite() && *p > 0.0 && *p <= 1.0))
-                                {
-                                    return Err(
-                                        "layout.width_presets needs values in (0, 1]".into()
-                                    );
+                                let invalid = "layout.width_presets needs values in (0, 1]";
+                                if list.is_empty() {
+                                    return Err(invalid.into());
                                 }
-                                config.width_presets = presets;
+                                config.width_presets = list
+                                    .iter()
+                                    .map(|item| {
+                                        let value = parse_number(item)
+                                            .ok_or("layout.width_presets must contain numbers")?;
+                                        WidthRatio::new(value).ok_or(invalid)
+                                    })
+                                    .collect::<Result<_, _>>()?;
                             }
                             "width_step" => {
                                 let step = parse_number(val)
@@ -598,7 +595,10 @@ mod tests {
             "[layout]\nwidth_presets = [0.5, 1]\nwidth_step = 40\ngap = 16\nradius = 8\ncenter_focused = \"on-overflow\"",
         )
         .unwrap();
-        assert_eq!(config.width_presets, vec![0.5, 1.0]);
+        assert_eq!(
+            config.width_presets,
+            [WidthRatio::new(0.5).unwrap(), WidthRatio::FULL]
+        );
         assert_eq!(config.width_step, 40.0);
         assert_eq!(config.koma_gap, 16.0);
         assert_eq!(config.koma_radius, 8.0);

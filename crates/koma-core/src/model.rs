@@ -20,7 +20,12 @@ pub const MIN_KOMA_WIDTH: f64 = 320.0;
 pub const MAX_KOMA_WIDTH: f64 = 4096.0;
 pub const KOMA_WIDTH_STEP: f64 = 80.0;
 pub const MIN_PROPORTIONAL_WIDTH: f64 = 200.0;
-pub const DEFAULT_WIDTH_PRESETS: [f64; 4] = [1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0];
+pub const DEFAULT_WIDTH_PRESETS: [WidthRatio; 4] = [
+    WidthRatio(1.0 / 3.0),
+    WidthRatio(0.5),
+    WidthRatio(2.0 / 3.0),
+    WidthRatio::FULL,
+];
 pub const MAX_NOTIFICATIONS: usize = 100;
 pub const MAX_RECENTS: usize = 20;
 
@@ -144,9 +149,24 @@ impl FixedWidth {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WidthRatio(f64);
+
+impl WidthRatio {
+    pub const FULL: Self = Self(1.0);
+
+    pub fn new(value: f64) -> Option<Self> {
+        (value > 0.0 && value <= 1.0).then_some(Self(value))
+    }
+
+    pub fn value(self) -> f64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum KomaWidth {
     Fixed(FixedWidth),
-    Proportional(f64),
+    Proportional(WidthRatio),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,7 +179,7 @@ impl KomaSizing {
     pub fn display_width(self) -> KomaWidth {
         match self {
             Self::Normal(width) => width,
-            Self::Maximized { .. } => KomaWidth::Proportional(1.0),
+            Self::Maximized { .. } => KomaWidth::Proportional(WidthRatio::FULL),
         }
     }
 }
@@ -170,6 +190,7 @@ impl KomaWidth {
         match self {
             Self::Fixed(width) => width.pixels(),
             Self::Proportional(ratio) => {
+                let ratio = ratio.value();
                 (ratio * usable - (1.0 - ratio) * gap).max(MIN_PROPORTIONAL_WIDTH)
             }
         }
@@ -650,7 +671,7 @@ impl WorkspaceState {
     }
 
     /// Cycles the focused Koma through `presets`; an unlisted width starts at the first.
-    pub fn cycle_width_preset(&mut self, presets: &[f64]) -> bool {
+    pub fn cycle_width_preset(&mut self, presets: &[WidthRatio]) -> bool {
         let Some(&first) = presets.first() else {
             return false;
         };
@@ -660,14 +681,16 @@ impl WorkspaceState {
         let koma = &mut self.current_sheet_mut().komas[idx];
         let current = match koma.sizing.display_width() {
             KomaWidth::Fixed(_) => None,
-            KomaWidth::Proportional(ratio) => presets.iter().position(|p| (p - ratio).abs() < 1e-3),
+            KomaWidth::Proportional(ratio) => presets
+                .iter()
+                .position(|p| (p.value() - ratio.value()).abs() < 1e-3),
         };
         let next = current.map_or(first, |i| presets[(i + 1) % presets.len()]);
         koma.sizing = KomaSizing::Normal(KomaWidth::Proportional(next));
         true
     }
 
-    pub fn apply_width_preset(&mut self, presets: &[f64], preset_idx: usize) -> bool {
+    pub fn apply_width_preset(&mut self, presets: &[WidthRatio], preset_idx: usize) -> bool {
         let Some(&ratio) = presets.get(preset_idx) else {
             return false;
         };
@@ -1319,6 +1342,14 @@ mod tests {
     }
 
     #[test]
+    fn width_ratio_accepts_only_positive_fractions_up_to_one() {
+        for invalid in [f64::NEG_INFINITY, -0.5, 0.0, 1.01, f64::INFINITY, f64::NAN] {
+            assert!(WidthRatio::new(invalid).is_none());
+        }
+        assert_eq!(WidthRatio::new(1.0), Some(WidthRatio::FULL));
+    }
+
+    #[test]
     fn width_presets_cycle_and_maximize_restores_previous_sizing() {
         let mut state = WorkspaceState::new();
         let term = state
@@ -1374,13 +1405,13 @@ mod tests {
         assert_eq!(
             state.focused_koma().unwrap().sizing,
             KomaSizing::Maximized {
-                previous: KomaWidth::Proportional(1.0)
+                previous: KomaWidth::Proportional(WidthRatio::FULL)
             }
         );
         assert!(state.toggle_maximize_focused_koma());
         assert_eq!(
             state.focused_koma().unwrap().sizing,
-            KomaSizing::Normal(KomaWidth::Proportional(1.0))
+            KomaSizing::Normal(KomaWidth::Proportional(WidthRatio::FULL))
         );
         assert!(state.toggle_maximize_focused_koma());
         state.set_koma_width(&term, 800.0).unwrap();

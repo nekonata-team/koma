@@ -7,7 +7,7 @@ use makepad_micro_serde::*;
 
 use koma_core::model::{
     FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, RecentEntry,
-    SheetId, SheetState, WorkspaceState, DEFAULT_KOMA_WIDTH,
+    SheetId, SheetState, WidthRatio, WorkspaceState, DEFAULT_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
 
@@ -54,7 +54,7 @@ impl SavedKoma {
         // Reopening a workspace keeps the displayed width. The maximize toggle is transient.
         let (width, ratio) = match b.sizing.display_width() {
             KomaWidth::Fixed(width) => (width.pixels(), None),
-            KomaWidth::Proportional(ratio) => (DEFAULT_KOMA_WIDTH, Some(ratio)),
+            KomaWidth::Proportional(ratio) => (DEFAULT_KOMA_WIDTH, Some(ratio.value())),
         };
         Self {
             id: b.id.to_string(),
@@ -68,11 +68,12 @@ impl SavedKoma {
     fn into_koma(self, profile_id: String) -> Result<Koma, String> {
         let width = FixedWidth::new(self.width)
             .map_err(|_| format!("Invalid Koma width: {}", self.width))?;
-        if let Some(r) = self.ratio {
-            if !(r > 0.0 && r <= 1.0) {
-                return Err(format!("Invalid Koma ratio: {r}"));
-            }
-        }
+        let width = match self.ratio {
+            Some(r) => KomaWidth::Proportional(
+                WidthRatio::new(r).ok_or_else(|| format!("Invalid Koma ratio: {r}"))?,
+            ),
+            None => KomaWidth::Fixed(width),
+        };
         let content = match self.content {
             SavedKomaContent::Terminal { cwd, command } => KomaContent::Terminal { cwd, command },
             SavedKomaContent::Web {
@@ -86,10 +87,7 @@ impl SavedKoma {
             },
         };
         let mut koma = Koma::new(self.id.into(), profile_id, self.label, content);
-        koma.sizing = KomaSizing::Normal(match self.ratio {
-            Some(ratio) => KomaWidth::Proportional(ratio),
-            None => KomaWidth::Fixed(width),
-        });
+        koma.sizing = KomaSizing::Normal(width);
         Ok(koma)
     }
 }
@@ -341,7 +339,7 @@ mod tests {
             .insert_koma_after_focused("Local".into(), KomaContent::web("file:///tmp/index.html"));
         state.set_koma_api_enabled(&web.id, true);
         assert!(state.koma_by_id(&web.id).unwrap().koma_api_enabled());
-        state.cycle_width_preset(&[0.5]);
+        state.cycle_width_preset(&[WidthRatio::new(0.5).unwrap()]);
         state.add_sheet(true);
         state.keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
         state.record_recent("https://docs.rs", "Docs");
@@ -356,7 +354,7 @@ mod tests {
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(
             loaded.koma_by_id(&web.id).unwrap().sizing,
-            KomaSizing::Normal(KomaWidth::Proportional(1.0))
+            KomaSizing::Normal(KomaWidth::Proportional(WidthRatio::FULL))
         );
 
         // Unique IDs that do not follow the current allocation format are still valid.

@@ -149,8 +149,9 @@ fn assert_width_valid(width: KomaWidth) {
                 "invalid fixed width: {w}"
             );
         }
-        KomaWidth::Proportional(r) => {
-            assert!(r.is_finite() && r > 0.0, "invalid proportional width: {r}");
+        KomaWidth::Proportional(ratio) => {
+            let r = ratio.value();
+            assert!(r > 0.0 && r <= 1.0, "invalid proportional width: {r}");
         }
     }
 }
