@@ -50,7 +50,7 @@ impl App {
             .state
             .notifications
             .iter()
-            .find(|n| LiveId::from_str(&n.id) == id)
+            .find(|n| LiveId::from_str(n.id.as_str()) == id)
             .map(|n| n.id.clone())
         {
             self.ui.toaster(cx, ids!(toaster)).dismiss(cx, id);

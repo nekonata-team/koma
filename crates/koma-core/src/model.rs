@@ -10,7 +10,7 @@ mod notifications;
 mod program_status;
 mod sheet_presets;
 
-pub use ids::{KomaId, ProfileId, SheetId};
+pub use ids::{KomaId, NotificationId, ProfileId, SheetId};
 pub use program_status::{
     ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
 };
@@ -198,7 +198,7 @@ impl KomaWidth {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotificationEntry {
-    pub id: String,
+    pub id: NotificationId,
     pub koma_id: KomaId,
     pub title: String,
     pub body: String,

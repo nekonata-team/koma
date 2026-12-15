@@ -1,4 +1,4 @@
-use koma_core::model::{InputMode, KomaId, NotificationEntry};
+use koma_core::model::{InputMode, KomaId, NotificationEntry, NotificationId};
 use koma_ipc::protocol::{
     IpcPayload, NotificationCommand, NotificationListArgs, NotificationSendArgs,
     NotificationSummary,
@@ -57,7 +57,7 @@ impl App {
             Some(ctx) => ctx,
             None => raw_title.to_string(),
         };
-        let toast = Toast::new(LiveId::from_str(&entry.id), &title)
+        let toast = Toast::new(LiveId::from_str(entry.id.as_str()), &title)
             .body(body)
             .action("Open")
             .life(ToastLife::Long);
@@ -96,7 +96,11 @@ impl App {
             .set_items(cx, items, self.state.notification_selected);
     }
 
-    pub(in crate::app) fn focus_notification_source(&mut self, cx: &mut Cx, id: Option<&str>) {
+    pub(in crate::app) fn focus_notification_source(
+        &mut self,
+        cx: &mut Cx,
+        id: Option<&NotificationId>,
+    ) {
         match self.state.focus_notification_source(id) {
             Ok(_) => {
                 self.clear_overlay_if(&Overlay::Notifications);
@@ -131,7 +135,7 @@ impl App {
                 self.show_notification_toast(cx, &entry);
                 Ok(IpcPayload::NotificationSent {
                     koma_id: entry.koma_id.into_string(),
-                    notification_id: entry.id,
+                    notification_id: entry.id.into_string(),
                 })
             }
             NotificationCommand::List(NotificationListArgs {
@@ -146,7 +150,7 @@ impl App {
                     .filter(|n| !unread_only || n.unread)
                     .filter(|n| koma_id.as_deref().is_none_or(|id| n.koma_id.as_str() == id))
                     .map(|n| NotificationSummary {
-                        id: n.id.clone(),
+                        id: n.id.to_string(),
                         koma_id: n.koma_id.to_string(),
                         title: n.title.clone(),
                         body: n.body.clone(),
@@ -158,15 +162,19 @@ impl App {
                 };
                 Ok(IpcPayload::NotificationList { notifications })
             }
-            NotificationCommand::Read { id } => self.mark_notification_from_ipc(cx, &id, false),
-            NotificationCommand::Unread { id } => self.mark_notification_from_ipc(cx, &id, true),
+            NotificationCommand::Read { id } => {
+                self.mark_notification_from_ipc(cx, &id.into(), false)
+            }
+            NotificationCommand::Unread { id } => {
+                self.mark_notification_from_ipc(cx, &id.into(), true)
+            }
         }
     }
 
     fn mark_notification_from_ipc(
         &mut self,
         cx: &mut Cx,
-        id: &str,
+        id: &NotificationId,
         unread: bool,
     ) -> Result<IpcPayload, String> {
         self.state.mark_notification_read(id, unread)?;

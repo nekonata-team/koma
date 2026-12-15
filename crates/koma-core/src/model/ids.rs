@@ -34,6 +34,7 @@ macro_rules! id_type {
 }
 
 id_type!(KomaId);
+id_type!(NotificationId);
 id_type!(SheetId);
 
 const DEFAULT_PROFILE: &str = "default";

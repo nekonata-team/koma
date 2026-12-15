@@ -1,4 +1,6 @@
-use super::{step_index, KomaId, NotificationEntry, WorkspaceState, MAX_NOTIFICATIONS};
+use super::{
+    step_index, KomaId, NotificationEntry, NotificationId, WorkspaceState, MAX_NOTIFICATIONS,
+};
 
 impl WorkspaceState {
     pub fn push_notification(
@@ -7,7 +9,7 @@ impl WorkspaceState {
         title: impl Into<String>,
         body: impl Into<String>,
     ) -> NotificationEntry {
-        let id = format!("notif-{}", self.next_notification_seq);
+        let id = NotificationId::from(format!("notif-{}", self.next_notification_seq));
         self.next_notification_seq += 1;
         let entry = NotificationEntry {
             id,
@@ -25,17 +27,24 @@ impl WorkspaceState {
         entry
     }
 
-    pub fn mark_notification_read(&mut self, id: &str, unread: bool) -> Result<(), String> {
+    pub fn mark_notification_read(
+        &mut self,
+        id: &NotificationId,
+        unread: bool,
+    ) -> Result<(), String> {
         let entry = self
             .notifications
             .iter_mut()
-            .find(|n| n.id == id)
+            .find(|n| &n.id == id)
             .ok_or_else(|| format!("Notification not found: {id}"))?;
         entry.unread = unread;
         Ok(())
     }
 
-    pub fn focus_notification_source(&mut self, id: Option<&str>) -> Result<KomaId, String> {
+    pub fn focus_notification_source(
+        &mut self,
+        id: Option<&NotificationId>,
+    ) -> Result<KomaId, String> {
         if self.notifications.is_empty() {
             return Err("No notifications".into());
         }
@@ -43,7 +52,7 @@ impl WorkspaceState {
             Some(target) => self
                 .notifications
                 .iter()
-                .position(|n| n.id == target)
+                .position(|n| &n.id == target)
                 .ok_or_else(|| format!("Notification not found: {target}"))?,
             None => self.notification_selected.min(self.notifications.len() - 1),
         };
