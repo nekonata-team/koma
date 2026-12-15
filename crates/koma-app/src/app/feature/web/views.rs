@@ -477,6 +477,14 @@ impl WebViewRuntime {
         Some((state.url.clone(), state.title.clone()))
     }
 
+    pub fn koma_loading_progress(&self, koma_id: &KomaId) -> Option<f64> {
+        let id = self.koma_to_view.get(koma_id).copied()?;
+        let state = self.views.state(id)?;
+        state
+            .loading
+            .then_some(state.loading_progress.clamp(0.0, 1.0))
+    }
+
     pub fn drain_events(&mut self) -> PendingWebEvents {
         std::mem::take(&mut self.pending)
     }

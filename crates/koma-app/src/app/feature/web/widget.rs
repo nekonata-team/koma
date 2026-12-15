@@ -28,6 +28,9 @@ script_mod! {
         draw_empty +: {
             color: #x101521
         }
+        draw_loading_bar +: {
+            color: theme.color_primary
+        }
         // CEF frame rings already contain premultiplied pixels.
         draw_bg +: {
             pixel: fn() {
@@ -81,6 +84,8 @@ pub struct WebKoma {
     draw_bg: DrawImage,
     #[live]
     draw_empty: DrawColor,
+    #[live]
+    draw_loading_bar: DrawColor,
     #[live]
     radial_menu: RadialMenu,
     #[redraw]
@@ -286,6 +291,24 @@ fn build_radial_menu_items(items: &[ContextMenuItem]) -> Vec<RadialNode> {
 
 fn parse_radial_command_id(key: &str) -> Option<i32> {
     key.rsplit('/').next()?.strip_prefix("cmd:")?.parse().ok()
+}
+
+const LOADING_BAR_HEIGHT: f64 = 3.0;
+const LOADING_BAR_MIN_PROGRESS: f64 = 0.08;
+
+fn loading_bar_rect(rect: Rect, progress: f64) -> Option<Rect> {
+    if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
+        return None;
+    }
+    let ratio = if progress.is_finite() {
+        progress.clamp(LOADING_BAR_MIN_PROGRESS, 1.0)
+    } else {
+        LOADING_BAR_MIN_PROGRESS
+    };
+    Some(Rect {
+        pos: rect.pos,
+        size: dvec2(rect.size.x * ratio, LOADING_BAR_HEIGHT.min(rect.size.y)),
+    })
 }
 
 /// Computes pixel-1:1 draw size and UV scale so a stale frame during resize is clipped
@@ -499,23 +522,24 @@ impl WebKoma {
         let dpi = cx.current_dpi_factor();
         let bid = self.koma_id.as_ref();
 
-        let shown = bid.and_then(|bid| {
-            self.with_runtime(|rt| {
-                if rect.size.x > 0.0 && rect.size.y > 0.0 {
-                    rt.ensure_koma(cx, bid, &self.url, visible.unwrap_or(true), rect.size, dpi);
-                    rt.set_koma_size(cx, bid, rect.size, dpi);
-                    if let Some(visible) = visible {
-                        rt.set_koma_hidden(cx, bid, !visible);
+        let (shown, loading_progress) = bid
+            .and_then(|bid| {
+                self.with_runtime(|rt| {
+                    if rect.size.x > 0.0 && rect.size.y > 0.0 {
+                        rt.ensure_koma(cx, bid, &self.url, visible.unwrap_or(true), rect.size, dpi);
+                        rt.set_koma_size(cx, bid, rect.size, dpi);
+                        if let Some(visible) = visible {
+                            rt.set_koma_hidden(cx, bid, !visible);
+                        }
                     }
-                }
-                if paint {
-                    rt.koma_frame(bid)
-                } else {
-                    None
-                }
+                    if paint {
+                        (rt.koma_frame(bid), rt.koma_loading_progress(bid))
+                    } else {
+                        (None, None)
+                    }
+                })
             })
-            .flatten()
-        });
+            .unwrap_or((None, None));
 
         if paint {
             self.draw_empty.draw_abs(cx, rect);
@@ -564,6 +588,9 @@ impl WebKoma {
         cx.add_nav_stop(self.area, NavRole::TextInput, Inset::default());
 
         if paint {
+            if let Some(bar_rect) = loading_progress.and_then(|p| loading_bar_rect(rect, p)) {
+                self.draw_loading_bar.draw_abs(cx, bar_rect);
+            }
             let _ = self
                 .radial_menu
                 .draw_walk(cx, &mut Scope::empty(), Walk::fit());
@@ -621,5 +648,58 @@ mod tests {
         assert_eq!(parse_radial_command_id("group:link/cmd:26500"), Some(26500));
         assert_eq!(parse_radial_command_id("cmd:102"), Some(102));
         assert_eq!(parse_radial_command_id("group:link"), None);
+    }
+
+    #[test]
+    fn loading_bar_rect_clamps_progress_and_skips_empty_bounds() {
+        assert_eq!(
+            loading_bar_rect(
+                Rect {
+                    pos: dvec2(10.0, 20.0),
+                    size: dvec2(0.0, 100.0)
+                },
+                0.5
+            ),
+            None
+        );
+        assert_eq!(
+            loading_bar_rect(
+                Rect {
+                    pos: dvec2(10.0, 20.0),
+                    size: dvec2(200.0, 100.0)
+                },
+                0.0
+            ),
+            Some(Rect {
+                pos: dvec2(10.0, 20.0),
+                size: dvec2(16.0, 3.0)
+            })
+        );
+        assert_eq!(
+            loading_bar_rect(
+                Rect {
+                    pos: dvec2(10.0, 20.0),
+                    size: dvec2(200.0, 100.0)
+                },
+                0.5
+            ),
+            Some(Rect {
+                pos: dvec2(10.0, 20.0),
+                size: dvec2(100.0, 3.0)
+            })
+        );
+        assert_eq!(
+            loading_bar_rect(
+                Rect {
+                    pos: dvec2(10.0, 20.0),
+                    size: dvec2(200.0, 2.0)
+                },
+                1.5
+            ),
+            Some(Rect {
+                pos: dvec2(10.0, 20.0),
+                size: dvec2(200.0, 2.0)
+            })
+        );
     }
 }
