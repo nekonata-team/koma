@@ -7,13 +7,13 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use koma_core::model::{ProfileId, WorkspaceState};
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
 use koma_ipc::transport::{resolve_socket_path, send_request, send_request_with_timeout};
 use koma_ipc::workspaces;
 
 use crate::runtime::file_lock;
 
-const DEFAULT_PROFILE: &str = "default";
 const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
 const ACTIVATE_RETRY_DELAY: Duration = Duration::from_millis(50);
 const LAUNCH_READY_TIMEOUT: Duration = Duration::from_secs(8);
@@ -28,49 +28,15 @@ pub(in crate::app) fn list() -> Result<Vec<ProfileId>, String> {
     Profile::list(&root()?)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate::app) struct ProfileId(String);
-
-impl ProfileId {
-    pub(in crate::app) fn parse(raw: &str) -> Result<Self, String> {
-        let id = raw.trim().to_ascii_lowercase();
-        let reserved = matches!(id.as_str(), "private" | "con" | "prn" | "aux" | "nul")
-            || matches!(
-                id.as_bytes(),
-                [b'c', b'o', b'm', b'0'..=b'9'] | [b'l', b'p', b't', b'0'..=b'9']
-            );
-        if (1..=32).contains(&id.len())
-            && id.as_bytes()[0].is_ascii_alphanumeric()
-            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            && !reserved
-        {
-            Ok(Self(id))
-        } else {
-            Err("Use a Profile name of 1–32 letters, digits, or hyphens, starting with a letter or digit, and avoid reserved names".into())
-        }
-    }
-
-    pub(in crate::app) fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    fn is_default(&self) -> bool {
-        self.0 == DEFAULT_PROFILE
-    }
-
-    pub(in crate::app) fn label(&self) -> &str {
-        if self.is_default() {
-            "Default"
-        } else {
-            self.as_str()
-        }
+pub(in crate::app) fn workspace_id(state: &WorkspaceState) -> String {
+    match state.profile_id() {
+        Some(id) => id.to_string(),
+        None => private_id(std::process::id()),
     }
 }
 
-impl std::fmt::Display for ProfileId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
+fn private_id(pid: u32) -> String {
+    format!("private-{pid}")
 }
 
 pub(in crate::app) struct Profile {
@@ -109,7 +75,7 @@ impl Profile {
     }
 
     fn list(root: &Path) -> Result<Vec<ProfileId>, String> {
-        let mut ids = vec![ProfileId(DEFAULT_PROFILE.into())];
+        let mut ids = vec![ProfileId::default()];
         match fs::read_dir(workspaces::profiles_dir(root)) {
             Ok(entries) => {
                 for entry in entries {
@@ -192,7 +158,11 @@ pub(in crate::app) fn startup_profile() -> Result<Option<Profile>, String> {
         }
         return Ok(None);
     }
-    let id = ProfileId::parse(id.as_deref().unwrap_or(DEFAULT_PROFILE))?;
+    let id = id
+        .as_deref()
+        .map(ProfileId::parse)
+        .transpose()?
+        .unwrap_or_default();
     Ok(Some(Profile::find(&root()?, id)?))
 }
 
@@ -308,7 +278,7 @@ fn launch_private_workspace(complete: impl FnOnce(Result<WorkspaceEndpoint, Stri
         Ok(child) => child,
         Err(err) => return complete(Err(format!("Failed to launch Private Workspace: {err}"))),
     };
-    let id = format!("private-{}", child.id());
+    let id = private_id(child.id());
     let marker = workspaces::private_endpoint_path(&root, &id);
     let result = wait_for_workspace_endpoint(&marker, &id, true, &mut child);
     complete(result);

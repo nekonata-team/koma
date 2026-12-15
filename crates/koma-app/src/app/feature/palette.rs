@@ -4,14 +4,12 @@ use koma_app::data::config::Config;
 use koma_app::data::sheet_presets::available_sheet_presets;
 use koma_app::input::RouteDecision;
 use koma_core::input::parse_run_command;
-use koma_core::model::{KomaId, WorkspaceState};
+use koma_core::model::{KomaId, ProfileId, WorkspaceState};
 
 use makepad_widgets::*;
 
 use crate::app::ui::overlay_list::{OverlayListItem, OverlayListWidgetRefExt};
 use crate::app::{App, Overlay};
-
-use super::profile::ProfileId;
 
 pub const MAX_CANDIDATES: usize = 10;
 

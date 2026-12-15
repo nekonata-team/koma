@@ -6,7 +6,7 @@ use koma_app::input::shortcut_help_entries;
 use koma_core::input::{
     parse_open_koma_input_with_engine, parse_run_command, resolve_web_url_with_engine,
 };
-use koma_core::model::{InputMode, Koma};
+use koma_core::model::{InputMode, Koma, ProfileId};
 use makepad_widgets::*;
 
 use super::feature::profile;
@@ -398,7 +398,7 @@ impl App {
             mode @ (PromptMode::NewProfile | PromptMode::SwitchProfile) => {
                 let id = match selected {
                     Some(PaletteAction::SwitchProfile(id)) => Ok(id),
-                    _ => profile::ProfileId::parse(raw),
+                    _ => ProfileId::parse(raw),
                 };
                 self.open_profile(cx, id, matches!(mode, PromptMode::NewProfile), |result| {
                     if let Err(err) = result {
@@ -476,7 +476,7 @@ impl App {
             ),
             ("PATH".into(), self.path_env.clone()),
         ];
-        if let Some(profile_id) = self.current_profile_id() {
+        if let Some(profile_id) = self.state.profile_id() {
             envs.push(("KOMA_PROFILE".into(), profile_id.as_str().to_string()));
         }
         if let Some(koma) = self.state.focused_koma() {

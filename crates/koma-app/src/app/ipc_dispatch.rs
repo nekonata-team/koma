@@ -3,7 +3,8 @@
 use std::sync::mpsc::SyncSender;
 
 use koma_core::model::{
-    InsertKomaOptions, Koma, KomaContent, KomaId, KomaInsertFocus, KomaPlacement, SheetState,
+    InsertKomaOptions, Koma, KomaContent, KomaId, KomaInsertFocus, KomaPlacement, ProfileId,
+    SheetState,
 };
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, IpcResponse, KomaPlacement as IpcPlacement, KomaSummary,
@@ -134,18 +135,19 @@ impl App {
                 );
             }
             WorkspaceCommand::ProfileOpen { id } => {
-                self.open_profile(cx, profile::ProfileId::parse(&id), false, move |result| {
+                self.open_profile(cx, ProfileId::parse(&id), false, move |result| {
                     send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileNew { id } => {
-                self.open_profile(cx, profile::ProfileId::parse(&id), true, move |result| {
+                self.open_profile(cx, ProfileId::parse(&id), true, move |result| {
                     send_result(reply, result.map(IpcPayload::WorkspaceEndpoint));
                 });
             }
             WorkspaceCommand::ProfileActivate { id } => {
                 let result = if self
-                    .current_profile_id()
+                    .state
+                    .profile_id()
                     .is_some_and(|current| current.as_str() == id)
                 {
                     self.ui.window(cx, ids!(main_window)).show(cx);

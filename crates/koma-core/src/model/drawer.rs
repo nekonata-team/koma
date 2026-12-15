@@ -12,7 +12,7 @@ impl WorkspaceState {
 
     pub fn keep_koma_in_drawer(&mut self, label: String, spec: KomaContent) -> Koma {
         let id = self.allocate_koma_id();
-        let item = Koma::new(id, self.profile_id.clone(), label, spec);
+        let item = Koma::new(id, label, spec);
         self.drawer.push(item.clone());
         self.drawer_selected = self.drawer.len() - 1;
         item

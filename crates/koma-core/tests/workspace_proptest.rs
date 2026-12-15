@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use koma_core::model::{
     InsertKomaOptions, KomaContent, KomaInsertFocus, KomaPlacement, KomaSizing, KomaWidth,
-    WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
+    WorkspaceKind, WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
 };
 use proptest::prelude::*;
 
@@ -250,12 +250,18 @@ proptest! {
 
     #[test]
     fn workspace_state_invariants_hold_under_arbitrary_ops(
+        private in any::<bool>(),
         ops in prop::collection::vec(op_strategy(), 1..=60),
     ) {
         let mut state = WorkspaceState::new();
+        if private {
+            state.kind = WorkspaceKind::Private;
+        }
+        let kind = state.kind.clone();
         assert_invariants(&state);
         for op in &ops {
             apply_op(&mut state, op);
+            prop_assert_eq!(&state.kind, &kind);
             assert_invariants(&state);
         }
     }

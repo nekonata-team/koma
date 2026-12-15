@@ -12,6 +12,7 @@ use koma_terminal::{KomaTerm, Rgb, TerminalColors};
 use makepad_widgets::makepad_platform::os::{ReadbackRequest, ReadbackTicket};
 use makepad_widgets::*;
 
+use crate::app::feature::profile;
 use crate::app::feature::web::widget::WebKoma;
 
 use super::animation::{koma_start_x, CloseGap, ReorderSlide, SheetSlide};
@@ -456,6 +457,7 @@ impl SheetStrip {
                 self.ensure_koma_widget(
                     cx,
                     koma,
+                    state,
                     sock_path,
                     path_env,
                     is_active || in_overview || is_sliding_prev,
@@ -556,6 +558,7 @@ impl SheetStrip {
         &mut self,
         cx: &mut Cx,
         koma: &Koma,
+        state: &WorkspaceState,
         sock_path: &str,
         path_env: &str,
         should_paint_now: bool,
@@ -610,7 +613,7 @@ impl SheetStrip {
                     term.ligatures = settings.ligatures;
                     term.env = vec![
                         ("KOMA_KOMA_ID".into(), koma.id.to_string()),
-                        ("KOMA_PROFILE".into(), koma.profile_id.clone()),
+                        ("KOMA_PROFILE".into(), profile::workspace_id(state)),
                         ("KOMA_SOCKET".into(), sock_path.to_string()),
                         ("PATH".into(), path_env.to_string()),
                     ];

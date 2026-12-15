@@ -94,7 +94,7 @@ fn startup_profile_isolation_and_keyboard_flows() {
     let saved = koma_app::data::persistence::load(&app.profile_dir())
         .unwrap()
         .unwrap();
-    assert_eq!(saved.profile_id, "default");
+    assert_eq!(saved.profile_id().unwrap().as_str(), "default");
     assert_eq!(saved.sheets().len(), 1);
     assert_eq!(
         koma_app::data::persistence::load(&app.tmp)

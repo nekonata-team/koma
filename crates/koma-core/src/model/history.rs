@@ -51,7 +51,7 @@ impl WorkspaceState {
     }
 
     pub fn record_recent(&mut self, input: impl Into<String>, label: impl Into<String>) {
-        if self.is_private {
+        if self.is_private() {
             return;
         }
         let input = input.into();
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(state.recents[0].label, "Ex 5 Updated");
 
         let mut priv_state = WorkspaceState::new();
-        priv_state.is_private = true;
+        priv_state.kind = crate::model::WorkspaceKind::Private;
         priv_state.record_recent("https://secret.example", "Secret");
         assert!(priv_state.recents.is_empty());
     }

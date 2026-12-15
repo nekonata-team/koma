@@ -6,8 +6,8 @@ use std::path::Path;
 use makepad_micro_serde::*;
 
 use koma_core::model::{
-    FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, RecentEntry,
-    SheetId, SheetState, WidthRatio, WorkspaceState, DEFAULT_KOMA_WIDTH,
+    FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, ProfileId,
+    RecentEntry, SheetId, SheetState, WidthRatio, WorkspaceState, DEFAULT_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
 
@@ -65,7 +65,7 @@ impl SavedKoma {
         }
     }
 
-    fn into_koma(self, profile_id: String) -> Result<Koma, String> {
+    fn into_koma(self) -> Result<Koma, String> {
         let width = FixedWidth::new(self.width)
             .map_err(|_| format!("Invalid Koma width: {}", self.width))?;
         let width = match self.ratio {
@@ -86,7 +86,7 @@ impl SavedKoma {
                 vimium_override,
             },
         };
-        let mut koma = Koma::new(self.id.into(), profile_id, self.label, content);
+        let mut koma = Koma::new(self.id.into(), self.label, content);
         koma.sizing = KomaSizing::Normal(width);
         Ok(koma)
     }
@@ -127,10 +127,13 @@ struct SavedState {
 
 const VERSION: usize = 2;
 
-pub fn to_json(state: &WorkspaceState) -> String {
-    SavedState {
+pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
+    let profile_id = state
+        .profile_id()
+        .ok_or("Cannot save a Private Workspace")?;
+    Ok(SavedState {
         version: VERSION,
-        profile_id: state.profile_id.clone(),
+        profile_id: profile_id.to_string(),
         active_sheet: state.active_sheet_index(),
         next_koma_seq: state.next_koma_seq,
         next_sheet_seq: state.next_sheet_seq,
@@ -167,7 +170,7 @@ pub fn to_json(state: &WorkspaceState) -> String {
                 .collect()
         }),
     }
-    .serialize_json_pretty()
+    .serialize_json_pretty())
 }
 
 enum ParseStateError {
@@ -190,14 +193,12 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
     if saved.version != VERSION {
         return Err(ParseStateError::UnsupportedVersion(saved.version));
     }
+    let profile_id = ProfileId::parse(&saved.profile_id).map_err(ParseStateError::Corrupt)?;
     let mut sheets = Vec::new();
     for d in saved.sheets {
         let mut komas = Vec::new();
         for b in d.komas {
-            komas.push(
-                b.into_koma(saved.profile_id.clone())
-                    .map_err(ParseStateError::Corrupt)?,
-            );
+            komas.push(b.into_koma().map_err(ParseStateError::Corrupt)?);
         }
         sheets.push(SheetState::from_layout(
             SheetId::from(d.id),
@@ -208,10 +209,7 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
     }
     let mut drawer = Vec::new();
     for b in saved.drawer.unwrap_or_default() {
-        drawer.push(
-            b.into_koma(saved.profile_id.clone())
-                .map_err(ParseStateError::Corrupt)?,
-        );
+        drawer.push(b.into_koma().map_err(ParseStateError::Corrupt)?);
     }
     let recents = saved
         .recents
@@ -231,9 +229,8 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
             komas: p.komas,
         })
         .collect();
-    let mut state =
-        WorkspaceState::restore_layout(saved.profile_id, sheets, saved.active_sheet, drawer)
-            .map_err(ParseStateError::Corrupt)?;
+    let mut state = WorkspaceState::restore_layout(profile_id, sheets, saved.active_sheet, drawer)
+        .map_err(ParseStateError::Corrupt)?;
     state.next_koma_seq = saved.next_koma_seq;
     state.next_sheet_seq = saved.next_sheet_seq;
     state.recents = recents;
@@ -273,9 +270,10 @@ pub fn load(dir: &Path) -> Result<Option<WorkspaceState>, String> {
 
 /// Writes `state.json` atomically (temp file + rename).
 pub fn save(dir: &Path, state: &WorkspaceState) -> Result<(), String> {
+    let json = to_json(state)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join("state.json.tmp");
-    std::fs::write(&tmp, to_json(state)).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::write(&tmp, json).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, dir.join("state.json")).map_err(|e| format!("save state: {e}"))
 }
 
@@ -315,12 +313,33 @@ pub fn save_site_permissions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use koma_core::model::WorkspaceKind;
     use std::path::PathBuf;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("koma-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    fn saved_state(state: &WorkspaceState) -> SavedState {
+        SavedState::deserialize_json(&to_json(state).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn rejects_invalid_profile_id_on_restore() {
+        let mut saved = saved_state(&WorkspaceState::new());
+        saved.profile_id = "private".into();
+        assert!(from_json(&saved.serialize_json()).is_err());
+    }
+
+    #[test]
+    fn private_workspace_cannot_be_saved() {
+        let dir = temp_dir("private");
+        let mut state = WorkspaceState::new();
+        state.kind = WorkspaceKind::Private;
+        assert!(save(&dir, &state).is_err());
+        assert!(!dir.exists());
     }
 
     #[test]
@@ -335,6 +354,7 @@ mod tests {
         assert_eq!(load(&dir).unwrap().unwrap(), empty);
 
         let mut state = WorkspaceState::new();
+        state.kind = WorkspaceKind::Profile(ProfileId::parse("work").unwrap());
         let web = state
             .insert_koma_after_focused("Local".into(), KomaContent::web("file:///tmp/index.html"));
         state.set_koma_api_enabled(&web.id, true);
@@ -363,7 +383,7 @@ mod tests {
             .insert_koma_after_focused("Custom".into(), KomaContent::web("https://example.com"));
         koma.id = "custom-web".into();
         let custom = WorkspaceState::restore_layout(
-            "default".into(),
+            ProfileId::default(),
             vec![SheetState::from_layout(
                 "custom-sheet".into(),
                 "Custom".into(),
@@ -402,7 +422,7 @@ mod tests {
     fn unsupported_version_is_not_quarantined() {
         let dir = temp_dir("unsupported-version");
         std::fs::create_dir_all(&dir).unwrap();
-        let mut saved = SavedState::deserialize_json(&to_json(&WorkspaceState::new())).unwrap();
+        let mut saved = saved_state(&WorkspaceState::new());
         saved.version = VERSION + 1;
         let json = saved.serialize_json_pretty();
         let path = dir.join("state.json");
@@ -427,7 +447,7 @@ mod tests {
             state.insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
         let second =
             state.insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
-        let mut saved = SavedState::deserialize_json(&to_json(&state)).unwrap();
+        let mut saved = saved_state(&state);
         saved.sheets[0].focused_koma_id = Some("missing".into());
 
         let mut restored = from_json(&saved.serialize_json()).unwrap();
@@ -439,7 +459,7 @@ mod tests {
     fn rejects_duplicate_sheet_ids() {
         let mut state = WorkspaceState::new();
         state.add_sheet(false);
-        let mut saved = SavedState::deserialize_json(&to_json(&state)).unwrap();
+        let mut saved = saved_state(&state);
         saved.sheets[1].id = saved.sheets[0].id.clone();
         assert_eq!(
             from_json(&saved.serialize_json()).unwrap_err(),
@@ -455,7 +475,7 @@ mod tests {
         let mut state = WorkspaceState::new();
         state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
         state.add_sheet(true);
-        let mut saved = SavedState::deserialize_json(&to_json(&state)).unwrap();
+        let mut saved = saved_state(&state);
         let koma = saved.sheets[0].komas[0].clone();
         let first_sheet = saved.sheets[0].id.clone();
         let second_sheet = saved.sheets[1].id.clone();
@@ -479,7 +499,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_active_sheet() {
-        let mut saved = SavedState::deserialize_json(&to_json(&WorkspaceState::new())).unwrap();
+        let mut saved = saved_state(&WorkspaceState::new());
         saved.active_sheet = saved.sheets.len();
         assert_eq!(
             from_json(&saved.serialize_json()).unwrap_err(),

@@ -10,7 +10,7 @@ mod notifications;
 mod program_status;
 mod sheet_presets;
 
-pub use ids::{KomaId, SheetId};
+pub use ids::{KomaId, ProfileId, SheetId};
 pub use program_status::{
     ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
 };
@@ -122,7 +122,6 @@ pub enum InputMode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Koma {
     pub id: KomaId,
-    pub profile_id: String,
     pub label: String,
     pub content: KomaContent,
     pub sizing: KomaSizing,
@@ -207,10 +206,9 @@ pub struct NotificationEntry {
 }
 
 impl Koma {
-    pub fn new(id: KomaId, profile_id: String, label: String, content: KomaContent) -> Self {
+    pub fn new(id: KomaId, label: String, content: KomaContent) -> Self {
         Self {
             id,
-            profile_id,
             label,
             content,
             sizing: KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(DEFAULT_KOMA_WIDTH))),
@@ -328,9 +326,14 @@ struct ClosedKoma {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum WorkspaceKind {
+    Profile(ProfileId),
+    Private,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceState {
-    pub profile_id: String,
-    pub is_private: bool,
+    pub kind: WorkspaceKind,
     pub mode: InputMode,
     active_sheet: usize,
     sheets: Vec<SheetState>,
@@ -383,8 +386,7 @@ impl WorkspaceState {
     /// Clean initial state with one empty Sheet.
     pub fn new() -> Self {
         Self {
-            profile_id: "default".into(),
-            is_private: false,
+            kind: WorkspaceKind::Profile(ProfileId::default()),
             mode: InputMode::ContentInput,
             active_sheet: 0,
             next_koma_seq: 1,
@@ -409,18 +411,15 @@ impl WorkspaceState {
         }
     }
 
-    pub fn set_profile_id(&mut self, id: String) {
-        for koma in self
-            .sheets
-            .iter_mut()
-            .flat_map(|sheet| &mut sheet.komas)
-            .chain(&mut self.drawer)
-            .chain(&mut self.discarded_drawer)
-            .chain(self.closed_komas.iter_mut().map(|closed| &mut closed.koma))
-        {
-            koma.profile_id.clone_from(&id);
+    pub fn profile_id(&self) -> Option<&ProfileId> {
+        match &self.kind {
+            WorkspaceKind::Profile(id) => Some(id),
+            WorkspaceKind::Private => None,
         }
-        self.profile_id = id;
+    }
+
+    pub fn is_private(&self) -> bool {
+        matches!(self.kind, WorkspaceKind::Private)
     }
 
     pub fn sheets(&self) -> &[SheetState] {
@@ -830,10 +829,9 @@ impl WorkspaceState {
         };
         let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
         let id = self.allocate_koma_id();
-        let profile_id = self.profile_id.clone();
         let sheet = &mut self.sheets[sheet_idx];
         let was_empty = sheet.komas.is_empty();
-        let mut koma = Koma::new(id.clone(), profile_id, label, spec);
+        let mut koma = Koma::new(id.clone(), label, spec);
         koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
         sheet.komas.insert(insert_idx, koma.clone());
         if should_focus || was_empty {
@@ -971,7 +969,6 @@ impl WorkspaceState {
             let koma_id = self.allocate_koma_id();
             komas.push(Koma::new(
                 koma_id,
-                self.profile_id.clone(),
                 "Shell".into(),
                 KomaContent::terminal(None, None),
             ));

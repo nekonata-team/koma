@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 use koma_app::data::config::{self, Config};
 use koma_app::data::{ghostty_config, persistence};
+use koma_core::model::{ProfileId, WorkspaceKind};
 use koma_ipc::protocol::WorkspaceEndpoint;
 use makepad_widgets::*;
 
-use super::feature::profile::{self, ProfileId};
+use super::feature::profile;
 use super::feature::web::views::WebViewRuntime;
 use crate::runtime::ipc_server::IpcServer;
 
@@ -24,32 +25,20 @@ fn startup_error(err: &str) -> ! {
 }
 
 pub(super) enum WorkspaceRuntime {
-    Profile {
-        profile: profile::Profile,
-        _lock: File,
-    },
-    Private {
-        browser_dir: PathBuf,
-    },
+    Profile { dir: PathBuf, _lock: File },
+    Private { browser_dir: PathBuf },
 }
 
 impl WorkspaceRuntime {
     pub(super) fn state_dir(&self) -> Option<&Path> {
         match self {
-            Self::Profile { profile, .. } => Some(&profile.dir),
+            Self::Profile { dir, .. } => Some(dir),
             Self::Private { .. } => None,
         }
     }
 }
 
 impl App {
-    pub(super) fn current_profile_id(&self) -> Option<&ProfileId> {
-        match self.workspace_runtime.as_ref()? {
-            WorkspaceRuntime::Profile { profile, .. } => Some(&profile.id),
-            WorkspaceRuntime::Private { .. } => None,
-        }
-    }
-
     pub(super) fn open_profile(
         &mut self,
         cx: &mut Cx,
@@ -58,7 +47,7 @@ impl App {
         complete: impl FnOnce(Result<WorkspaceEndpoint, String>) + Send + 'static,
     ) {
         match id {
-            Ok(id) if !create && self.current_profile_id() == Some(&id) => {
+            Ok(id) if !create && self.state.profile_id() == Some(&id) => {
                 self.ui.window(cx, ids!(main_window)).show(cx);
                 complete(Ok(self.workspace_endpoint()));
             }
@@ -69,8 +58,8 @@ impl App {
 
     pub(super) fn workspace_endpoint(&self) -> WorkspaceEndpoint {
         WorkspaceEndpoint {
-            id: self.state.profile_id.clone(),
-            is_private: self.is_private_workspace(),
+            id: profile::workspace_id(&self.state),
+            is_private: self.state.is_private(),
             socket: self.sock_path.clone(),
         }
     }
@@ -131,7 +120,7 @@ impl App {
                     false
                 }
             };
-            self.state.set_profile_id(profile.id.to_string());
+            self.state.kind = WorkspaceKind::Profile(profile.id);
             if new_state {
                 if let Err(err) = persistence::save(&profile.dir, &self.state) {
                     startup_err = Some(err);
@@ -143,15 +132,14 @@ impl App {
             self.web_dialogs.load_site_permissions(&profile.dir);
             (
                 WorkspaceRuntime::Profile {
-                    profile,
+                    dir: profile.dir,
                     _lock: lock,
                 },
                 browser_dir,
             )
         } else {
             let pid = std::process::id();
-            self.state.is_private = true;
-            self.state.profile_id = format!("private-{pid}");
+            self.state.kind = WorkspaceKind::Private;
             let browser_dir = std::env::temp_dir().join(format!("koma-private-cef-{pid}"));
             (
                 WorkspaceRuntime::Private {
@@ -252,9 +240,9 @@ impl App {
         self.sync_sheet_line_menu(cx);
         self.apply_focus(cx);
         self.update_status(cx);
-        let is_private = self.is_private_workspace();
+        let is_private = self.state.is_private();
         if let Some(ipc) = self.ipc.as_mut().filter(|_| is_private) {
-            if let Err(err) = ipc.publish_private_endpoint(&self.state.profile_id) {
+            if let Err(err) = ipc.publish_private_endpoint(&profile::workspace_id(&self.state)) {
                 eprintln!("[koma:ipc] {err}");
                 if startup_err.is_none() {
                     startup_err = Some(err);
@@ -305,8 +293,8 @@ impl App {
         }
         if let Some(workspace) = self.workspace_runtime.take() {
             match &workspace {
-                WorkspaceRuntime::Profile { profile, .. } => {
-                    let _ = profile::clear_endpoint(&profile.dir);
+                WorkspaceRuntime::Profile { dir, .. } => {
+                    let _ = profile::clear_endpoint(dir);
                 }
                 WorkspaceRuntime::Private { browser_dir } => {
                     let _ = std::fs::remove_dir_all(browser_dir);

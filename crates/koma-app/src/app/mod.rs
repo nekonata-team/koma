@@ -133,13 +133,6 @@ impl App {
             .map(|mut strip| f(&mut strip, cx))
     }
 
-    fn is_private_workspace(&self) -> bool {
-        matches!(
-            self.workspace_runtime,
-            Some(WorkspaceRuntime::Private { .. })
-        )
-    }
-
     pub(super) fn save_state(&mut self, cx: &mut Cx) {
         let Some(dir) = self
             .workspace_runtime
@@ -211,11 +204,7 @@ impl App {
         } else {
             String::new()
         };
-        let profile = if self.is_private_workspace() {
-            "Private"
-        } else {
-            self.current_profile_id().map_or("Default", |id| id.label())
-        };
+        let profile = self.state.profile_id().map_or("Private", |id| id.label());
         let title = format!("Koma [{profile} / {}] — {mode_label}{badge}", sheet.label);
         self.ui.window(cx, ids!(main_window)).set_title(cx, &title);
     }
