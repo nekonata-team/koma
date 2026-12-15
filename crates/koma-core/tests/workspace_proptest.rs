@@ -142,7 +142,8 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
 
 fn assert_width_valid(width: KomaWidth) {
     match width {
-        KomaWidth::Fixed(w) => {
+        KomaWidth::Fixed(width) => {
+            let w = width.pixels();
             assert!(
                 w.is_finite() && (MIN_KOMA_WIDTH..=MAX_KOMA_WIDTH).contains(&w),
                 "invalid fixed width: {w}"

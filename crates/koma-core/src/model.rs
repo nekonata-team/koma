@@ -124,8 +124,28 @@ pub struct Koma {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FixedWidth(f64);
+
+impl FixedWidth {
+    pub fn new(width: f64) -> Result<Self, String> {
+        if !width.is_finite() || width <= 0.0 {
+            return Err("Koma width must be finite and positive".into());
+        }
+        Ok(Self::clamped(width))
+    }
+
+    fn clamped(width: f64) -> Self {
+        Self(width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH))
+    }
+
+    pub fn pixels(self) -> f64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum KomaWidth {
-    Fixed(f64),
+    Fixed(FixedWidth),
     Proportional(f64),
 }
 
@@ -148,7 +168,7 @@ impl KomaWidth {
     /// Niri-style proportion: `n` equal komas plus gaps exactly fill `usable`.
     pub fn effective_width(self, usable: f64, gap: f64) -> f64 {
         match self {
-            Self::Fixed(pixels) => pixels,
+            Self::Fixed(width) => width.pixels(),
             Self::Proportional(ratio) => {
                 (ratio * usable - (1.0 - ratio) * gap).max(MIN_PROPORTIONAL_WIDTH)
             }
@@ -172,7 +192,7 @@ impl Koma {
             profile_id,
             label,
             content,
-            sizing: KomaSizing::Normal(KomaWidth::Fixed(DEFAULT_KOMA_WIDTH)),
+            sizing: KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(DEFAULT_KOMA_WIDTH))),
         }
     }
 
@@ -584,15 +604,12 @@ impl WorkspaceState {
     }
 
     pub fn set_koma_width(&mut self, koma_id: &KomaId, width: f64) -> Result<f64, String> {
-        if !width.is_finite() || width <= 0.0 {
-            return Err("Koma width must be finite and positive".into());
-        }
+        let width = FixedWidth::new(width)?;
         let koma = self
             .koma_by_id_mut(koma_id)
             .ok_or_else(|| format!("Koma not found: {koma_id}"))?;
-        let width = width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
         koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
-        Ok(width)
+        Ok(width.pixels())
     }
 
     pub fn set_sheet_komas_width(
@@ -600,19 +617,16 @@ impl WorkspaceState {
         sheet_id: &SheetId,
         width: f64,
     ) -> Result<(f64, usize), String> {
-        if !width.is_finite() || width <= 0.0 {
-            return Err("Koma width must be finite and positive".into());
-        }
+        let width = FixedWidth::new(width)?;
         let sheet = self
             .sheets
             .iter_mut()
             .find(|sheet| &sheet.id == sheet_id)
             .ok_or_else(|| format!("Sheet not found: {sheet_id}"))?;
-        let width = width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
         for koma in &mut sheet.komas {
             koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
         }
-        Ok((width, sheet.komas.len()))
+        Ok((width.pixels(), sheet.komas.len()))
     }
 
     /// Steps the pixel width (converting a proportional width first).
@@ -623,8 +637,12 @@ impl WorkspaceState {
         };
         let koma = &mut sheet.komas[cur_idx];
         let current = koma.effective_width(usable, gap);
-        let next = (current + delta).clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH);
-        if (next - current).abs() < 0.5 {
+        let requested = current + delta;
+        if !requested.is_finite() {
+            return false;
+        }
+        let next = FixedWidth::clamped(requested);
+        if (next.pixels() - current).abs() < 0.5 {
             return false;
         }
         koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(next));
@@ -727,13 +745,7 @@ impl WorkspaceState {
         caller: Option<&KomaId>,
         opts: InsertKomaOptions,
     ) -> Result<(Koma, bool), String> {
-        let width = match opts.width {
-            Some(w) if !w.is_finite() || w <= 0.0 => {
-                return Err("Koma width must be finite and positive".into());
-            }
-            Some(w) => w.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH),
-            None => DEFAULT_KOMA_WIDTH,
-        };
+        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
         let (sheet_idx, insert_idx, should_focus) = if let Some((s_idx, k_idx)) = opts.target {
             if s_idx >= self.sheets.len() {
                 return Err("Target sheet out of range".into());
@@ -1274,7 +1286,9 @@ mod tests {
         assert!(state.resize_focused_koma(KOMA_WIDTH_STEP, 1260.0, 10.0));
         assert_eq!(
             state.focused_koma().unwrap().sizing,
-            KomaSizing::Normal(KomaWidth::Fixed(DEFAULT_KOMA_WIDTH + KOMA_WIDTH_STEP))
+            KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(
+                DEFAULT_KOMA_WIDTH + KOMA_WIDTH_STEP
+            )))
         );
 
         let removed = state.remove_focused_koma().unwrap();
@@ -1345,7 +1359,7 @@ mod tests {
         let koma = state.focused_koma().unwrap();
         assert_eq!(
             koma.sizing,
-            KomaSizing::Normal(KomaWidth::Fixed(half + KOMA_WIDTH_STEP))
+            KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(half + KOMA_WIDTH_STEP)))
         );
 
         assert!(state.apply_width_preset(&presets, 2));
@@ -1372,7 +1386,7 @@ mod tests {
         state.set_koma_width(&term, 800.0).unwrap();
         assert_eq!(
             state.focused_koma().unwrap().sizing,
-            KomaSizing::Normal(KomaWidth::Fixed(800.0))
+            KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(800.0)))
         );
 
         assert_eq!(
@@ -1397,6 +1411,12 @@ mod tests {
             .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None))
             .id;
 
+        assert!(!state.resize_focused_koma(f64::NAN, 1000.0, 10.0));
+        assert!(state.resize_focused_koma(-DEFAULT_KOMA_WIDTH, 1000.0, 10.0));
+        assert_eq!(
+            state.focused_koma().unwrap().effective_width(1000.0, 10.0),
+            MIN_KOMA_WIDTH
+        );
         assert_eq!(state.set_koma_width(&id, 2000.0).unwrap(), 2000.0);
         assert_eq!(
             state.set_koma_width(&id, MAX_KOMA_WIDTH + 500.0).unwrap(),
@@ -1647,7 +1667,10 @@ mod tests {
             .unwrap();
         assert!(!focused);
         assert_eq!(state.active_sheet_index(), 0);
-        assert_eq!(placed.sizing, KomaSizing::Normal(KomaWidth::Fixed(880.0)));
+        assert_eq!(
+            placed.sizing,
+            KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(880.0)))
+        );
         assert_eq!(state.sheets[1].komas[0].id, placed.id);
         state.apply_program_status(
             &placed.id,
@@ -1740,7 +1763,7 @@ mod tests {
         for id in [&k1.id, &k2.id] {
             assert_eq!(
                 state.koma_by_id(id).unwrap().sizing,
-                KomaSizing::Normal(KomaWidth::Fixed(500.0))
+                KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(500.0)))
             );
         }
 

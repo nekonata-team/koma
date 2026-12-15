@@ -6,8 +6,8 @@ use std::path::Path;
 use makepad_micro_serde::*;
 
 use koma_core::model::{
-    Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, RecentEntry, SheetId,
-    SheetState, WorkspaceState, DEFAULT_KOMA_WIDTH, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
+    FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, RecentEntry,
+    SheetId, SheetState, WorkspaceState, DEFAULT_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
 
@@ -53,7 +53,7 @@ impl SavedKoma {
         };
         // Reopening a workspace keeps the displayed width. The maximize toggle is transient.
         let (width, ratio) = match b.sizing.display_width() {
-            KomaWidth::Fixed(width) => (width, None),
+            KomaWidth::Fixed(width) => (width.pixels(), None),
             KomaWidth::Proportional(ratio) => (DEFAULT_KOMA_WIDTH, Some(ratio)),
         };
         Self {
@@ -66,9 +66,8 @@ impl SavedKoma {
     }
 
     fn into_koma(self, profile_id: String) -> Result<Koma, String> {
-        if !self.width.is_finite() || self.width <= 0.0 {
-            return Err(format!("Invalid Koma width: {}", self.width));
-        }
+        let width = FixedWidth::new(self.width)
+            .map_err(|_| format!("Invalid Koma width: {}", self.width))?;
         if let Some(r) = self.ratio {
             if !(r > 0.0 && r <= 1.0) {
                 return Err(format!("Invalid Koma ratio: {r}"));
@@ -89,7 +88,7 @@ impl SavedKoma {
         let mut koma = Koma::new(self.id.into(), profile_id, self.label, content);
         koma.sizing = KomaSizing::Normal(match self.ratio {
             Some(ratio) => KomaWidth::Proportional(ratio),
-            None => KomaWidth::Fixed(self.width.clamp(MIN_KOMA_WIDTH, MAX_KOMA_WIDTH)),
+            None => KomaWidth::Fixed(width),
         });
         Ok(koma)
     }

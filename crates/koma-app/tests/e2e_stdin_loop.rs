@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use koma_core::model::{KomaSizing, KomaWidth};
+use koma_core::model::{FixedWidth, KomaSizing, KomaWidth};
 use koma_ipc::protocol::{
     DrawerCommand, IpcCommand, IpcPayload, KomaCommand, KomaListArgs, KomaPlacement, KomaTextArgs,
     SheetCommand, TerminalCommand, TerminalNewArgs, WebCommand, WebEvalArgs, WebNewArgs,
@@ -663,7 +663,9 @@ fn dragging_koma_right_edge_saves_width() {
                         .koma_by_id(&koma_id.as_str().into())
                         .map(|koma| koma.sizing)
                 })
-                == Some(KomaSizing::Normal(KomaWidth::Fixed(width + 150.0)))
+                == Some(KomaSizing::Normal(KomaWidth::Fixed(
+                    FixedWidth::new(width + 150.0).unwrap(),
+                )))
         },
     );
 }
@@ -834,7 +836,7 @@ fn terminal_zoom_and_reopen() {
                         .unwrap();
                     assert_eq!(
                         saved.koma_by_id(&koma_id.as_str().into()).unwrap().sizing,
-                        KomaSizing::Normal(KomaWidth::Fixed(900.0))
+                        KomaSizing::Normal(KomaWidth::Fixed(FixedWidth::new(900.0).unwrap()))
                     );
                     true
                 } else {
