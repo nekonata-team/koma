@@ -1,7 +1,7 @@
 //! Web commands and conversion of browser results into IPC replies.
 
 use koma_core::input::{resolve_web_url_with_engine, KomaInput};
-use koma_core::model::{InsertKomaOptions, KomaId};
+use koma_core::model::KomaId;
 use koma_ipc::protocol::{
     IpcPayload, IpcResponse, KomaTarget, KomaTextArgs, WebClickArgs, WebCommand, WebEvalArgs,
     WebFillArgs, WebKomaData, WebNavigateArgs, WebNewArgs, WebReadArgs, WebReadData, WebReloadArgs,
@@ -10,7 +10,7 @@ use koma_ipc::protocol::{
 use makepad_micro_serde::{DeJson, DeJsonErr, DeJsonState};
 use makepad_widgets::Cx;
 
-use crate::app::ipc_dispatch::{core_placement, send_result, validate_koma_api_url, IpcReply};
+use crate::app::ipc_dispatch::{insert_options, send_result, validate_koma_api_url, IpcReply};
 use crate::app::{home_dir_string, App};
 use crate::runtime::browser_requests::LoadKind;
 
@@ -57,11 +57,7 @@ impl App {
                         self.config.search_engine,
                     )?;
                     validate_koma_api_url(koma_api, &url)?;
-                    let opts = InsertKomaOptions {
-                        focus: (focus || placement.is_some()).then_some(focus),
-                        placement: placement.map(core_placement),
-                        width,
-                    };
+                    let opts = insert_options(placement, width, focus);
                     let koma = self.create_koma_with_options(
                         cx,
                         KomaInput::Web {

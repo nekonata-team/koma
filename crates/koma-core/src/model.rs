@@ -362,11 +362,21 @@ pub enum KomaPlacement {
     RightOf(KomaId),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KomaInsertFocus {
+    /// Explicit placement stays in the background. Otherwise follow the caller's focus.
+    #[default]
+    Auto,
+    Focus,
+    /// Keep the active Sheet and its selection. An empty Sheet still selects its first Koma.
+    Preserve,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InsertKomaOptions {
     pub placement: Option<KomaPlacement>,
     pub width: Option<f64>,
-    pub focus: Option<bool>,
+    pub focus: KomaInsertFocus,
 }
 
 impl WorkspaceState {
@@ -813,7 +823,11 @@ impl WorkspaceState {
             let index = self.current_sheet().focused_index().map_or(0, |i| i + 1);
             (self.active_sheet, index, true)
         };
-        let should_focus = opts.focus.unwrap_or(default_focus);
+        let should_focus = match opts.focus {
+            KomaInsertFocus::Auto => default_focus,
+            KomaInsertFocus::Focus => true,
+            KomaInsertFocus::Preserve => false,
+        };
         let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
         let id = self.allocate_koma_id();
         let profile_id = self.profile_id.clone();
@@ -1727,7 +1741,6 @@ mod tests {
         let sheet1_id = state.current_sheet().id.clone();
         let sheet2_id = state.add_named_sheet("Work", false).unwrap().id.clone();
 
-        // Explicit target with focus=false keeps active sheet and applies width.
         let (placed, focused) = state
             .insert_koma_with_options(
                 "Docs".into(),
@@ -1736,7 +1749,7 @@ mod tests {
                 InsertKomaOptions {
                     placement: Some(KomaPlacement::EndOf(sheet2_id.clone())),
                     width: Some(880.0),
-                    focus: Some(false),
+                    focus: KomaInsertFocus::Preserve,
                 },
             )
             .unwrap();

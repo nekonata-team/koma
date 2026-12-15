@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
 use koma_core::model::{
-    KomaContent, KomaPlacement, KomaSizing, KomaWidth, WorkspaceState, DEFAULT_WIDTH_PRESETS,
-    MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
+    InsertKomaOptions, KomaContent, KomaInsertFocus, KomaPlacement, KomaSizing, KomaWidth,
+    WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
 };
 use proptest::prelude::*;
 
 #[derive(Clone, Debug)]
 enum Op {
     InsertTerminal,
-    InsertWeb,
+    InsertWeb { focus: KomaInsertFocus, end: bool },
     CloseFocused { prefer_left: bool },
     ReopenClosed,
     StowToDrawer,
@@ -34,7 +34,15 @@ enum Op {
 fn op_strategy() -> impl Strategy<Value = Op> {
     prop_oneof![
         Just(Op::InsertTerminal),
-        Just(Op::InsertWeb),
+        (
+            prop_oneof![
+                Just(KomaInsertFocus::Auto),
+                Just(KomaInsertFocus::Focus),
+                Just(KomaInsertFocus::Preserve)
+            ],
+            any::<bool>()
+        )
+            .prop_map(|(focus, end)| Op::InsertWeb { focus, end }),
         any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
         Just(Op::ReopenClosed),
         Just(Op::StowToDrawer),
@@ -66,11 +74,30 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         Op::InsertTerminal => {
             state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
         }
-        Op::InsertWeb => {
-            state.insert_koma_after_focused(
+        Op::InsertWeb { focus, end } => {
+            let previous = state.current_sheet().focused_koma_id().cloned();
+            let placement = end.then(|| KomaPlacement::EndOf(state.current_sheet().id.clone()));
+            let result = state.insert_koma_with_options(
                 "Example".into(),
                 KomaContent::web("https://example.com"),
+                None,
+                InsertKomaOptions {
+                    placement,
+                    focus,
+                    ..Default::default()
+                },
             );
+            let should_focus =
+                focus == KomaInsertFocus::Focus || (focus == KomaInsertFocus::Auto && !end);
+            assert!(result.is_ok_and(|(new, focused)| {
+                let expected = if should_focus {
+                    new.id
+                } else {
+                    previous.unwrap_or(new.id)
+                };
+                focused == should_focus
+                    && state.current_sheet().focused_koma_id() == Some(&expected)
+            }));
         }
         Op::CloseFocused { prefer_left } => {
             if let Some(id) = state.focused_koma().map(|k| k.id.clone()) {

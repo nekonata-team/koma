@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use koma_app::input::{route_key_with_bindings, KeyStroke, OverlayKind, RouteDecision};
-use koma_core::model::{InputMode, KomaId};
+use koma_core::model::{InputMode, InsertKomaOptions, KomaId, KomaInsertFocus};
 use koma_terminal::KomaTermAction;
 use makepad_widgets::makepad_platform::file_dialogs::{FileDialog, FileDialogAction};
 use makepad_widgets::*;
@@ -525,8 +525,12 @@ impl App {
                 "openKoma" | "commandOpenKoma" => {
                     if let Some(url) = ev.url {
                         let label = koma_core::input::derive_url_label(&url);
-                        let opts = koma_core::model::InsertKomaOptions {
-                            focus: Some(ev.focused.unwrap_or(false)),
+                        let opts = InsertKomaOptions {
+                            focus: if ev.focused == Some(true) {
+                                KomaInsertFocus::Focus
+                            } else {
+                                KomaInsertFocus::Preserve
+                            },
                             ..Default::default()
                         };
                         let _ = self.create_koma_with_options(

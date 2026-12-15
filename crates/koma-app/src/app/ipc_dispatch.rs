@@ -2,7 +2,9 @@
 
 use std::sync::mpsc::SyncSender;
 
-use koma_core::model::{Koma, KomaContent, KomaId, KomaPlacement, SheetState};
+use koma_core::model::{
+    InsertKomaOptions, Koma, KomaContent, KomaId, KomaInsertFocus, KomaPlacement, SheetState,
+};
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, IpcResponse, KomaPlacement as IpcPlacement, KomaSummary,
     KomaSummaryContent, TerminalCommand, TerminalScreenshotArgs, WorkspaceCommand,
@@ -174,5 +176,21 @@ pub(super) fn core_placement(placement: IpcPlacement) -> KomaPlacement {
         IpcPlacement::EndOf(id) => KomaPlacement::EndOf(id.into()),
         IpcPlacement::LeftOf(id) => KomaPlacement::LeftOf(id.into()),
         IpcPlacement::RightOf(id) => KomaPlacement::RightOf(id.into()),
+    }
+}
+
+pub(super) fn insert_options(
+    placement: Option<IpcPlacement>,
+    width: Option<f64>,
+    focus: bool,
+) -> InsertKomaOptions {
+    InsertKomaOptions {
+        placement: placement.map(core_placement),
+        width,
+        focus: if focus {
+            KomaInsertFocus::Focus
+        } else {
+            KomaInsertFocus::Auto
+        },
     }
 }
