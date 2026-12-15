@@ -2,10 +2,10 @@
 
 use std::sync::mpsc::SyncSender;
 
-use koma_core::model::{Koma, KomaContent, KomaId, SheetId, SheetState};
+use koma_core::model::{Koma, KomaContent, KomaId, KomaPlacement, SheetState};
 use koma_ipc::protocol::{
-    IpcCommand, IpcPayload, IpcResponse, KomaPlacement, KomaSummary, KomaSummaryContent,
-    TerminalCommand, TerminalScreenshotArgs, WorkspaceCommand,
+    IpcCommand, IpcPayload, IpcResponse, KomaPlacement as IpcPlacement, KomaSummary,
+    KomaSummaryContent, TerminalCommand, TerminalScreenshotArgs, WorkspaceCommand,
 };
 use makepad_widgets::*;
 
@@ -167,33 +167,12 @@ impl App {
             }
         }
     }
+}
 
-    pub(super) fn resolve_placement(
-        &self,
-        placement: &KomaPlacement,
-    ) -> Result<(usize, usize), String> {
-        let mut sheets = self.state.sheets().iter().enumerate();
-        match placement {
-            KomaPlacement::EndOf(id) => {
-                let id = SheetId::from(id.as_str());
-                sheets
-                    .find(|(_, sheet)| sheet.id == id)
-                    .map(|(index, sheet)| (index, sheet.komas().len()))
-                    .ok_or_else(|| format!("Sheet not found: {id}"))
-            }
-            KomaPlacement::LeftOf(id) | KomaPlacement::RightOf(id) => {
-                let id = KomaId::from(id.as_str());
-                let offset = usize::from(matches!(placement, KomaPlacement::RightOf(_)));
-                sheets
-                    .find_map(|(index, sheet)| {
-                        sheet
-                            .komas()
-                            .iter()
-                            .position(|koma| koma.id == id)
-                            .map(|position| (index, position + offset))
-                    })
-                    .ok_or_else(|| format!("Koma not found: {id}"))
-            }
-        }
+pub(super) fn core_placement(placement: IpcPlacement) -> KomaPlacement {
+    match placement {
+        IpcPlacement::EndOf(id) => KomaPlacement::EndOf(id.into()),
+        IpcPlacement::LeftOf(id) => KomaPlacement::LeftOf(id.into()),
+        IpcPlacement::RightOf(id) => KomaPlacement::RightOf(id.into()),
     }
 }

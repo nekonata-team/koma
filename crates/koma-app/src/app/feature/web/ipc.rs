@@ -10,7 +10,7 @@ use koma_ipc::protocol::{
 use makepad_micro_serde::{DeJson, DeJsonErr, DeJsonState};
 use makepad_widgets::Cx;
 
-use crate::app::ipc_dispatch::{send_result, validate_koma_api_url, IpcReply};
+use crate::app::ipc_dispatch::{core_placement, send_result, validate_koma_api_url, IpcReply};
 use crate::app::{home_dir_string, App};
 use crate::runtime::browser_requests::LoadKind;
 
@@ -57,14 +57,10 @@ impl App {
                         self.config.search_engine,
                     )?;
                     validate_koma_api_url(koma_api, &url)?;
-                    let target = placement
-                        .as_ref()
-                        .map(|p| self.resolve_placement(p))
-                        .transpose()?;
                     let opts = InsertKomaOptions {
-                        target,
-                        width,
                         focus: (focus || placement.is_some()).then_some(focus),
+                        placement: placement.map(core_placement),
+                        width,
                     };
                     let koma = self.create_koma_with_options(
                         cx,

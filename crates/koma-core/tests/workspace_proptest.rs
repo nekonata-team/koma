@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use koma_core::model::{
-    KomaContent, KomaSizing, KomaWidth, WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH,
-    MIN_KOMA_WIDTH,
+    KomaContent, KomaPlacement, KomaSizing, KomaWidth, WorkspaceState, DEFAULT_WIDTH_PRESETS,
+    MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
 };
 use proptest::prelude::*;
 
@@ -117,8 +117,12 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         }
         Op::MoveKomaWithoutFocusing { target } => {
             if let Some(id) = state.current_sheet().focused_koma_id().cloned() {
-                let target = target % state.sheets().len();
-                let _ = state.move_koma_without_focusing(&id, target, 0);
+                let sheet = &state.sheets()[target % state.sheets().len()];
+                let placement = match sheet.komas().first() {
+                    Some(first) => KomaPlacement::LeftOf(first.id.clone()),
+                    None => KomaPlacement::EndOf(sheet.id.clone()),
+                };
+                assert!(state.move_koma_without_focusing(&id, &placement).is_ok());
             }
         }
         Op::ToggleMaximize => {

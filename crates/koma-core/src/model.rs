@@ -355,9 +355,16 @@ impl Default for WorkspaceState {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KomaPlacement {
+    EndOf(SheetId),
+    LeftOf(KomaId),
+    RightOf(KomaId),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct InsertKomaOptions {
-    pub target: Option<(usize, usize)>,
+    pub placement: Option<KomaPlacement>,
     pub width: Option<f64>,
     pub focus: Option<bool>,
 }
@@ -551,21 +558,55 @@ impl WorkspaceState {
         target_sheet_idx: usize,
         target_index: usize,
     ) -> bool {
-        self.place_koma(koma_id, target_sheet_idx, target_index, true)
+        let Some(source) = self.koma_position(koma_id) else {
+            return false;
+        };
+        self.place_koma(source, target_sheet_idx, target_index, true)
+    }
+
+    fn koma_position(&self, id: &KomaId) -> Option<(usize, usize)> {
+        self.sheets.iter().enumerate().find_map(|(index, sheet)| {
+            sheet
+                .komas
+                .iter()
+                .position(|k| &k.id == id)
+                .map(|pos| (index, pos))
+        })
+    }
+
+    fn resolve_placement(&self, placement: &KomaPlacement) -> Result<(usize, usize), String> {
+        match placement {
+            KomaPlacement::EndOf(id) => self
+                .sheets
+                .iter()
+                .enumerate()
+                .find(|(_, sheet)| &sheet.id == id)
+                .map(|(index, sheet)| (index, sheet.komas.len()))
+                .ok_or_else(|| format!("Sheet not found: {id}")),
+            KomaPlacement::LeftOf(id) | KomaPlacement::RightOf(id) => {
+                let offset = usize::from(matches!(placement, KomaPlacement::RightOf(_)));
+                self.koma_position(id)
+                    .map(|(index, pos)| (index, pos + offset))
+                    .ok_or_else(|| format!("Koma not found: {id}"))
+            }
+        }
     }
 
     pub fn move_koma_without_focusing(
         &mut self,
         koma_id: &KomaId,
-        target_sheet_idx: usize,
-        target_index: usize,
-    ) -> bool {
-        self.place_koma(koma_id, target_sheet_idx, target_index, false)
+        placement: &KomaPlacement,
+    ) -> Result<bool, String> {
+        let source = self
+            .koma_position(koma_id)
+            .ok_or_else(|| format!("Koma not found: {koma_id}"))?;
+        let (sheet, index) = self.resolve_placement(placement)?;
+        Ok(self.place_koma(source, sheet, index, false))
     }
 
     fn place_koma(
         &mut self,
-        koma_id: &KomaId,
+        (src_sheet_idx, src_idx): (usize, usize),
         target_sheet_idx: usize,
         target_index: usize,
         focus_moved: bool,
@@ -573,14 +614,6 @@ impl WorkspaceState {
         if target_sheet_idx >= self.sheets.len() {
             return false;
         }
-        let Some((src_sheet_idx, src_idx)) = self.sheets.iter().enumerate().find_map(|(di, d)| {
-            d.komas
-                .iter()
-                .position(|b| &b.id == koma_id)
-                .map(|bi| (di, bi))
-        }) else {
-            return false;
-        };
 
         let mut adjusted = target_index.min(self.sheets[target_sheet_idx].komas.len());
         if src_sheet_idx == target_sheet_idx {
@@ -591,9 +624,10 @@ impl WorkspaceState {
                 return false;
             }
             if src_idx == adjusted && self.active_sheet == target_sheet_idx {
-                let changed =
-                    self.sheets[target_sheet_idx].focused_koma_id.as_ref() != Some(koma_id);
-                self.sheets[target_sheet_idx].focused_koma_id = Some(koma_id.clone());
+                let sheet = &mut self.sheets[src_sheet_idx];
+                let id = &sheet.komas[src_idx].id;
+                let changed = sheet.focused_koma_id.as_ref() != Some(id);
+                sheet.focused_koma_id = Some(id.clone());
                 return changed;
             }
         }
@@ -601,7 +635,7 @@ impl WorkspaceState {
         let src_sheet = &mut self.sheets[src_sheet_idx];
         let koma = src_sheet.komas.remove(src_idx);
         if src_sheet_idx != target_sheet_idx
-            && (focus_moved || src_sheet.focused_koma_id.as_ref() == Some(koma_id))
+            && (focus_moved || src_sheet.focused_koma_id.as_ref() == Some(&koma.id))
         {
             src_sheet.focused_koma_id = if src_sheet.komas.is_empty() {
                 None
@@ -614,10 +648,10 @@ impl WorkspaceState {
         let target_sheet = &mut self.sheets[target_sheet_idx];
         let target_was_empty = src_sheet_idx != target_sheet_idx && target_sheet.komas.is_empty();
         let clamped = adjusted.min(target_sheet.komas.len());
-        target_sheet.komas.insert(clamped, koma);
         if focus_moved || target_was_empty {
-            target_sheet.focused_koma_id = Some(koma_id.clone());
+            target_sheet.focused_koma_id = Some(koma.id.clone());
         }
+        target_sheet.komas.insert(clamped, koma);
         if focus_moved {
             self.active_sheet = target_sheet_idx;
         }
@@ -768,39 +802,19 @@ impl WorkspaceState {
         caller: Option<&KomaId>,
         opts: InsertKomaOptions,
     ) -> Result<(Koma, bool), String> {
-        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
-        let (sheet_idx, insert_idx, should_focus) = if let Some((s_idx, k_idx)) = opts.target {
-            if s_idx >= self.sheets.len() {
-                return Err("Target sheet out of range".into());
-            }
-            let clamped = k_idx.min(self.sheets[s_idx].komas.len());
-            (s_idx, clamped, opts.focus.unwrap_or(false))
+        let (sheet_idx, insert_idx, default_focus) = if let Some(placement) = opts.placement {
+            let (sheet, index) = self.resolve_placement(&placement)?;
+            (sheet, index, false)
+        } else if let Some((sheet, index)) = caller.and_then(|id| self.koma_position(id)) {
+            let focused =
+                sheet == self.active_sheet && self.sheets[sheet].focused_koma_id() == caller;
+            (sheet, index + 1, focused)
         } else {
-            let caller_pos = caller.and_then(|cid| {
-                self.sheets.iter().enumerate().find_map(|(s_idx, sheet)| {
-                    sheet
-                        .komas
-                        .iter()
-                        .position(|k| &k.id == cid)
-                        .map(|k_idx| (s_idx, k_idx, cid))
-                })
-            });
-            match caller_pos {
-                Some((s_idx, k_idx, cid)) => {
-                    let is_active_focused = s_idx == self.active_sheet
-                        && self.sheets[s_idx].focused_koma_id.as_ref() == Some(cid);
-                    (s_idx, k_idx + 1, opts.focus.unwrap_or(is_active_focused))
-                }
-                None => {
-                    let sheet = &self.sheets[self.active_sheet];
-                    let idx = sheet
-                        .focused_index()
-                        .map(|i| (i + 1).min(sheet.komas.len()))
-                        .unwrap_or(0);
-                    (self.active_sheet, idx, opts.focus.unwrap_or(true))
-                }
-            }
+            let index = self.current_sheet().focused_index().map_or(0, |i| i + 1);
+            (self.active_sheet, index, true)
         };
+        let should_focus = opts.focus.unwrap_or(default_focus);
+        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
         let id = self.allocate_koma_id();
         let profile_id = self.profile_id.clone();
         let sheet = &mut self.sheets[sheet_idx];
@@ -1678,6 +1692,36 @@ mod tests {
     }
 
     #[test]
+    fn relative_placement_preserves_focus_and_rejects_missing_anchors() {
+        let mut state = WorkspaceState::new();
+        let anchor =
+            state.insert_koma_after_focused("Anchor".into(), KomaContent::terminal(None, None));
+        let (other, _) = state
+            .insert_koma_with_options(
+                "Other".into(),
+                KomaContent::terminal(None, None),
+                Some(&anchor.id),
+                InsertKomaOptions {
+                    placement: Some(KomaPlacement::LeftOf(anchor.id.clone())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(state.current_sheet().komas()[0].id, other.id);
+        assert!(state
+            .move_koma_without_focusing(&other.id, &KomaPlacement::RightOf(anchor.id.clone()))
+            .unwrap());
+        assert_eq!(state.current_sheet().komas()[1].id, other.id);
+        assert_eq!(state.focused_koma().unwrap().id, anchor.id);
+
+        let before = state.clone();
+        assert!(state
+            .move_koma_without_focusing(&other.id, &KomaPlacement::LeftOf("missing".into()))
+            .is_err());
+        assert_eq!(state, before);
+    }
+
+    #[test]
     fn insert_koma_with_options_and_remove_sheet_by_id() {
         let mut state = WorkspaceState::new();
         let sheet1_id = state.current_sheet().id.clone();
@@ -1690,7 +1734,7 @@ mod tests {
                 KomaContent::web("https://example.com"),
                 None,
                 InsertKomaOptions {
-                    target: Some((1, 0)),
+                    placement: Some(KomaPlacement::EndOf(sheet2_id.clone())),
                     width: Some(880.0),
                     focus: Some(false),
                 },

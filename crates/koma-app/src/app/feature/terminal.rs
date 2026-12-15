@@ -6,6 +6,7 @@ use koma_ipc::protocol::{
 use koma_terminal::KomaTerm;
 use makepad_widgets::*;
 
+use crate::app::ipc_dispatch::core_placement;
 use crate::app::{home_dir_string, App};
 
 pub(in crate::app) const INSTALL_KOMA_SKILL_COMMAND: &str =
@@ -182,14 +183,10 @@ impl App {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(|p| expand_tilde(p, home_dir.as_deref()));
-                let target = placement
-                    .as_ref()
-                    .map(|p| self.resolve_placement(p))
-                    .transpose()?;
                 let opts = InsertKomaOptions {
-                    target,
-                    width,
                     focus: (focus || placement.is_some()).then_some(focus),
+                    placement: placement.map(core_placement),
+                    width,
                 };
                 let koma = self.create_koma_with_options(
                     cx,

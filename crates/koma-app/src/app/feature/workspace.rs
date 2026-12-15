@@ -4,11 +4,12 @@ use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, SheetId, SheetState,
 };
 use koma_ipc::protocol::{
-    IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement, PresetSummary, SheetCloseArgs,
-    SheetCommand, SheetListEntry, SheetSummary,
+    IpcPayload, KomaCommand, KomaFocusedData, PresetSummary, SheetCloseArgs, SheetCommand,
+    SheetListEntry, SheetSummary,
 };
 use makepad_widgets::*;
 
+use crate::app::ipc_dispatch::core_placement;
 use crate::app::{home_dir_string, App, Overlay};
 
 pub(super) fn derive_cwd_label(cwd: Option<&str>) -> String {
@@ -397,7 +398,12 @@ impl App {
             }
             KomaCommand::Move { koma_id, placement } => {
                 let koma_id = KomaId::from(koma_id);
-                self.move_koma_from_ipc(cx, &koma_id, &placement)?;
+                if self
+                    .state
+                    .move_koma_without_focusing(&koma_id, &core_placement(placement))?
+                {
+                    self.sync_after_mutation(cx, false);
+                }
                 Ok(IpcPayload::KomaId {
                     koma_id: koma_id.into_string(),
                 })
@@ -537,24 +543,5 @@ impl App {
                 Ok(IpcPayload::Ack)
             }
         }
-    }
-
-    fn move_koma_from_ipc(
-        &mut self,
-        cx: &mut Cx,
-        koma_id: &KomaId,
-        placement: &KomaPlacement,
-    ) -> Result<(), String> {
-        if self.state.koma_by_id(koma_id).is_none() {
-            return Err(format!("Koma not found: {koma_id}"));
-        }
-        let (sheet_index, koma_index) = self.resolve_placement(placement)?;
-        if self
-            .state
-            .move_koma_without_focusing(koma_id, sheet_index, koma_index)
-        {
-            self.sync_after_mutation(cx, false);
-        }
-        Ok(())
     }
 }
