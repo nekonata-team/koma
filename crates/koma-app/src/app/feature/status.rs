@@ -14,7 +14,8 @@ pub(in crate::app) fn convert_program_status_event(
     ev: TermProgramStatusEvent,
 ) -> ProgramStatusUpdate {
     let state = match ev.state {
-        TermProgramStatusState::Clear => return ProgramStatusUpdate::Clear { id: ev.id },
+        TermProgramStatusState::Clear if ev.id.is_empty() => return ProgramStatusUpdate::ClearAll,
+        TermProgramStatusState::Clear => return ProgramStatusUpdate::ClearTree { id: ev.id },
         TermProgramStatusState::Idle => ProgramStatusState::Idle,
         TermProgramStatusState::Working => ProgramStatusState::Working,
         TermProgramStatusState::Blocked => ProgramStatusState::Blocked,
@@ -199,12 +200,28 @@ fn list_statuses(
 
 #[cfg(test)]
 mod tests {
-    use super::list_statuses;
-    use koma_core::model::{
-        KomaContent, ProgramStatusKind, ProgramStatusRecord, ProgramStatusState,
-        ProgramStatusUpdate, WorkspaceState,
-    };
-    use koma_ipc::protocol::StatusListArgs;
+    use super::*;
+    use koma_core::model::KomaContent;
+
+    #[test]
+    fn clear_event_without_an_id_clears_all_statuses() {
+        let clear = |id: &str| {
+            convert_program_status_event(TermProgramStatusEvent {
+                state: TermProgramStatusState::Clear,
+                kind: TermProgramStatusKind::None,
+                progress: None,
+                id: id.into(),
+                app: String::new(),
+                title: String::new(),
+                message: String::new(),
+            })
+        };
+        assert_eq!(clear(""), ProgramStatusUpdate::ClearAll);
+        assert_eq!(
+            clear("build"),
+            ProgramStatusUpdate::ClearTree { id: "build".into() }
+        );
+    }
 
     #[test]
     fn list_statuses_filters_orders_and_limits() {

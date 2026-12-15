@@ -48,22 +48,20 @@ pub struct ProgramStatusRecord {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProgramStatusUpdate {
     Report(ProgramStatusRecord),
-    Clear { id: String },
+    ClearAll,
+    ClearTree { id: String },
 }
 
 impl WorkspaceState {
     pub fn apply_program_status(&mut self, koma_id: &KomaId, update: ProgramStatusUpdate) -> bool {
         match update {
-            ProgramStatusUpdate::Clear { id } => {
+            ProgramStatusUpdate::ClearAll => self.remove_program_statuses(koma_id),
+            ProgramStatusUpdate::ClearTree { id } => {
                 let Some(records) = self.program_statuses.get_mut(koma_id) else {
                     return false;
                 };
                 let before = records.len();
-                if id.is_empty() {
-                    records.clear();
-                } else {
-                    records.retain(|r| !is_self_or_descendant(&r.id, &id));
-                }
+                records.retain(|r| !is_self_or_descendant(&r.id, &id));
                 let changed = records.len() != before;
                 if records.is_empty() {
                     self.program_statuses.remove(koma_id);
@@ -125,8 +123,8 @@ impl WorkspaceState {
         changed
     }
 
-    pub fn remove_program_statuses(&mut self, koma_id: &KomaId) {
-        self.program_statuses.remove(koma_id);
+    pub fn remove_program_statuses(&mut self, koma_id: &KomaId) -> bool {
+        self.program_statuses.remove(koma_id).is_some()
     }
 
     pub fn program_statuses(&self, koma_id: &KomaId) -> &[ProgramStatusRecord] {
@@ -245,7 +243,7 @@ mod tests {
         // Clearing "build" removes "build" and "build/test", but not "buildx".
         assert!(state.apply_program_status(
             &koma.id,
-            ProgramStatusUpdate::Clear {
+            ProgramStatusUpdate::ClearTree {
                 id: "build".to_string(),
             },
         ));
@@ -265,6 +263,27 @@ mod tests {
         // Focusing clears Done/Error.
         assert!(state.clear_completed_program_statuses(&koma.id));
         assert_eq!(state.effective_program_status(&koma.id), None);
+    }
+
+    #[test]
+    fn clear_all_only_affects_the_source_koma() {
+        let mut state = WorkspaceState::new();
+        let first =
+            state.insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
+        let second =
+            state.insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
+        for id in [&first.id, &second.id] {
+            for status in ["", "build/test"] {
+                state.apply_program_status(
+                    id,
+                    ProgramStatusUpdate::Report(rec(status, ProgramStatusState::Working)),
+                );
+            }
+        }
+        assert!(state.apply_program_status(&first.id, ProgramStatusUpdate::ClearAll));
+        assert!(!state.apply_program_status(&first.id, ProgramStatusUpdate::ClearAll));
+        assert!(state.program_statuses(&first.id).is_empty());
+        assert_eq!(state.program_statuses(&second.id).len(), 2);
     }
 
     #[test]
