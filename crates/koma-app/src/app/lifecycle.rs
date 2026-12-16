@@ -227,12 +227,7 @@ impl App {
                 .flat_map(|d| d.komas().iter())
                 .chain(self.state.drawer.iter())
             {
-                if koma.koma_api_enabled() {
-                    rt.set_koma_api_enabled(cx, &koma.id, true);
-                }
-                if let Some(override_val) = koma.vimium_override() {
-                    rt.set_vimium_override(cx, &koma.id, Some(override_val));
-                }
+                rt.restore_web_settings(cx, koma);
             }
         }
         self.apply_theme(cx);

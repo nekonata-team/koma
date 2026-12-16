@@ -1,7 +1,7 @@
 //! JavaScript bridge assets, IIFE expression builders, and JSON result parsers for `WebViewRuntime`.
 
 use koma_app::data::config::DEFAULT_VIMIUM_HINT_CHARACTERS;
-use koma_core::model::KomaId;
+use koma_core::model::{KomaId, VimiumOverride};
 use koma_ipc::WEB_DOM_JS;
 use makepad_micro_serde::*;
 
@@ -167,7 +167,7 @@ impl Default for WebNavigationConfig {
 
 fn web_navigation_configure_call(
     config: &WebNavigationConfig,
-    vimium_override: Option<bool>,
+    vimium_override: VimiumOverride,
 ) -> String {
     let hosts = config
         .ignored_hosts
@@ -176,9 +176,9 @@ fn web_navigation_configure_call(
         .collect::<Vec<_>>()
         .join(",");
     let (paused, force_enabled) = match vimium_override {
-        Some(false) => (true, false),
-        Some(true) => (false, true),
-        None => (false, false),
+        VimiumOverride::Disabled => (true, false),
+        VimiumOverride::Enabled => (false, true),
+        VimiumOverride::Inherit => (false, false),
     };
     let alphabet = js_string(&config.hint_characters);
     format!(
@@ -189,7 +189,7 @@ fn web_navigation_configure_call(
 
 pub fn build_web_navigation_configure_expr(
     config: &WebNavigationConfig,
-    vimium_override: Option<bool>,
+    vimium_override: VimiumOverride,
 ) -> String {
     let configure = web_navigation_configure_call(config, vimium_override);
     format!("(() => {{\n{configure}\nreturn true;\n}})()")
@@ -198,7 +198,7 @@ pub fn build_web_navigation_configure_expr(
 pub fn build_web_navigation_inject_expr(
     token: &str,
     config: &WebNavigationConfig,
-    vimium_override: Option<bool>,
+    vimium_override: VimiumOverride,
 ) -> String {
     let prefix = js_string(&format!("{WEB_NAV_MARK}{token}:"));
     let configure = web_navigation_configure_call(config, vimium_override);
@@ -273,6 +273,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vimium_override_sets_navigation_flags() {
+        for (setting, paused, forced) in [
+            (VimiumOverride::Inherit, false, false),
+            (VimiumOverride::Enabled, false, true),
+            (VimiumOverride::Disabled, true, false),
+        ] {
+            let script =
+                build_web_navigation_configure_expr(&WebNavigationConfig::default(), setting);
+            assert!(script.contains(&format!("paused: {paused}")));
+            assert!(script.contains(&format!("forceEnabled: {forced}")));
+        }
+    }
+
+    #[test]
     fn snapshot_expr_has_no_trailing_semicolon() {
         let expr = build_koma_snapshot_expr(None, false);
         let trimmed = expr.trim();
@@ -295,9 +309,12 @@ mod tests {
             build_web_navigation_inject_expr(
                 "0123456789abcdef0123456789abcdef",
                 &WebNavigationConfig::default(),
-                None,
+                VimiumOverride::Inherit,
             ),
-            build_web_navigation_configure_expr(&WebNavigationConfig::default(), Some(false)),
+            build_web_navigation_configure_expr(
+                &WebNavigationConfig::default(),
+                VimiumOverride::Disabled,
+            ),
         ] {
             let t = expr.trim();
             assert!(!t.ends_with(';'));
@@ -312,7 +329,11 @@ mod tests {
         assert_eq!(token.len(), 32);
         assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
 
-        let nav = build_web_navigation_inject_expr(&token, &WebNavigationConfig::default(), None);
+        let nav = build_web_navigation_inject_expr(
+            &token,
+            &WebNavigationConfig::default(),
+            VimiumOverride::Inherit,
+        );
         assert!(nav.contains("if (window.top !== window) return false;"));
         assert!(nav.contains(&format!("\"__KOMA_WEB_NAV__:{token}:\"")));
         assert!(nav.contains(&format!("alphabet: \"{DEFAULT_VIMIUM_HINT_CHARACTERS}\"")));

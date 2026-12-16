@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use koma_core::input::SearchEngine;
-use koma_core::model::{WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
+use koma_core::model::{VimiumOverride, WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
 
 use crate::input::{parse_action, parse_key_stroke, Keybindings};
 
@@ -181,9 +181,13 @@ pub fn effective_vimium_enabled(
     enabled: bool,
     ignored_hosts: &[String],
     url: &str,
-    vimium_override: Option<bool>,
+    vimium_override: VimiumOverride,
 ) -> bool {
-    vimium_override.unwrap_or_else(|| default_vimium_enabled(enabled, ignored_hosts, url))
+    match vimium_override {
+        VimiumOverride::Inherit => default_vimium_enabled(enabled, ignored_hosts, url),
+        VimiumOverride::Enabled => true,
+        VimiumOverride::Disabled => false,
+    }
 }
 
 impl Default for Config {
@@ -723,13 +727,13 @@ komas = [":terminal", "https://example.com"]
             true,
             &cfg.vimium_ignored_hosts,
             "https://github.com",
-            Some(true)
+            VimiumOverride::Enabled
         ));
         assert!(!effective_vimium_enabled(
             true,
             &cfg.vimium_ignored_hosts,
             "https://example.com",
-            Some(false)
+            VimiumOverride::Disabled
         ));
     }
 

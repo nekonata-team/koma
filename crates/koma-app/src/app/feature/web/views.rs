@@ -4,7 +4,7 @@ use std::collections::HashMap;
 #[cfg(feature = "bench")]
 use std::time::Instant;
 
-use koma_core::model::KomaId;
+use koma_core::model::{Koma, KomaContent, KomaId, VimiumOverride};
 use makepad_browser_view::{
     AuthRequestEvent, BrowserViews, DownloadRequestEvent, DownloadUpdateEvent, FileDialogEvent,
     JsDialogEvent, PopupView, RingShown, SitePermissionEvent, ViewId, ViewOp,
@@ -34,7 +34,7 @@ struct KomaViewState {
     hidden: Option<bool>,
     koma_api_enabled: bool,
     koma_api_injected_url: Option<String>,
-    vimium_override: Option<bool>,
+    vimium_override: VimiumOverride,
     adopted_popup: bool,
     load_scripts_epoch: Option<u64>,
     last_observed_url: Option<String>,
@@ -123,10 +123,7 @@ impl WebViewRuntime {
             .map(|(k, v)| (k.clone(), *v))
             .collect();
         for (koma_id, view_id) in &ids {
-            let override_val = self
-                .koma_states
-                .get(koma_id)
-                .and_then(|s| s.vimium_override);
+            let override_val = self.vimium_override(koma_id);
             let expr = build_web_navigation_configure_expr(&self.web_nav_config, override_val);
             self.views.evaluate(*view_id, &expr);
         }
@@ -215,7 +212,7 @@ impl WebViewRuntime {
         &self,
         bridge: Option<&NotificationBridge>,
         token: Option<&str>,
-        vimium_override: Option<bool>,
+        vimium_override: VimiumOverride,
     ) -> String {
         let mut script = String::new();
         if let Some(bridge) = bridge {
@@ -236,8 +233,11 @@ impl WebViewRuntime {
     fn send_popup_document_script(&mut self, id: ViewId) {
         const POPUP_TOKEN_PLACEHOLDER: &str = "__MAKEPAD_POPUP_TOKEN__";
         let popup_bridge = NotificationBridge::from_token(POPUP_TOKEN_PLACEHOLDER);
-        let popup_script =
-            self.build_document_script(Some(&popup_bridge), Some(POPUP_TOKEN_PLACEHOLDER), None);
+        let popup_script = self.build_document_script(
+            Some(&popup_bridge),
+            Some(POPUP_TOKEN_PLACEHOLDER),
+            VimiumOverride::Inherit,
+        );
         self.views.send(
             id,
             ViewOp::SetPopupDocumentScript {
@@ -298,10 +298,7 @@ impl WebViewRuntime {
             return Some(id);
         }
         let (bridge, token) = Self::new_view_bridges();
-        let vimium_override = self
-            .koma_states
-            .get(koma_id)
-            .and_then(|s| s.vimium_override);
+        let vimium_override = self.vimium_override(koma_id);
         let document_script =
             self.build_document_script(bridge.as_ref(), token.as_deref(), vimium_override);
         let id =
@@ -610,10 +607,7 @@ impl WebViewRuntime {
             Some(token) => (Some(NotificationBridge::from_token(&token)), Some(token)),
             None => Self::new_view_bridges(),
         };
-        let vimium_override = self
-            .koma_states
-            .get(koma_id)
-            .and_then(|s| s.vimium_override);
+        let vimium_override = self.vimium_override(koma_id);
         let nav_script = token
             .as_deref()
             .map(|t| build_web_navigation_inject_expr(t, &self.web_nav_config, vimium_override));
@@ -640,7 +634,29 @@ impl WebViewRuntime {
         }
     }
 
-    pub fn set_vimium_override(&mut self, cx: &mut Cx, koma_id: &KomaId, value: Option<bool>) {
+    pub fn restore_web_settings(&mut self, cx: &mut Cx, koma: &Koma) {
+        if let KomaContent::Web {
+            koma_api_enabled,
+            vimium_override,
+            ..
+        } = koma.content
+        {
+            if koma_api_enabled {
+                self.set_koma_api_enabled(cx, &koma.id, true);
+            }
+            if vimium_override != VimiumOverride::Inherit {
+                self.set_vimium_override(cx, &koma.id, vimium_override);
+            }
+        }
+    }
+
+    fn vimium_override(&self, koma_id: &KomaId) -> VimiumOverride {
+        self.koma_states
+            .get(koma_id)
+            .map_or(VimiumOverride::Inherit, |s| s.vimium_override)
+    }
+
+    pub fn set_vimium_override(&mut self, cx: &mut Cx, koma_id: &KomaId, value: VimiumOverride) {
         let state = self.koma_states.entry(koma_id.clone()).or_default();
         state.vimium_override = value;
         if let Some(id) = self.koma_to_view.get(koma_id).copied() {

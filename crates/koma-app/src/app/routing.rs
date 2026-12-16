@@ -387,19 +387,8 @@ impl App {
             &self.config.vimium_ignored_hosts,
             &live_url,
         );
-        let currently_on = vimium_override.unwrap_or(default_on);
-        let next_override = if currently_on {
-            if default_on {
-                Some(false)
-            } else {
-                None
-            }
-        } else if default_on {
-            None
-        } else {
-            Some(true)
-        };
-        let next_on = next_override.unwrap_or(default_on);
+        let next_override = vimium_override.toggled(default_on);
+        let next_on = next_override.enabled(default_on);
         self.state.set_vimium_override(&koma_id, next_override);
         if let Some(rt) = &self.web_runtime {
             rt.borrow_mut()

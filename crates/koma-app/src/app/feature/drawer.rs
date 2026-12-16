@@ -1,5 +1,5 @@
 use koma_core::input::{parse_open_koma_input_with_engine, KomaInput};
-use koma_core::model::{InputMode, Koma, KomaContent, KomaId};
+use koma_core::model::{InputMode, Koma, KomaContent, KomaId, VimiumOverride};
 use koma_ipc::protocol::{
     DrawerCommand, DrawerItemContent, DrawerItemSummary, DrawerKeepArgs, IpcPayload, KomaTarget,
     WebKomaData,
@@ -77,15 +77,9 @@ impl App {
         cx: &mut Cx,
     ) -> Result<Koma, String> {
         let item = self.state.restore_discarded_drawer_item()?;
-        if item.koma_api_enabled() {
-            self.enable_koma_api(cx, &item.id);
-        }
-        if let Some(override_val) = item.vimium_override() {
-            if let Some(rt) = &self.web_runtime {
-                rt.borrow_mut()
-                    .set_vimium_override(cx, &item.id, Some(override_val));
-            }
-        }
+        self.web_runtime()
+            .borrow_mut()
+            .restore_web_settings(cx, &item);
         self.sync_after_mutation(cx, false);
         Ok(item)
     }
@@ -145,7 +139,7 @@ impl App {
                             KomaContent::Web {
                                 url: url.clone(),
                                 koma_api_enabled: koma_api,
-                                vimium_override: None,
+                                vimium_override: VimiumOverride::Inherit,
                             },
                         );
                         if koma_api {

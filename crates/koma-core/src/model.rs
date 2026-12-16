@@ -41,6 +41,33 @@ pub struct PersonalSheetPreset {
     pub komas: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VimiumOverride {
+    #[default]
+    Inherit,
+    Enabled,
+    Disabled,
+}
+
+impl VimiumOverride {
+    pub fn enabled(self, default: bool) -> bool {
+        match self {
+            Self::Inherit => default,
+            Self::Enabled => true,
+            Self::Disabled => false,
+        }
+    }
+
+    /// Release the override when toggling back to the current site's default.
+    pub fn toggled(self, default: bool) -> Self {
+        match (self.enabled(default), default) {
+            (true, true) => Self::Disabled,
+            (false, false) => Self::Enabled,
+            _ => Self::Inherit,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KomaContent {
     Terminal {
@@ -52,8 +79,7 @@ pub enum KomaContent {
         url: String,
         /// Whether `window.koma` API injection is enabled on local HTML pages.
         koma_api_enabled: bool,
-        /// Per-koma Vimium override: `None` follows config, `Some(false)` pauses, `Some(true)` forces on.
-        vimium_override: Option<bool>,
+        vimium_override: VimiumOverride,
     },
 }
 
@@ -107,7 +133,7 @@ impl KomaContent {
         Self::Web {
             url: url.into(),
             koma_api_enabled: false,
-            vimium_override: None,
+            vimium_override: VimiumOverride::Inherit,
         }
     }
 }
@@ -256,15 +282,6 @@ impl Koma {
                 ..
             }
         )
-    }
-
-    pub fn vimium_override(&self) -> Option<bool> {
-        match self.content {
-            KomaContent::Web {
-                vimium_override, ..
-            } => vimium_override,
-            KomaContent::Terminal { .. } => None,
-        }
     }
 
     pub fn effective_width(&self, usable: f64, gap: f64) -> f64 {
@@ -1112,7 +1129,7 @@ impl WorkspaceState {
         }
     }
 
-    pub fn set_vimium_override(&mut self, id: &KomaId, value: Option<bool>) {
+    pub fn set_vimium_override(&mut self, id: &KomaId, value: VimiumOverride) {
         if let Some(koma) = self.koma_by_id_mut(id) {
             if let KomaContent::Web {
                 vimium_override, ..
@@ -1262,6 +1279,18 @@ fn resolve_in_sheet<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggling_vimium_returns_to_the_current_site_default() {
+        use VimiumOverride::{Disabled, Enabled, Inherit};
+        for current in [Inherit, Enabled, Disabled] {
+            for default in [true, false] {
+                let next = current.toggled(default);
+                assert_ne!(next.enabled(default), current.enabled(default));
+                assert_eq!(next == Inherit, next.enabled(default) == default);
+            }
+        }
+    }
 
     #[test]
     fn ambient_targeting_follows_caller_sheet() {

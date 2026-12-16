@@ -7,7 +7,8 @@ use makepad_micro_serde::*;
 
 use koma_core::model::{
     FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, ProfileId,
-    RecentEntry, SheetId, SheetState, WidthRatio, WorkspaceState, DEFAULT_KOMA_WIDTH,
+    RecentEntry, SheetId, SheetState, VimiumOverride, WidthRatio, WorkspaceState,
+    DEFAULT_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
 
@@ -48,7 +49,11 @@ impl SavedKoma {
             } => SavedKomaContent::Web {
                 url: url.clone(),
                 koma_api_enabled: *koma_api_enabled,
-                vimium_override: *vimium_override,
+                vimium_override: match vimium_override {
+                    VimiumOverride::Inherit => None,
+                    VimiumOverride::Enabled => Some(true),
+                    VimiumOverride::Disabled => Some(false),
+                },
             },
         };
         // Reopening a workspace keeps the displayed width. The maximize toggle is transient.
@@ -83,7 +88,11 @@ impl SavedKoma {
             } => KomaContent::Web {
                 url,
                 koma_api_enabled,
-                vimium_override,
+                vimium_override: match vimium_override {
+                    None => VimiumOverride::Inherit,
+                    Some(true) => VimiumOverride::Enabled,
+                    Some(false) => VimiumOverride::Disabled,
+                },
             },
         };
         let mut koma = Koma::new(self.id.into(), self.label, content);
@@ -358,6 +367,7 @@ mod tests {
         let web = state
             .insert_koma_after_focused("Local".into(), KomaContent::web("file:///tmp/index.html"));
         state.set_koma_api_enabled(&web.id, true);
+        state.set_vimium_override(&web.id, VimiumOverride::Disabled);
         assert!(state.koma_by_id(&web.id).unwrap().koma_api_enabled());
         state.cycle_width_preset(&[WidthRatio::new(0.5).unwrap()]);
         state.add_sheet(true);
