@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};

@@ -1,10 +1,11 @@
 //! Headless benchmark for scrolling across terminals with dense CJK glyphs and unique ASCII runs.
 #![cfg(unix)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::print_stdout
+    clippy::print_stdout,
+    reason = "Benchmark binary panics on setup failure and prints latency metrics to stdout"
 )]
 
 use std::fmt::Write as _;

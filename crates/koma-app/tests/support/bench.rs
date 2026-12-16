@@ -1,5 +1,13 @@
 // Each benchmark target uses a subset of this shared driver.
-#![allow(dead_code, clippy::unwrap_used, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "Benchmark driver panics directly on setup and assertion failures"
+)]
+#![allow(
+    dead_code,
+    reason = "Shared across multiple benchmark binaries that each use a subset of helpers"
+)]
 
 use std::path::Path;
 use std::time::{Duration, Instant};

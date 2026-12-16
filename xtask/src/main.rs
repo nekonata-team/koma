@@ -1,4 +1,7 @@
-#![allow(clippy::print_stdout)]
+#![expect(
+    clippy::print_stdout,
+    reason = "xtask CLI prints build and release progress to stdout"
+)]
 
 mod sync_check;
 

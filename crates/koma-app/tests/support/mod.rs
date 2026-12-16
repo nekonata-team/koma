@@ -1,4 +1,12 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test harness panics directly on setup and IPC failures"
+)]
+#![allow(
+    dead_code,
+    reason = "Shared across multiple integration test and benchmark binaries that each use a subset of helpers"
+)]
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -38,7 +46,6 @@ impl Drop for TestApp {
 }
 
 impl TestApp {
-    #[allow(dead_code)] // The startup benchmark measures launch and readiness separately.
     pub fn spawn_configured(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> Self {
         let (app, _) = Self::launch(name, prepare);
         app.wait_ready();
@@ -139,7 +146,6 @@ impl TestApp {
         }
     }
 
-    #[allow(dead_code)]
     pub fn ime_visible(&self) -> Option<bool> {
         self.ime_visible.get()
     }
@@ -193,7 +199,6 @@ impl TestApp {
         }
     }
 
-    #[allow(dead_code)] // Only the terminal scenarios use this.
     pub fn wait_for_text(&self, koma_id: Option<&str>, expected: &str) -> String {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

@@ -23,6 +23,8 @@ version = "0.10.0"
 
 [workspace.lints.clippy]
 # Debugging / incomplete placeholders
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"

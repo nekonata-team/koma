@@ -175,7 +175,10 @@ pub(crate) struct GhosttySession {
 }
 
 impl GhosttySession {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Session spawn forwards terminal grid dimensions, process options, and palette together"
+    )]
     pub(crate) fn spawn(
         cols: u16,
         rows: u16,

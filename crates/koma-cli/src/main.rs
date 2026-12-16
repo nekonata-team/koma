@@ -1,6 +1,9 @@
 //! `koma` CLI communicating with `koma-app` via IPC.
 
-#![allow(clippy::print_stdout)]
+#![expect(
+    clippy::print_stdout,
+    reason = "koma CLI writes command output to stdout"
+)]
 
 use std::io::IsTerminal;
 use std::num::NonZeroU64;

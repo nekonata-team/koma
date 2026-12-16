@@ -246,7 +246,10 @@ impl WebViewRuntime {
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Internal view registration forwards view metadata, geometry, and bridge handles together"
+    )]
     fn register_view(
         &mut self,
         cx: &mut Cx,
