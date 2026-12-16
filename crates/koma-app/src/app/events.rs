@@ -391,8 +391,26 @@ impl App {
             let mut rt = self.web_runtime().borrow_mut();
             (rt.pump_event(cx, event), rt.drain_events())
         };
-        for popup_url in events.popups {
-            let _ = self.create_web_koma(cx, popup_url, None);
+        for popup in events.popups {
+            let label = koma_core::input::derive_url_label(&popup.url);
+            let opts = InsertKomaOptions {
+                focus: if popup.background {
+                    KomaInsertFocus::Preserve
+                } else {
+                    KomaInsertFocus::Auto
+                },
+                ..Default::default()
+            };
+            let _ = self.create_koma_with_options(
+                cx,
+                koma_core::input::KomaInput::Web {
+                    url: popup.url,
+                    label,
+                },
+                None,
+                None,
+                opts,
+            );
         }
         for popup in events.popup_views {
             let _ = self.create_web_koma_with_view(cx, popup);

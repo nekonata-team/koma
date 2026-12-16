@@ -7,7 +7,7 @@ use std::time::Instant;
 use koma_core::model::{Koma, KomaContent, KomaId, VimiumOverride};
 use makepad_browser_view::{
     AuthRequestEvent, BrowserViews, DownloadRequestEvent, DownloadUpdateEvent, FileDialogEvent,
-    JsDialogEvent, PopupView, RingShown, SitePermissionEvent, ViewId, ViewOp,
+    JsDialogEvent, PopupRequest, PopupView, RingShown, SitePermissionEvent, ViewId, ViewOp,
 };
 use makepad_widgets::*;
 
@@ -47,7 +47,7 @@ struct KomaViewState {
 
 #[derive(Default)]
 pub struct PendingWebEvents {
-    pub popups: Vec<String>,
+    pub popups: Vec<PopupRequest>,
     pub popup_views: Vec<PopupView>,
     pub external_urls: Vec<String>,
     pub file_dialogs: Vec<(ViewId, FileDialogEvent)>,

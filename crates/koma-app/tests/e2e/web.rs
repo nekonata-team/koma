@@ -511,3 +511,67 @@ for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'contextme
         "expected pointerup and click in new koma; log={new_log}"
     );
 }
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_middle_click_opens_new_koma_without_focusing() {
+    let app = E2eApp::start_bare("web-middle-click");
+    let _ticker = app.start_ticker();
+
+    let target = app.tmp().join("target.html");
+    std::fs::write(
+        &target,
+        "<!doctype html><title>Target page</title><p>Target</p>",
+    )
+    .unwrap();
+
+    let html = app.tmp().join("source.html");
+    std::fs::write(
+        &html,
+        r##"<!doctype html><title>MiddleClick test</title>
+<style>html,body{margin:0;width:100%;height:100%}#lnk{display:block;width:100%;height:100%;font-size:24px}</style>
+<a id="lnk" href="target.html">Open target</a>"##,
+    )
+    .unwrap();
+
+    let source_id = app
+        .new_web(WebNewArgs {
+            url: html.display().to_string(),
+            focus: true,
+            ..Default::default()
+        })
+        .koma_id;
+    app.wait_web_title_via_eval(&source_id, "MiddleClick test");
+
+    app.middle_click_with_hold(200.0, 200.0, Duration::from_millis(50));
+
+    let mut new_id = None;
+    app.wait_until(
+        WEB_TIMEOUT,
+        "middle-click did not open a new Web Koma",
+        || {
+            new_id = app
+                .koma_list(None)
+                .into_iter()
+                .find(|k| k.id != source_id)
+                .map(|k| k.id);
+            new_id.is_some()
+        },
+    );
+    let new_id = new_id.unwrap();
+    let (new_url, _) = app.web_url(&new_id).expect("expected new WebUrl");
+    assert!(
+        new_url.ends_with("/target.html"),
+        "expected new Web Koma to open target.html, got {new_url}"
+    );
+    assert_eq!(
+        app.focused_koma_id(),
+        source_id,
+        "middle-click should keep focus on the source Koma"
+    );
+    let (source_url, _) = app.web_url(&source_id).expect("expected source WebUrl");
+    assert!(
+        source_url.ends_with("/source.html"),
+        "source Koma should stay on source.html, got {source_url}"
+    );
+}

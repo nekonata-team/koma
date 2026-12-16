@@ -279,11 +279,8 @@
     function onClick(event) {
       if (!event.isTrusted || event.button !== 0)
         return;
-      const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-      const primaryMod = isApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      const opensKoma = primaryMod && !event.altKey;
       const keepsInDrawer = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-      if (!opensKoma && !keepsInDrawer)
+      if (!keepsInDrawer)
         return;
       const link = event.composedPath().find((target) => target instanceof Element && target.matches("a[href]"));
       if (!link)
@@ -292,15 +289,7 @@
       if (!url)
         return;
       consume(event);
-      if (keepsInDrawer) {
-        postMessage({ action: "keepInDrawer", url });
-        return;
-      }
-      postMessage({
-        action: "commandOpenKoma",
-        url,
-        focused: event.shiftKey
-      });
+      postMessage({ action: "keepInDrawer", url });
     }
     function scrollTarget(axis) {
       const selectedTarget = selectedScrollTarget;

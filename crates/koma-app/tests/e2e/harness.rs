@@ -313,6 +313,14 @@ impl E2eApp {
     }
 
     pub fn click_with_hold(&self, x: f64, y: f64, hold: Duration) {
+        self.click_button_with_hold(x, y, 1, hold);
+    }
+
+    pub fn middle_click_with_hold(&self, x: f64, y: f64, hold: Duration) {
+        self.click_button_with_hold(x, y, 4, hold);
+    }
+
+    fn click_button_with_hold(&self, x: f64, y: f64, button_raw_bits: u32, hold: Duration) {
         let t = self.next_time(0.2);
         self.send_batch(vec![
             StudioToApp::MouseMove(RemoteMouseMove {
@@ -325,7 +333,7 @@ impl E2eApp {
                 x,
                 y,
                 time: t + 0.05,
-                button_raw_bits: 1,
+                button_raw_bits,
                 ..Default::default()
             }),
         ]);
@@ -334,7 +342,7 @@ impl E2eApp {
             x,
             y,
             time: t + 0.1,
-            button_raw_bits: 1,
+            button_raw_bits,
             ..Default::default()
         })]);
     }
