@@ -1787,17 +1787,22 @@ impl KomaTerm {
     }
 }
 
+fn begin_terminal_draw(cx: &mut Cx2d, list: &mut DrawList2d, will_redraw: bool) -> bool {
+    // Overview applies its transform recursively after drawing, and Makepad retains it across frames.
+    let identity = Mat4f::identity();
+    if list.get_view_transform(cx).v != identity.v {
+        list.set_view_transform_self_only(cx, &identity);
+    }
+    list.begin_maybe(cx, will_redraw).is_redrawing()
+}
+
 impl Widget for KomaTerm {
     fn draw_walk(&mut self, cx: &mut Cx2d, _scope: &mut Scope, walk: Walk) -> DrawStep {
         let dpi = cx.current_dpi_factor().max(1.0);
         let cache_key = self.current_draw_cache_key(cx, dpi);
         let needs_forced_redraw = self.session.is_none() || self.last_draw_key != Some(cache_key);
         let will_redraw = cx.will_redraw(&mut self.draw_list, walk) || needs_forced_redraw;
-        if self
-            .draw_list
-            .begin_maybe(cx, will_redraw)
-            .is_not_redrawing()
-        {
+        if !begin_terminal_draw(cx, &mut self.draw_list, will_redraw) {
             cx.walk_turtle_with_area(&mut self.area, walk);
             return DrawStep::done();
         }
@@ -2219,6 +2224,34 @@ fn format_selection(term: &libghostty_vt::Terminal<'_, '_>) -> Option<String> {
     formatter.set_selection(Some(selection)).ok()?;
     let bytes = formatter.format_alloc(None).ok()?;
     (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[test]
+fn terminal_resets_overview_transform_on_next_draw() {
+    let mut cx = Cx::new(Box::new(|_, _| {}));
+    let pass = DrawPass::new(&mut cx);
+    let mut overview = DrawList2d::new(&mut cx);
+    let mut terminal = DrawList2d::new(&mut cx);
+    let event = DrawEvent::default();
+    let mut cx_draw = CxDraw::new(&mut cx, &event);
+    let mut draw = Cx2d::new(&mut cx_draw);
+    draw.begin_pass(&pass, None);
+    overview.begin_always(&mut draw);
+    terminal.begin_always(&mut draw);
+    terminal.end(&mut draw);
+    overview.end(&mut draw);
+    let mut zoom = Mat4f::identity();
+    zoom.v[0] = 0.5;
+    zoom.v[12] = -100.0;
+    overview.set_view_transform(&mut draw, &zoom);
+    assert_eq!(terminal.get_view_transform(&draw).v, zoom.v);
+    draw.end_pass(&pass);
+
+    draw.begin_pass(&pass, None);
+    assert!(begin_terminal_draw(&mut draw, &mut terminal, true));
+    assert_eq!(terminal.get_view_transform(&draw).v, Mat4f::identity().v);
+    terminal.end(&mut draw);
+    draw.end_pass(&pass);
 }
 
 #[cfg(test)]
