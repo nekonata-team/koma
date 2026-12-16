@@ -105,6 +105,7 @@ architecture:
     ast-grep scan --rule checks/apple-ffi.yml crates xtask
     ast-grep scan --rule checks/browser-view-boundary.yml crates xtask
     ast-grep scan --rule checks/ui-web-runtime-boundary.yml crates/koma-app/src/app/ui
+    ast-grep scan --rule checks/ui-feature-boundary.yml crates/koma-app/src/app/ui
     ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
     ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
     ast-grep scan --rule checks/e2e-web-ignore.yml crates/koma-app/tests/e2e/web.rs

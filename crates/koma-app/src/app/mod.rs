@@ -154,10 +154,12 @@ impl App {
     }
 
     fn sync_strip(&mut self, cx: &mut Cx, reveal_focused: bool) {
+        let workspace_id = feature::profile::workspace_id(&self.state);
         self.with_strip_mut(cx, |strip, cx| {
             strip.sync_sheet_view(
                 cx,
                 &self.state,
+                &workspace_id,
                 &self.sock_path,
                 &self.path_env,
                 reveal_focused,
