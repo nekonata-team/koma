@@ -472,7 +472,7 @@ impl SheetStrip {
             }
         }
 
-        for koma in &state.drawer {
+        for koma in state.drawer().items() {
             self.deactivate_hidden_koma(cx, koma);
         }
     }

@@ -24,7 +24,8 @@ impl App {
             })
             .or_else(|| {
                 self.state
-                    .drawer
+                    .drawer()
+                    .items()
                     .iter()
                     .find(|k| &k.id == koma_id)
                     .map(|k| (Some("Drawer"), k))

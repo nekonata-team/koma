@@ -730,7 +730,13 @@ impl MatchEvent for App {
             .overlay_list(cx, ids!(drawer_card.overlay_list))
             .clicked(actions)
         {
-            if let Some(id) = self.state.drawer.get(row).map(|item| item.id.clone()) {
+            if let Some(id) = self
+                .state
+                .drawer()
+                .items()
+                .get(row)
+                .map(|item| item.id.clone())
+            {
                 if let Err(err) = self.place_drawer_item(cx, Some(&id)) {
                     self.show_toast(cx, err);
                 }

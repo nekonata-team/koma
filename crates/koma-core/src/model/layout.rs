@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Koma, ProfileId, SheetId, SheetState, WorkspaceKind, WorkspaceState};
+use super::{DrawerState, Koma, ProfileId, SheetId, SheetState, WorkspaceKind, WorkspaceState};
 
 impl WorkspaceState {
     /// Restore Sheets and Drawer while initializing transient state as for a new Workspace.
@@ -56,7 +56,7 @@ impl WorkspaceState {
             kind: WorkspaceKind::Profile(profile_id),
             sheets,
             active_sheet: active_sheet_index,
-            drawer,
+            drawer: DrawerState::from_items(drawer),
             ..Self::new()
         })
     }

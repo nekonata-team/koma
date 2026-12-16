@@ -1,12 +1,73 @@
 use super::{step_index, Koma, KomaContent, KomaId, WorkspaceState};
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DrawerState {
+    items: Vec<Koma>,
+    discarded: Vec<Koma>,
+    selected: usize,
+}
+
+impl DrawerState {
+    pub(super) fn from_items(items: Vec<Koma>) -> Self {
+        Self {
+            items,
+            ..Self::default()
+        }
+    }
+
+    pub fn items(&self) -> &[Koma] {
+        &self.items
+    }
+
+    pub(super) fn items_mut(&mut self) -> &mut [Koma] {
+        &mut self.items
+    }
+
+    pub fn selected_index(&self) -> usize {
+        self.selected
+    }
+
+    /// Discarded items also reserve their IDs until they can no longer be restored.
+    pub fn reserved_ids(&self) -> impl Iterator<Item = &KomaId> {
+        self.items
+            .iter()
+            .chain(&self.discarded)
+            .map(|item| &item.id)
+    }
+
+    fn push(&mut self, item: Koma) {
+        self.items.push(item);
+        self.selected = self.items.len() - 1;
+    }
+
+    fn take(&mut self, id: Option<&KomaId>) -> Result<Koma, String> {
+        if self.items.is_empty() {
+            return Err("Drawer is empty".into());
+        }
+        let index = match id {
+            Some(target) => self
+                .items
+                .iter()
+                .position(|item| &item.id == target)
+                .ok_or_else(|| format!("Drawer item not found: {target}"))?,
+            None => self.selected,
+        };
+        let item = self.items.remove(index);
+        self.selected = self.selected.min(self.items.len().saturating_sub(1));
+        Ok(item)
+    }
+}
+
 impl WorkspaceState {
+    pub fn drawer(&self) -> &DrawerState {
+        &self.drawer
+    }
+
     pub fn stow_focused_koma_to_drawer(&mut self) -> Result<Koma, String> {
         let koma = self
             .remove_focused_koma()
             .ok_or_else(|| "No focused koma to stow".to_string())?;
         self.drawer.push(koma.clone());
-        self.drawer_selected = self.drawer.len() - 1;
         Ok(koma)
     }
 
@@ -14,14 +75,11 @@ impl WorkspaceState {
         let id = self.allocate_koma_id();
         let item = Koma::new(id, label, spec);
         self.drawer.push(item.clone());
-        self.drawer_selected = self.drawer.len() - 1;
         item
     }
 
     pub fn place_drawer_item(&mut self, id: Option<&KomaId>) -> Result<Koma, String> {
-        let idx = self.resolve_drawer_index(id)?;
-        let koma = self.drawer.remove(idx);
-        self.clamp_drawer_selection();
+        let koma = self.drawer.take(id)?;
         let sheet = self.current_sheet_mut();
         let insert_idx = sheet
             .focused_index()
@@ -33,47 +91,23 @@ impl WorkspaceState {
     }
 
     pub fn discard_drawer_item(&mut self, id: Option<&KomaId>) -> Result<Koma, String> {
-        let idx = self.resolve_drawer_index(id)?;
-        let item = self.drawer.remove(idx);
-        self.clamp_drawer_selection();
-        self.discarded_drawer.push(item.clone());
+        let item = self.drawer.take(id)?;
+        self.drawer.discarded.push(item.clone());
         Ok(item)
     }
 
     pub fn restore_discarded_drawer_item(&mut self) -> Result<Koma, String> {
         let item = self
-            .discarded_drawer
+            .drawer
+            .discarded
             .pop()
             .ok_or_else(|| "No discarded drawer item to restore".to_string())?;
         self.drawer.push(item.clone());
-        self.drawer_selected = self.drawer.len() - 1;
         Ok(item)
     }
 
     pub fn select_drawer_relative(&mut self, delta: isize) {
-        self.drawer_selected = step_index(self.drawer_selected, self.drawer.len(), delta);
-    }
-
-    fn resolve_drawer_index(&self, id: Option<&KomaId>) -> Result<usize, String> {
-        if self.drawer.is_empty() {
-            return Err("Drawer is empty".into());
-        }
-        match id {
-            Some(target) => self
-                .drawer
-                .iter()
-                .position(|b| &b.id == target)
-                .ok_or_else(|| format!("Drawer item not found: {target}")),
-            None => Ok(self.drawer_selected.min(self.drawer.len() - 1)),
-        }
-    }
-
-    fn clamp_drawer_selection(&mut self) {
-        if self.drawer.is_empty() {
-            self.drawer_selected = 0;
-        } else {
-            self.drawer_selected = self.drawer_selected.min(self.drawer.len() - 1);
-        }
+        self.drawer.selected = step_index(self.drawer.selected, self.drawer.items.len(), delta);
     }
 }
 
@@ -94,20 +128,21 @@ mod tests {
         let stowed = state.stow_focused_koma_to_drawer().unwrap();
         assert_eq!(stowed.id, term.id);
         assert!(state.sheet_containing_koma(&stowed.id).is_none());
-        assert_eq!(state.drawer.as_slice(), std::slice::from_ref(&stowed));
+        assert_eq!(state.drawer().items(), std::slice::from_ref(&stowed));
         assert_eq!(state.sheets[0].komas.len(), 1);
 
         let kept = state.keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
-        assert_eq!(state.drawer.len(), 2);
+        assert_eq!(state.drawer().selected_index(), 1);
 
-        let discarded = state.discard_drawer_item(Some(&kept.id)).unwrap();
+        let discarded = state.discard_drawer_item(None).unwrap();
         assert_eq!(discarded.id, kept.id);
-        assert_eq!(state.drawer.len(), 1);
-        assert_eq!(state.discarded_drawer.len(), 1);
+        assert!(state.drawer().reserved_ids().any(|id| id == &kept.id));
+        assert_eq!(state.drawer().items().len(), 1);
+        assert_eq!(state.drawer().selected_index(), 0);
 
         let restored = state.restore_discarded_drawer_item().unwrap();
         assert_eq!(restored.id, kept.id);
-        assert_eq!(state.drawer.len(), 2);
+        assert_eq!(state.drawer().items().len(), 2);
 
         state.switch_sheet(1);
         let placed = state.place_drawer_item(Some(&stowed.id)).unwrap();
@@ -117,6 +152,6 @@ mod tests {
             Some(state.current_sheet())
         );
         assert_eq!(state.focused_koma().unwrap().id, stowed.id);
-        assert_eq!(state.drawer.len(), 1);
+        assert_eq!(state.drawer().items().len(), 1);
     }
 }

@@ -10,6 +10,7 @@ mod notifications;
 mod program_status;
 mod sheet_presets;
 
+pub use drawer::DrawerState;
 pub use ids::{KomaId, NotificationId, ProfileId, SheetId};
 pub use program_status::{
     ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
@@ -356,10 +357,8 @@ pub struct WorkspaceState {
     sheets: Vec<SheetState>,
     pub next_koma_seq: usize,
     pub next_sheet_seq: usize,
-    pub drawer: Vec<Koma>,
-    pub discarded_drawer: Vec<Koma>,
+    drawer: DrawerState,
     closed_komas: Vec<ClosedKoma>,
-    pub drawer_selected: usize,
     pub notifications: Vec<NotificationEntry>,
     pub next_notification_seq: usize,
     pub notification_selected: usize,
@@ -414,10 +413,8 @@ impl WorkspaceState {
                 Vec::new(),
                 None,
             )],
-            drawer: Vec::new(),
-            discarded_drawer: Vec::new(),
+            drawer: DrawerState::default(),
             closed_komas: Vec::new(),
-            drawer_selected: 0,
             notifications: Vec::new(),
             next_notification_seq: 1,
             notification_selected: 0,
@@ -917,7 +914,7 @@ impl WorkspaceState {
                     .sheets
                     .iter()
                     .flat_map(|d| d.komas.iter())
-                    .chain(self.drawer.iter())
+                    .chain(self.drawer.items())
                     .any(|b| b.command() == Some(candidate.as_str()));
             if !used {
                 return Some(candidate);
@@ -1080,7 +1077,7 @@ impl WorkspaceState {
             .sheets
             .iter_mut()
             .flat_map(|sheet| &mut sheet.komas)
-            .chain(&mut self.drawer)
+            .chain(self.drawer.items_mut())
             .find(|koma| &koma.id == id)
         else {
             return false;
@@ -1227,8 +1224,7 @@ impl WorkspaceState {
             let candidate = KomaId::from(format!("koma-{}", self.next_koma_seq));
             self.next_koma_seq += 1;
             let used = self.koma_by_id(&candidate).is_some()
-                || self.drawer.iter().any(|b| b.id == candidate)
-                || self.discarded_drawer.iter().any(|b| b.id == candidate)
+                || self.drawer.reserved_ids().any(|id| id == &candidate)
                 || self
                     .closed_komas
                     .iter()

@@ -140,6 +140,7 @@ pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
     let profile_id = state
         .profile_id()
         .ok_or("Cannot save a Private Workspace")?;
+    let drawer = state.drawer().items();
     Ok(SavedState {
         version: VERSION,
         profile_id: profile_id.to_string(),
@@ -156,8 +157,7 @@ pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
                 komas: d.komas().iter().map(SavedKoma::from_koma).collect(),
             })
             .collect(),
-        drawer: (!state.drawer.is_empty())
-            .then(|| state.drawer.iter().map(SavedKoma::from_koma).collect()),
+        drawer: (!drawer.is_empty()).then(|| drawer.iter().map(SavedKoma::from_koma).collect()),
         recents: (!state.recents.is_empty()).then(|| {
             state
                 .recents

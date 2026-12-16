@@ -225,7 +225,7 @@ impl App {
                 .sheets()
                 .iter()
                 .flat_map(|d| d.komas().iter())
-                .chain(self.state.drawer.iter())
+                .chain(self.state.drawer().items())
             {
                 rt.restore_web_settings(cx, koma);
             }

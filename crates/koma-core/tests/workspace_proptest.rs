@@ -13,6 +13,7 @@ enum Op {
     CloseFocused { prefer_left: bool },
     ReopenClosed,
     StowToDrawer,
+    SelectDrawerRelative { delta: isize },
     PlaceDrawerItem,
     DiscardDrawerItem,
     RestoreDiscardedDrawerItem,
@@ -46,6 +47,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
         Just(Op::ReopenClosed),
         Just(Op::StowToDrawer),
+        (-3isize..=3).prop_map(|delta| Op::SelectDrawerRelative { delta }),
         Just(Op::PlaceDrawerItem),
         Just(Op::DiscardDrawerItem),
         Just(Op::RestoreDiscardedDrawerItem),
@@ -110,6 +112,7 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         Op::StowToDrawer => {
             let _ = state.stow_focused_koma_to_drawer();
         }
+        Op::SelectDrawerRelative { delta } => state.select_drawer_relative(delta),
         Op::PlaceDrawerItem => {
             let _ = state.place_drawer_item(None);
         }
@@ -230,18 +233,18 @@ fn assert_invariants(state: &WorkspaceState) {
         }
     }
 
-    for koma in state.drawer.iter().chain(state.discarded_drawer.iter()) {
+    let drawer = state.drawer();
+    for id in drawer.reserved_ids() {
         assert!(
-            seen_komas.insert(koma.id.clone()),
-            "duplicate koma id in drawer: {}",
-            koma.id
+            seen_komas.insert(id.clone()),
+            "duplicate koma id in drawer: {id}"
         );
     }
 
-    if state.drawer.is_empty() {
-        assert_eq!(state.drawer_selected, 0);
+    if drawer.items().is_empty() {
+        assert_eq!(drawer.selected_index(), 0);
     } else {
-        assert!(state.drawer_selected < state.drawer.len());
+        assert!(drawer.selected_index() < drawer.items().len());
     }
 }
 

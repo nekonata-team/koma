@@ -21,7 +21,8 @@ impl App {
         }
         let items = self
             .state
-            .drawer
+            .drawer()
+            .items()
             .iter()
             .map(|item| {
                 let detail = item.url().or(item.cwd()).unwrap_or("");
@@ -35,7 +36,7 @@ impl App {
             .collect();
         self.ui
             .overlay_list(cx, ids!(drawer_card.overlay_list))
-            .set_items(cx, items, self.state.drawer_selected);
+            .set_items(cx, items, self.state.drawer().selected_index());
     }
 
     pub(in crate::app) fn stow_focused_to_drawer(&mut self, cx: &mut Cx) {
@@ -93,7 +94,8 @@ impl App {
             DrawerCommand::List => {
                 let items = self
                     .state
-                    .drawer
+                    .drawer()
+                    .items()
                     .iter()
                     .map(|b| DrawerItemSummary {
                         id: b.id.to_string(),
