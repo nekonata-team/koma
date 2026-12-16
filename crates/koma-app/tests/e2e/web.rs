@@ -5,6 +5,44 @@ use makepad_studio_protocol::{KeyCode, KeyModifiers};
 
 use crate::harness::{E2eApp, TestHttpServer, DEFAULT_TIMEOUT, WEB_TIMEOUT};
 
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn browser_profile_is_released_when_koma_is_killed() {
+    // Given: Browser Host がテスト用の永続 Profile を使用している
+    let mut app = E2eApp::start_configured("host-exit", |tmp, cmd| {
+        cmd.env("MAKEPAD_CEF_PROFILE_DIR", tmp.join("browser"));
+    });
+    let ticker = app.start_ticker();
+    let page = app.tmp().join("page.html");
+    std::fs::write(&page, "<title>Profile test</title>").unwrap();
+    app.new_web(WebNewArgs {
+        url: page.display().to_string(),
+        wait: true,
+        ..Default::default()
+    });
+    drop(ticker);
+    let lock = std::fs::File::open(app.tmp().join("browser/MakepadProfileLock")).unwrap();
+    assert!(matches!(
+        lock.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+
+    // When: Browser Host に終了を通知せず Koma を強制終了する
+    app.kill();
+
+    // Then: 次の起動で同じ Profile を取得できる
+    let deadline = Instant::now() + DEFAULT_TIMEOUT;
+    while let Err(err) = lock.try_lock() {
+        assert!(matches!(err, std::fs::TryLockError::WouldBlock), "{err}");
+        assert!(
+            Instant::now() < deadline,
+            "Browser Host still owns the profile"
+        );
+        std::thread::sleep(crate::support::POLL_INTERVAL);
+    }
+}
+
 #[test]
 #[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
 fn web_popup_notifications_survive_navigation() {

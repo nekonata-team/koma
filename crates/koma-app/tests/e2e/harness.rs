@@ -55,6 +55,11 @@ impl E2eApp {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn kill(&mut self) {
+        self.inner.kill();
+    }
+
     pub fn tmp(&self) -> &Path {
         &self.inner.tmp
     }

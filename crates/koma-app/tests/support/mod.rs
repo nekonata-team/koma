@@ -117,6 +117,12 @@ impl TestApp {
         (app, started)
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn kill(&mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+
     pub fn wait_ready(&self) {
         self.wait_until(
             Duration::from_secs(15),
