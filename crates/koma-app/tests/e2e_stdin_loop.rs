@@ -955,12 +955,8 @@ fn overview_mode_navigation_zoom_and_exit() {
     send_key(KeyCode::Key0, 1.5);
     app.tick();
 
-    // Exit Overview via ReturnKey and let the settle animation finish before typing.
+    // Start typing before the exit animation settles.
     send_key(KeyCode::ReturnKey, 1.6);
-    for _ in 0..25 {
-        std::thread::sleep(Duration::from_millis(20));
-        app.tick();
-    }
     app.send_batch(vec![
         StudioToApp::TextInput(TextInputEvent {
             input: "echo OVERVIEW_EXITED".into(),
@@ -973,7 +969,7 @@ fn overview_mode_navigation_zoom_and_exit() {
         }),
         StudioToApp::Tick,
     ]);
-    app.wait_for_text(Some(&term_a), "OVERVIEW_EXITED");
+    app.wait_for_text(Some(&term_a), "\nOVERVIEW_EXITED");
 
     let IpcPayload::Text { text, .. } = app
         .ipc(IpcCommand::Terminal(TerminalCommand::Text(

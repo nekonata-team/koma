@@ -774,8 +774,25 @@ impl Widget for SheetStrip {
             }
         }
 
-        if self.is_overview_rendered() {
+        if self.mode == InputMode::Overview {
             self.handle_overview_event(cx, event);
+            return;
+        }
+        // Focus is already on the chosen Koma, but pointer coordinates still belong to Overview.
+        if self.is_overview_rendered()
+            && !matches!(
+                event,
+                Event::KeyFocus(_)
+                    | Event::KeyFocusLost(_)
+                    | Event::KeyDown(_)
+                    | Event::KeyUp(_)
+                    | Event::TextInput(_)
+                    | Event::TextCopy(_)
+                    | Event::TextCut(_)
+                    | Event::TextRangeReplace(_)
+                    | Event::ImeAction(_)
+            )
+        {
             return;
         }
 
