@@ -57,6 +57,10 @@ local linters = new Mapping<String, Step> {
     glob = List("mise.toml", "flake.nix", "nix/settings.nix", "crates/koma-app/src/data/config.rs", "xtask/src/sync_check.rs")
     check = "cargo run --locked -p xtask -- sync-check"
   }
+  ["makepad-sync"] = new Step {
+    glob = List("Cargo.toml", "just/makepad.just", "xtask/src/makepad_check.rs")
+    check = "cargo run --locked -p xtask -- makepad-check"
+  }
 }
 
 hooks {

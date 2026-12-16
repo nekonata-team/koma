@@ -3,6 +3,7 @@
     reason = "xtask CLI prints build and release progress to stdout"
 )]
 
+mod makepad_check;
 mod sync_check;
 
 use std::error::Error;
@@ -70,8 +71,9 @@ fn main() -> ExitCode {
         ["prepare", ver] => cmd_prepare(&cfg, ver),
         ["publish", ver] => cmd_publish(&cfg, ver),
         ["sync-check"] => sync_check::run(),
+        ["makepad-check"] => makepad_check::run(),
         _ => Err(
-            "Usage: xtask <macos|icns <src> <dst>|prepare <version>|publish <version>|sync-check>"
+            "Usage: xtask <macos|icns <src> <dst>|prepare <version>|publish <version>|sync-check|makepad-check>"
                 .into(),
         ),
     };
