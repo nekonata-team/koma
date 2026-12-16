@@ -1692,7 +1692,7 @@ mod tests {
                 .iter()
                 .map(|k| k.id.clone())
                 .collect::<Vec<_>>(),
-            vec![caller.id.clone(), same_sheet.id.clone(), sibling.id.clone()]
+            vec![caller.id.clone(), same_sheet.id, sibling.id]
         );
 
         // Switch to another sheet and insert after `caller` on sheet 0 without changing active sheet.

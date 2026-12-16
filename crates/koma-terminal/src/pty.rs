@@ -107,7 +107,7 @@ impl Pty {
         std::thread::Builder::new()
             .name("koma-pty-read".into())
             .spawn(move || {
-                let mut buf = [0; 65536];
+                let mut buf = vec![0; 65536];
                 loop {
                     match reader.read(&mut buf) {
                         Ok(0) => break,
