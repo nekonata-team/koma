@@ -48,7 +48,8 @@ impl App {
     pub(super) fn focus_toast_target(&mut self, cx: &mut Cx, id: LiveId) {
         if let Some(notification_id) = self
             .state
-            .notifications
+            .notifications()
+            .entries()
             .iter()
             .find(|n| LiveId::from_str(n.id.as_str()) == id)
             .map(|n| n.id.clone())

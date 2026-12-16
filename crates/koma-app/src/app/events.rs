@@ -748,7 +748,13 @@ impl MatchEvent for App {
             .overlay_list(cx, ids!(notifications_card.overlay_list))
             .clicked(actions)
         {
-            if let Some(id) = self.state.notifications.get(row).map(|n| n.id.clone()) {
+            if let Some(id) = self
+                .state
+                .notifications()
+                .entries()
+                .get(row)
+                .map(|n| n.id.clone())
+            {
                 self.focus_notification_source(cx, Some(&id));
             }
         }

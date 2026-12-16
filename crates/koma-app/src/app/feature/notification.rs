@@ -75,7 +75,8 @@ impl App {
         }
         let items = self
             .state
-            .notifications
+            .notifications()
+            .entries()
             .iter()
             .map(|entry| {
                 let mark = if entry.unread { "● " } else { "" };
@@ -94,7 +95,7 @@ impl App {
             .collect();
         self.ui
             .overlay_list(cx, ids!(notifications_card.overlay_list))
-            .set_items(cx, items, self.state.notification_selected);
+            .set_items(cx, items, self.state.notifications().selected_index());
     }
 
     pub(in crate::app) fn focus_notification_source(
@@ -146,7 +147,8 @@ impl App {
             }) => {
                 let iter = self
                     .state
-                    .notifications
+                    .notifications()
+                    .entries()
                     .iter()
                     .filter(|n| !unread_only || n.unread)
                     .filter(|n| koma_id.as_deref().is_none_or(|id| n.koma_id.as_str() == id))

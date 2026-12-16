@@ -337,13 +337,7 @@ impl App {
             }
             RouteDecision::NotificationFocusSource => self.focus_notification_source(cx, None),
             RouteDecision::NotificationToggleRead => {
-                if let Some(n) = self
-                    .state
-                    .notifications
-                    .get(self.state.notification_selected)
-                    .cloned()
-                {
-                    let _ = self.state.mark_notification_read(&n.id, !n.unread);
+                if self.state.toggle_selected_notification_read() {
                     self.render_notifications_overlay(cx);
                     self.update_status(cx);
                     self.ui.redraw(cx);

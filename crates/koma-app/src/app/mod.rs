@@ -198,7 +198,7 @@ impl App {
                 InputMode::ContentInput => "CONTENT INPUT",
             },
         };
-        let unread = self.state.unread_notification_count();
+        let unread = self.state.notifications().unread_count();
         let badge = if unread > 0 {
             format!(" ({unread} unread)")
         } else {

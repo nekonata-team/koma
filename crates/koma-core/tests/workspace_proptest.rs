@@ -12,6 +12,8 @@ enum Op {
     InsertWeb { focus: KomaInsertFocus, end: bool },
     CloseFocused { prefer_left: bool },
     ReopenClosed,
+    PushNotification,
+    SelectNotification { delta: isize },
     StowToDrawer,
     SelectDrawerRelative { delta: isize },
     PlaceDrawerItem,
@@ -46,6 +48,8 @@ fn op_strategy() -> impl Strategy<Value = Op> {
             .prop_map(|(focus, end)| Op::InsertWeb { focus, end }),
         any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
         Just(Op::ReopenClosed),
+        Just(Op::PushNotification),
+        (-3isize..=3).prop_map(|delta| Op::SelectNotification { delta }),
         Just(Op::StowToDrawer),
         (-3isize..=3).prop_map(|delta| Op::SelectDrawerRelative { delta }),
         Just(Op::PlaceDrawerItem),
@@ -109,6 +113,10 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         Op::ReopenClosed => {
             let _ = state.reopen_closed_koma(&prefixes);
         }
+        Op::PushNotification => {
+            state.push_notification("system".into(), "Notice", "");
+        }
+        Op::SelectNotification { delta } => state.select_notification_relative(delta),
         Op::StowToDrawer => {
             let _ = state.stow_focused_koma_to_drawer();
         }
@@ -232,6 +240,15 @@ fn assert_invariants(state: &WorkspaceState) {
             }
         }
     }
+
+    let notifications = state.notifications();
+    assert!(notifications.selected_index() < notifications.entries().len().max(1));
+    let ids: HashSet<_> = notifications
+        .entries()
+        .iter()
+        .map(|entry| &entry.id)
+        .collect();
+    assert_eq!(ids.len(), notifications.entries().len());
 
     let drawer = state.drawer();
     for id in drawer.reserved_ids() {

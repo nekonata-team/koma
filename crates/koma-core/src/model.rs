@@ -12,6 +12,7 @@ mod sheet_presets;
 
 pub use drawer::DrawerState;
 pub use ids::{KomaId, NotificationId, ProfileId, SheetId};
+pub use notifications::NotificationState;
 pub use program_status::{
     ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
 };
@@ -359,9 +360,7 @@ pub struct WorkspaceState {
     pub next_sheet_seq: usize,
     drawer: DrawerState,
     closed_komas: Vec<ClosedKoma>,
-    pub notifications: Vec<NotificationEntry>,
-    pub next_notification_seq: usize,
-    pub notification_selected: usize,
+    notifications: NotificationState,
     pub status_selected: usize,
     pub recents: Vec<RecentEntry>,
     pub personal_presets: Vec<PersonalSheetPreset>,
@@ -415,9 +414,7 @@ impl WorkspaceState {
             )],
             drawer: DrawerState::default(),
             closed_komas: Vec::new(),
-            notifications: Vec::new(),
-            next_notification_seq: 1,
-            notification_selected: 0,
+            notifications: NotificationState::default(),
             status_selected: 0,
             recents: Vec::new(),
             personal_presets: Vec::new(),
