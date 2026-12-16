@@ -1,4 +1,4 @@
-makepad_dir := env("MAKEPAD_DIR", "")
+makepad_dir := env("MAKEPAD_DIR", "../makepad")
 
 _repo := '"https://github.com/tyPhoon-collab/makepad"'
 _patch := "--config 'patch." + _repo + ".makepad-app-browser-host.path=\"" + makepad_dir + "/apps/browser_host\"' " + \
@@ -42,3 +42,50 @@ check *args: _require_dir
 [positional-arguments]
 test *args: _require_dir
     cargo nextest run --workspace --offline {{_patch}} "$@"
+
+# ローカルの makepad を参照して macOS の開発用 Koma.app を作成する
+[macos]
+[no-cd]
+bundle-macos: _require_dir
+    cargo build -p koma-app -p koma-browser-host {{_patch}}
+    @just _package-macos ""
+
+# ローカルの makepad を参照して起動する
+[macos]
+[no-cd]
+run: bundle-macos
+    "${CARGO_TARGET_DIR:-target}/debug/Koma.app/Contents/MacOS/koma-app"
+
+# ローカルの makepad を参照して Koma.app を open で起動する
+[macos]
+[no-cd]
+open: bundle-macos
+    open "${CARGO_TARGET_DIR:-target}/debug/Koma.app"
+
+# ローカルの makepad を参照して Private Workspace で起動する
+[macos]
+[no-cd]
+private: bundle-macos
+    env -u KOMA_SOCKET "${CARGO_TARGET_DIR:-target}/debug/Koma.app/Contents/MacOS/koma-app" --private
+
+# ローカルの makepad を参照して起動する
+[linux]
+[windows]
+[no-cd]
+run: _require_dir
+    cargo build -p koma-browser-host {{_patch}}
+    cargo run -p koma-app {{_patch}}
+
+# ローカルの makepad を参照して Private Workspace で起動する
+[linux]
+[no-cd]
+private: _require_dir
+    cargo build -p koma-browser-host {{_patch}}
+    env -u KOMA_SOCKET cargo run -p koma-app {{_patch}} -- --private
+
+# ローカルの makepad を参照して Private Workspace で起動する
+[windows]
+[no-cd]
+private: _require_dir
+    cargo build -p koma-browser-host {{_patch}}
+    Remove-Item Env:KOMA_SOCKET -ErrorAction SilentlyContinue; cargo run -p koma-app {{_patch}} -- --private

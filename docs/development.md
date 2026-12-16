@@ -46,7 +46,8 @@ Browser Host と CEF 取得ツールも同じコミットを参照し、Koma の
 Makepad 側の独自変更は、同時に更新が必要なクレートを1コミットにまとめます。
 上流を取り込んだマージコミットと、Koma の固定先を更新する変更を履歴に残します。
 
-push 前に手元の Makepad チェックアウトで動作確認する場合は、`MAKEPAD_DIR=/path/to/makepad just makepad check` のように実行します。
+push 前に手元の Makepad チェックアウトで動作確認する場合は、`just makepad run`・`just makepad private`・`just makepad check` などを実行します。
+`MAKEPAD_DIR` の既定値は `../makepad` です。パッチ用のワークツリーなど別パスを参照する場合は、`MAKEPAD_DIR=../makepad.<branch> just makepad private` のように環境変数で上書きしてください。
 実行時は `Cargo.lock` が一時変更されるため、確認後に `git checkout -- Cargo.lock` で戻します。
 
 ## macOS 向けのリリース手順
