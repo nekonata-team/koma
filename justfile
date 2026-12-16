@@ -100,13 +100,16 @@ deny:
     cargo deny --locked --all-features --manifest-path crates/koma-browser-host/Cargo.toml --config checks/deny-browser-host.toml check bans
     cargo deny --locked --all-features check advisories sources
 
-# macOS FFI の参照先を検査する
+# アーキテクチャ境界とテスト規約を検査する
 architecture:
     ast-grep scan --rule checks/apple-ffi.yml crates xtask
     ast-grep scan --rule checks/browser-view-boundary.yml crates xtask
     ast-grep scan --rule checks/ui-web-runtime-boundary.yml crates/koma-app/src/app/ui
     ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
     ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
+    ast-grep scan --rule checks/e2e-web-ignore.yml crates/koma-app/tests/e2e/web.rs
+    ast-grep scan --rule checks/e2e-use-harness.yml crates/koma-app/tests/e2e
+    ast-grep scan --rule checks/e2e-single-binary.yml crates/koma-app/tests
 
 # Koma の静的チェックを並列実行する
 check *args:

@@ -1,0 +1,16 @@
+id: e2e-use-harness
+language: Rust
+severity: error
+message: Use E2eApp from e2e/harness.rs instead of referencing TestApp directly in E2E tests.
+ignores:
+  - "**/harness.rs"
+rule:
+  kind: identifier
+  regex: '^TestApp$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+      - kind: type_identifier
+    stopBy: end
