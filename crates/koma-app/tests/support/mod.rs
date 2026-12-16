@@ -16,14 +16,14 @@ use makepad_platform::ime::HostedImeState;
 use makepad_platform::Cx;
 use makepad_studio_protocol::{AppToStudio, StudioToApp};
 
-pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(15);
+pub const POLL_INTERVAL: Duration = Duration::from_millis(15);
 
-pub(super) struct TestApp {
+pub struct TestApp {
     _cx: Cx,
-    pub(super) hub: AppHub,
-    pub(super) sender: Sender<Vec<u8>>,
+    pub hub: AppHub,
+    pub sender: Sender<Vec<u8>>,
     child: Child,
-    pub(super) tmp: PathBuf,
+    pub tmp: PathBuf,
     sock_str: String,
     ime_visible: Cell<Option<bool>>,
 }
@@ -39,13 +39,13 @@ impl Drop for TestApp {
 
 impl TestApp {
     #[allow(dead_code)] // The startup benchmark measures launch and readiness separately.
-    pub(super) fn spawn_configured(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> Self {
+    pub fn spawn_configured(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> Self {
         let (app, _) = Self::launch(name, prepare);
         app.wait_ready();
         app
     }
 
-    pub(super) fn launch(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> (Self, Instant) {
+    pub fn launch(name: &str, prepare: impl FnOnce(&Path, &mut Command)) -> (Self, Instant) {
         let cx = Cx::new(Box::new(|_, _| {}));
         let hub = AppHub::start(cx.thread_spawner()).expect("start AppHub");
 
@@ -110,7 +110,7 @@ impl TestApp {
         (app, started)
     }
 
-    pub(super) fn wait_ready(&self) {
+    pub fn wait_ready(&self) {
         self.wait_until(
             Duration::from_secs(15),
             "IPC server did not become ready in time",
@@ -125,7 +125,7 @@ impl TestApp {
         );
     }
 
-    pub(super) fn send_batch(&self, msgs: Vec<StudioToApp>) {
+    pub fn send_batch(&self, msgs: Vec<StudioToApp>) {
         send_to_app(&self.sender, msgs);
     }
 
@@ -140,7 +140,7 @@ impl TestApp {
     }
 
     #[allow(dead_code)]
-    pub(super) fn ime_visible(&self) -> Option<bool> {
+    pub fn ime_visible(&self) -> Option<bool> {
         self.ime_visible.get()
     }
 
@@ -152,7 +152,7 @@ impl TestApp {
         }
     }
 
-    pub(super) fn tick(&self) {
+    pub fn tick(&self) {
         self.drain_hub();
         self.send_batch(vec![StudioToApp::Tick]);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -170,13 +170,13 @@ impl TestApp {
         }
     }
 
-    pub(super) fn ipc(&self, command: IpcCommand) -> Result<IpcPayload, String> {
+    pub fn ipc(&self, command: IpcCommand) -> Result<IpcPayload, String> {
         send_request(&self.sock_str, &IpcRequest::new(command))
             .unwrap()
             .into_result()
     }
 
-    pub(super) fn wait_until(
+    pub fn wait_until(
         &self,
         timeout: Duration,
         message: &str,
@@ -194,7 +194,7 @@ impl TestApp {
     }
 
     #[allow(dead_code)] // Only the terminal scenarios use this.
-    pub(super) fn wait_for_text(&self, koma_id: Option<&str>, expected: &str) -> String {
+    pub fn wait_for_text(&self, koma_id: Option<&str>, expected: &str) -> String {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.tick();
@@ -223,7 +223,7 @@ impl TestApp {
     }
 }
 
-pub(super) fn write_test_ghostty_config(tmp: &Path) {
+pub fn write_test_ghostty_config(tmp: &Path) {
     std::fs::write(
         tmp.join("config.ghostty"),
         "font-size = 13\nfont-variation-bold = wght=700\nadjust-cell-height = 25%\nbackground = 223344",

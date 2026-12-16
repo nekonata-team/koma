@@ -12,15 +12,15 @@ unit: default
 core:
     cargo nextest run -p koma-core --locked
 
-# Headless E2E テスト（e2e_stdin_loop）を実行する
+# Headless E2E テスト（e2e）を実行する
 [no-cd]
 e2e:
-    cargo nextest run -p koma-app --test e2e_stdin_loop --locked -j 1
+    cargo nextest run -p koma-app --test e2e --locked -j 1
 
 # Web / CEF を含む E2E テストを実行する（要 just setup）
 [no-cd]
 e2e-web:
-    cargo nextest run -p koma-app --test e2e_stdin_loop --run-ignored ignored-only --locked -j 1
+    cargo nextest run -p koma-app --test e2e --run-ignored ignored-only --locked -j 1
 
 # CI 用のテストスイートを実行する（macOS は Headless E2E も含む）
 [macos]
