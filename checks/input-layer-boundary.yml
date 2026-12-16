@@ -1,0 +1,15 @@
+id: input-layer-boundary
+language: Rust
+severity: error
+message: Keep input/ independent of app/, data/, and runtime/.
+rule:
+  kind: scoped_identifier
+  all:
+    - has:
+        field: path
+        any:
+          - kind: crate
+          - regex: '^koma_app$'
+    - has:
+        field: name
+        regex: '^(app|data|runtime)$'

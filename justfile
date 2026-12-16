@@ -103,11 +103,16 @@ deny:
 # アーキテクチャ境界とテスト規約を検査する
 architecture:
     ast-grep scan --rule checks/apple-ffi.yml crates xtask
+    ast-grep scan --rule checks/platform-hal-boundary.yml crates xtask
     ast-grep scan --rule checks/browser-view-boundary.yml crates xtask
     ast-grep scan --rule checks/ui-web-runtime-boundary.yml crates/koma-app/src/app/ui
     ast-grep scan --rule checks/ui-feature-boundary.yml crates/koma-app/src/app/ui
+    ast-grep scan --rule checks/ui-no-runtime.yml crates/koma-app/src/app/ui
     ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
     ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
+    ast-grep scan --rule checks/data-no-runtime.yml crates/koma-app/src/data
+    ast-grep scan --rule checks/runtime-no-data.yml crates/koma-app/src/runtime
+    ast-grep scan --rule checks/input-layer-boundary.yml crates/koma-app/src/input crates/koma-app/src/input.rs
     ast-grep scan --rule checks/e2e-web-ignore.yml crates/koma-app/tests/e2e/web.rs
     ast-grep scan --rule checks/e2e-use-harness.yml crates/koma-app/tests/e2e
     ast-grep scan --rule checks/e2e-single-binary.yml crates/koma-app/tests

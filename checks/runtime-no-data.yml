@@ -1,0 +1,15 @@
+id: runtime-no-data
+language: Rust
+severity: error
+message: Keep runtime/ independent of data/.
+rule:
+  kind: scoped_identifier
+  all:
+    - has:
+        field: path
+        any:
+          - kind: crate
+          - regex: '^koma_app$'
+    - has:
+        field: name
+        regex: '^data$'
