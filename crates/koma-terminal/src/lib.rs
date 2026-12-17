@@ -545,10 +545,12 @@ impl KomaTerm {
             return;
         }
         match GhosttySession::spawn(
-            80,
-            24,
-            16,
-            32,
+            session::SessionGrid {
+                cols: 80,
+                rows: 24,
+                cell_px_w: 16,
+                cell_px_h: 32,
+            },
             self.cwd.as_deref(),
             self.shell.as_deref(),
             self.command.as_deref(),
@@ -1055,10 +1057,12 @@ impl KomaTerm {
         let cell_px_w = (self.cell_w * dpi).round().max(1.0) as u32;
         let cell_px_h = (self.cell_h * dpi).round().max(1.0) as u32;
         match GhosttySession::spawn(
-            cols,
-            rows,
-            cell_px_w,
-            cell_px_h,
+            session::SessionGrid {
+                cols,
+                rows,
+                cell_px_w,
+                cell_px_h,
+            },
             self.cwd.as_deref(),
             self.shell.as_deref(),
             self.command.as_deref(),

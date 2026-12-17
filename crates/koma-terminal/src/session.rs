@@ -174,16 +174,17 @@ pub(crate) struct GhosttySession {
     pub(crate) exited: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SessionGrid {
+    pub(crate) cols: u16,
+    pub(crate) rows: u16,
+    pub(crate) cell_px_w: u32,
+    pub(crate) cell_px_h: u32,
+}
+
 impl GhosttySession {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Session spawn forwards terminal grid dimensions, process options, and palette together"
-    )]
     pub(crate) fn spawn(
-        cols: u16,
-        rows: u16,
-        cell_px_w: u32,
-        cell_px_h: u32,
+        grid: SessionGrid,
         cwd: Option<&Path>,
         shell: Option<&str>,
         command: Option<&str>,
@@ -191,6 +192,12 @@ impl GhosttySession {
         colors: &TerminalColors,
     ) -> Result<Self, String> {
         init_png_decoder();
+        let SessionGrid {
+            cols,
+            rows,
+            cell_px_w,
+            cell_px_h,
+        } = grid;
         let cols = cols.max(2);
         let rows = rows.max(2);
 

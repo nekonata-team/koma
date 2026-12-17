@@ -35,30 +35,8 @@ impl App {
         self.create_koma_after(cx, input, recent, None)
     }
 
-    pub(in crate::app) fn create_koma_after(
-        &mut self,
-        cx: &mut Cx,
-        input: KomaInput,
-        recent: Option<&str>,
-        caller: Option<&KomaId>,
-    ) -> Koma {
-        #[expect(
-            clippy::expect_used,
-            reason = "default InsertKomaOptions is always valid"
-        )]
-        self.create_koma_with_options(cx, input, recent, caller, InsertKomaOptions::default())
-            .expect("default InsertKomaOptions is always valid")
-    }
-
-    pub(in crate::app) fn create_koma_with_options(
-        &mut self,
-        cx: &mut Cx,
-        input: KomaInput,
-        recent: Option<&str>,
-        caller: Option<&KomaId>,
-        opts: InsertKomaOptions,
-    ) -> Result<Koma, String> {
-        let (label, spec) = match input {
+    fn prepare_koma_input(input: KomaInput) -> (String, KomaContent) {
+        match input {
             KomaInput::Terminal { cwd, command } => {
                 let label = if cwd.is_some() {
                     derive_cwd_label(cwd.as_deref())
@@ -73,10 +51,16 @@ impl App {
                 (label, KomaContent::terminal(cwd, command))
             }
             KomaInput::Web { url, label } => (label, KomaContent::web(url)),
-        };
-        let (koma, focused_active) = self
-            .state
-            .insert_koma_with_options(label, spec, caller, opts)?;
+        }
+    }
+
+    fn finish_created_koma(
+        &mut self,
+        cx: &mut Cx,
+        koma: Koma,
+        focused_active: bool,
+        recent: Option<&str>,
+    ) -> Koma {
         if focused_active {
             self.state.mode = InputMode::ContentInput;
         }
@@ -87,7 +71,34 @@ impl App {
         if !focused_active {
             self.show_created_koma_toast(cx, &koma);
         }
-        Ok(koma)
+        koma
+    }
+
+    pub(in crate::app) fn create_koma_after(
+        &mut self,
+        cx: &mut Cx,
+        input: KomaInput,
+        recent: Option<&str>,
+        caller: Option<&KomaId>,
+    ) -> Koma {
+        let (label, spec) = Self::prepare_koma_input(input);
+        let (koma, focused_active) = self.state.insert_koma_after(label, spec, caller);
+        self.finish_created_koma(cx, koma, focused_active, recent)
+    }
+
+    pub(in crate::app) fn create_koma_with_options(
+        &mut self,
+        cx: &mut Cx,
+        input: KomaInput,
+        recent: Option<&str>,
+        caller: Option<&KomaId>,
+        opts: InsertKomaOptions,
+    ) -> Result<Koma, String> {
+        let (label, spec) = Self::prepare_koma_input(input);
+        let (koma, focused_active) = self
+            .state
+            .insert_koma_with_options(label, spec, caller, opts)?;
+        Ok(self.finish_created_koma(cx, koma, focused_active, recent))
     }
 
     pub(in crate::app) fn sync_caption_bar_overview(&mut self, cx: &mut Cx) {

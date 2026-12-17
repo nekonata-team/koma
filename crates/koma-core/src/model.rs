@@ -799,46 +799,26 @@ impl WorkspaceState {
         self.insert_koma_after(label, spec, None).0
     }
 
-    /// Inserts a Koma after `caller` on `caller`'s Sheet when present, or after the
-    /// active Sheet's focused Koma. Returns `(koma, focused_in_active_sheet)`.
-    pub fn insert_koma_after(
-        &mut self,
-        label: String,
-        spec: KomaContent,
-        caller: Option<&KomaId>,
-    ) -> (Koma, bool) {
-        #[expect(
-            clippy::expect_used,
-            reason = "default InsertKomaOptions is always valid"
-        )]
-        self.insert_koma_with_options(label, spec, caller, InsertKomaOptions::default())
-            .expect("default InsertKomaOptions is always valid")
-    }
-
-    pub fn insert_koma_with_options(
-        &mut self,
-        label: String,
-        spec: KomaContent,
-        caller: Option<&KomaId>,
-        opts: InsertKomaOptions,
-    ) -> Result<(Koma, bool), String> {
-        let (sheet_idx, insert_idx, default_focus) = if let Some(placement) = opts.placement {
-            let (sheet, index) = self.resolve_placement(&placement)?;
-            (sheet, index, false)
-        } else if let Some((sheet, index)) = caller.and_then(|id| self.koma_position(id)) {
+    fn resolve_default_insert_target(&self, caller: Option<&KomaId>) -> (usize, usize, bool) {
+        if let Some((sheet, index)) = caller.and_then(|id| self.koma_position(id)) {
             let focused =
                 sheet == self.active_sheet && self.sheets[sheet].focused_koma_id() == caller;
             (sheet, index + 1, focused)
         } else {
             let index = self.current_sheet().focused_index().map_or(0, |i| i + 1);
             (self.active_sheet, index, true)
-        };
-        let should_focus = match opts.focus {
-            KomaInsertFocus::Auto => default_focus,
-            KomaInsertFocus::Focus => true,
-            KomaInsertFocus::Preserve => false,
-        };
-        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
+        }
+    }
+
+    fn insert_koma_resolved(
+        &mut self,
+        label: String,
+        spec: KomaContent,
+        sheet_idx: usize,
+        insert_idx: usize,
+        should_focus: bool,
+        width: FixedWidth,
+    ) -> (Koma, bool) {
         let id = self.allocate_koma_id();
         let sheet = &mut self.sheets[sheet_idx];
         let was_empty = sheet.komas.is_empty();
@@ -851,7 +831,48 @@ impl WorkspaceState {
         if should_focus {
             self.active_sheet = sheet_idx;
         }
-        Ok((koma, should_focus))
+        (koma, should_focus)
+    }
+
+    /// Inserts a Koma after `caller` on `caller`'s Sheet when present, or after the
+    /// active Sheet's focused Koma. Returns `(koma, focused_in_active_sheet)`.
+    pub fn insert_koma_after(
+        &mut self,
+        label: String,
+        spec: KomaContent,
+        caller: Option<&KomaId>,
+    ) -> (Koma, bool) {
+        let (sheet_idx, insert_idx, should_focus) = self.resolve_default_insert_target(caller);
+        self.insert_koma_resolved(
+            label,
+            spec,
+            sheet_idx,
+            insert_idx,
+            should_focus,
+            FixedWidth(DEFAULT_KOMA_WIDTH),
+        )
+    }
+
+    pub fn insert_koma_with_options(
+        &mut self,
+        label: String,
+        spec: KomaContent,
+        caller: Option<&KomaId>,
+        opts: InsertKomaOptions,
+    ) -> Result<(Koma, bool), String> {
+        let (sheet_idx, insert_idx, default_focus) = if let Some(placement) = opts.placement {
+            let (sheet, index) = self.resolve_placement(&placement)?;
+            (sheet, index, false)
+        } else {
+            self.resolve_default_insert_target(caller)
+        };
+        let should_focus = match opts.focus {
+            KomaInsertFocus::Auto => default_focus,
+            KomaInsertFocus::Focus => true,
+            KomaInsertFocus::Preserve => false,
+        };
+        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
+        Ok(self.insert_koma_resolved(label, spec, sheet_idx, insert_idx, should_focus, width))
     }
 
     pub fn duplicate_focused_koma(

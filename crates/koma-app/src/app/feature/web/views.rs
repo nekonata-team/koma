@@ -79,6 +79,16 @@ pub struct WebViewRuntime {
     last_size: Option<(Vec2d, f64)>,
 }
 
+struct ViewRegistration<'a> {
+    id: ViewId,
+    url: &'a str,
+    visible: bool,
+    size: Vec2d,
+    dpi: f64,
+    bridge: Option<NotificationBridge>,
+    token: Option<String>,
+}
+
 impl WebViewRuntime {
     pub fn new(profile_dir: std::path::PathBuf) -> Self {
         Self {
@@ -246,22 +256,16 @@ impl WebViewRuntime {
         );
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Internal view registration forwards view metadata, geometry, and bridge handles together"
-    )]
-    fn register_view(
-        &mut self,
-        cx: &mut Cx,
-        koma_id: &KomaId,
-        id: ViewId,
-        url: &str,
-        visible: bool,
-        size: Vec2d,
-        dpi: f64,
-        bridge: Option<NotificationBridge>,
-        token: Option<String>,
-    ) {
+    fn register_view(&mut self, cx: &mut Cx, koma_id: &KomaId, view: ViewRegistration<'_>) {
+        let ViewRegistration {
+            id,
+            url,
+            visible,
+            size,
+            dpi,
+            bridge,
+            token,
+        } = view;
         if let Some(bridge) = bridge {
             self.notification_bridges.insert(id, bridge);
         }
@@ -308,7 +312,19 @@ impl WebViewRuntime {
             self.views
                 .open_with_document_script(url, true, 0xffff_ffff, Some(document_script))?;
         self.last_size = Some((size, dpi));
-        self.register_view(cx, koma_id, id, url, visible, size, dpi, bridge, token);
+        self.register_view(
+            cx,
+            koma_id,
+            ViewRegistration {
+                id,
+                url,
+                visible,
+                size,
+                dpi,
+                bridge,
+                token,
+            },
+        );
         Some(id)
     }
 
@@ -614,7 +630,19 @@ impl WebViewRuntime {
         let nav_script = token
             .as_deref()
             .map(|t| build_web_navigation_inject_expr(t, &self.web_nav_config, vimium_override));
-        self.register_view(cx, koma_id, view_id, url, true, size, dpi, bridge, token);
+        self.register_view(
+            cx,
+            koma_id,
+            ViewRegistration {
+                id: view_id,
+                url,
+                visible: true,
+                size,
+                dpi,
+                bridge,
+                token,
+            },
+        );
         self.koma_states
             .entry(koma_id.clone())
             .or_default()
