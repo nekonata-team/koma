@@ -131,7 +131,7 @@ struct TerminalRunArgs {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CreateTerminalArgs {
-    /// Working directory on the Koma host. Omit to use Koma's default.
+    /// Absolute working directory on the Koma host. Omit to use Koma's default.
     cwd: Option<NonBlankString>,
     /// Append to this Sheet. Omit to use the active Sheet.
     sheet_id: Option<NonBlankString>,
@@ -469,10 +469,23 @@ impl KomaMcp {
         &self,
         Parameters(args): Parameters<CreateTerminalArgs>,
     ) -> Result<CallToolResult, ToolError> {
+        let cwd = match args.cwd {
+            Some(cwd) => {
+                let raw = cwd.into_inner();
+                if !std::path::Path::new(&raw).is_absolute() {
+                    return Err(ToolError {
+                        tool: "create_terminal",
+                        message: format!("cwd must be an absolute path: {raw}"),
+                    });
+                }
+                Some(raw)
+            }
+            None => None,
+        };
         self.request_json(
             "create_terminal",
             IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                cwd: args.cwd.map(NonBlankString::into_inner),
+                cwd,
                 placement: args
                     .sheet_id
                     .map(|id| KomaPlacement::EndOf(id.into_inner())),

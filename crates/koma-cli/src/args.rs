@@ -1,5 +1,5 @@
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand};
 use koma_ipc::protocol::{
@@ -444,6 +444,49 @@ enum Web {
     },
 }
 
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else if !path.is_absolute() {
+                    out.push(component.as_os_str());
+                }
+            }
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                out.push(component.as_os_str());
+            }
+        }
+    }
+    if out.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        out
+    }
+}
+
+fn resolve_terminal_cwd(raw: String) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(raw);
+    }
+    if trimmed == "~" || trimmed.starts_with("~/") || trimmed.starts_with("~\\") {
+        return Ok(trimmed.to_owned());
+    }
+    let path = PathBuf::from(trimmed);
+    let abs = if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .map_err(|e| format!("Failed to resolve current directory: {e}"))?
+    };
+    Ok(normalize_lexical(&abs).to_string_lossy().into_owned())
+}
+
 #[derive(Debug, Subcommand)]
 enum Terminal {
     New {
@@ -862,7 +905,7 @@ impl Args {
                 run,
                 placement,
             }) => IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                cwd,
+                cwd: cwd.map(resolve_terminal_cwd).transpose()?,
                 run,
                 placement: placement.placement.into_placement(),
                 width: placement.width,
@@ -1126,7 +1169,7 @@ mod tests {
                 &[
                     "terminal",
                     "new",
-                    ".",
+                    "/tmp/repo",
                     "--left-of",
                     "k1",
                     "--width",
@@ -1134,7 +1177,7 @@ mod tests {
                     "--focus",
                 ],
                 IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                    cwd: Some(".".into()),
+                    cwd: Some("/tmp/repo".into()),
                     run: None,
                     placement: Some(KomaPlacement::LeftOf("k1".into())),
                     width: Some(720.0),
@@ -1497,5 +1540,44 @@ mod tests {
         ] {
             assert!(parse(argv).is_err(), "{argv:?}");
         }
+    }
+
+    #[test]
+    fn terminal_new_resolves_relative_cwd_and_preserves_tilde() {
+        let cwd = std::env::current_dir().unwrap();
+        let CliAction::Ipc(request) = parse(&["terminal", "new", "."])
+            .unwrap()
+            .into_action(CliEnv::default())
+            .unwrap()
+        else {
+            panic!("expected ipc action");
+        };
+        assert_eq!(
+            request.command,
+            IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
+                cwd: Some(cwd.to_string_lossy().into_owned()),
+                ..Default::default()
+            }))
+        );
+
+        let CliAction::Ipc(request) = parse(&["terminal", "new", "~/work/."])
+            .unwrap()
+            .into_action(CliEnv::default())
+            .unwrap()
+        else {
+            panic!("expected ipc action");
+        };
+        assert_eq!(
+            request.command,
+            IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
+                cwd: Some("~/work/.".into()),
+                ..Default::default()
+            }))
+        );
+
+        assert_eq!(
+            normalize_lexical(Path::new("/a/b/./c/../d/.")),
+            PathBuf::from("/a/b/d")
+        );
     }
 }

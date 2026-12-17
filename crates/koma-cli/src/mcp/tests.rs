@@ -638,6 +638,24 @@ async fn run_terminal_command_forwards_command_and_returns_target() {
     mock.finish();
 }
 
+#[tokio::test]
+async fn create_terminal_rejects_relative_cwd() {
+    let app = router(None, None, true);
+    let response = result(
+        &app,
+        post("tools/call", Some("create_terminal"), json!({"cwd": "."})),
+    )
+    .await;
+    assert_eq!(response["isError"], json!(true));
+    assert!(
+        response["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("absolute path"),
+        "unexpected error: {response}"
+    );
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn web_script_reads_input_and_captures_json_output() {
