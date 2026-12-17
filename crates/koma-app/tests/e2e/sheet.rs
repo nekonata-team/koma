@@ -1,8 +1,10 @@
+#[cfg(target_os = "macos")]
 use koma_core::model::{FixedWidth, KomaSizing, KomaWidth};
+#[cfg(target_os = "macos")]
 use koma_ipc::protocol::{KomaPlacement, TerminalNewArgs};
-use makepad_studio_protocol::{
-    KeyCode, RemoteMouseDown, RemoteMouseMove, RemoteMouseUp, StudioToApp,
-};
+use makepad_studio_protocol::KeyCode;
+#[cfg(target_os = "macos")]
+use makepad_studio_protocol::{RemoteMouseDown, RemoteMouseMove, RemoteMouseUp, StudioToApp};
 
 use crate::harness::{E2eApp, DEFAULT_TIMEOUT};
 

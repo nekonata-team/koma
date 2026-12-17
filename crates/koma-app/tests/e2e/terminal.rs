@@ -1,3 +1,4 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::path::Path;
 
 use koma_core::model::{FixedWidth, KomaSizing, KomaWidth};

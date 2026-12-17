@@ -1,3 +1,8 @@
+#![allow(
+    dead_code,
+    reason = "harness helpers may only be used by OS-specific E2E tests"
+)]
+
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
