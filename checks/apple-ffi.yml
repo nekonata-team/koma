@@ -4,6 +4,7 @@ severity: error
 message: Use runtime/platform.rs for direct makepad_apple_sys references.
 ignores:
   - crates/koma-app/src/runtime/platform.rs
+  - crates/koma-app/tests/support/mod.rs
 rule:
   kind: identifier
   regex: '^makepad_apple_sys$'

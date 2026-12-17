@@ -22,7 +22,68 @@ use makepad_app_host::hub::{send_to_app, AppHub, HubEvent};
 use makepad_app_host::launch;
 use makepad_platform::ime::HostedImeState;
 use makepad_platform::Cx;
-use makepad_studio_protocol::{AppToStudio, StudioToApp};
+use makepad_studio_protocol::{AppToStudio, ScreenshotRequest, StudioToApp};
+
+#[cfg(target_os = "macos")]
+struct TestSwapchainSurface(makepad_apple_sys::IOSurfaceRef);
+
+#[cfg(target_os = "macos")]
+impl Drop for TestSwapchainSurface {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: `self.0` is an owned IOSurfaceRef returned by `IOSurfaceCreate`.
+            unsafe { makepad_apple_sys::CFRelease(self.0 as *const std::ffi::c_void) };
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn create_iosurface_swapchain(
+    window_id: usize,
+    width: u32,
+    height: u32,
+) -> (
+    TestSwapchainSurface,
+    makepad_studio_protocol::SharedSwapchain,
+) {
+    use makepad_apple_sys::{
+        class, msg_send, sel, sel_impl, str_to_nsstring, IOSurfaceCreate, IOSurfaceGetID, ObjcId,
+    };
+    use makepad_studio_protocol::{PresentableImageId, SharedPresentableImage, SharedSwapchain};
+    // SAFETY: Standard Foundation/IOSurface Objective-C & C API calls with valid
+    // dictionary keys/values and balanced retain/release of `props` and `surface`.
+    unsafe {
+        let props: ObjcId = msg_send![class!(NSMutableDictionary), new];
+        let set_u64 = |key: &str, value: u64| {
+            let num: ObjcId = msg_send![class!(NSNumber), numberWithUnsignedLongLong: value];
+            let () = msg_send![props, setObject: num forKey: str_to_nsstring(key)];
+        };
+        set_u64("IOSurfaceWidth", u64::from(width));
+        set_u64("IOSurfaceHeight", u64::from(height));
+        set_u64("IOSurfaceBytesPerElement", 4);
+        set_u64("IOSurfaceBytesPerRow", (u64::from(width) * 4 + 15) & !15);
+        set_u64("IOSurfacePixelFormat", 0x4247_5241); // 'BGRA'
+        let yes: ObjcId = msg_send![class!(NSNumber), numberWithBool: true];
+        let () = msg_send![props, setObject: yes forKey: str_to_nsstring("IOSurfaceIsGlobal")];
+        let surface = IOSurfaceCreate(props);
+        let () = msg_send![props, release];
+        assert!(
+            !surface.is_null(),
+            "IOSurfaceCreate({width}x{height}) failed"
+        );
+        let iosurface_id = IOSurfaceGetID(surface);
+        let swapchain = SharedSwapchain {
+            window_id,
+            alloc_width: width,
+            alloc_height: height,
+            presentable_images: [SharedPresentableImage {
+                id: PresentableImageId::alloc(),
+                iosurface_id,
+            }],
+        };
+        (TestSwapchainSurface(surface), swapchain)
+    }
+}
 
 pub const POLL_INTERVAL: Duration = Duration::from_millis(15);
 
@@ -34,6 +95,9 @@ pub struct TestApp {
     pub tmp: PathBuf,
     sock_str: String,
     ime_visible: Cell<Option<bool>>,
+    next_screenshot_id: Cell<u64>,
+    #[cfg(target_os = "macos")]
+    swapchain_surface: std::cell::RefCell<Option<TestSwapchainSurface>>,
 }
 
 impl Drop for TestApp {
@@ -99,6 +163,9 @@ impl TestApp {
             tmp,
             sock_str,
             ime_visible: Cell::new(None),
+            next_screenshot_id: Cell::new(1),
+            #[cfg(target_os = "macos")]
+            swapchain_surface: std::cell::RefCell::new(None),
         };
 
         app.send_batch(vec![
@@ -186,6 +253,53 @@ impl TestApp {
         send_request(&self.sock_str, &IpcRequest::new(command))
             .unwrap()
             .into_result()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn attach_swapchain(&self, width_px: u32, height_px: u32) {
+        let (surface, swapchain) = create_iosurface_swapchain(0, width_px, height_px);
+        *self.swapchain_surface.borrow_mut() = Some(surface);
+        self.send_batch(vec![StudioToApp::Swapchain(swapchain), StudioToApp::Tick]);
+    }
+
+    pub fn screenshot(&self) -> (u32, u32, Vec<u8>) {
+        let request_id = self.next_screenshot_id.get();
+        self.next_screenshot_id.set(request_id + 1);
+        self.drain_hub();
+        self.send_batch(vec![
+            StudioToApp::Screenshot(ScreenshotRequest {
+                request_id,
+                kind_id: 0,
+            }),
+            StudioToApp::Tick,
+        ]);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+            let wait = remaining.min(Duration::from_millis(50));
+            match self.hub.rx.recv_timeout(wait) {
+                Ok(HubEvent::FromApp { msgs, .. }) => {
+                    self.record_ime_from_msgs(&msgs);
+                    for msg in msgs {
+                        if let AppToStudio::Screenshot(resp) = msg {
+                            if resp.request_ids.contains(&request_id) && !resp.png.is_empty() {
+                                return (resp.width, resp.height, resp.png);
+                            }
+                        }
+                    }
+                }
+                Ok(HubEvent::Disconnected { .. }) => {
+                    panic!("koma-app disconnected while waiting for screenshot");
+                }
+                Ok(_) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    self.send_batch(vec![StudioToApp::Tick]);
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    panic!("AppHub channel closed while waiting for screenshot");
+                }
+            }
+        }
+        panic!("timed out waiting for screenshot response {request_id}");
     }
 
     pub fn wait_until(

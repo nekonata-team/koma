@@ -68,13 +68,13 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0
   "png",
 ] }
 # Keep every Makepad crate on the same reviewed fork commit.
-makepad-app-browser-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-app-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-apple-sys = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-browser-view = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-cef-fetch = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-micro-serde = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-platform = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-studio-protocol = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-widgets = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
-makepad-zune-png = { git = "https://github.com/tyPhoon-collab/makepad", rev = "ec7dd8ca2af4c79307675e789d5aec0db0b192ad" }
+makepad-app-browser-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-app-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-apple-sys = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-browser-view = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-cef-fetch = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-micro-serde = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-platform = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-studio-protocol = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-widgets = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }
+makepad-zune-png = { git = "https://github.com/tyPhoon-collab/makepad", rev = "88af8d234cf7a9f1ad2de614c2837af62d1bc2f6" }

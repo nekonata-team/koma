@@ -613,3 +613,245 @@ fn web_middle_click_opens_new_koma_without_focusing() {
         "source Koma should stay on source.html, got {source_url}"
     );
 }
+
+#[cfg(target_os = "macos")]
+fn decode_png_rgba(png: &[u8]) -> (usize, usize, Vec<u8>) {
+    let mut decoder = makepad_zune_png::PngDecoder::new(std::io::Cursor::new(png));
+    let raw = decoder.decode_raw().expect("decode screenshot PNG");
+    let (w, h) = decoder.dimensions().expect("screenshot dimensions");
+    let channels = decoder
+        .colorspace()
+        .expect("screenshot colorspace")
+        .num_components();
+    let rgba = match channels {
+        4 => raw,
+        3 => raw
+            .chunks_exact(3)
+            .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+            .collect(),
+        other => panic!("unexpected PNG channel count: {other}"),
+    };
+    (w, h, rgba)
+}
+
+#[cfg(target_os = "macos")]
+fn is_test_blue(px: &[u8]) -> bool {
+    px[0] <= 25 && (100..=145).contains(&px[1]) && px[2] >= 230
+}
+
+#[cfg(target_os = "macos")]
+fn find_blue_origin(w: usize, h: usize, rgba: &[u8]) -> Option<(usize, usize)> {
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) * 4;
+            if is_test_blue(&rgba[i..i + 4]) {
+                return Some((x, y));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn count_non_blue_in_rect(
+    w: usize,
+    h: usize,
+    rgba: &[u8],
+    x0: usize,
+    y0: usize,
+    rw: usize,
+    rh: usize,
+) -> (usize, usize) {
+    let x1 = (x0 + rw).min(w);
+    let y1 = (y0 + rh).min(h);
+    let mut non_blue = 0usize;
+    let mut total = 0usize;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = (y * w + x) * 4;
+            if !is_test_blue(&rgba[i..i + 4]) {
+                non_blue += 1;
+            }
+            total += 1;
+        }
+    }
+    (non_blue, total)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_native_select_popup_renders_and_selects_option() {
+    // Given: 鮮やかな青背景の上に <select> を配置したページを Retina 2x で開く
+    let app = E2eApp::start_bare("web-select-popup");
+    app.set_window_geom(1280.0, 760.0, 2.0);
+    let _ticker = app.start_ticker();
+
+    let html = app.tmp().join("select.html");
+    std::fs::write(
+        &html,
+        r#"<!doctype html>
+<title>Select popup test</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: rgb(0, 120, 255); }
+  #picker { position: absolute; left: 30px; top: 30px; width: 220px; height: 40px; font-size: 16px; }
+</style>
+<select id="picker">
+  <option value="alpha">Alpha</option>
+  <option value="beta">Beta</option>
+  <option value="gamma">Gamma</option>
+  <option value="delta">Delta</option>
+  <option value="epsilon">Epsilon</option>
+</select>"#,
+    )
+    .unwrap();
+
+    let koma_id = app
+        .new_web(WebNewArgs {
+            url: html.display().to_string(),
+            focus: true,
+            ..Default::default()
+        })
+        .koma_id;
+    app.wait_web_title_via_eval(&koma_id, "Select popup test");
+
+    // Wait until the WebKoma paints its blue background.
+    let mut before_shot = None;
+    app.wait_until(
+        WEB_TIMEOUT,
+        "web page blue background did not paint",
+        || {
+            let (_sw, _sh, png) = app.screenshot();
+            let (w, h, rgba) = decode_png_rgba(&png);
+            if let Some(origin) = find_blue_origin(w, h, &rgba) {
+                before_shot = Some((w, h, rgba, origin));
+                true
+            } else {
+                false
+            }
+        },
+    );
+    let (bw, bh, before_rgba, (ox_px, oy_px)) = before_shot.unwrap();
+
+    // Scale factor from screenshot dimensions (window width is 1280pt).
+    let scale = bw as f64 / 1280.0;
+    let origin_x = ox_px as f64 / scale;
+    let origin_y = oy_px as f64 / scale;
+
+    // Region below the <select> where its dropdown popup should appear (page y: 85..185, x: 30..250).
+    let probe_x = ((origin_x + 30.0) * scale).round() as usize;
+    let probe_y = ((origin_y + 85.0) * scale).round() as usize;
+    let probe_w = (220.0 * scale).round() as usize;
+    let probe_h = (100.0 * scale).round() as usize;
+
+    let (before_non_blue, total) =
+        count_non_blue_in_rect(bw, bh, &before_rgba, probe_x, probe_y, probe_w, probe_h);
+    assert!(
+        before_non_blue == 0,
+        "expected pure blue below <select> before click, got {before_non_blue}/{total} non-blue pixels"
+    );
+
+    // When: <select> をクリックしてネイティブポップアップを開く
+    app.click_with_hold(origin_x + 140.0, origin_y + 50.0, Duration::from_millis(50));
+
+    // Then 1: ポップアップ領域が背景青から塗り替わって描画される
+    let mut open_shot = None;
+    app.wait_until(
+        WEB_TIMEOUT,
+        "native <select> popup did not render into screenshot",
+        || {
+            let (_sw, _sh, png) = app.screenshot();
+            let (w, h, rgba) = decode_png_rgba(&png);
+            let (non_blue, tot) =
+                count_non_blue_in_rect(w, h, &rgba, probe_x, probe_y, probe_w, probe_h);
+            if non_blue * 5 >= tot {
+                open_shot = Some((w, h, rgba));
+                true
+            } else {
+                false
+            }
+        },
+    );
+    let (ow, oh, open_rgba) = open_shot.unwrap();
+
+    // When 2: 開いたポップアップ内の下方オプションへホバー移動する（PET_POPUP 単体更新パス）
+    app.move_mouse(origin_x + 120.0, origin_y + 150.0);
+    app.wait_until(
+        WEB_TIMEOUT,
+        "hovering another option did not repaint popup highlight",
+        || {
+            let (_sw, _sh, png) = app.screenshot();
+            let (w, h, rgba) = decode_png_rgba(&png);
+            if w != ow || h != oh {
+                return false;
+            }
+            let mut changed = 0usize;
+            for y in probe_y..(probe_y + probe_h).min(h) {
+                for x in probe_x..(probe_x + probe_w).min(w) {
+                    let i = (y * w + x) * 4;
+                    if rgba[i..i + 4] != open_rgba[i..i + 4] {
+                        changed += 1;
+                    }
+                }
+            }
+            changed > 100
+        },
+    );
+
+    // When 3: ホバーしたオプションをクリックする
+    app.click_with_hold(
+        origin_x + 120.0,
+        origin_y + 150.0,
+        Duration::from_millis(50),
+    );
+
+    // Then 3: <select> の値が初期値 "alpha" から変わり、ポップアップが画面から消える
+    app.wait_until(
+        WEB_TIMEOUT,
+        "<select> value did not change on popup click",
+        || {
+            let val = app.wait_web_eval(&koma_id, "document.getElementById('picker').value");
+            val != "\"alpha\""
+        },
+    );
+    let selected = app.wait_web_eval(&koma_id, "document.getElementById('picker').value");
+    assert_ne!(selected, "\"alpha\"");
+
+    app.wait_until(
+        WEB_TIMEOUT,
+        "native <select> popup did not clear after selection",
+        || {
+            let (_sw, _sh, png) = app.screenshot();
+            let (w, h, rgba) = decode_png_rgba(&png);
+            let (non_blue, _tot) =
+                count_non_blue_in_rect(w, h, &rgba, probe_x, probe_y, probe_w, probe_h);
+            non_blue == 0
+        },
+    );
+
+    // When 4: 再度開いて Escape キーでキャンセルする（ページ変化なしでポップアップが消えるパス）
+    app.click_with_hold(origin_x + 140.0, origin_y + 50.0, Duration::from_millis(50));
+    app.wait_until(WEB_TIMEOUT, "popup did not reopen", || {
+        let (_sw, _sh, png) = app.screenshot();
+        let (w, h, rgba) = decode_png_rgba(&png);
+        let (non_blue, tot) =
+            count_non_blue_in_rect(w, h, &rgba, probe_x, probe_y, probe_w, probe_h);
+        non_blue * 5 >= tot
+    });
+    app.press_key(KeyCode::Escape);
+    app.wait_until(
+        WEB_TIMEOUT,
+        "native <select> popup did not clear on Escape",
+        || {
+            let (_sw, _sh, png) = app.screenshot();
+            let (w, h, rgba) = decode_png_rgba(&png);
+            let (non_blue, _tot) =
+                count_non_blue_in_rect(w, h, &rgba, probe_x, probe_y, probe_w, probe_h);
+            non_blue == 0
+        },
+    );
+    assert_eq!(
+        app.wait_web_eval(&koma_id, "document.getElementById('picker').value"),
+        selected
+    );
+}

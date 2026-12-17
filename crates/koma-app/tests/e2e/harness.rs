@@ -97,6 +97,30 @@ impl E2eApp {
         self.inner.ime_visible()
     }
 
+    pub fn screenshot(&self) -> (u32, u32, Vec<u8>) {
+        self.inner.screenshot()
+    }
+
+    pub fn set_window_geom(&self, width: f64, height: f64, dpi_factor: f64) {
+        self.send_batch(vec![
+            StudioToApp::WindowGeomChange {
+                screen_origin: None,
+                dpi_factor,
+                window_id: 0,
+                left: 0.0,
+                top: 0.0,
+                width,
+                height,
+            },
+            StudioToApp::Tick,
+        ]);
+        #[cfg(target_os = "macos")]
+        self.inner.attach_swapchain(
+            (width * dpi_factor).round().max(1.0) as u32,
+            (height * dpi_factor).round().max(1.0) as u32,
+        );
+    }
+
     pub fn wait_until(&self, timeout: Duration, message: &str, predicate: impl FnMut() -> bool) {
         self.inner.wait_until(timeout, message, predicate);
     }
@@ -271,6 +295,19 @@ impl E2eApp {
         }));
         events.push(StudioToApp::Tick);
         self.send_batch(events);
+    }
+
+    pub fn move_mouse(&self, x: f64, y: f64) {
+        let time = self.next_time(0.05);
+        self.send_batch(vec![
+            StudioToApp::MouseMove(RemoteMouseMove {
+                time,
+                x,
+                y,
+                modifiers: Default::default(),
+            }),
+            StudioToApp::Tick,
+        ]);
     }
 
     pub fn click(&self, x: f64, y: f64) {
