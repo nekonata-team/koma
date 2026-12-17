@@ -200,6 +200,13 @@ impl WebViewRuntime {
             .map_or(MouseCursor::Default, |state| state.cursor)
     }
 
+    pub(super) fn view_tooltip(&self, view: ViewId) -> String {
+        self.views
+            .state(view)
+            .map(|state| state.tooltip.clone())
+            .unwrap_or_default()
+    }
+
     pub(super) fn view_drag_operation(&self, view: ViewId) -> u32 {
         self.views
             .state(view)

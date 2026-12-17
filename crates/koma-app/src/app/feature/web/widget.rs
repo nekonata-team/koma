@@ -7,6 +7,7 @@ use koma_core::model::KomaId;
 use makepad_browser_view::{cef_input, protocol::ContextMenuItem, ViewOp};
 use makepad_widgets::image::DrawImage;
 use makepad_widgets::radial_menu::{RadialAction, RadialMenu, RadialNode};
+use makepad_widgets::tooltip::{Tooltip, TooltipAnchor, TooltipPosition};
 use makepad_widgets::*;
 
 use super::views::WebViewRuntime;
@@ -24,6 +25,24 @@ script_mod! {
             height: Fit
             trigger: RadialTrigger.Manual
             look: RadialLook.Frosted
+        }
+        tooltip: mod.widgets.Tooltip{
+            content +: {
+                padding: Inset{left: 6 right: 6 top: 3 bottom: 3}
+                draw_bg +: {
+                    color: #x181e29
+                    border_color: #x303848
+                    border_size: 0.5
+                    radius: 3.0
+                }
+                tooltip_label +: {
+                    width: Fit
+                    draw_text +: {
+                        color: #xe6edf3
+                        text_style: theme.font_regular{font_size: 9.0}
+                    }
+                }
+            }
         }
         draw_empty +: {
             color: #x101521
@@ -88,6 +107,8 @@ pub struct WebKoma {
     draw_loading_bar: DrawColor,
     #[live]
     radial_menu: RadialMenu,
+    #[live]
+    tooltip: Tooltip,
     #[redraw]
     #[area]
     #[rust]
@@ -106,6 +127,10 @@ pub struct WebKoma {
     drag_allowed_ops: u32,
     #[rust]
     last_drag_pos: Option<Vec2d>,
+    #[rust]
+    last_pointer_abs: Option<Vec2d>,
+    #[rust]
+    last_tooltip_text: String,
     #[rust]
     last_click_local: Option<Vec2d>,
     #[rust(1.0)]
@@ -343,7 +368,7 @@ fn frame_draw_geometry(
 }
 
 impl Widget for WebKoma {
-    fn handle_event(&mut self, cx: &mut Cx, event: &Event, _scope: &mut Scope) {
+    fn handle_event(&mut self, cx: &mut Cx, event: &Event, scope: &mut Scope) {
         if let Event::Shutdown = event {
             return;
         }
@@ -357,6 +382,8 @@ impl Widget for WebKoma {
         let Some(view_id) = self.with_runtime(|rt| rt.view_id(&bid)).flatten() else {
             return;
         };
+
+        self.tooltip.handle_event(cx, event, scope);
 
         if let Some(drag) = self
             .with_runtime(|rt| rt.take_start_drags(view_id).pop())
@@ -486,8 +513,9 @@ impl Widget for WebKoma {
         }
 
         match &hit {
-            Hit::FingerHoverIn(_) | Hit::FingerHoverOver(_) => {
+            Hit::FingerHoverIn(e) | Hit::FingerHoverOver(e) => {
                 self.hovered = true;
+                self.last_pointer_abs = Some(e.abs);
                 if !self.active_drag_source {
                     self.with_runtime(|rt| {
                         rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
@@ -496,6 +524,9 @@ impl Widget for WebKoma {
             }
             Hit::FingerHoverOut(e) => {
                 self.hovered = false;
+                self.last_pointer_abs = None;
+                self.tooltip.hide(cx);
+                self.last_tooltip_text.clear();
                 cx.set_cursor(MouseCursor::Default);
                 let at = e.abs - rect.pos;
                 self.with_runtime(|rt| {
@@ -541,9 +572,32 @@ impl Widget for WebKoma {
                     && !self.radial_menu.is_open()
                     && self.context_menu_request_id.is_none()
                 {
-                    if let Some(cursor) = self.with_runtime(|rt| rt.view_cursor(view_id)) {
+                    if let Some((cursor, tip)) =
+                        self.with_runtime(|rt| (rt.view_cursor(view_id), rt.view_tooltip(view_id)))
+                    {
                         if cx.mouse_cursor() != cursor {
                             cx.set_cursor(cursor);
+                        }
+                        if tip != self.last_tooltip_text {
+                            self.last_tooltip_text = tip;
+                            if self.last_tooltip_text.is_empty() {
+                                self.tooltip.hide(cx);
+                            } else {
+                                self.tooltip.set_text(cx, &self.last_tooltip_text);
+                                let pos = self.last_pointer_abs.unwrap_or(rect.pos);
+                                self.tooltip.show_anchored(
+                                    cx,
+                                    TooltipAnchor {
+                                        rect: Rect {
+                                            pos,
+                                            size: dvec2(1.0, 18.0),
+                                        },
+                                        side: TooltipPosition::Bottom,
+                                        gap: 4.0,
+                                        natural_width: None,
+                                    },
+                                );
+                            }
                         }
                     }
                 }
@@ -788,6 +842,7 @@ impl WebKoma {
             if let Some(bar_rect) = loading_progress.and_then(|p| loading_bar_rect(rect, p)) {
                 self.draw_loading_bar.draw_abs(cx, bar_rect);
             }
+            let _ = self.tooltip.draw_walk(cx, &mut Scope::empty(), Walk::fit());
             let _ = self
                 .radial_menu
                 .draw_walk(cx, &mut Scope::empty(), Walk::fit());
