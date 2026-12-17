@@ -200,6 +200,19 @@ impl WebViewRuntime {
             .map_or(MouseCursor::Default, |state| state.cursor)
     }
 
+    pub(super) fn view_drag_operation(&self, view: ViewId) -> u32 {
+        self.views
+            .state(view)
+            .map_or(0, |state| state.drag_operation)
+    }
+
+    pub(super) fn take_start_drags(
+        &mut self,
+        view_id: ViewId,
+    ) -> Vec<makepad_browser_view::StartDragEvent> {
+        self.views.take_start_drags(view_id)
+    }
+
     pub fn view_id(&self, koma_id: &KomaId) -> Option<ViewId> {
         self.koma_to_view.get(koma_id).copied()
     }

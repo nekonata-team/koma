@@ -101,6 +101,12 @@ pub struct WebKoma {
     #[rust]
     hovered: bool,
     #[rust]
+    active_drag_source: bool,
+    #[rust]
+    drag_allowed_ops: u32,
+    #[rust]
+    last_drag_pos: Option<Vec2d>,
+    #[rust]
     last_click_local: Option<Vec2d>,
     #[rust(1.0)]
     page_zoom: f64,
@@ -352,6 +358,20 @@ impl Widget for WebKoma {
             return;
         };
 
+        if let Some(drag) = self
+            .with_runtime(|rt| rt.take_start_drags(view_id).pop())
+            .flatten()
+        {
+            self.active_drag_source = true;
+            self.drag_allowed_ops = drag.allowed_ops;
+            self.last_drag_pos = Some(dvec2(f64::from(drag.x), f64::from(drag.y)));
+            let label = drag.text.or(drag.url).unwrap_or_default();
+            cx.start_dragging(vec![DragItem::String {
+                value: label,
+                internal_id: Some(LiveId(view_id.0)),
+            }]);
+        }
+
         if let Some(new_menu) = self
             .with_runtime(|rt| rt.take_context_menus(view_id).pop())
             .flatten()
@@ -434,6 +454,9 @@ impl Widget for WebKoma {
             return;
         }
         let rect = area.rect(cx);
+        if self.handle_drag_event(cx, event, area, rect, view_id) {
+            return;
+        }
         let hit = event.hits_with_capture_overload(cx, area, true);
 
         match &hit {
@@ -465,9 +488,11 @@ impl Widget for WebKoma {
         match &hit {
             Hit::FingerHoverIn(_) | Hit::FingerHoverOver(_) => {
                 self.hovered = true;
-                self.with_runtime(|rt| {
-                    rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
-                });
+                if !self.active_drag_source {
+                    self.with_runtime(|rt| {
+                        rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
+                    });
+                }
             }
             Hit::FingerHoverOut(e) => {
                 self.hovered = false;
@@ -507,9 +532,11 @@ impl Widget for WebKoma {
                 }
             }
             _ => {
-                self.with_runtime(|rt| {
-                    rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
-                });
+                if !self.active_drag_source {
+                    self.with_runtime(|rt| {
+                        rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
+                    });
+                }
                 if self.hovered
                     && !self.radial_menu.is_open()
                     && self.context_menu_request_id.is_none()
@@ -531,6 +558,156 @@ impl Widget for WebKoma {
 }
 
 impl WebKoma {
+    fn drag_op_to_response(op: u32) -> DragResponse {
+        if op & 1 != 0 {
+            DragResponse::Copy
+        } else if op & 16 != 0 {
+            DragResponse::Move
+        } else if op & 2 != 0 {
+            DragResponse::Link
+        } else {
+            DragResponse::None
+        }
+    }
+
+    fn handle_drag_event(
+        &mut self,
+        cx: &mut Cx,
+        event: &Event,
+        area: Area,
+        rect: Rect,
+        view_id: makepad_browser_view::ViewId,
+    ) -> bool {
+        if matches!(event, Event::DragEnd) {
+            if self.active_drag_source {
+                self.active_drag_source = false;
+                let (x, y) = self
+                    .last_drag_pos
+                    .take()
+                    .map_or((0, 0), |p| (p.x.round() as i32, p.y.round() as i32));
+                let op = self
+                    .with_runtime(|rt| rt.view_drag_operation(view_id))
+                    .unwrap_or(0);
+                self.with_runtime(|rt| {
+                    rt.queue_view_op(view_id, ViewOp::DragSourceEnded { x, y, op });
+                });
+            }
+            return false;
+        }
+
+        match event.drag_hits(cx, area) {
+            DragHit::Drag(e) => {
+                let at = e.abs - rect.pos;
+                let x = at.x.round() as i32;
+                let y = at.y.round() as i32;
+                let modifiers = cef_input::cef_modifiers(e.modifiers, MouseButton::empty());
+                match e.state {
+                    DragState::In => {
+                        let from_page = e.items.iter().any(|item| {
+                            matches!(
+                                item,
+                                DragItem::String { internal_id: Some(id), .. }
+                                    if *id == LiveId(view_id.0)
+                            )
+                        });
+                        let mut files = Vec::new();
+                        let mut text = None;
+                        let mut url = None;
+                        if !from_page {
+                            for item in e.items.iter() {
+                                match item {
+                                    DragItem::FilePath { path, .. } => files.push(path.clone()),
+                                    DragItem::String { value, .. } => {
+                                        if value.starts_with("http://")
+                                            || value.starts_with("https://")
+                                        {
+                                            url.get_or_insert_with(|| value.clone());
+                                        } else {
+                                            text.get_or_insert_with(|| value.clone());
+                                        }
+                                    }
+                                    DragItem::VirtualFile(_) => {}
+                                }
+                            }
+                        }
+                        let allowed_ops = if from_page {
+                            self.drag_allowed_ops
+                        } else {
+                            u32::MAX
+                        };
+                        self.last_drag_pos = Some(at);
+                        self.with_runtime(|rt| {
+                            rt.queue_view_op(
+                                view_id,
+                                ViewOp::DragEnter {
+                                    x,
+                                    y,
+                                    modifiers,
+                                    allowed_ops,
+                                    files,
+                                    text,
+                                    url,
+                                    from_page,
+                                },
+                            );
+                        });
+                        if let Ok(mut lock) = e.response.lock() {
+                            *lock = DragResponse::Copy;
+                        }
+                    }
+                    DragState::Over => {
+                        let allowed_ops = if self.active_drag_source {
+                            self.drag_allowed_ops
+                        } else {
+                            u32::MAX
+                        };
+                        self.last_drag_pos = Some(at);
+                        self.with_runtime(|rt| {
+                            rt.queue_view_op(
+                                view_id,
+                                ViewOp::DragOver {
+                                    x,
+                                    y,
+                                    modifiers,
+                                    allowed_ops,
+                                },
+                            );
+                        });
+                        let op = self
+                            .with_runtime(|rt| rt.view_drag_operation(view_id))
+                            .unwrap_or(0);
+                        let resp = Self::drag_op_to_response(op);
+                        if let Ok(mut lock) = e.response.lock() {
+                            *lock = if resp == DragResponse::None && !self.active_drag_source {
+                                DragResponse::Copy
+                            } else {
+                                resp
+                            };
+                        }
+                    }
+                    DragState::Out => {
+                        self.with_runtime(|rt| {
+                            rt.queue_view_op(view_id, ViewOp::DragLeave);
+                        });
+                    }
+                }
+                true
+            }
+            DragHit::Drop(e) => {
+                let at = e.abs - rect.pos;
+                let x = at.x.round() as i32;
+                let y = at.y.round() as i32;
+                let modifiers = cef_input::cef_modifiers(e.modifiers, MouseButton::empty());
+                self.last_drag_pos = Some(at);
+                self.with_runtime(|rt| {
+                    rt.queue_view_op(view_id, ViewOp::DragDrop { x, y, modifiers });
+                });
+                true
+            }
+            DragHit::DragEnd | DragHit::NoHit => false,
+        }
+    }
+
     pub(crate) fn draw_in_sheet(&mut self, cx: &mut Cx2d, walk: Walk, paint: bool) {
         // A horizontally scrolled-out widget can still receive keyboard input.
         let visible = paint || self.has_input_focus(cx);
