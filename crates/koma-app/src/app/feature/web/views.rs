@@ -194,6 +194,12 @@ impl WebViewRuntime {
         self.views.forward_hit(cx, view, hit, local);
     }
 
+    pub(super) fn view_cursor(&self, view: ViewId) -> MouseCursor {
+        self.views
+            .state(view)
+            .map_or(MouseCursor::Default, |state| state.cursor)
+    }
+
     pub fn view_id(&self, koma_id: &KomaId) -> Option<ViewId> {
         self.koma_to_view.get(koma_id).copied()
     }

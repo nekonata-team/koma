@@ -99,6 +99,8 @@ pub struct WebKoma {
     #[rust]
     url: String,
     #[rust]
+    hovered: bool,
+    #[rust]
     last_click_local: Option<Vec2d>,
     #[rust(1.0)]
     page_zoom: f64,
@@ -461,7 +463,15 @@ impl Widget for WebKoma {
         }
 
         match &hit {
+            Hit::FingerHoverIn(_) | Hit::FingerHoverOver(_) => {
+                self.hovered = true;
+                self.with_runtime(|rt| {
+                    rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
+                });
+            }
             Hit::FingerHoverOut(e) => {
+                self.hovered = false;
+                cx.set_cursor(MouseCursor::Default);
                 let at = e.abs - rect.pos;
                 self.with_runtime(|rt| {
                     rt.queue_view_op(
@@ -500,6 +510,16 @@ impl Widget for WebKoma {
                 self.with_runtime(|rt| {
                     rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
                 });
+                if self.hovered
+                    && !self.radial_menu.is_open()
+                    && self.context_menu_request_id.is_none()
+                {
+                    if let Some(cursor) = self.with_runtime(|rt| rt.view_cursor(view_id)) {
+                        if cx.mouse_cursor() != cursor {
+                            cx.set_cursor(cursor);
+                        }
+                    }
+                }
             }
         }
     }
