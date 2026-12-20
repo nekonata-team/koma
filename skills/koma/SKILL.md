@@ -28,13 +28,13 @@ koma close --koma "$koma_id" --json                  # 一時 Koma を閉じる
 ```
 
 - 別 Koma へのコマンド・エージェント起動は `koma terminal new [cwd] --run '<cmd>'` を使う（大きな指示・結果はファイルパス経由で渡す）。
+- 外部ツールを開くときは、この会話で起動した同じツールが同じ対象を開いていると確認できれば、その Koma を再利用する。
 - `-` 始まりの文字列を `koma terminal send` で送るときは `--` を挟む（例: `koma terminal send -- -n`）。
 
 ## リファレンス
 
 - Web ページの閲覧・操作・スクリプト実行: [Web Koma 操作例](references/web.md)
 - 図解・比較表・Mermaid 等の HTML 表示: [一時 HTML の可視化](references/show-html.md)
-- Hunk・Neovim・Yazi 等の TUI・外部ツール起動: [外部ツールの起動](references/open-tool.md)
 - Sheet・Preset・Drawer・Notification・Status・Koma 配置/リサイズ・別 Workspace 接続: [Workspace・CLI リファレンス](references/cli.md)
 
 ## 制約
