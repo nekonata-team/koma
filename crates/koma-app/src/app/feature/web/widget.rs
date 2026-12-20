@@ -120,8 +120,6 @@ pub struct WebKoma {
     #[rust]
     url: String,
     #[rust]
-    hovered: bool,
-    #[rust]
     active_drag_source: bool,
     #[rust]
     drag_allowed_ops: u32,
@@ -514,7 +512,6 @@ impl Widget for WebKoma {
 
         match &hit {
             Hit::FingerHoverIn(e) | Hit::FingerHoverOver(e) => {
-                self.hovered = true;
                 self.last_pointer_abs = Some(e.abs);
                 if !self.active_drag_source {
                     self.with_runtime(|rt| {
@@ -523,11 +520,12 @@ impl Widget for WebKoma {
                 }
             }
             Hit::FingerHoverOut(e) => {
-                self.hovered = false;
                 self.last_pointer_abs = None;
                 self.tooltip.hide(cx);
                 self.last_tooltip_text.clear();
-                cx.set_cursor(MouseCursor::Default);
+                if matches!(event, Event::MouseMove(e) if e.handled.get().is_empty()) {
+                    cx.set_cursor(MouseCursor::Default);
+                }
                 let at = e.abs - rect.pos;
                 self.with_runtime(|rt| {
                     rt.queue_view_op(
@@ -568,7 +566,8 @@ impl Widget for WebKoma {
                         rt.forward_hit(cx, view_id, &hit, |abs| Some(abs - rect.pos));
                     });
                 }
-                if self.hovered
+                if cx.fingers.is_area_hovered(area)
+                    && !matches!(event, Event::MouseMove(_))
                     && !self.radial_menu.is_open()
                     && self.context_menu_request_id.is_none()
                 {

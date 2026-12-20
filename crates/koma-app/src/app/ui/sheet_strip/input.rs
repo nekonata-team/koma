@@ -242,6 +242,8 @@ impl SheetStrip {
         match hit {
             Hit::FingerHoverIn(_) | Hit::FingerHoverOver(_) => {
                 cx.set_cursor(MouseCursor::ColResize);
+                // The edge owns the move, but the previous child still needs HoverOut.
+                return false;
             }
             Hit::FingerHoverOut(_) if cx.mouse_cursor() == MouseCursor::ColResize => {
                 cx.set_cursor(MouseCursor::Default);

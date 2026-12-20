@@ -855,3 +855,34 @@ fn web_native_select_popup_renders_and_selects_option() {
         selected
     );
 }
+
+#[test]
+#[ignore = "requires CEF distribution and browser host (run via `just test::e2e-web`)"]
+fn web_hover_ends_on_resize_edge() {
+    let app = E2eApp::start("web-hover-edge");
+    let _ticker = app.start_ticker();
+    let html = app.tmp().join("hover.html");
+    std::fs::write(
+        &html,
+        r#"<title>Ready</title><style>html { cursor: pointer }</style>
+<script>
+document.onmousemove = () => document.title = 'Inside';
+document.onmouseleave = () => document.title = 'Outside';
+</script>"#,
+    )
+    .unwrap();
+    let width = 700.0;
+    let id = app
+        .new_web(WebNewArgs {
+            url: html.display().to_string(),
+            width: Some(width),
+            ..Default::default()
+        })
+        .koma_id;
+    app.wait_web_title_via_eval(&id, "Ready");
+    app.move_mouse(200.0, 200.0);
+    app.wait_web_title_via_eval(&id, "Inside");
+    let edge = width + koma_app::data::config::Config::default().koma_gap;
+    app.move_mouse(edge, 200.0);
+    app.wait_web_title_via_eval(&id, "Outside");
+}
