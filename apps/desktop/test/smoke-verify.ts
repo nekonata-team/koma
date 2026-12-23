@@ -174,6 +174,16 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const live = webRegistry.getRawView(webId)!;
   await live.webContents.loadURL("about:blank");
   await live.webContents.executeJavaScript("document.body.style.background = 'rgb(15, 92, 177)'");
+  await live.webContents.executeJavaScript('window.login = window.open("", "login"); true');
+  const popup = webRegistry.webManager.listStates().find((state) => state.openerKomaId === webId);
+  assert.ok(popup);
+  await waitFor(() => first.frames.has(popup.komaId), "login popup");
+  await live.webContents.executeJavaScript("window.login.close()");
+  await waitFor(
+    () => !first.frames.has(popup.komaId) && !webRegistry.hasRawView(popup.komaId),
+    "popup closed",
+  );
+  assert.equal(webRegistry.webManager.getState(popup.komaId), undefined);
   const header = (selector: string) =>
     first.strip.webContents.executeJavaScript(`new Promise((resolve, reject) => {
       const until = performance.now() + 2000;

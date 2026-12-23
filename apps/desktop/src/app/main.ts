@@ -31,6 +31,7 @@ import {
 } from "../features/profile/profile.main.js";
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
 import { TerminalManager } from "../features/terminal/terminal.main.js";
+import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
 import { WebKomaRegistry } from "../features/web/registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
 import {
@@ -166,12 +167,25 @@ function shutdownApp(): void {
   }
 }
 
-app.on("before-quit", () => {
-  shutdownApp();
+let cookieSession: Electron.Session | undefined;
+let savingCookies = false;
+app.on("before-quit", (event) => {
+  if (!cookieSession) {
+    shutdownApp();
+    return;
+  }
+  event.preventDefault();
+  if (savingCookies) return;
+  savingCookies = true;
+  void saveSessionCookies(cookieSession)
+    .catch(() => console.warn("Could not save session cookies"))
+    .finally(() => {
+      cookieSession = undefined;
+      app.quit();
+    });
 });
 
 app.on("window-all-closed", () => {
-  shutdownApp();
   app.quit();
 });
 
@@ -188,6 +202,13 @@ async function bootstrap(): Promise<void> {
   if (!isHeadless && !app.isPackaged) {
     const icon = nativeImage.createFromPath(resolveDesktopAssetPath("icon_1024.png"));
     if (!icon.isEmpty()) app.dock?.setIcon(icon);
+  }
+  const browsing = electronSession.fromPartition(session.webPartition);
+  if (!session.isPrivate && !parsed.smoke) {
+    cookieSession = browsing;
+    await restoreSessionCookies(browsing).catch(() =>
+      console.warn("Could not restore session cookies"),
+    );
   }
   const win = createMainWindow({ show: !isHeadless });
   const expectedUiUrl = overlayUiUrl();
@@ -635,7 +656,7 @@ async function bootstrap(): Promise<void> {
       };
     },
   });
-  webRegistry.attachToSession(electronSession.fromPartition(session.webPartition), ipcMain);
+  webRegistry.attachToSession(browsing, ipcMain);
 
   const getDefaultBounds = () => {
     const [width, height] = win.getContentSize();

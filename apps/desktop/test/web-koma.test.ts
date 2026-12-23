@@ -6,6 +6,7 @@ import {
   WebKomaManager,
   classifyLoadError,
   formatAcceptLanguage,
+  isAppCallbackUrl,
   isSupportedNavigationScheme,
   normalizeStartUrl,
   type WebContentsLike,
@@ -269,6 +270,29 @@ void describe("WebKomaManager", () => {
     }
     assert.deepEqual(children, [{ komaId: "koma-2", openerKomaId: "web-1", foreground: false }]);
     assert.equal(manager.getState("koma-2")?.openerKomaId, "web-1");
+  });
+
+  void it("routes approved app callbacks from top-level redirects only", () => {
+    const external: string[] = [];
+    const manager = new WebKomaManager({ onExternalUrl: (_, url) => external.push(url) });
+    const { view, wc } = createFakeView();
+    manager.registerView("web-1", view);
+    const url = "slack://open?team=test";
+    for (const isMainFrame of [false, true]) {
+      let cancelled = false;
+      wc.emit("will-redirect", {
+        url,
+        isMainFrame,
+        preventDefault: () => {
+          cancelled = true;
+        },
+      });
+      assert.equal(cancelled, isMainFrame);
+    }
+    assert.deepEqual(external, [url]);
+    assert.ok(isAppCallbackUrl("vscode://extension/callback"));
+    assert.ok(!isAppCallbackUrl("javascript:alert(1)"));
+    assert.ok(!isAppCallbackUrl("unknown://open"));
   });
 
   void it("maintains independent zoom per KomaId across navigations and supports find/devtools", async () => {

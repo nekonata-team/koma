@@ -37,6 +37,7 @@ import {
   DevToolsKomaController,
   WebKomaManager,
   formatAcceptLanguage,
+  isAppCallbackUrl,
   type WebContextMenuEvent,
 } from "./web.main.js";
 
@@ -207,9 +208,24 @@ export class WebKomaRegistry {
         this.views.createView(event.komaId, event.url);
       },
       onContextMenu: options.onContextMenu,
-      onExternalUrl: (_komaId, url) => {
+      onExternalUrl: (komaId, url) => {
         if (isSafeExternalLink(url) || url.toLowerCase().startsWith("tel:")) {
           void shell.openExternal(url).catch(() => {});
+        } else if (isAppCallbackUrl(url)) {
+          const source = this.rawWebViews.get(komaId)?.webContents.getURL();
+          const origin = source && URL.canParse(source) ? new URL(source).origin : "";
+          void dialog
+            .showMessageBox(win, {
+              type: "question",
+              message: `Open the external app for ${new URL(url).protocol}?`,
+              detail:
+                origin && origin !== "null" ? `Requested by ${origin}` : "Requested by a web page",
+              buttons: ["Open", "Cancel"],
+              defaultId: 1,
+              cancelId: 1,
+            })
+            .then(({ response }) => (response === 0 ? shell.openExternal(url) : undefined))
+            .catch(() => options.onToast?.("Could not open external app"));
         }
       },
     });
@@ -250,6 +266,14 @@ export class WebKomaRegistry {
         this.pendingChildViews.delete(komaId);
         const raw = pending ?? createIsolatedWebView(viewPartition);
         this.rawWebViews.set(komaId, raw);
+        if (pending) {
+          raw.webContents.once("destroyed", () => {
+            // Workspace-driven close has already removed the view. window.close() has not.
+            if (this.rawWebViews.get(komaId) !== raw) return;
+            this.views.closeView(komaId);
+            options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: true });
+          });
+        }
         if (!pending) this.webManager.registerView(komaId, raw, { initialUrl: url });
         raw.webContents.on("did-start-loading", () => stack.setWebLoading(komaId, true));
         raw.webContents.on("did-stop-loading", () => stack.setWebLoading(komaId, false));

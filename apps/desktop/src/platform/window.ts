@@ -67,7 +67,7 @@ export function wrapWebContentsView(view: WebContentsView): WebViewHandleLike {
       view.setVisible(visible);
     },
     close() {
-      view.webContents.close();
+      view.webContents?.close();
     },
   };
   rawViews.set(handle, view);

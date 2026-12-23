@@ -1,6 +1,10 @@
+import {
+  saveSessionCookies,
+  restoreSessionCookies,
+} from "../src/features/web/session-cookies.main.js";
 import { waitUntil } from "./wait-until.js";
 import assert from "node:assert/strict";
-import { app, BrowserWindow, WebContentsView, session } from "electron";
+import { app, BrowserWindow, WebContentsView, session, safeStorage } from "electron";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
@@ -164,8 +168,38 @@ async function run(): Promise<void> {
     await new Promise<void>((resolve) => badTlsServer.listen(0, "127.0.0.1", resolve));
     const badTlsPort = listeningPort(badTlsServer);
 
+    const profile = session.fromPartition("persist:login");
+    const url = "https://login.example.test/";
+    await profile.cookies.set({
+      url,
+      name: "__Host-login",
+      value: "test",
+      secure: true,
+      httpOnly: true,
+      path: "/",
+      sameSite: "strict",
+    });
+    await saveSessionCookies(profile);
+    await profile.cookies.remove(url, "__Host-login");
+    await restoreSessionCookies(profile);
+    if (
+      (await safeStorage.isAsyncEncryptionAvailable()) &&
+      (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text")
+    ) {
+      const [login] = await profile.cookies.get({ url });
+      assert.ok(login?.session && login.hostOnly && login.httpOnly && login.secure);
+      assert.equal(login.sameSite, "strict");
+      await profile.cookies.remove(url, "__Host-login");
+      await restoreSessionCookies(profile);
+      assert.deepEqual(await profile.cookies.get({ url }), []);
+    }
     const partition = "koma-web-e2e-test";
     const browsing = session.fromPartition(partition);
+    await browsing.cookies.set({ url, name: "private", value: "private" });
+    await saveSessionCookies(browsing);
+    await browsing.cookies.remove(url, "private");
+    await restoreSessionCookies(browsing);
+    assert.deepEqual(await browsing.cookies.get({ url }), []);
     const win = new BrowserWindow({ width: 800, height: 600, show: false });
 
     const childViews = new Map<string, WebContentsView>();

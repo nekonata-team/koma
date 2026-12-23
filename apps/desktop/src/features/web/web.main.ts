@@ -172,6 +172,13 @@ export function normalizeStartUrl(raw?: string | null): string {
   return trimmed.length === 0 ? "about:blank" : trimmed;
 }
 
+export function isAppCallbackUrl(url: string): boolean {
+  return (
+    /^(slack|vscode|vscode-insiders|msteams|discord|zoommtg):\/\/[^\s\p{Cc}]+$/iu.test(url) &&
+    URL.canParse(url)
+  );
+}
+
 export function isSupportedNavigationScheme(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (trimmed === "" || trimmed === "about:blank" || trimmed === "about:srcdoc") {
@@ -504,6 +511,13 @@ export class WebKomaManager {
       if (!isSupportedNavigationScheme(url)) {
         event.preventDefault();
         this.onExternalUrl?.(entry.state.komaId, url);
+      }
+    });
+
+    wc.on("will-redirect", (event: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => {
+      if (event.isMainFrame && isAppCallbackUrl(event.url)) {
+        event.preventDefault();
+        this.onExternalUrl?.(entry.state.komaId, event.url);
       }
     });
 
