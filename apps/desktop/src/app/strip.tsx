@@ -76,6 +76,10 @@ function StripApp() {
     window.komaDesktop.scrollStrip(delta);
   }, []);
 
+  const onResizePreview = useCallback((komaId: string, width: number | null) => {
+    window.komaDesktop.previewResize(komaId, width);
+  }, []);
+
   return (
     <SheetStrip
       snapshot={stripState.snapshot}
@@ -83,6 +87,7 @@ function StripApp() {
       dispatch={dispatch}
       mountTerminal={mountTerminal}
       onScrollDelta={onScrollDelta}
+      onResizePreview={onResizePreview}
     />
   );
 }

@@ -158,6 +158,7 @@ interface DesktopEventMap {
 interface DesktopSendMap {
   center: [];
   scroll: [delta: number];
+  "resize-preview": [komaId: string, width: number | null];
 }
 
 type InvokeFn<K extends keyof DesktopInvokeMap> = (
@@ -201,6 +202,7 @@ export interface KomaDesktopApi {
   onStrip: VoidEventListenerFn<"strip">;
   centerFocused: SendFn<"center">;
   scrollStrip: SendFn<"scroll">;
+  previewResize: SendFn<"resize-preview">;
   onOverviewScroll: VoidEventListenerFn<"overview-scroll">;
   terminalSurface: InvokeFn<"terminal-surface">;
   onTerminalFrame: EventListenerFn<"terminal-frame">;

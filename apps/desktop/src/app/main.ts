@@ -814,6 +814,15 @@ async function bootstrap(): Promise<void> {
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":scroll", (event, delta) => {
     if (stripSender(event) && Number.isFinite(delta)) stack.scroll(delta);
   });
+  ipcMain.on(DESKTOP_IPC_CHANNEL + ":resize-preview", (event, komaId, width) => {
+    if (
+      stripSender(event) &&
+      typeof komaId === "string" &&
+      (width === null || (typeof width === "number" && Number.isFinite(width)))
+    ) {
+      stack.previewResize(komaId, width);
+    }
+  });
   ipcMain.handle(
     DESKTOP_IPC_CHANNEL,
     (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) => handler(event, op, ...args),

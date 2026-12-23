@@ -54,6 +54,7 @@ export interface SheetStripProps {
   dispatch: (req: DesktopCommandRequest) => Promise<void>;
   mountTerminal: (id: string, body: HTMLElement) => void;
   onScrollDelta: (delta: number) => void;
+  onResizePreview?: (komaId: string, width: number | null) => void;
 }
 
 export function SheetStrip({
@@ -62,6 +63,7 @@ export function SheetStrip({
   dispatch,
   mountTerminal,
   onScrollDelta,
+  onResizePreview,
 }: SheetStripProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeDragRef = useRef<ActiveResizeDrag | null>(null);
@@ -117,6 +119,15 @@ export function SheetStrip({
   }, [onScrollDelta]);
 
   useEffect(() => {
+    let resizeRafId: number | null = null;
+    const flushResizePreview = () => {
+      resizeRafId = null;
+      const resizeDrag = resizeDragRef.current;
+      if (!resizeDrag) return;
+      setResizePreview({ komaId: resizeDrag.komaId, width: resizeDrag.previewWidth });
+      onResizePreview?.(resizeDrag.komaId, resizeDrag.previewWidth);
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       const resizeDrag = resizeDragRef.current;
       if (resizeDrag) {
@@ -126,7 +137,9 @@ export function SheetStrip({
         );
         if (nextWidth !== resizeDrag.previewWidth) {
           resizeDrag.previewWidth = nextWidth;
-          setResizePreview({ komaId: resizeDrag.komaId, width: nextWidth });
+          if (resizeRafId === null) {
+            resizeRafId = requestAnimationFrame(flushResizePreview);
+          }
         }
         return;
       }
@@ -156,6 +169,10 @@ export function SheetStrip({
     const onPointerUp = () => {
       const resizeDrag = resizeDragRef.current;
       if (resizeDrag) {
+        if (resizeRafId !== null) {
+          cancelAnimationFrame(resizeRafId);
+          resizeRafId = null;
+        }
         resizeDragRef.current = null;
         releasePointer(resizeDrag.pointerId);
         setDragClass("");
@@ -166,6 +183,8 @@ export function SheetStrip({
             komaId: resizeDrag.komaId,
             width: resizeDrag.previewWidth,
           });
+        } else {
+          onResizePreview?.(resizeDrag.komaId, null);
         }
         return;
       }
@@ -194,12 +213,13 @@ export function SheetStrip({
     window.addEventListener("pointercancel", onPointerUp);
     window.addEventListener("blur", onPointerUp);
     return () => {
+      if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("blur", onPointerUp);
     };
-  }, [dispatch]);
+  }, [dispatch, onResizePreview]);
 
   const sheet = snapshot?.sheets[snapshot.activeSheetIndex];
   const gap = snapshot?.config.defaultGap ?? 10;

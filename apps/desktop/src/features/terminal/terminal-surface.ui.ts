@@ -317,6 +317,11 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     s.canvas.height = pxH;
     s.dpr = dpr;
     s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Repaint immediately so clearing the canvas backing store does not flash blank.
+    if (s.frame) {
+      draw(s, id === focused ? preedit : "");
+      if (id === focused) positionIme(s);
+    }
     void send(id, {
       kind: "resize",
       cols: Math.min(512, Math.max(1, Math.floor((width - inset * 2) / s.cellW))),
@@ -324,7 +329,6 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
       cellPxW: Math.round(s.cellW * dpr),
       cellPxH: Math.round(s.typography.cellH * dpr),
     });
-    schedule(id, s);
   };
   const observer = new ResizeObserver((entries) => {
     for (const { target } of entries) {

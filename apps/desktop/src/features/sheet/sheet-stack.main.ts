@@ -89,6 +89,30 @@ export class SheetStack {
     this.pan(this.active.x + delta);
   }
 
+  previewResize(komaId: string, width: number | null) {
+    if (!this.currentStrip || !this.bounds) return;
+    const sheet = this.currentStrip.sheets[this.currentStrip.activeSheetIndex];
+    if (!sheet) return;
+    const preview = width === null ? null : { komaId, width };
+    const layout = computeStripLayout(sheet.komas, this.bounds.width, this.gap, preview);
+    const stripWidth = Math.max(this.bounds.width, Math.ceil(layout.totalWidth));
+    const layer = this.active;
+    const prevStripBounds = layer.strip.getBounds();
+    const prevX = layer.x;
+    this.layout = layout;
+    this.maxX = stripWidth - this.bounds.width;
+    layer.x = Math.min(layer.x, this.maxX);
+    layer.frames = visibleFrames(layout, layer.x, this.gap, this.bounds);
+    const grew = stripWidth > prevStripBounds.width;
+    if (grew) {
+      layer.strip.setBounds({ x: 0, y: 0, width: stripWidth, height: this.bounds.height });
+    }
+    if (grew || layer.x !== prevX) {
+      this.place(layer);
+    }
+    this.syncVisible();
+  }
+
   centerFocused() {
     if (!this.focusId || !this.layout) return;
     const target = targetRevealScrollX(
