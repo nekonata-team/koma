@@ -52,8 +52,10 @@ function OverlayApp() {
   const [mode, setMode] = useState<InputModeKind>("content-input");
   const [pendingConfirm, setPendingConfirm] = useState<DesktopConfirmCloseSheet | null>(null);
   const [webPrompt, setWebPrompt] = useState<WebPromptUI | null>(null);
-  const [authPrompt, setAuthPrompt] = useState<AuthPromptUI | null>(null);
-  const [displayMediaPrompt, setDisplayMediaPrompt] = useState<DisplayMediaPromptUI | null>(null);
+  const [authQueue, setAuthQueue] = useState<AuthPromptUI[]>([]);
+  const [displayMediaQueue, setDisplayMediaQueue] = useState<DisplayMediaPromptUI[]>([]);
+  const authPrompt = authQueue[0] ?? null;
+  const displayMediaPrompt = displayMediaQueue[0] ?? null;
   const [toast, setToast] = useState<{
     message: string;
     notificationId: string | undefined;
@@ -173,9 +175,12 @@ function OverlayApp() {
   }, []);
 
   const openPalettePrompt = useCallback(
-    (prompt: "edit-url" | "rename-koma" | "rename-sheet") => {
+    (prompt: "edit-url" | "open-url" | "new-url" | "rename-koma" | "rename-sheet") => {
       const ctx = getPromptContext();
-      if (prompt === "edit-url" && ctx.focusedKomaKind !== "web") {
+      if (
+        (prompt === "edit-url" || prompt === "open-url" || prompt === "new-url") &&
+        ctx.focusedKomaKind !== "web"
+      ) {
         showToast("Focus a Web Koma to edit its URL");
         return;
       }
@@ -186,11 +191,13 @@ function OverlayApp() {
       openOverlaySeqRef.current += 1;
       openOverlayState(routerRef.current, "palette");
       const initialValue =
-        prompt === "edit-url"
+        prompt === "edit-url" || prompt === "new-url"
           ? (ctx.focusedWebUrl ?? "")
-          : prompt === "rename-koma"
-            ? (ctx.focusedKomaLabel ?? "")
-            : (ctx.activeSheetLabel ?? "");
+          : prompt === "open-url"
+            ? ""
+            : prompt === "rename-koma"
+              ? (ctx.focusedKomaLabel ?? "")
+              : (ctx.activeSheetLabel ?? "");
       setPromptRequest({ mode: prompt, initialValue, seq: ++promptSeqRef.current });
       setActiveOverlay("palette");
     },
@@ -282,6 +289,12 @@ function OverlayApp() {
         case "edit-focused-url":
           openPalettePrompt("edit-url");
           return;
+        case "open-focused-url":
+          openPalettePrompt("open-url");
+          return;
+        case "open-url-in-new-koma":
+          openPalettePrompt("new-url");
+          return;
         case "rename-focused-koma":
           openPalettePrompt("rename-koma");
           return;
@@ -331,10 +344,16 @@ function OverlayApp() {
 
     const offToast = window.komaDesktop.onToast(showToast);
     const offWebPrompt = window.komaDesktop.onWebPrompt(setWebPrompt);
-    const offAuth = window.komaDesktop.onAuthPrompt((prompt) => setAuthPrompt(prompt));
-    const offMedia = window.komaDesktop.onDisplayMediaPrompt((prompt) =>
-      setDisplayMediaPrompt(prompt),
-    );
+    const offAuth = window.komaDesktop.onAuthPrompt((prompt) => {
+      if (!prompt) return;
+      setAuthQueue((q) => (q.some((p) => p.requestId === prompt.requestId) ? q : [...q, prompt]));
+    });
+    const offMedia = window.komaDesktop.onDisplayMediaPrompt((prompt) => {
+      if (!prompt) return;
+      setDisplayMediaQueue((q) =>
+        q.some((p) => p.requestId === prompt.requestId) ? q : [...q, prompt],
+      );
+    });
 
     const offChanged = window.komaDesktop.onWorkspaceChanged(() => {
       void window.komaDesktop
@@ -473,24 +492,24 @@ function OverlayApp() {
   }, [handleOverlayClosed]);
 
   const handleAuthSubmit = useCallback((requestId: number, username: string, password: string) => {
-    setAuthPrompt(null);
+    setAuthQueue((q) => q.filter((p) => p.requestId !== requestId));
     void window.komaDesktop.resolveAuthPrompt(requestId, { username, password }).catch(() => {});
   }, []);
 
   const handleAuthCancel = useCallback((requestId: number) => {
-    setAuthPrompt(null);
+    setAuthQueue((q) => q.filter((p) => p.requestId !== requestId));
     void window.komaDesktop.resolveAuthPrompt(requestId, null).catch(() => {});
   }, []);
 
   const handleMediaSelect = useCallback((requestId: number, sourceId: string, audio: boolean) => {
-    setDisplayMediaPrompt(null);
+    setDisplayMediaQueue((q) => q.filter((p) => p.requestId !== requestId));
     void window.komaDesktop
       .resolveDisplayMediaPrompt(requestId, { sourceId, audio })
       .catch(() => {});
   }, []);
 
   const handleMediaCancel = useCallback((requestId: number) => {
-    setDisplayMediaPrompt(null);
+    setDisplayMediaQueue((q) => q.filter((p) => p.requestId !== requestId));
     void window.komaDesktop.resolveDisplayMediaPrompt(requestId, null).catch(() => {});
   }, []);
 
@@ -539,11 +558,13 @@ function OverlayApp() {
         onConfirm={handleConfirmCloseSheet}
       />
       <AuthPromptModal
+        key={authPrompt?.requestId ?? "none"}
         prompt={authPrompt}
         onSubmit={handleAuthSubmit}
         onCancel={handleAuthCancel}
       />
       <DisplayMediaPromptModal
+        key={displayMediaPrompt?.requestId ?? "none"}
         prompt={displayMediaPrompt}
         onSelect={handleMediaSelect}
         onCancel={handleMediaCancel}

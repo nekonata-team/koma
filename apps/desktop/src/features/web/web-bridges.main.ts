@@ -94,16 +94,13 @@ function validateKomaApiUrl(enabled: boolean, url: string): void {
 }
 
 function hostMatchesIgnoredPattern(host: string, pattern: string): boolean {
-  const h = host.trim().toLowerCase();
-  const p = pattern.trim().toLowerCase();
+  const h = host.trim().replace(/\.+$/, "").toLowerCase();
+  const raw = pattern.trim().replace(/\.+$/, "").toLowerCase();
+  const p = raw.startsWith("*.") ? raw.slice(2) : raw;
   if (!h || !p) {
     return false;
   }
-  if (p.startsWith("*.")) {
-    const suffix = p.slice(2);
-    return h === suffix || h.endsWith(`.${suffix}`);
-  }
-  return h === p;
+  return h === p || h.endsWith(`.${p}`);
 }
 
 export function isEffectiveVimiumEnabled(

@@ -96,6 +96,14 @@ export function executeHostAction(
         );
         const next = effective ? "disabled" : "enabled";
         ctx.webRegistry.bridges.setVimiumOverride(focusedKoma.id, next);
+        ctx.executeCommand(
+          {
+            op: "set-web-vimium-override",
+            komaId: focusedKoma.id,
+            vimiumOverride: next === "enabled",
+          },
+          source,
+        );
         toast = next === "enabled" ? "Vimium enabled for Koma" : "Vimium disabled for Koma";
       }
       break;

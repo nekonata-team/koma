@@ -80,6 +80,7 @@ export type WorkspaceCommand =
     }
   | { op: "close-koma"; komaId: string; preferLeft?: boolean | undefined }
   | { op: "rename-koma"; komaId: string; name: string }
+  | { op: "set-web-vimium-override"; komaId: string; vimiumOverride?: boolean | undefined }
   | { op: "close-focused-koma"; preferLeft?: boolean | undefined }
   | { op: "reopen-closed-koma" }
   | { op: "toggle-overview" };
@@ -245,6 +246,8 @@ export type OverlayShortcut =
   | "shortcuts"
   | "request-close-current-sheet"
   | "edit-focused-url"
+  | "open-focused-url"
+  | "open-url-in-new-koma"
   | "rename-focused-koma"
   | "rename-current-sheet"
   | "width-mode"
@@ -474,6 +477,12 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
       };
     case "rename-koma":
       return { op: r.op, komaId: reqStr(r.komaId, "komaId"), name: reqStr(r.name, "name") };
+    case "set-web-vimium-override":
+      return {
+        op: r.op,
+        komaId: reqStr(r.komaId, "komaId"),
+        vimiumOverride: optBool(r.vimiumOverride, "vimiumOverride"),
+      };
     case "close-focused-koma":
       return { op: r.op, preferLeft: optBool(r.preferLeft, "preferLeft") };
     default:

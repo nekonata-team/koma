@@ -38,6 +38,7 @@ export interface JsDesktopCommandRequest {
   statusProgress?: number | undefined;
   statusApp?: string | undefined;
   statusTitle?: string | undefined;
+  vimiumOverride?: boolean | undefined;
   statusMessage?: string | undefined;
 }
 
@@ -119,6 +120,8 @@ export interface JsDesktopKomaSnapshot {
   widthKind: "fixed" | "proportional";
   widthValue: number;
   maximized: boolean;
+  vimiumOverride?: boolean | undefined;
+  komaApiEnabled: boolean;
 }
 
 export interface JsDesktopNotificationSnapshot {

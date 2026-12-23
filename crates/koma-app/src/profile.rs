@@ -718,6 +718,8 @@ pub struct DesktopKomaSnapshot {
     pub width_kind: String,
     pub width_value: f64,
     pub maximized: bool,
+    pub vimium_override: Option<bool>,
+    pub koma_api_enabled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -818,6 +820,7 @@ pub struct DesktopCommandRequest {
     pub status_kind: Option<String>,
     pub status_progress: Option<u8>,
     pub status_app: Option<String>,
+    pub vimium_override: Option<bool>,
     pub status_title: Option<String>,
     pub status_message: Option<String>,
 }
@@ -2605,6 +2608,21 @@ impl DesktopSession {
                             KomaWidth::Fixed(w) => ("fixed".to_owned(), w.pixels()),
                             KomaWidth::Proportional(r) => ("proportional".to_owned(), r.value()),
                         };
+                        let (vimium_override, koma_api_enabled) = match &koma.content {
+                            KomaContent::Web {
+                                vimium_override,
+                                koma_api_enabled,
+                                ..
+                            } => (
+                                match vimium_override {
+                                    VimiumOverride::Inherit => None,
+                                    VimiumOverride::Enabled => Some(true),
+                                    VimiumOverride::Disabled => Some(false),
+                                },
+                                *koma_api_enabled,
+                            ),
+                            KomaContent::Terminal { .. } => (None, false),
+                        };
                         DesktopKomaSnapshot {
                             id: koma.id.to_string(),
                             label: koma.label.clone(),
@@ -2615,6 +2633,8 @@ impl DesktopSession {
                             width_kind,
                             width_value,
                             maximized: matches!(koma.sizing, KomaSizing::Maximized { .. }),
+                            vimium_override,
+                            koma_api_enabled,
                         }
                     })
                     .collect();
@@ -3167,6 +3187,14 @@ impl DesktopSession {
                                 .ok_or("rename-koma requires komaId")?,
                         ),
                         name: req.name.ok_or("rename-koma requires name")?,
+                    },
+                    "set-web-vimium-override" => AppWorkspaceCommand::SetWebVimiumOverride {
+                        koma_id: KomaId::from(
+                            req.koma_id
+                                .as_deref()
+                                .ok_or("set-web-vimium-override requires komaId")?,
+                        ),
+                        value: req.vimium_override,
                     },
                     "close-focused-koma" => AppWorkspaceCommand::CloseFocusedKoma {
                         prefer_left: req.prefer_left.unwrap_or(false),

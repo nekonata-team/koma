@@ -40,6 +40,7 @@ function makeKoma(
     widthKind,
     widthValue,
     maximized: false,
+    komaApiEnabled: false,
   };
 }
 

@@ -206,6 +206,14 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
 
     assert.equal(isEffectiveVimiumEnabled("https://news.example.test/", config, "inherit"), true);
     assert.equal(isEffectiveVimiumEnabled("https://docs.example.test/", config, "inherit"), false);
+    assert.equal(
+      isEffectiveVimiumEnabled("https://sub.docs.example.test/", config, "inherit"),
+      false,
+    );
+    assert.equal(
+      isEffectiveVimiumEnabled("https://sub.docs.example.test./", config, "inherit"),
+      false,
+    );
     assert.equal(isEffectiveVimiumEnabled("https://app.internal.test/", config, "inherit"), false);
     assert.equal(isEffectiveVimiumEnabled("https://docs.example.test/", config, "enabled"), true);
     assert.equal(isEffectiveVimiumEnabled("https://news.example.test/", config, "disabled"), false);

@@ -3,7 +3,7 @@
 use koma_core::input::KomaInput;
 use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, SheetId, SheetState,
-    TerminalLaunch, WorkspaceState,
+    TerminalLaunch, VimiumOverride, WorkspaceState,
 };
 use koma_ipc::protocol::{
     IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaSummary,
@@ -194,6 +194,10 @@ pub enum WorkspaceCommand {
     RenameKoma {
         koma_id: KomaId,
         name: String,
+    },
+    SetWebVimiumOverride {
+        koma_id: KomaId,
+        value: Option<bool>,
     },
     RenameSheet {
         sheet_id: SheetId,
@@ -505,6 +509,15 @@ pub fn execute_workspace_command(
         }
         WorkspaceCommand::RenameKoma { koma_id, name } => {
             state.rename_koma(&koma_id, &name)?;
+            Ok(WorkspaceOutcome::mutated(false))
+        }
+        WorkspaceCommand::SetWebVimiumOverride { koma_id, value } => {
+            let override_value = match value {
+                None => VimiumOverride::Inherit,
+                Some(true) => VimiumOverride::Enabled,
+                Some(false) => VimiumOverride::Disabled,
+            };
+            state.set_vimium_override(&koma_id, override_value);
             Ok(WorkspaceOutcome::mutated(false))
         }
         WorkspaceCommand::RenameSheet { sheet_id, name } => {

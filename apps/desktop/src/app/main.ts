@@ -569,24 +569,20 @@ async function bootstrap(): Promise<void> {
           if (!ui.isDestroyed()) ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
           return;
         case "edit-url":
-        case "open-url":
           if (!ui.isDestroyed()) {
             ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "edit-focused-url");
           }
           return;
-        case "open-current-page-in-new-koma": {
-          const url = event.url || webRegistry.webManager.getState(event.komaId)?.url;
-          if (url) {
-            executeWorkspaceCommand({
-              op: "create-koma",
-              kind: "web",
-              target: url,
-              komaId: event.komaId,
-              focus: true,
-            });
+        case "open-url":
+          if (!ui.isDestroyed()) {
+            ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "open-focused-url");
           }
           return;
-        }
+        case "open-current-page-in-new-koma":
+          if (!ui.isDestroyed()) {
+            ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "open-url-in-new-koma");
+          }
+          return;
         case "focus-first-koma": {
           const snap = native.getDesktopWorkspace(session.sessionId);
           const first = snap.sheets[snap.activeSheetIndex]?.komas[0];
@@ -772,6 +768,29 @@ async function bootstrap(): Promise<void> {
   }
 
   const workspace = () => native.getDesktopWorkspace(session.sessionId);
+  let closeConfirmed = false;
+  let closeCheckInFlight = false;
+  win.on("close", (event) => {
+    if (closeConfirmed || isHeadless) return;
+    const ids = Array.from(webRegistry.rawViewsMap.keys());
+    if (ids.length === 0) return;
+    event.preventDefault();
+    if (closeCheckInFlight) return;
+    closeCheckInFlight = true;
+    void webRegistry
+      .confirmBeforeUnload(ids)
+      .then((allowed) => {
+        closeCheckInFlight = false;
+        if (allowed && !win.isDestroyed()) {
+          closeConfirmed = true;
+          win.close();
+        }
+        return undefined;
+      })
+      .catch(() => {
+        closeCheckInFlight = false;
+      });
+  });
   const handler = createDesktopIpcHandler({
     mainWebContents: ui,
     expectedUiUrl,
@@ -780,6 +799,21 @@ async function bootstrap(): Promise<void> {
     sessionId: session.sessionId,
     overview,
     executeCommand: async (req) => {
+      if (req.op === "close-sheet" || req.op === "close-current-sheet") {
+        const snapshot = workspace();
+        const sheet =
+          req.op === "close-sheet"
+            ? snapshot.sheets.find((s) => s.id === req.sheetId)
+            : snapshot.sheets[snapshot.activeSheetIndex];
+        const needsCheck =
+          sheet && (req.op === "close-current-sheet" || req.force || sheet.komas.length <= 1);
+        if (needsCheck) {
+          const webIds = sheet.komas.filter((k) => k.kind === "web").map((k) => k.id);
+          if (webIds.length > 0 && !(await webRegistry.confirmBeforeUnload(webIds))) {
+            return { snapshot, terminalLaunches: [] };
+          }
+        }
+      }
       if (req.op !== "screenshot-focused-koma" && req.op !== "copy-focused-koma-screenshot")
         return executeWorkspaceCommand(req, "renderer");
       const toast = await screenshotFocusedKoma(

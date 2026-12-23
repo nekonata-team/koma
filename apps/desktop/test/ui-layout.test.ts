@@ -38,6 +38,7 @@ function makeKoma(
     widthKind,
     widthValue,
     maximized,
+    komaApiEnabled: false,
   };
 }
 

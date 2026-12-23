@@ -91,9 +91,11 @@ export class WebKomaRegistry {
   readonly views: ViewLifecycleManager;
   private readonly devTools: DevToolsKomaController;
   private readonly hasDevToolsKomaFactory: boolean;
+  private readonly win: BrowserWindow;
 
   constructor(options: WebKomaRegistryOptions) {
     const { win, stack, partition, config } = options;
+    this.win = win;
     this.hasDevToolsKomaFactory = Boolean(options.onCreateDevToolsKoma);
 
     this.permissions = new WebPermissionManager({
@@ -348,6 +350,52 @@ export class WebKomaRegistry {
       wc.close({ waitForBeforeUnload: true });
     }
     return true;
+  }
+
+  async confirmBeforeUnload(komaIds: readonly string[]): Promise<boolean> {
+    const checks = komaIds.map(async (komaId): Promise<string | null> => {
+      const wc = this.rawWebViews.get(komaId)?.webContents;
+      if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
+      try {
+        const prevented = await wc.executeJavaScript(
+          `(() => {
+            const ev = new Event("beforeunload", { cancelable: true });
+            window.dispatchEvent(ev);
+            let legacy = false;
+            if (typeof window.onbeforeunload === "function") {
+              try {
+                const res = window.onbeforeunload(ev);
+                legacy = res !== undefined && res !== null && res !== false && res !== "";
+              } catch {}
+            }
+            return ev.defaultPrevented || legacy;
+          })()`,
+          true,
+        );
+        if (!prevented) return null;
+        const rawUrl = typeof wc.getURL === "function" ? wc.getURL() : "";
+        const label = rawUrl && URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
+        return label || "a web page";
+      } catch {
+        // Unresponsive or destroyed webContents cannot block closing.
+        return null;
+      }
+    });
+    const dirtyOrigins = (await Promise.all(checks)).filter(
+      (origin): origin is string => origin !== null,
+    );
+    if (dirtyOrigins.length === 0) return true;
+    const res = await dialog.showMessageBox(this.win, {
+      type: "question",
+      buttons: ["Leave", "Stay"],
+      defaultId: 1,
+      cancelId: 1,
+      title:
+        dirtyOrigins.length === 1 ? "Leave page?" : `Leave ${String(dirtyOrigins.length)} pages?`,
+      message: "Changes you made may not be saved.",
+      detail: dirtyOrigins.join("\n"),
+    });
+    return res.response === 0;
   }
 
   getRawView(komaId: string): WebContentsView | undefined {

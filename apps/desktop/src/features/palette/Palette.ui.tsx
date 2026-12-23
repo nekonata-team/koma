@@ -12,6 +12,8 @@ export type PalettePromptMode =
   | "new-profile"
   | "switch-profile"
   | "edit-url"
+  | "open-url"
+  | "new-url"
   | "rename-koma"
   | "rename-sheet"
   | "save-preset";
@@ -49,6 +51,8 @@ const promptPlaceholders: Record<PalettePromptMode, string> = {
   "new-profile": "New profile name",
   "switch-profile": "Filter or enter profile name",
   "edit-url": "Enter URL or search query",
+  "open-url": "Enter URL or search query",
+  "new-url": "Enter URL or search query for new Koma",
   "rename-koma": "New Koma name",
   "rename-sheet": "New Sheet name",
   "save-preset": "Sheet preset name",
@@ -60,6 +64,8 @@ const promptTitles: Record<PalettePromptMode, string> = {
   "new-profile": "New Profile",
   "switch-profile": "Switch Profile",
   "edit-url": "Edit URL",
+  "open-url": "Open URL",
+  "new-url": "Open in New Koma",
   "rename-koma": "Rename Koma",
   "rename-sheet": "Rename Sheet",
   "save-preset": "Save Preset",
@@ -321,7 +327,11 @@ export function Palette({
               await dispatch(value ? { op: "add-named-sheet", label: value } : { op: "add-sheet" });
               break;
             case "edit-url":
+            case "open-url":
               if (value) await dispatch({ op: "navigate-focused-web", target: value });
+              break;
+            case "new-url":
+              if (value) await dispatch({ op: "palette-open", target: value });
               break;
             case "rename-koma":
               if (value && ctx.focusedKomaId) {

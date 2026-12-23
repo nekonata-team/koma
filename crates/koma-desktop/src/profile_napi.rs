@@ -117,6 +117,8 @@ pub struct JsDesktopKomaSnapshot {
     pub width_kind: String,
     pub width_value: f64,
     pub maximized: bool,
+    pub vimium_override: Option<bool>,
+    pub koma_api_enabled: bool,
 }
 
 #[napi(object)]
@@ -233,6 +235,7 @@ pub struct JsDesktopCommandRequest {
     pub status_progress: Option<u32>,
     pub status_app: Option<String>,
     pub status_title: Option<String>,
+    pub vimium_override: Option<bool>,
     pub status_message: Option<String>,
 }
 
@@ -269,6 +272,8 @@ fn to_js_workspace(ws: DesktopWorkspaceSnapshot) -> JsDesktopWorkspaceSnapshot {
                         width_kind: k.width_kind,
                         width_value: k.width_value,
                         maximized: k.maximized,
+                        vimium_override: k.vimium_override,
+                        koma_api_enabled: k.koma_api_enabled,
                     })
                     .collect(),
             })
@@ -584,6 +589,7 @@ pub fn execute_desktop_command(
             status_app: req.status_app,
             status_title: req.status_title,
             status_message: req.status_message,
+            vimium_override: req.vimium_override,
         },
     )
     .map_err(Error::from_reason)?;

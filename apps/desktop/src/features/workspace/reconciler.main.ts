@@ -11,6 +11,7 @@ import type { OverviewCaptureCoordinator } from "../overview/overview.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
 import type { TerminalManager } from "../terminal/terminal.main.js";
 import type { WebKomaRegistry } from "../web/registry.main.js";
+import { isLocalHtmlUrl } from "../web/web-bridges.main.js";
 import { syncNativeManagersWithSnapshot } from "./lifecycle.main.js";
 
 export interface WorkspaceReconcilerDeps {
@@ -59,7 +60,23 @@ export class WorkspaceReconciler {
       for (const sheet of snap.sheets) {
         for (const koma of sheet.komas) {
           if (koma.kind === "web") {
-            webRegistry.ensureView(koma.id, koma.detail || "about:blank");
+            const existed = webRegistry.getRawView(koma.id) !== undefined;
+            const url = koma.detail || "about:blank";
+            webRegistry.ensureView(koma.id, url);
+            if (!existed) {
+              const override =
+                koma.vimiumOverride === true
+                  ? "enabled"
+                  : koma.vimiumOverride === false
+                    ? "disabled"
+                    : "inherit";
+              if (override !== "inherit") {
+                webRegistry.bridges.setVimiumOverride(koma.id, override);
+              }
+              if (koma.komaApiEnabled && isLocalHtmlUrl(url)) {
+                webRegistry.bridges.enableKomaApi(koma.id, url);
+              }
+            }
           }
         }
       }
