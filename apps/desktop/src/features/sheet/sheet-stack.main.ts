@@ -217,10 +217,20 @@ export class SheetStack {
     const layout = computeStripLayout(sheet.komas, bounds.width, gap);
     const width = Math.max(bounds.width, Math.ceil(layout.totalWidth));
     const startupSnap = this.startupReveal && resized && !overview;
+    const prevSlot =
+      this.focusId && this.layout
+        ? this.layout.slots.find((s) => s.id === this.focusId)
+        : undefined;
+    const nextSlot = nextFocusId ? layout.slots.find((s) => s.id === nextFocusId) : undefined;
+    const focusedMoved =
+      prevSlot !== undefined &&
+      nextSlot !== undefined &&
+      (prevSlot.x !== nextSlot.x || prevSlot.width !== nextSlot.width);
     const reveal =
       (revealFocused || startupSnap) &&
       (switched ||
         sheet.focusedKomaId !== this.focusId ||
+        focusedMoved ||
         this.overview !== overview ||
         width !== this.active.strip.getBounds().width ||
         this.layout?.viewportWidth !== bounds.width);
