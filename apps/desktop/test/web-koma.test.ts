@@ -95,6 +95,7 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
     this.stopCount += 1;
   }
 
+  async setVisualZoomLevelLimits(): Promise<void> {}
   setZoomMode(): void {}
 
   setZoomFactor(factor: number): void {

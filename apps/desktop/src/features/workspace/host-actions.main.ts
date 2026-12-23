@@ -38,6 +38,12 @@ export function searchEngineUrl(engine: "duckduckgo" | "google" | "brave", query
   }
 }
 
+export function resolveWebUrl(input: string, native: NativeDesktopBridge, engine: string): string {
+  // Keep application callbacks out of search queries. Host:port is a URL input.
+  if (/^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(input)) return input;
+  return native.resolveDesktopWebUrl(input, engine);
+}
+
 export function executeHostAction(
   ctx: HostActionContext,
   req: HostAction,
@@ -96,11 +102,7 @@ export function executeHostAction(
     case "navigate-focused-web": {
       const target = req.target.trim();
       if (focusedKoma?.kind === "web" && target) {
-        const url = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)
-          ? target
-          : target.includes(".") && !target.includes(" ")
-            ? `https://${target}`
-            : searchEngineUrl(snapshot.config.webSearchEngine, target);
+        const url = resolveWebUrl(target, ctx.native, snapshot.config.webSearchEngine);
         void ctx.webRegistry.webManager.navigate(focusedKoma.id, url).catch(() => {});
       }
       break;

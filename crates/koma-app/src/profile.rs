@@ -3226,12 +3226,7 @@ impl DesktopSession {
         })
     }
 
-    pub fn update_web_url(
-        &mut self,
-        koma_id: &str,
-        url: &str,
-        label: Option<&str>,
-    ) -> Result<bool, String> {
+    pub fn update_web_url(&mut self, koma_id: &str, url: &str) -> Result<bool, String> {
         let normalized_url = {
             let trimmed = url.trim();
             if trimmed.is_empty() {
@@ -3240,11 +3235,10 @@ impl DesktopSession {
                 trimmed.to_owned()
             }
         };
-        let changed = self.state.update_koma_url(
-            &KomaId::from(koma_id),
-            normalized_url,
-            label.map(str::to_owned),
-        );
+        let label = koma_core::input::derive_url_label(&normalized_url);
+        let changed =
+            self.state
+                .update_koma_url(&KomaId::from(koma_id), normalized_url, Some(label));
         if changed {
             self.save_state()?;
         }

@@ -70,6 +70,21 @@ export interface OverviewVisibilityResult {
   stale: boolean;
 }
 
+export interface WebPromptUI {
+  requestId: number;
+  origin: string;
+  message: string;
+  initial: string;
+}
+
+export interface DownloadUI {
+  id: number;
+  filename: string;
+  state: "progressing" | "completed" | "cancelled" | "interrupted";
+  receivedBytes: number;
+  totalBytes: number;
+}
+
 export interface AuthPromptUI {
   requestId: number;
   host: string;
@@ -130,7 +145,9 @@ interface DesktopInvokeMap {
 interface DesktopEventMap {
   "workspace-changed": [];
   "workspace-shortcut": [action: OverlayShortcut];
-  toast: [message: string];
+  toast: [message: string, notificationId?: string];
+  "web-prompt": [prompt: WebPromptUI | null];
+  downloads: [downloads: DownloadUI[]];
   "auth-prompt": [prompt: AuthPromptUI | null];
   "display-media-prompt": [prompt: DisplayMediaPromptUI | null];
   strip: [snapshot: StripSnapshot, width: number, mode: string];
@@ -165,6 +182,10 @@ export interface KomaDesktopApi {
   getWorkspace: InvokeFn<"get-workspace">;
   onWorkspaceChanged: EventListenerFn<"workspace-changed">;
   onWorkspaceShortcut: EventListenerFn<"workspace-shortcut">;
+  onWebPrompt: EventListenerFn<"web-prompt">;
+  resolveWebPrompt(id: number, value: string | null): void;
+  onDownloads: EventListenerFn<"downloads">;
+  downloadAction(id: number, action: "cancel" | "reveal"): void;
   onToast: EventListenerFn<"toast">;
   onAuthPrompt: EventListenerFn<"auth-prompt">;
   resolveAuthPrompt(

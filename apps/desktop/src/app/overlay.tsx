@@ -2,6 +2,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   AuthPromptModal,
+  WebPromptModal,
   ConfirmCloseSheetDialog,
   DisplayMediaPromptModal,
   ShortcutsHelpModal,
@@ -31,7 +32,7 @@ import {
   type InputModeKind,
   type OverlayKind,
 } from "../features/workspace/input-router.shared.js";
-import type { AuthPromptUI, DisplayMediaPromptUI } from "../platform/ipc.js";
+import type { AuthPromptUI, DisplayMediaPromptUI, WebPromptUI } from "../platform/ipc.js";
 import type {
   DesktopCommandRequest,
   DesktopConfirmCloseSheet,
@@ -50,9 +51,13 @@ function OverlayApp() {
   const [activeOverlay, setActiveOverlay] = useState<OverlayKind>("none");
   const [mode, setMode] = useState<InputModeKind>("content-input");
   const [pendingConfirm, setPendingConfirm] = useState<DesktopConfirmCloseSheet | null>(null);
+  const [webPrompt, setWebPrompt] = useState<WebPromptUI | null>(null);
   const [authPrompt, setAuthPrompt] = useState<AuthPromptUI | null>(null);
   const [displayMediaPrompt, setDisplayMediaPrompt] = useState<DisplayMediaPromptUI | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    notificationId: string | undefined;
+  } | null>(null);
   const [toastSize, setToastSize] = useState({ width: 0, height: 0 });
   const [overviewVisible, setOverviewVisible] = useState(false);
   const [promptRequest, setPromptRequest] = useState<PalettePromptRequest | null>(null);
@@ -72,15 +77,18 @@ function OverlayApp() {
   routerRef.current.activeOverlay = activeOverlay;
   routerRef.current.mode = mode;
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
+  const showToast = useCallback((message: string, notificationId?: string) => {
+    setToast({ message, notificationId });
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 2400);
+    toastTimerRef.current = window.setTimeout(
+      () => {
+        setToast(null);
+        toastTimerRef.current = null;
+      },
+      notificationId ? 6000 : 2400,
+    );
   }, []);
 
   const applySnapshot = useCallback((next: DesktopWorkspaceSnapshot) => {
@@ -131,6 +139,7 @@ function OverlayApp() {
       modal:
         activeOverlay !== "none" ||
         pendingConfirm !== null ||
+        webPrompt !== null ||
         authPrompt !== null ||
         displayMediaPrompt !== null,
       overview: overviewVisible || mode === "overview",
@@ -142,6 +151,7 @@ function OverlayApp() {
     activeOverlay,
     mode,
     pendingConfirm,
+    webPrompt,
     authPrompt,
     displayMediaPrompt,
     overviewVisible,
@@ -319,7 +329,8 @@ function OverlayApp() {
       }
     });
 
-    const offToast = window.komaDesktop.onToast((message) => showToast(message));
+    const offToast = window.komaDesktop.onToast(showToast);
+    const offWebPrompt = window.komaDesktop.onWebPrompt(setWebPrompt);
     const offAuth = window.komaDesktop.onAuthPrompt((prompt) => setAuthPrompt(prompt));
     const offMedia = window.komaDesktop.onDisplayMediaPrompt((prompt) =>
       setDisplayMediaPrompt(prompt),
@@ -351,6 +362,7 @@ function OverlayApp() {
       window.removeEventListener("focusout", onCompEnd);
       offShortcut();
       offToast();
+      offWebPrompt();
       offAuth();
       offMedia();
       offChanged();
@@ -362,7 +374,14 @@ function OverlayApp() {
   // Global mode key router (runs in bubble phase after active modal capture handlers).
   useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (pendingConfirm !== null || activeOverlay !== "none") return;
+      if (
+        webPrompt ||
+        authPrompt ||
+        displayMediaPrompt ||
+        pendingConfirm !== null ||
+        activeOverlay !== "none"
+      )
+        return;
       const action = routeKeyInput(routerRef.current, e, snapshotRef.current?.config);
       switch (action.kind) {
         case "ignore-ime":
@@ -421,6 +440,9 @@ function OverlayApp() {
   }, [
     activeOverlay,
     pendingConfirm,
+    webPrompt,
+    authPrompt,
+    displayMediaPrompt,
     dispatch,
     handleOverlayClosed,
     openOverlay,
@@ -531,7 +553,22 @@ function OverlayApp() {
         lines={snapshot?.config.shortcutHelp ?? []}
         onClose={handleCloseShortcuts}
       />
-      <Toaster message={toast} onSizeChange={handleToastSize} />
+      {webPrompt && <WebPromptModal key={webPrompt.requestId} prompt={webPrompt} />}
+      <Toaster
+        message={toast?.message ?? null}
+        onSizeChange={handleToastSize}
+        onOpen={
+          toast?.notificationId
+            ? () => {
+                setToast(null);
+                void dispatch({
+                  op: "focus-notification-source",
+                  notificationId: toast.notificationId!,
+                });
+              }
+            : undefined
+        }
+      />
     </>
   );
 }

@@ -1,3 +1,6 @@
+import { loadNativeBridge } from "../src/platform/native.js";
+import { resolveWebUrl } from "../src/features/workspace/host-actions.main.js";
+import { verifyWebDialogs } from "./web-dialogs-smoke.js";
 import { waitUntil } from "./wait-until.js";
 import { isObjectRecord } from "../src/shared/record.js";
 import { verifyOverviewGestures } from "./overview-gestures.js";
@@ -30,6 +33,13 @@ const waitFor = (condition: () => boolean, what: string) =>
   waitUntil(condition, 3000, `smoke check: ${what}`, 10);
 
 export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): Promise<void> {
+  const native = loadNativeBridge();
+  const resolve = (input: string) => resolveWebUrl(input, native, "brave");
+  assert.equal(resolve("localhost:3000/app"), "http://localhost:3000/app");
+  assert.equal(resolve("127.0.0.1:5173"), "http://127.0.0.1:5173");
+  assert.equal(resolve("example.test:8080"), "http://example.test:8080");
+  assert.equal(resolve("slack://open"), "slack://open");
+  assert.equal(new URL(resolve("two words")).hostname, "search.brave.com");
   const { views, webManager } = webRegistry;
   views.createView("smoke-web-1", "about:blank", { x: 0, y: 0, width: 320, height: 240 });
   const rawView = webRegistry.getRawView("smoke-web-1");
@@ -51,6 +61,18 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
     throw new Error(
       `Smoke check failed: isolated web view leaked globals: ${JSON.stringify(leaked)}`,
     );
+  }
+
+  const wc = rawView.webContents;
+  wc.debugger.attach();
+  try {
+    await wc.debugger.sendCommand("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+    const scale = () => wc.executeJavaScript("visualViewport.scale");
+    await waitUntil(async () => (await scale()) > 1, 2000, "pinch zoom enabled");
+    webManager.resetZoom("smoke-web-1");
+    await waitUntil(async () => (await scale()) === 1, 2000, "reset pinch zoom");
+  } finally {
+    wc.debugger.detach();
   }
 
   const stowed = views.setPlacement("smoke-web-1", "drawer");
@@ -184,6 +206,37 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     "popup closed",
   );
   assert.equal(webRegistry.webManager.getState(popup.komaId), undefined);
+  const guarded = executeCommand({
+    op: "create-koma",
+    kind: "web",
+    target: "about:blank",
+    focus: true,
+  }).createdKomaId;
+  assert.ok(guarded);
+  await waitFor(() => first.frames.has(guarded), "guarded Web Koma");
+  const editor = webRegistry.getRawView(guarded)!.webContents;
+  await verifyWebDialogs(win, editor, ui, ctx.tempDir);
+  await editor.loadURL("about:blank");
+  await editor.executeJavaScript(
+    `document.body.textContent = "draft";
+    window.onbeforeunload = e => { e.preventDefault(); e.returnValue = ""; }; true`,
+    true,
+  );
+  let prompts = 0;
+  mock.method(dialog, "showMessageBoxSync", () => (++prompts === 1 ? 1 : 0));
+  try {
+    executeCommand({ op: "close-focused-koma" });
+    await waitFor(() => prompts === 1, "cancel close");
+    assert.equal(await editor.executeJavaScript("document.body.textContent"), "draft");
+    executeCommand({ op: "close-koma", komaId: guarded });
+    await waitFor(
+      () => !first.frames.has(guarded) && !webRegistry.hasRawView(guarded),
+      "confirm close",
+    );
+    assert.equal(prompts, 2);
+  } finally {
+    mock.restoreAll();
+  }
   const header = (selector: string) =>
     first.strip.webContents.executeJavaScript(`new Promise((resolve, reject) => {
       const until = performance.now() + 2000;

@@ -52,6 +52,7 @@ export interface DownloadRequestInfo {
 }
 
 export interface DownloadUpdateEvent {
+  id: number;
   komaId: string;
   url: string;
   filename: string;
@@ -71,7 +72,7 @@ export interface WebPermissionManagerOptions {
   onDownloadRequest?:
     | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
     | undefined;
-  onDownloadUpdate?: ((ev: DownloadUpdateEvent) => void) | undefined;
+  onDownloadUpdate?: ((ev: DownloadUpdateEvent, cancel?: () => void) => void) | undefined;
   onAuthRequest?:
     | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
     | undefined;
@@ -196,7 +197,8 @@ export class WebPermissionManager {
   private readonly onDownloadRequest:
     | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
     | undefined;
-  private readonly onDownloadUpdate: ((ev: DownloadUpdateEvent) => void) | undefined;
+  private nextDownloadId = 1;
+  private readonly onDownloadUpdate: WebPermissionManagerOptions["onDownloadUpdate"];
   private readonly onAuthRequest:
     | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
     | undefined;
@@ -338,10 +340,15 @@ export class WebPermissionManager {
         wc: { getURL?: () => string } | null,
         permission: string,
         requestingOrigin: string,
-        details?: { mediaTypes?: string[] },
+        details?: Electron.PermissionCheckHandlerHandlerDetails,
       ) => {
         const origin = requestingOrigin || wc?.getURL?.() || "";
-        return this.checkPermission(origin, permission, details);
+        const type = details?.mediaType;
+        return this.checkPermission(
+          origin,
+          permission,
+          type === "audio" || type === "video" ? { mediaTypes: [type] } : undefined,
+        );
       },
     );
 
@@ -421,6 +428,27 @@ export class WebPermissionManager {
           totalBytes: item.getTotalBytes(),
         };
 
+        const id = this.nextDownloadId++;
+        const cancel = () => item.cancel();
+        const report = (state: DownloadUpdateEvent["state"]) => {
+          this.onDownloadUpdate?.(
+            {
+              id,
+              komaId,
+              state,
+              url: item.getURL(),
+              filename: item.getFilename(),
+              savePath: item.getSavePath(),
+              receivedBytes: item.getReceivedBytes(),
+              totalBytes: item.getTotalBytes(),
+            },
+            state === "progressing" ? cancel : undefined,
+          );
+        };
+        item.on("updated", () => report("progressing"));
+        item.on("done", (_ev, state) =>
+          report(state === "completed" || state === "cancelled" ? state : "interrupted"),
+        );
         if (this.onDownloadRequest) {
           let decision: Promise<string | null> | string | null;
           try {
@@ -453,35 +481,7 @@ export class WebPermissionManager {
           }
         }
 
-        item.on("updated", (_ev, state) => {
-          this.onDownloadUpdate?.({
-            komaId,
-            url: item.getURL(),
-            filename: item.getFilename(),
-            savePath: item.getSavePath(),
-            state: state === "interrupted" ? "interrupted" : "progressing",
-            receivedBytes: item.getReceivedBytes(),
-            totalBytes: item.getTotalBytes(),
-          });
-        });
-
-        item.on("done", (_ev, state) => {
-          const mappedState =
-            state === "completed"
-              ? "completed"
-              : state === "cancelled"
-                ? "cancelled"
-                : "interrupted";
-          this.onDownloadUpdate?.({
-            komaId,
-            url: item.getURL(),
-            filename: item.getFilename(),
-            savePath: item.getSavePath(),
-            state: mappedState,
-            receivedBytes: item.getReceivedBytes(),
-            totalBytes: item.getTotalBytes(),
-          });
-        });
+        report("progressing");
       },
     );
   }

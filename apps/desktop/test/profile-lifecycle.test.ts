@@ -171,6 +171,9 @@ function createFakeNativeBridge() {
         },
       };
     },
+    resolveDesktopWebUrl(input: string) {
+      return input;
+    },
     updateDesktopWebUrl() {
       return true;
     },

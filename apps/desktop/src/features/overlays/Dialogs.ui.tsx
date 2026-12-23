@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AuthPromptUI, DisplayMediaPromptUI } from "../../platform/ipc.js";
+import type {
+  AuthPromptUI,
+  DisplayMediaPromptUI,
+  DownloadUI,
+  WebPromptUI,
+} from "../../platform/ipc.js";
 import type { DesktopConfirmCloseSheet } from "../../shared/contract.js";
 
 export function ConfirmCloseSheetDialog({
@@ -111,20 +116,101 @@ export function ShortcutsHelpModal({
   );
 }
 
+export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
+  const input = useRef<HTMLInputElement>(null);
+  const finish = (value: string | null) =>
+    window.komaDesktop.resolveWebPrompt(prompt.requestId, value);
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  return (
+    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label="Prompt">
+      <form
+        class="koma-confirm-dialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          finish(input.current?.value ?? "");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.isComposing) {
+            e.preventDefault();
+            finish(null);
+          }
+        }}
+      >
+        <div class="koma-confirm-title">
+          {prompt.origin === "null" ? "Web page" : prompt.origin}
+        </div>
+        <label class="koma-confirm-body" for="web-prompt">
+          {prompt.message}
+        </label>
+        <input id="web-prompt" class="koma-auth-input" ref={input} defaultValue={prompt.initial} />
+        <div class="koma-confirm-actions">
+          <button type="button" class="koma-btn" onClick={() => finish(null)}>
+            Cancel
+          </button>
+          <button type="submit" class="koma-btn koma-btn-primary">
+            OK
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DownloadRow({ item }: { item: DownloadUI }) {
+  const active = item.state === "progressing";
+  const saved = item.state === "completed";
+  const percent =
+    item.totalBytes > 0
+      ? Math.min(100, Math.floor((100 * item.receivedBytes) / item.totalBytes))
+      : null;
+  const label = active
+    ? percent === null
+      ? "Downloading…"
+      : `Downloading ${percent}%`
+    : saved
+      ? "Saved"
+      : item.state === "cancelled"
+        ? "Canceled"
+        : "Failed";
+  return (
+    <div class="download-row">
+      <span>
+        {label} · <bdi>{item.filename}</bdi>
+      </span>
+      {(active || saved) && (
+        <button
+          class="koma-btn"
+          onClick={() => window.komaDesktop.downloadAction(item.id, active ? "cancel" : "reveal")}
+        >
+          {active ? "Cancel" : "Show in folder"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Toaster({
+  onOpen,
   message,
   onSizeChange,
 }: {
+  onOpen: (() => void) | undefined;
   message: string | null;
   onSizeChange: (width: number, height: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [downloads, setDownloads] = useState<DownloadUI[]>([]);
+  useEffect(() => window.komaDesktop.onDownloads(setDownloads), []);
+  const visible = !!message || downloads.length > 0;
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
     const report = () => {
-      if (!message) {
+      if (!visible) {
         onSizeChange(0, 0);
       } else {
         onSizeChange(el.offsetWidth + 14, el.offsetHeight + 14);
@@ -134,11 +220,23 @@ export function Toaster({
     const observer = new ResizeObserver(report);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [message, onSizeChange]);
+  }, [visible, onSizeChange]);
 
   return (
-    <div id="toaster" ref={ref} hidden={!message}>
-      {message ?? ""}
+    <div id="toaster" ref={ref} hidden={!visible}>
+      {downloads.map((item) => (
+        <DownloadRow key={item.id} item={item} />
+      ))}
+      {onOpen ? (
+        <div class="notification-toast">
+          <span>{message}</span>
+          <button class="koma-btn" onClick={onOpen}>
+            Open
+          </button>
+        </div>
+      ) : (
+        message
+      )}
     </div>
   );
 }

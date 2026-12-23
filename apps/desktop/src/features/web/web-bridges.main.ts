@@ -261,6 +261,7 @@ export type WebNavUiActionKind =
   | "keep-in-drawer";
 
 export interface WebNavRouteDeps {
+  resolveWebUrl(input: string): string;
   createWebKoma(openerKomaId: string, url: string, foreground: boolean): void;
   navigateWebKoma(komaId: string, url: string): void;
   closeKoma(komaId: string): void;
@@ -329,11 +330,7 @@ export function routeWebNavEvent(ev: WebNavEvent, deps: WebNavRouteDeps): boolea
           deps.toast("Clipboard is empty");
           return false;
         }
-        const url = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)
-          ? raw
-          : raw.includes(".") && !raw.includes(" ")
-            ? `https://${raw}`
-            : `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`;
+        const url = deps.resolveWebUrl(raw);
         if (ev.action === "pasteURL") {
           deps.navigateWebKoma(ev.komaId, url);
         } else {
@@ -542,7 +539,10 @@ export class WebBridgeManager {
         if (state.currentUrl.toLowerCase().startsWith("devtools:")) {
           return null;
         }
-        return buildNotificationInjectExpr(state.token);
+        return [
+          buildNotificationInjectExpr(state.token),
+          buildWebNavigationInjectExpr(state.token, this.vimiumConfig, state.vimiumOverride),
+        ].join(";\n");
       }
     }
     return null;

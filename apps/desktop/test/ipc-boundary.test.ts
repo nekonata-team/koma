@@ -133,6 +133,9 @@ function createSpyBridge() {
         },
       };
     },
+    resolveDesktopWebUrl(input: string) {
+      return input;
+    },
     updateDesktopWebUrl() {
       calls += 1;
       return true;

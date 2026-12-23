@@ -32,6 +32,27 @@ afterEach(() => {
 });
 
 void describe("WebPermissionManager (Profile / Private isolation)", () => {
+  void it("checks microphone and camera grants independently", () => {
+    const manager = new WebPermissionManager({ isPrivate: true, stateDir: undefined });
+    const origin = "https://call.example.test";
+    manager.setStoredPermission(origin, ["microphone"], true);
+    manager.setStoredPermission(origin, ["camera"], false);
+    let check!: (
+      wc: null,
+      permission: string,
+      origin: string,
+      details: { mediaType: string },
+    ) => boolean;
+    manager.attachToSession({
+      setPermissionCheckHandler: (handler: typeof check) => {
+        check = handler;
+      },
+    });
+    assert.equal(check(null, "media", origin, { mediaType: "audio" }), true);
+    assert.equal(check(null, "media", origin, { mediaType: "video" }), false);
+    assert.equal(check(null, "media", origin, { mediaType: "unknown" }), false);
+  });
+
   void it("isolates permissions between Profile A, Profile B, and Private without disk leakage", async () => {
     const dirA = makeTempDir("koma-web-prof-a-");
     const dirB = makeTempDir("koma-web-prof-b-");
@@ -305,6 +326,7 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
       toggleOverview: () => calls.push("overview"),
       copyText: (text: string) => calls.push(`copy:${text}`),
       readClipboardText: () => "example.com",
+      resolveWebUrl: (input: string) => "https://" + input,
       toast: (msg: string) => calls.push(`toast:${msg}`),
       onUiAction: (action: WebNavUiActionKind) => uiActions.push(action),
     };

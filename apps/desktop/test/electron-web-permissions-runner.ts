@@ -145,6 +145,7 @@ window.__subframeHasKoma = typeof window.koma !== 'undefined';
       if (url === "/notify") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(`<!doctype html><head><script>
+window.__earlyNavigation = !!window.__komaWebNavigation;
 window.__headNotifName = globalThis.Notification?.name ?? "";
 new Notification("Head Early", { body: "From head" });
 </script></head><title>Notify Page</title>
@@ -357,6 +358,7 @@ window.addEventListener("beforeunload", (e) => {
     step = "notifications";
     await viewA.webContents.loadURL(`${baseUrl}/notify`);
     await viewB.webContents.loadURL(`${baseUrl}/notify`);
+    assert.equal(await viewA.webContents.executeJavaScript("window.__earlyNavigation"), true);
     assert.equal(
       await viewA.webContents.executeJavaScript("window.__headNotifName"),
       "KomaNotification",

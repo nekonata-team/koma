@@ -602,14 +602,18 @@ pub fn execute_desktop_command(
 }
 
 #[napi]
-pub fn update_desktop_web_url(
-    session_id: String,
-    koma_id: String,
-    url: String,
-    label: Option<String>,
-) -> Result<bool> {
-    profile_lifecycle::update_web_url(&session_id, &koma_id, &url, label.as_deref())
+pub fn resolve_desktop_web_url(input: String, engine: String) -> Result<String> {
+    use koma_core::input::{resolve_web_url_with_engine, SearchEngine};
+
+    let engine = SearchEngine::parse(&engine).map_err(Error::from_reason)?;
+    resolve_web_url_with_engine(&input, koma_app::koma_header::home_dir(), engine)
+        .map(|(url, _)| url)
         .map_err(Error::from_reason)
+}
+
+#[napi]
+pub fn update_desktop_web_url(session_id: String, koma_id: String, url: String) -> Result<bool> {
+    profile_lifecycle::update_web_url(&session_id, &koma_id, &url).map_err(Error::from_reason)
 }
 
 #[napi]

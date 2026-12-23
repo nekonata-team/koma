@@ -32,12 +32,14 @@ import {
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
 import { TerminalManager } from "../features/terminal/terminal.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
+import { attachWebDialogs } from "../features/web/dialogs.main.js";
 import { WebKomaRegistry } from "../features/web/registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
 import {
   dispatchWorkspaceShortcut,
   executeHostAction,
   searchEngineUrl,
+  resolveWebUrl,
 } from "../features/workspace/host-actions.main.js";
 import { DesktopLifecycleCoordinator } from "../features/workspace/lifecycle.main.js";
 import { screenshotFocusedKoma } from "../features/workspace/screenshot.main.js";
@@ -470,10 +472,15 @@ async function bootstrap(): Promise<void> {
     layer.strip.webContents.on("before-input-event", routeWorkspaceInput);
   }
 
+  let lastWebToast = -Infinity;
+  const dialogs = attachWebDialogs(win, ui, expectedUiUrl);
   webRegistry = new WebKomaRegistry({
+    onDownloadUpdate: dialogs.onDownloadUpdate,
+    attachPrompt: dialogs.attachPrompt,
     win,
     stack,
     partition: session.webPartition,
+    resolveWebUrl: (input) => resolveWebUrl(input, native, workspace().config.webSearchEngine),
     profileKey: session.profileId ?? session.sessionId,
     stateDir: session.stateDir,
     isPrivate: session.isPrivate,
@@ -502,9 +509,9 @@ async function bootstrap(): Promise<void> {
       if (!result.createdKomaId) throw new Error("Missing DevTools Koma ID");
       return result.createdKomaId;
     },
-    onUrlCommitted: (komaId, url, title) => {
+    onUrlCommitted: (komaId, url) => {
       try {
-        if (native.updateDesktopWebUrl(session.sessionId, komaId, url, title || undefined)) {
+        if (native.updateDesktopWebUrl(session.sessionId, komaId, url)) {
           reconciler.scheduleChange();
         }
       } catch {
@@ -525,7 +532,21 @@ async function bootstrap(): Promise<void> {
     },
     onNotification: (komaId, title, body) => {
       try {
-        executeWorkspaceCommand({ op: "push-notification", komaId, label: title, target: body });
+        const { snapshot } = executeWorkspaceCommand({
+          op: "push-notification",
+          komaId,
+          label: title,
+          target: body,
+        });
+        const note = snapshot.notifications.at(-1);
+        if (note && win.isFocused() && performance.now() - lastWebToast >= 4000) {
+          lastWebToast = performance.now();
+          ui.send(
+            `${DESKTOP_IPC_CHANNEL}:toast`,
+            [note.sourceContext, note.title, note.body].filter(Boolean).join(" — "),
+            note.id,
+          );
+        }
       } catch {
         // Ignore if session is shutting down.
       }
@@ -723,6 +744,16 @@ async function bootstrap(): Promise<void> {
       );
     }
 
+    if (req.op === "close-koma" || req.op === "close-focused-koma") {
+      const snapshot = workspace();
+      const id =
+        req.op === "close-koma"
+          ? req.komaId
+          : snapshot.sheets[snapshot.activeSheetIndex]?.focusedKomaId;
+      if (id && webRegistry.requestClose(id, req.preferLeft)) {
+        return { snapshot, terminalLaunches: [] };
+      }
+    }
     const result = native.executeDesktopCommand(session.sessionId, toNativeCommandRequest(req));
     if (req.op === "reload-config") applyDesktopConfig(result.snapshot.config);
     for (const launch of result.terminalLaunches) ipcRuntime.launchTerminal(launch);

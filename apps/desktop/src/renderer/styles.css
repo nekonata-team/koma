@@ -881,3 +881,39 @@ html.controller,
     background-position: right bottom;
   }
 }
+
+.koma-confirm-body[for="web-prompt"] {
+  max-height: 35vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notification-toast,
+.download-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 340px;
+  padding: 3px 0;
+}
+.download-row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notification-toast button,
+.download-row button {
+  flex: none;
+}
+.notification-toast span {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#toaster:has(.download-row) {
+  max-height: 320px;
+  overflow: auto;
+}

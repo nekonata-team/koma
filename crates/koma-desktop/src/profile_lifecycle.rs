@@ -174,19 +174,14 @@ pub fn execute_command(
     session.execute_workspace_command(req)
 }
 
-pub fn update_web_url(
-    session_id: &str,
-    koma_id: &str,
-    url: &str,
-    label: Option<&str>,
-) -> Result<bool, String> {
+pub fn update_web_url(session_id: &str, koma_id: &str, url: &str) -> Result<bool, String> {
     let mut guard = sessions()
         .lock()
         .map_err(|_| "Desktop session registry poisoned".to_owned())?;
     let session = guard
         .get_mut(session_id)
         .ok_or_else(|| format!("Unknown desktop session: {session_id}"))?;
-    session.update_web_url(koma_id, url, label)
+    session.update_web_url(koma_id, url)
 }
 
 pub fn resolve_ipc_request(

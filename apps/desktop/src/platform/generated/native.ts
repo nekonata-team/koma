@@ -418,14 +418,10 @@ export interface NativeDesktopBridge {
   pollDesktopEvents(sessionId: string): JsDesktopEventBatch;
   reloadDesktopConfig(sessionId: string, hostDark?: boolean | null): JsDesktopConfigSnapshot;
   resolveDesktopIpcRequest(sessionId: string, reply: JsDesktopIpcReply): boolean;
+  resolveDesktopWebUrl(input: string, engine: string): string;
   shutdownDesktopSession(sessionId: string): boolean;
   startDesktopSession(options: JsDesktopStartOptions): JsDesktopStartResult;
-  updateDesktopWebUrl(
-    sessionId: string,
-    komaId: string,
-    url: string,
-    label?: string | null,
-  ): boolean;
+  updateDesktopWebUrl(sessionId: string, komaId: string, url: string): boolean;
   validateKomaId(raw: string): ValidateIdResult;
   validateProfileId(raw: string): ValidateIdResult;
 }
@@ -484,6 +480,7 @@ export const NATIVE_DESKTOP_EXPORTS = [
   "pollDesktopEvents",
   "reloadDesktopConfig",
   "resolveDesktopIpcRequest",
+  "resolveDesktopWebUrl",
   "shutdownDesktopSession",
   "startDesktopSession",
   "updateDesktopWebUrl",

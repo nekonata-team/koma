@@ -71,6 +71,7 @@ export interface WebContentsLike {
   stop(): void;
   setZoomFactor(factor: number): void;
   getZoomFactor(): number;
+  setVisualZoomLevelLimits(min: number, max: number): Promise<void>;
   setZoomMode(mode: "isolated"): void;
   findInPage(
     text: string,
@@ -150,7 +151,7 @@ export interface WebKomaManagerOptions {
     createOptions: Electron.WebContentsViewConstructorOptions,
   ) => { komaId: string; view: WebViewInstanceLike };
   onStateChange?: (state: WebKomaState) => void;
-  onUrlCommitted?: (komaId: string, url: string, title: string) => void;
+  onUrlCommitted?: (komaId: string, url: string) => void;
   onChildWindowCreated?: (event: ChildWindowCreatedEvent) => void;
   onExternalUrl?: (komaId: string, url: string) => void;
   onSnapshotInvalidated?: (
@@ -256,9 +257,7 @@ export class WebKomaManager {
   private defaultZoomFactor: number;
   private readonly createChildView: WebKomaManagerOptions["createChildView"];
   private readonly onStateChange: ((state: WebKomaState) => void) | undefined;
-  private readonly onUrlCommitted:
-    | ((komaId: string, url: string, title: string) => void)
-    | undefined;
+  private readonly onUrlCommitted: WebKomaManagerOptions["onUrlCommitted"];
   private readonly onChildWindowCreated: ((event: ChildWindowCreatedEvent) => void) | undefined;
   private readonly onExternalUrl: ((komaId: string, url: string) => void) | undefined;
   private readonly onSnapshotInvalidated:
@@ -435,6 +434,11 @@ export class WebKomaManager {
   }
 
   resetZoom(komaId: string): number {
+    const wc = this.requireEntry(komaId).view.webContents;
+    void wc
+      .setVisualZoomLevelLimits(1, 1)
+      .then(() => wc.setVisualZoomLevelLimits(1, MAX_ZOOM_FACTOR))
+      .catch(() => {});
     return this.setZoomFactor(komaId, this.defaultZoomFactor);
   }
 
@@ -597,6 +601,7 @@ export class WebKomaManager {
 
     wc.on("did-navigate", (_event: unknown, url: string) => {
       const normalized = url && !isErrorPageUrl(url) ? normalizeStartUrl(url) : entry.state.url;
+      entry.state.title = "";
       entry.state.url = normalized;
       entry.state.lastError = null;
       this.syncHistoryFlags(entry);
@@ -621,6 +626,7 @@ export class WebKomaManager {
     });
 
     wc.on("did-finish-load", () => {
+      void wc.setVisualZoomLevelLimits(1, MAX_ZOOM_FACTOR).catch(() => {});
       this.applyZoom(entry);
       const liveTitle = wc.getTitle();
       if (liveTitle) {
@@ -727,7 +733,7 @@ export class WebKomaManager {
       return;
     }
     entry.lastSyncedUrl = url;
-    this.onUrlCommitted?.(entry.state.komaId, url, entry.state.title);
+    this.onUrlCommitted?.(entry.state.komaId, url);
   }
 
   private emitStateChange(entry: ManagedWebEntry): void {

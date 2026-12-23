@@ -9,8 +9,8 @@ import {
   type View,
   WebContentsView,
 } from "electron";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
+
+import { join } from "node:path";
 import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../../shared/contract.js";
 import {
   createIsolatedWebView,
@@ -51,10 +51,11 @@ export interface WebKomaRegistryOptions {
   stateDir: string | undefined;
   isPrivate: boolean;
   config: DesktopConfigSnapshot;
+  resolveWebUrl: (input: string) => string;
   routeWorkspaceInput: (event: Electron.Event, input: Electron.Input) => void;
   onCreateChildKoma: (openerKomaId: string, url: string, foreground: boolean) => string;
   onCreateDevToolsKoma?: ((targetKomaId: string, label: string) => string) | undefined;
-  onUrlCommitted: (komaId: string, url: string, title: string) => void;
+  onUrlCommitted: (komaId: string, url: string) => void;
   onSnapshotInvalidated: (
     komaId: string,
     reason: "navigation" | "spa-navigation" | "disposed",
@@ -73,7 +74,8 @@ export interface WebKomaRegistryOptions {
   onDisplayMediaSelect?:
     | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
     | undefined;
-  onDownloadUpdate?: ((ev: DownloadUpdateEvent) => void) | undefined;
+  onDownloadUpdate: (ev: DownloadUpdateEvent, cancel?: () => void) => void;
+  attachPrompt: (wc: Electron.WebContents) => void;
 }
 
 /**
@@ -81,6 +83,7 @@ export interface WebKomaRegistryOptions {
  */
 export class WebKomaRegistry {
   private readonly rawWebViews = new Map<string, WebContentsView>();
+  private readonly closingViews = new Map<string, boolean>();
   private readonly pendingChildViews = new Map<string, WebContentsView>();
   readonly permissions: WebPermissionManager;
   readonly bridges: WebBridgeManager;
@@ -109,23 +112,14 @@ export class WebKomaRegistry {
       },
       onDownloadRequest: (info) => {
         const chosen = dialog.showSaveDialogSync(win, {
-          defaultPath: join(homedir(), "Downloads", info.filename || "download"),
+          defaultPath: join(app.getPath("downloads"), info.filename || "download"),
         });
         return chosen || null;
       },
-      onDownloadUpdate: (ev) => {
-        options.onDownloadUpdate?.(ev);
-        if (ev.state === "completed") {
-          options.onToast?.(`Downloaded ${basename(ev.savePath || ev.filename || "file")}`);
-        } else if (ev.state === "interrupted") {
-          options.onToast?.(`Download interrupted: ${ev.filename || "file"}`);
-        } else if (ev.state === "cancelled") {
-          options.onToast?.(`Download cancelled: ${ev.filename || "file"}`);
-        }
-      },
+      onDownloadUpdate: options.onDownloadUpdate,
       onAuthRequest: options.onAuthRequest,
       onDisplayMediaSelect: options.onDisplayMediaSelect,
-      onBeforeUnload: () => {
+      onBeforeUnload: (komaId) => {
         const res = dialog.showMessageBoxSync(win, {
           type: "question",
           buttons: ["Leave", "Stay"],
@@ -134,6 +128,7 @@ export class WebKomaRegistry {
           title: "Leave page?",
           message: "Changes you made may not be saved.",
         });
+        if (res !== 0) this.closingViews.delete(komaId);
         return res === 0;
       },
     });
@@ -149,6 +144,7 @@ export class WebKomaRegistry {
       onAltScroll: (delta) => options.onScrollStrip?.(delta),
       onWebNav: (ev) => {
         routeWebNavEvent(ev, {
+          resolveWebUrl: options.resolveWebUrl,
           createWebKoma: (openerKomaId, url, foreground) => {
             try {
               options.onCreateChildKoma(openerKomaId, url, foreground);
@@ -255,6 +251,7 @@ export class WebKomaRegistry {
       container: sheetContainer(stack),
       onViewClosed: (komaId) => {
         this.devTools.handleViewClosed(komaId);
+        this.closingViews.delete(komaId);
         this.rawWebViews.delete(komaId);
         this.pendingChildViews.delete(komaId);
         this.webManager.unregisterView(komaId);
@@ -266,20 +263,20 @@ export class WebKomaRegistry {
         this.pendingChildViews.delete(komaId);
         const raw = pending ?? createIsolatedWebView(viewPartition);
         this.rawWebViews.set(komaId, raw);
-        if (pending) {
-          raw.webContents.once("destroyed", () => {
-            // Workspace-driven close has already removed the view. window.close() has not.
-            if (this.rawWebViews.get(komaId) !== raw) return;
-            this.views.closeView(komaId);
-            options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: true });
-          });
-        }
+        raw.webContents.once("destroyed", () => {
+          if (this.rawWebViews.get(komaId) !== raw) return;
+          const preferLeft = this.closingViews.get(komaId);
+          if (preferLeft === undefined && !pending) return;
+          this.views.closeView(komaId);
+          options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: preferLeft ?? true });
+        });
         if (!pending) this.webManager.registerView(komaId, raw, { initialUrl: url });
         raw.webContents.on("did-start-loading", () => stack.setWebLoading(komaId, true));
         raw.webContents.on("did-stop-loading", () => stack.setWebLoading(komaId, false));
         raw.webContents.on("devtools-closed", () => this.devTools.handleDevToolsClosed(komaId));
         raw.webContents.on("before-input-event", options.routeWorkspaceInput);
         this.permissions.attachToWebContents(raw.webContents, komaId);
+        options.attachPrompt(raw.webContents);
         this.bridges.attachToWebContents(raw.webContents, komaId, url);
         raw.webContents.on("focus", () => {
           if (this.views.getSnapshot(komaId)?.visibility === "visible") {
@@ -340,6 +337,17 @@ export class WebKomaRegistry {
       return this.webManager.toggleDevTools(targetKomaId);
     }
     return this.devTools.toggle(targetKomaId);
+  }
+
+  requestClose(komaId: string, preferLeft = false): boolean {
+    const wc = this.rawWebViews.get(komaId)?.webContents;
+    if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return false;
+    if (!this.closingViews.has(komaId)) {
+      // Commit the Workspace change only after Chromium accepts the close.
+      this.closingViews.set(komaId, preferLeft);
+      wc.close({ waitForBeforeUnload: true });
+    }
+    return true;
   }
 
   getRawView(komaId: string): WebContentsView | undefined {
