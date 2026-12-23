@@ -426,13 +426,21 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
           const dpr = surface.dpr || 1;
           const px = (n: number) => Math.max(0, Math.round(n * dpr));
           const button =
-            e.button === 0
-              ? "left"
-              : e.button === 1
-                ? "middle"
-                : e.button === 2
-                  ? "right"
-                  : undefined;
+            action === "motion"
+              ? e.buttons & 1
+                ? "left"
+                : e.buttons & 4
+                  ? "middle"
+                  : e.buttons & 2
+                    ? "right"
+                    : undefined
+              : e.button === 0
+                ? "left"
+                : e.button === 1
+                  ? "middle"
+                  : e.button === 2
+                    ? "right"
+                    : undefined;
           const response = send(id, {
             kind: "mouse",
             input: {

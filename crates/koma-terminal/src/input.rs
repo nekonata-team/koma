@@ -726,4 +726,54 @@ mod tests {
         assert!(sent);
         assert_eq!(out, b"\x1b[<0;3;3m");
     }
+
+    #[test]
+    fn mouse_encoder_encodes_sgr_drag_motion() {
+        let mut encoder = mouse::Encoder::new().unwrap();
+        encoder.set_tracking_mode(mouse::TrackingMode::Button);
+        encoder.set_format(mouse::Format::Sgr);
+        let mut out = Vec::new();
+        let sent = encode_mouse(
+            &mut encoder,
+            MouseInput {
+                x: 25.0,
+                y: 45.0,
+                width_px: 800,
+                height_px: 480,
+                cell_width_px: 10,
+                cell_height_px: 20,
+                action: MouseAction::Motion,
+                button: Some(MouseButton::Left),
+                mods: KeyModifiers::default(),
+                any_button_pressed: true,
+            },
+            &mut out,
+        )
+        .unwrap();
+        assert!(sent);
+        assert_eq!(out, b"\x1b[<32;3;3M");
+
+        // Without the held button, button-event tracking drops the drag motion.
+        encoder.reset();
+        out.clear();
+        let sent = encode_mouse(
+            &mut encoder,
+            MouseInput {
+                x: 35.0,
+                y: 45.0,
+                width_px: 800,
+                height_px: 480,
+                cell_width_px: 10,
+                cell_height_px: 20,
+                action: MouseAction::Motion,
+                button: None,
+                mods: KeyModifiers::default(),
+                any_button_pressed: true,
+            },
+            &mut out,
+        )
+        .unwrap();
+        assert!(!sent);
+        assert!(out.is_empty());
+    }
 }
