@@ -382,10 +382,10 @@ mod tests {
     #[test]
     fn parses_web_urls_hosts_paths_and_search_queries() {
         assert_eq!(
-            parse_open_koma_input("https://makepad.nl/docs", None).unwrap(),
+            parse_open_koma_input("https://example.com/docs", None).unwrap(),
             KomaInput::Web {
-                url: "https://makepad.nl/docs".into(),
-                label: "makepad.nl".into(),
+                url: "https://example.com/docs".into(),
+                label: "example.com".into(),
             }
         );
         assert_eq!(
@@ -410,10 +410,10 @@ mod tests {
             }
         );
         assert_eq!(
-            parse_open_koma_input("rust makepad", None).unwrap(),
+            parse_open_koma_input("rust example", None).unwrap(),
             KomaInput::Web {
-                url: "https://duckduckgo.com/?q=rust+makepad".into(),
-                label: "rust makepad".into(),
+                url: "https://duckduckgo.com/?q=rust+example".into(),
+                label: "rust example".into(),
             }
         );
     }
@@ -437,17 +437,17 @@ mod tests {
     #[test]
     fn resolves_configured_search_engines() {
         assert_eq!(
-            resolve_web_url_with_engine("rust makepad", None, SearchEngine::Google).unwrap(),
+            resolve_web_url_with_engine("rust example", None, SearchEngine::Google).unwrap(),
             (
-                "https://www.google.com/search?q=rust+makepad".into(),
-                "rust makepad".into()
+                "https://www.google.com/search?q=rust+example".into(),
+                "rust example".into()
             )
         );
         assert_eq!(
-            resolve_web_url_with_engine("rust makepad", None, SearchEngine::Brave).unwrap(),
+            resolve_web_url_with_engine("rust example", None, SearchEngine::Brave).unwrap(),
             (
-                "https://search.brave.com/search?q=rust+makepad".into(),
-                "rust makepad".into()
+                "https://search.brave.com/search?q=rust+example".into(),
+                "rust example".into()
             )
         );
         assert_eq!(SearchEngine::parse("Google").unwrap(), SearchEngine::Google);

@@ -4,8 +4,6 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-use makepad_micro_serde::*;
-
 use crate::protocol::{IpcRequest, IpcResponse};
 
 #[cfg(unix)]
@@ -40,7 +38,8 @@ fn round_trip_stream<S: Read + Write>(
     mut stream: S,
     req: &IpcRequest,
 ) -> Result<IpcResponse, String> {
-    let payload = req.serialize_json();
+    let payload =
+        serde_json::to_string(req).map_err(|e| format!("Failed to serialize IPC request: {e}"))?;
     stream
         .write_all(payload.as_bytes())
         .and_then(|_| stream.write_all(b"\n"))
@@ -55,8 +54,7 @@ fn round_trip_stream<S: Read + Write>(
     if line.trim().is_empty() {
         return Err("Empty IPC response from app".into());
     }
-    IpcResponse::deserialize_json(line.trim())
-        .map_err(|e| format!("Invalid IPC response JSON: {e:?}"))
+    serde_json::from_str(line.trim()).map_err(|e| format!("Invalid IPC response JSON: {e}"))
 }
 
 pub fn send_request(socket_path: &str, req: &IpcRequest) -> Result<IpcResponse, String> {
@@ -126,10 +124,13 @@ mod tests {
             let mut line = String::new();
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             reader.read_line(&mut line).expect("read");
-            let req = IpcRequest::deserialize_json(line.trim()).expect("parse req");
+            let req: IpcRequest = serde_json::from_str(line.trim()).expect("parse req");
             assert_eq!(req.command, IpcCommand::Workspace(WorkspaceCommand::Health));
             let resp = IpcResponse::ok();
-            let out = format!("{}\n", resp.serialize_json());
+            let out = format!(
+                "{}\n",
+                serde_json::to_string(&resp).expect("serialize resp")
+            );
             stream.write_all(out.as_bytes()).expect("write");
         });
 
@@ -155,9 +156,12 @@ mod tests {
             let mut line = String::new();
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             reader.read_line(&mut line).expect("read");
-            let req = IpcRequest::deserialize_json(line.trim()).expect("parse req");
+            let req: IpcRequest = serde_json::from_str(line.trim()).expect("parse req");
             assert_eq!(req.command, IpcCommand::Workspace(WorkspaceCommand::Health));
-            let out = format!("{}\n", IpcResponse::ok().serialize_json());
+            let out = format!(
+                "{}\n",
+                serde_json::to_string(&IpcResponse::ok()).expect("serialize resp")
+            );
             stream.write_all(out.as_bytes()).expect("write");
         });
 

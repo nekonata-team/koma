@@ -10,7 +10,7 @@
       darwinPkgs = nixpkgs.legacyPackages.aarch64-darwin;
       linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
       version = "0.12.1";
-      hash = "sha256-8GcXOvm7KXvZJt4iGy2LQlLlc1UXjz5unUSCmrQ4G98=";
+      hash = "sha256-OQPICFBUE1wgT4qF04XVL/q3bSbOt2iZRPTE1wFNvb4=";
       koma = darwinPkgs.stdenvNoCC.mkDerivation {
         pname = "koma";
         inherit version;
@@ -110,6 +110,7 @@
           kache
           just
           lychee
+          nodejs
           pkg-config
           rustc
           rustfmt

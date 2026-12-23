@@ -4,7 +4,7 @@ use libghostty_vt::Terminal;
 
 const MAX_LINK_BYTES: usize = 4096;
 
-pub(crate) fn link_at(term: &Terminal<'_, '_>, point: Point) -> Option<String> {
+pub fn link_at(term: &Terminal<'_, '_>, point: Point) -> Option<String> {
     let cell = term.grid_ref(point).ok()?;
     let mut coord = term.point_from_grid_ref(cell, Space::Screen).ok()??;
     match cell.cell().ok()?.wide().ok()? {

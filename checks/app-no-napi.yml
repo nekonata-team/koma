@@ -1,0 +1,14 @@
+id: app-no-napi
+language: Rust
+severity: error
+message: Keep napi bindings inside crates/koma-desktop.
+rule:
+  kind: identifier
+  regex: '^napi(_derive|_build|_sys)?$'
+  inside:
+    any:
+      - kind: use_declaration
+      - kind: extern_crate_declaration
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+    stopBy: end

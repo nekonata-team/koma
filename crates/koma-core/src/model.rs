@@ -1,4 +1,4 @@
-//! Core Koma domain model (UI- and Makepad-independent).
+//! Core Koma domain model (UI-independent).
 
 use std::collections::HashMap;
 

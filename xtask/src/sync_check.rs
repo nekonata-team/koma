@@ -22,7 +22,9 @@ fn check_mise_flake(errors: &mut Vec<String>) -> Res {
     let flake_inputs = parse_flake_inputs(&flake_src)?;
 
     for tool in mise_tools {
-        let nix_pkg = map_mise_tool_to_nix(&tool);
+        let Some(nix_pkg) = map_mise_tool_to_nix(&tool) else {
+            continue;
+        };
         if !flake_inputs.contains(nix_pkg) {
             errors.push(format!(
                 "mise.toml tool '{tool}' (expected nix package '{nix_pkg}') is missing from flake.nix devShells"
@@ -56,12 +58,15 @@ fn parse_mise_tools(src: &str) -> Vec<String> {
     tools
 }
 
-fn map_mise_tool_to_nix(tool: &str) -> &str {
+fn map_mise_tool_to_nix(tool: &str) -> Option<&str> {
     match tool {
-        "aqua:nextest-rs/nextest/cargo-nextest" => "cargo-nextest",
-        "github:bnjbvr/cargo-machete" => "cargo-machete",
-        "github:kunobi-ninja/kache" => "kache",
-        other => other.rsplit('/').next().unwrap_or(other),
+        "aqua:nextest-rs/nextest/cargo-nextest" => Some("cargo-nextest"),
+        "github:bnjbvr/cargo-machete" => Some("cargo-machete"),
+        "github:kunobi-ninja/kache" => Some("kache"),
+        "node" => Some("nodejs"),
+        // Installed via mise/npm; not packaged in flake.nix devShells.
+        "viteplus" | "npm:knip" => None,
+        other => Some(other.rsplit('/').next().unwrap_or(other)),
     }
 }
 
@@ -224,8 +229,11 @@ mod tests {
     fn maps_mise_tool_names() {
         assert_eq!(
             map_mise_tool_to_nix("aqua:nextest-rs/nextest/cargo-nextest"),
-            "cargo-nextest"
+            Some("cargo-nextest")
         );
-        assert_eq!(map_mise_tool_to_nix("actionlint"), "actionlint");
+        assert_eq!(map_mise_tool_to_nix("node"), Some("nodejs"));
+        assert_eq!(map_mise_tool_to_nix("viteplus"), None);
+        assert_eq!(map_mise_tool_to_nix("npm:knip"), None);
+        assert_eq!(map_mise_tool_to_nix("actionlint"), Some("actionlint"));
     }
 }

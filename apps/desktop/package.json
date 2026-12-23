@@ -1,0 +1,28 @@
+{
+  "name": "@koma/desktop",
+  "private": true,
+  "main": "dist/src/app/main.js",
+  "scripts": {
+    "gen:types": "node scripts/gen-native-types.mjs",
+    "check:types-gen": "node scripts/gen-native-types.mjs --check",
+    "build:preload": "node scripts/build-preload.mjs",
+    "build:renderer": "vp build",
+    "build:ts": "tsc && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
+    "build:native": "node scripts/build-native.mjs",
+    "build": "vp run build:ts && vp run build:native",
+    "check": "vp check && tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "node --test dist/test/*.test.js",
+    "start": "electron .",
+    "smoke": "electron . --smoke"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "26.6.12",
+    "electron": "45.7.0",
+    "typescript": "7.0.2"
+  },
+  "productName": "Koma"
+}

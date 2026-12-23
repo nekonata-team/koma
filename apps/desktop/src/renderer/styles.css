@@ -1,0 +1,883 @@
+:root {
+  color-scheme: dark;
+  --bg: #16171b;
+  --surface: #1e2027;
+  --surface-elevated: #252832;
+  --header-bg: #191b22;
+  --header-bg-focused: #1f283a;
+  --backdrop: rgba(10, 11, 15, 0.55);
+  --border: #2c303c;
+  --border-focused: #5b8cff;
+  --text: #e4e6eb;
+  --text-muted: #9ba1b0;
+  --accent: #5b8cff;
+  --danger: #e05d6f;
+  --warning: #efb450;
+  --success: #58c991;
+  --surface-overlay: color-mix(in srgb, var(--surface) 95%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --koma-gap: 10px;
+  --koma-radius: 0px;
+  --koma-header-height: 22px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-elevated: #f8f9fb;
+  --header-bg: #e9ecf2;
+  --header-bg-focused: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --backdrop: rgba(15, 23, 42, 0.28);
+  --border: #d5d9e2;
+  --border-focused: #3b6ef5;
+  --text: #1c1f26;
+  --text-muted: #5a6272;
+  --accent: #3b6ef5;
+  --danger: #c93b4b;
+  --warning: #c98a12;
+  --success: #2f9e66;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+}
+
+#workspace-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+#sheet-strip-viewport {
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+#sheet-strip-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+#sheet-strip-viewport.is-resizing {
+  cursor: col-resize;
+}
+
+#sheet-strip-viewport.is-reordering {
+  cursor: grabbing;
+}
+
+.sheet-strip-track {
+  position: relative;
+  height: 100%;
+}
+
+.sheet-strip-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.koma-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: var(--card-border) solid var(--border);
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+
+.koma-card.is-focused {
+  border-color: var(--border-focused);
+}
+
+.koma-header {
+  height: var(--koma-header-height);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--header-bg);
+  cursor: grab;
+}
+
+.koma-card.is-focused .koma-header {
+  background: var(--header-bg-focused);
+}
+
+.koma-header-titles {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.koma-header-primary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.koma-header-secondary {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.koma-body {
+  flex: 1 1 auto;
+  margin-right: var(--resize-gutter);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.koma-body[data-koma-kind="terminal"] {
+  padding: 0;
+  background: #1a1b26;
+}
+
+.koma-body canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.terminal-ime {
+  position: fixed;
+  width: 1px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  resize: none;
+}
+
+.koma-body-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.koma-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.koma-resize-handle:hover {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.sheet-drop-indicator {
+  position: absolute;
+  width: 3px;
+  transform: translateX(-1.5px);
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#sheet-overlay {
+  position: fixed;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+#sheet-overlay.is-open {
+  display: flex;
+}
+
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sheet-line-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet-line-item:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.sheet-line-item.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sheet-line-item.is-selected {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.sheet-line-bar {
+  width: 3px;
+  height: 16px;
+  flex: 0 0 auto;
+  background: var(--border);
+  transition: background-color 120ms ease;
+}
+
+.sheet-line-item:hover .sheet-line-bar {
+  background: var(--text-muted);
+}
+
+.sheet-line-item.is-active .sheet-line-bar {
+  background: var(--accent);
+}
+
+.sheet-line-label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.koma-btn {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.koma-btn:hover {
+  border-color: var(--accent);
+}
+
+.koma-btn-danger {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: color-mix(in srgb, var(--danger) 35%, var(--text));
+}
+
+.koma-btn-danger:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.koma-btn-primary {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+.koma-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.koma-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.koma-auth-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.koma-auth-input:focus {
+  border-color: var(--accent);
+}
+
+.koma-media-dialog {
+  width: min(560px, 92vw);
+}
+
+.koma-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.koma-media-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.koma-media-item.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.koma-media-thumb {
+  width: 100%;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #0f1116;
+}
+
+.koma-media-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.koma-media-audio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.koma-confirm-backdrop,
+.shortcuts-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+}
+
+.koma-confirm-backdrop {
+  z-index: 45;
+}
+
+.shortcuts-backdrop {
+  z-index: 38;
+}
+
+.koma-confirm-dialog {
+  width: min(360px, 90vw);
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.koma-confirm-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.koma-confirm-body {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.koma-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+body[data-input-mode="koma-mode"] .koma-card.is-focused {
+  border-color: #f0a44b;
+  box-shadow: 0 0 0 1px rgba(240, 164, 75, 0.45);
+}
+
+body[data-input-mode="width-mode"] .koma-card.is-focused {
+  border-color: #4cc9c0;
+  box-shadow: 0 0 0 1px rgba(76, 201, 192, 0.45);
+}
+
+.shortcuts-panel {
+  width: min(520px, 90vw);
+  max-height: 75vh;
+  overflow-y: auto;
+  padding: 16px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcuts-heading {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.shortcuts-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.shortcuts-chord {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.koma-icon-btn {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.koma-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.koma-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#toaster {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 40;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 12px;
+}
+
+#overview-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  overflow: hidden;
+  background: rgb(16 17 21 / calc(0.92 * var(--overview-t, 0)));
+  pointer-events: none;
+}
+
+#overview-layer.is-active {
+  pointer-events: auto;
+}
+
+.overview-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.overview-sheet-row {
+  position: absolute;
+  left: 0;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.overview-sheet-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.overview-sheet-label {
+  position: absolute;
+  left: 12px;
+  top: -28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.overview-sheet-row.is-active .overview-sheet-label {
+  color: var(--text);
+}
+
+.overview-koma-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.overview-koma-card.is-focused {
+  border-color: var(--border-focused);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.overview-koma-header {
+  height: var(--koma-header-height);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  background: var(--header-bg);
+}
+
+.overview-koma-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview-koma-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.overview-koma-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+}
+
+.overview-koma-still {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.overview-koma-fallback {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.overview-koma-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.overview-koma-fallback-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-koma-fallback-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-drop-indicator {
+  position: absolute;
+  width: 4px;
+  transform: translateX(-2px);
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 72px;
+  background: var(--backdrop);
+  backdrop-filter: blur(4px);
+}
+
+.modal-backdrop.is-open {
+  display: flex;
+}
+
+.palette-card,
+.list-overlay-card {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-overlay);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.palette-header,
+.list-overlay-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.palette-title,
+.list-overlay-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.list-overlay-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.palette-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.palette-list:not([hidden]),
+.list-overlay-items {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.palette-item,
+.list-overlay-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.palette-item.is-selected,
+.palette-item:hover,
+.list-overlay-row.is-selected,
+.list-overlay-row:hover {
+  background: var(--accent-soft);
+}
+
+.status-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-heading .list-overlay-secondary {
+  margin-left: auto;
+  max-width: 40%;
+}
+
+.status-state {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.status-dot[data-state="working"] {
+  background: var(--accent);
+}
+.status-dot[data-state="blocked"] {
+  background: var(--warning);
+}
+.status-dot[data-state="done"] {
+  background: var(--success);
+}
+.status-dot[data-state="error"] {
+  background: var(--danger);
+}
+
+.list-overlay-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+.list-overlay-primary {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-overlay-secondary {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty,
+.list-overlay-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+html.controller,
+.controller body {
+  background: transparent;
+}
+
+.koma-header-vimium {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.koma-card .koma-header.is-loading {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-size: 35% 2px;
+  background-repeat: no-repeat;
+  animation: web-loading 1s ease-in-out infinite alternate;
+}
+
+@keyframes web-loading {
+  from {
+    background-position: left bottom;
+  }
+  to {
+    background-position: right bottom;
+  }
+}

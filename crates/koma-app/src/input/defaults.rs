@@ -1,6 +1,4 @@
-use makepad_widgets::KeyCode;
-
-use super::{KeyStroke, RouteDecision, DIGIT_KEYS, PRIMARY_IS_LOGO};
+use super::{KeyCode, KeyStroke, RouteDecision, DIGIT_KEYS, PRIMARY_IS_LOGO};
 use RouteDecision::*;
 
 fn stroke_plain(key: KeyCode) -> KeyStroke {

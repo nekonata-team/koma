@@ -10,7 +10,6 @@ use axum::http::HeaderValue;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
-use makepad_micro_serde::{DeJson, SerJson};
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -803,11 +802,16 @@ impl MockIpc {
         let mut reader = BufReader::new(stream);
         reader.read_line(&mut request).unwrap();
         assert_eq!(
-            IpcRequest::deserialize_json(&request).unwrap(),
+            serde_json::from_str::<IpcRequest>(&request).unwrap(),
             IpcRequest::new(command),
         );
         let mut stream = reader.into_inner();
-        writeln!(stream, "{}", IpcResponse::Ok(payload).serialize_json()).unwrap();
+        writeln!(
+            stream,
+            "{}",
+            serde_json::to_string(&IpcResponse::Ok(payload)).unwrap()
+        )
+        .unwrap();
     }
 
     fn router(&self, enable_unsafe_tools: bool) -> axum::Router {

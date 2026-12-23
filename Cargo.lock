@@ -3,15 +3,19 @@
 version = 4
 
 [[package]]
-name = "ab_glyph_rasterizer"
-version = "0.1.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
+name = "aho-corasick"
+version = "1.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "anstream"
@@ -70,26 +74,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
-name = "arboard"
-version = "3.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
-dependencies = [
- "clipboard-win",
- "image",
- "log",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "parking_lot",
- "percent-encoding",
- "windows-sys",
- "x11rb",
-]
-
-[[package]]
 name = "async-trait"
 version = "0.1.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -128,7 +112,7 @@ dependencies = [
  "hyper-util",
  "itoa",
  "matchit",
- "memchr 2.8.3",
+ "memchr",
  "mime",
  "percent-encoding",
  "pin-project-lite",
@@ -191,11 +175,6 @@ checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
 
 [[package]]
 name = "bitflags"
-version = "2.10.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
@@ -240,37 +219,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
-name = "bytemuck"
-version = "1.25.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "bytemuck"
-version = "1.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-
-[[package]]
-name = "byteorder"
-version = "1.5.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "byteorder-lite"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
-
-[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
-
-[[package]]
-name = "cfg-if"
-version = "1.0.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "cfg-if"
@@ -296,7 +248,7 @@ version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "cpufeatures",
  "rand_core",
 ]
@@ -342,15 +294,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
-name = "clipboard-win"
-version = "5.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "052af7878466feccda12ba7a6a67d019d712f296809559b47c12c8cc196d3a9a"
-dependencies = [
- "error-code",
-]
-
-[[package]]
 name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -361,6 +304,15 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "convert_case"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec182b0ca2f35d8fc196cf3404988fd8b8c739a4d270ff118a398feb0cbec1ca"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "core_detect"
@@ -383,14 +335,8 @@ version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
 ]
-
-[[package]]
-name = "crunchy"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-common"
@@ -399,6 +345,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "ctor"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a2785755761f3ddc1492979ce1e48d2c00d09311c39e4466429188f3dd6501"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -447,25 +403,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dispatch2"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
-dependencies = [
- "bitflags 2.13.2",
- "objc2",
-]
-
-[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
-
-[[package]]
-name = "downcast-rs"
-version = "1.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "dyn-clone"
@@ -490,22 +431,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "error-code"
-version = "3.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
-
-[[package]]
-name = "fax"
-version = "0.2.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
 name = "fdeflate"
@@ -513,7 +442,7 @@ version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
- "simd-adler32 0.3.10",
+ "simd-adler32",
 ]
 
 [[package]]
@@ -543,11 +472,6 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
-
-[[package]]
-name = "foldhash"
-version = "0.2.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "futures"
@@ -632,27 +556,9 @@ dependencies = [
  "futures-macro",
  "futures-sink",
  "futures-task",
- "memchr 2.8.3",
+ "memchr",
  "pin-project-lite",
  "slab",
-]
-
-[[package]]
-name = "fxhash"
-version = "0.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "byteorder",
-]
-
-[[package]]
-name = "gethostname"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
-dependencies = [
- "rustix",
- "windows-link",
 ]
 
 [[package]]
@@ -661,21 +567,10 @@ version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "libc",
  "r-efi",
  "rand_core",
-]
-
-[[package]]
-name = "half"
-version = "2.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
-dependencies = [
- "cfg-if 1.0.5",
- "crunchy",
- "zerocopy",
 ]
 
 [[package]]
@@ -759,7 +654,7 @@ dependencies = [
  "httpdate",
  "itoa",
  "pin-project-lite",
- "smallvec 1.16.5",
+ "smallvec",
  "tokio",
 ]
 
@@ -783,20 +678,6 @@ name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
-
-[[package]]
-name = "image"
-version = "0.25.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
-dependencies = [
- "bytemuck 1.25.2",
- "byteorder-lite",
- "moxcms",
- "num-traits",
- "png",
- "tiff",
-]
 
 [[package]]
 name = "indexmap"
@@ -875,7 +756,7 @@ version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "futures-util",
  "wasm-bindgen",
 ]
@@ -884,36 +765,15 @@ dependencies = [
 name = "koma-app"
 version = "0.12.1"
 dependencies = [
- "arboard",
  "base64",
- "getrandom",
  "koma-core",
  "koma-ipc",
  "koma-terminal",
- "makepad-app-host",
- "makepad-apple-sys",
- "makepad-browser-view",
- "makepad-micro-serde",
- "makepad-platform",
- "makepad-studio-protocol",
- "makepad-widgets",
- "makepad-zune-png",
  "mio",
+ "serde",
+ "serde_json",
+ "tempfile",
  "toml",
-]
-
-[[package]]
-name = "koma-browser-host"
-version = "0.12.1"
-dependencies = [
- "makepad-app-browser-host",
-]
-
-[[package]]
-name = "koma-cef-fetch"
-version = "0.12.1"
-dependencies = [
- "makepad-cef-fetch",
 ]
 
 [[package]]
@@ -926,7 +786,6 @@ dependencies = [
  "getrandom",
  "jiff",
  "koma-ipc",
- "makepad-micro-serde",
  "rmcp",
  "serde",
  "serde_json",
@@ -943,10 +802,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "koma-desktop"
+version = "0.12.1"
+dependencies = [
+ "koma-app",
+ "koma-core",
+ "koma-terminal",
+ "napi",
+ "napi-build",
+ "napi-derive",
+]
+
+[[package]]
 name = "koma-ipc"
 version = "0.12.1"
 dependencies = [
- "makepad-micro-serde",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -955,7 +827,6 @@ version = "0.12.1"
 dependencies = [
  "libc",
  "libghostty-vt",
- "makepad-widgets",
  "portable-pty",
 ]
 
@@ -990,10 +861,11 @@ source = "git+https://github.com/Uzaaft/libghostty-rs?rev=4466c0f4#4466c0f45f51f
 [[package]]
 name = "libloading"
 version = "0.8.9"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
 dependencies = [
- "cfg-if 1.0.4",
- "makepad-windows-sys",
+ "cfg-if",
+ "windows-link",
 ]
 
 [[package]]
@@ -1003,866 +875,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
-name = "lock_api"
-version = "0.4.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
-dependencies = [
- "scopeguard",
-]
-
-[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "makepad-a11y"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-alloc-epoch"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-alloc-phase"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-android-state"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-jni-sys",
-]
-
-[[package]]
-name = "makepad-app-browser-host"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-app-host",
- "makepad-browser-view",
- "makepad-cef",
- "makepad-widgets",
-]
-
-[[package]]
-name = "makepad-app-host"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-app-registry",
- "makepad-error-log",
- "makepad-network",
- "makepad-platform",
- "makepad-remote",
- "makepad-studio-protocol",
-]
-
-[[package]]
-name = "makepad-app-icons"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-app-registry"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-strict-json",
-]
-
-[[package]]
-name = "makepad-apple-sys"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-objc-sys",
-]
-
-[[package]]
-name = "makepad-atspi"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-dbus-wire",
-]
-
-[[package]]
-name = "makepad-base64"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-browser-view"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-app-host",
- "makepad-app-registry",
- "makepad-error-log",
- "makepad-platform",
- "makepad-studio-protocol",
-]
-
-[[package]]
-name = "makepad-byteorder-lite"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-cef"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "libloading",
- "makepad-alloc-epoch",
- "makepad-error-log",
- "makepad-hal",
- "makepad-objc-sys",
- "makepad-windows-sys",
-]
-
-[[package]]
-name = "makepad-cef-fetch"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-network",
-]
-
-[[package]]
-name = "makepad-cpu-budget"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-relax-api",
-]
-
-[[package]]
-name = "makepad-dbus-wire"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-derive-wasm-bridge"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-derive-widget"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-derive-widget-impl",
- "makepad-live-id",
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-derive-widget-impl"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-draw"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "fxhash",
- "makepad-font-core",
- "makepad-gif",
- "makepad-live-id",
- "makepad-math",
- "makepad-platform",
- "makepad-svg",
- "makepad-webp",
- "makepad-zune-bmp",
- "makepad-zune-jpeg",
- "makepad-zune-png",
- "makepad-zune-qoi",
- "rustybuzz",
- "ttf-parser",
- "unicode-bidi",
- "unicode-script",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "makepad-error-log"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "makepad-fast-inflate"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-filesystem-watcher"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-git",
- "makepad-windows-sys",
-]
-
-[[package]]
-name = "makepad-font-core"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "ab_glyph_rasterizer",
- "fxhash",
- "makepad-shared-bytes",
- "makepad-zune-png",
- "rustybuzz",
- "sdfer",
- "ttf-parser",
- "unicode-script",
-]
-
-[[package]]
-name = "makepad-futures"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-gif"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "weezl 0.1.12 (git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947)",
-]
-
-[[package]]
-name = "makepad-git"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-fast-inflate",
-]
-
-[[package]]
-name = "makepad-gizmo"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-math",
-]
-
-[[package]]
-name = "makepad-gpu-trace"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-hal"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "fxhash",
- "makepad-a11y",
- "makepad-apple-sys",
- "makepad-atspi",
- "makepad-cpu-budget",
- "makepad-dbus-wire",
- "makepad-font-core",
- "makepad-gpu-trace",
- "makepad-jni-sys",
- "makepad-key-code",
- "makepad-math",
- "makepad-micro-serde",
- "makepad-objc-sys",
- "makepad-relax-api",
- "makepad-remote",
- "makepad-studio-protocol",
- "makepad-vulkan",
- "makepad-windows-sys",
- "makepad-zune-jpeg",
- "wayland-client",
- "wayland-protocols",
-]
-
-[[package]]
-name = "makepad-html"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id",
-]
-
-[[package]]
-name = "makepad-jni-sys"
-version = "0.4.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-jobs"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-key-code"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "makepad-latex-math"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "ttf-parser",
-]
-
-[[package]]
-name = "makepad-live-id"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id-macros",
- "makepad-relax-api",
-]
-
-[[package]]
-name = "makepad-live-id-macros"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id-macros-impl",
-]
-
-[[package]]
-name = "makepad-live-id-macros-impl"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-live-reload-core"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-filesystem-watcher",
-]
-
-[[package]]
-name = "makepad-math"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bytemuck 1.25.0",
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "makepad-micro-proc-macro"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-micro-serde"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id",
- "makepad-micro-serde-derive",
-]
-
-[[package]]
-name = "makepad-micro-serde-derive"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
- "makepad-micro-serde-derive-impl",
-]
-
-[[package]]
-name = "makepad-micro-serde-derive-impl"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-network"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-apple-sys",
- "makepad-error-log",
- "makepad-live-id",
- "makepad-micro-serde",
- "makepad-windows-sys",
-]
-
-[[package]]
-name = "makepad-objc-sys"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-platform"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "foldhash",
- "makepad-a11y",
- "makepad-alloc-epoch",
- "makepad-android-state",
- "makepad-apple-sys",
- "makepad-cpu-budget",
- "makepad-futures",
- "makepad-gpu-trace",
- "makepad-hal",
- "makepad-jni-sys",
- "makepad-key-code",
- "makepad-live-reload-core",
- "makepad-network",
- "makepad-objc-sys",
- "makepad-platform-video",
- "makepad-prof-stream",
- "makepad-relax",
- "makepad-remote",
- "makepad-script",
- "makepad-script-census",
- "makepad-script-std",
- "makepad-shared-bytes",
- "makepad-stack",
- "makepad-studio-protocol",
- "makepad-tsdf",
- "makepad-vulkan",
- "makepad-wasm-bridge",
- "makepad-web-manifest",
- "makepad-windows-sys",
- "makepad-zune-jpeg",
- "makepad-zune-png",
- "smallvec 1.15.1",
-]
-
-[[package]]
-name = "makepad-platform-video"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-apple-sys",
- "makepad-hal",
- "makepad-objc-sys",
- "makepad-windows-sys",
-]
-
-[[package]]
-name = "makepad-prof-stream"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-gpu-trace",
- "makepad-strict-json",
-]
-
-[[package]]
-name = "makepad-regex"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-relax"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-relax-api"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-alloc-phase",
- "makepad-relax-api-macro",
-]
-
-[[package]]
-name = "makepad-relax-api-macro"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-relax-api-macro-impl",
-]
-
-[[package]]
-name = "makepad-relax-api-macro-impl"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-remote"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-network",
- "makepad-strict-json",
- "makepad-toml-parser",
- "makepad-windows-sys",
-]
-
-[[package]]
-name = "makepad-script"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-error-log",
- "makepad-html",
- "makepad-key-code",
- "makepad-live-id",
- "makepad-math",
- "makepad-regex",
- "makepad-relax",
- "makepad-relax-api",
- "makepad-script-derive",
- "makepad-shader",
-]
-
-[[package]]
-name = "makepad-script-census"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-relax-api",
- "makepad-script",
-]
-
-[[package]]
-name = "makepad-script-derive"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
- "makepad-script-derive-impl",
-]
-
-[[package]]
-name = "makepad-script-derive-impl"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-micro-proc-macro",
-]
-
-[[package]]
-name = "makepad-script-std"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id",
- "makepad-network",
- "makepad-relax-api",
- "makepad-script",
-]
-
-[[package]]
-name = "makepad-shader"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-live-id",
- "makepad-relax-api",
-]
-
-[[package]]
-name = "makepad-shared-bytes"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-stack"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-strict-json"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-studio-protocol"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "makepad-error-log",
- "makepad-key-code",
- "makepad-live-id",
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "makepad-svg"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-html",
- "makepad-live-id",
-]
-
-[[package]]
-name = "makepad-toml-parser"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-tsdf"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-math",
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "makepad-tween"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-vulkan"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-wasm-bridge"
-version = "1.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-derive-wasm-bridge",
- "makepad-live-id",
-]
-
-[[package]]
-name = "makepad-web-manifest"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-webp"
-version = "0.2.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-byteorder-lite",
-]
-
-[[package]]
-name = "makepad-widgets"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-catalog",
- "makepad-widgets-collections",
- "makepad-widgets-core",
- "makepad-widgets-data",
- "makepad-widgets-editors",
- "makepad-widgets-extras",
- "makepad-widgets-fab",
- "makepad-widgets-hotkeys",
- "makepad-widgets-media",
- "makepad-widgets-menus",
- "makepad-widgets-pickers",
- "makepad-widgets-rich-text",
-]
-
-[[package]]
-name = "makepad-widgets-catalog"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-collections"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-core"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-app-icons",
- "makepad-derive-widget",
- "makepad-draw",
- "makepad-jobs",
- "makepad-tween",
- "ttf-parser",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "makepad-widgets-data"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-editors"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-gizmo",
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-extras"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-fab"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-hotkeys"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-media"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-menus"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-pickers"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-widgets-core",
-]
-
-[[package]]
-name = "makepad-widgets-rich-text"
-version = "2.0.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-base64",
- "makepad-html",
- "makepad-latex-math",
- "makepad-widgets-core",
- "pulldown-cmark",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "makepad-windows-sys"
-version = "0.1.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-zune-bmp"
-version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-error-log",
- "makepad-zune-core",
-]
-
-[[package]]
-name = "makepad-zune-core"
-version = "0.5.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "makepad-zune-inflate"
-version = "0.2.54"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "simd-adler32 0.3.9",
-]
-
-[[package]]
-name = "makepad-zune-jpeg"
-version = "0.5.15"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-zune-core",
-]
-
-[[package]]
-name = "makepad-zune-png"
-version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-fast-inflate",
- "makepad-zune-core",
- "makepad-zune-inflate",
-]
-
-[[package]]
-name = "makepad-zune-qoi"
-version = "0.5.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-zune-core",
-]
-
-[[package]]
 name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
-
-[[package]]
-name = "memchr"
-version = "2.7.6"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "memchr"
@@ -1883,7 +905,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
 dependencies = [
  "adler2",
- "simd-adler32 0.3.10",
+ "simd-adler32",
 ]
 
 [[package]]
@@ -1893,7 +915,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
- "simd-adler32 0.3.10",
+ "simd-adler32",
 ]
 
 [[package]]
@@ -1908,13 +930,60 @@ dependencies = [
 ]
 
 [[package]]
-name = "moxcms"
-version = "0.8.1"
+name = "napi"
+version = "2.16.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+checksum = "55740c4ae1d8696773c78fdafd5d0e5fe9bc9f1b071c7ba493ba5c413a9184f3"
 dependencies = [
- "num-traits",
- "pxfm",
+ "bitflags 2.13.2",
+ "ctor",
+ "napi-derive",
+ "napi-sys",
+ "once_cell",
+]
+
+[[package]]
+name = "napi-build"
+version = "2.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adb4c45ca811160461dba7eccc68b66702ddb5c9f30afb16007caac3c0eb6e2a"
+
+[[package]]
+name = "napi-derive"
+version = "2.16.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7cbe2585d8ac223f7d34f13701434b9d5f4eb9c332cccce8dee57ea18ab8ab0c"
+dependencies = [
+ "cfg-if",
+ "convert_case",
+ "napi-derive-backend",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "napi-derive-backend"
+version = "1.0.75"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1639aaa9eeb76e91c6ae66da8ce3e89e921cd3885e99ec85f4abacae72fc91bf"
+dependencies = [
+ "convert_case",
+ "once_cell",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "semver",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "napi-sys"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "427802e8ec3a734331fec1035594a210ce1ff4dc5bc1950530920ab717964ea3"
+dependencies = [
+ "libloading",
 ]
 
 [[package]]
@@ -1924,7 +993,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab2156c4fce2f8df6c499cc1c763e4394b7482525bf2a9701c9d79d215f519e4"
 dependencies = [
  "bitflags 2.13.2",
- "cfg-if 1.0.5",
+ "cfg-if",
  "cfg_aliases 0.1.1",
  "libc",
 ]
@@ -1939,79 +1008,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "objc2"
-version = "0.6.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
-dependencies = [
- "objc2-encode",
-]
-
-[[package]]
-name = "objc2-app-kit"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
-dependencies = [
- "bitflags 2.13.2",
- "objc2",
- "objc2-core-graphics",
- "objc2-foundation",
-]
-
-[[package]]
-name = "objc2-core-foundation"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
-dependencies = [
- "bitflags 2.13.2",
- "dispatch2",
- "objc2",
-]
-
-[[package]]
-name = "objc2-core-graphics"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
-dependencies = [
- "bitflags 2.13.2",
- "dispatch2",
- "objc2",
- "objc2-core-foundation",
- "objc2-io-surface",
-]
-
-[[package]]
-name = "objc2-encode"
-version = "4.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
-
-[[package]]
-name = "objc2-foundation"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
-dependencies = [
- "bitflags 2.13.2",
- "objc2",
- "objc2-core-foundation",
-]
-
-[[package]]
-name = "objc2-io-surface"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d"
-dependencies = [
- "bitflags 2.13.2",
- "objc2",
- "objc2-core-foundation",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2022,29 +1018,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "parking_lot"
-version = "0.12.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
-dependencies = [
- "lock_api",
- "parking_lot_core",
-]
-
-[[package]]
-name = "parking_lot_core"
-version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
-dependencies = [
- "cfg-if 1.0.5",
- "libc",
- "redox_syscall",
- "smallvec 1.16.5",
- "windows-link",
-]
 
 [[package]]
 name = "pastey"
@@ -2063,11 +1036,6 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
-
-[[package]]
-name = "pkg-config"
-version = "0.3.32"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "png"
@@ -2105,7 +1073,7 @@ checksum = "b4a596a2b3d2752d94f51fac2d4a96737b8705dddd311a32b9af47211f08671e"
 dependencies = [
  "anyhow",
  "bitflags 1.3.2",
- "downcast-rs 1.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "downcast-rs",
  "filedescriptor",
  "lazy_static",
  "libc",
@@ -2168,32 +1136,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "pulldown-cmark"
-version = "0.12.2"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "memchr 2.7.6",
- "unicase",
-]
-
-[[package]]
-name = "pxfm"
-version = "0.1.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
-
-[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
-
-[[package]]
-name = "quick-error"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quote"
@@ -2237,15 +1183,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redox_syscall"
-version = "0.5.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
-dependencies = [
- "bitflags 2.13.2",
-]
-
-[[package]]
 name = "ref-cast"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2263,6 +1200,29 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-automata"
+version = "0.4.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-syntax",
 ]
 
 [[package]]
@@ -2347,25 +1307,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc6bf79ff24e648f6da1f8d1f011e9cac26491b619e6b9280f2b47f1774e6ee2"
 dependencies = [
  "fnv",
- "quick-error 1.2.3",
+ "quick-error",
  "tempfile",
  "wait-timeout",
-]
-
-[[package]]
-name = "rustybuzz"
-version = "0.18.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "bytemuck 1.25.0",
- "makepad-error-log",
- "smallvec 1.15.1",
- "ttf-parser",
- "unicode-bidi-mirroring",
- "unicode-ccc",
- "unicode-properties",
- "unicode-script",
 ]
 
 [[package]]
@@ -2394,20 +1338,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "scoped-tls"
-version = "1.0.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "scopeguard"
-version = "1.2.0"
+name = "semver"
+version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "sdfer"
-version = "0.2.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
@@ -2457,7 +1391,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
- "memchr 2.8.3",
+ "memchr",
  "serde",
  "serde_core",
  "zmij",
@@ -2478,7 +1412,7 @@ version = "0.2.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8e087a5520aa9f127dd61c694d679370e9eef3c3e44dd3888cff7bb5fd31f571"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "libc",
  "windows-sys",
 ]
@@ -2489,7 +1423,7 @@ version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "cpufeatures",
  "digest",
 ]
@@ -2500,7 +1434,7 @@ version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "cpufeatures",
  "digest",
 ]
@@ -2533,11 +1467,6 @@ dependencies = [
 
 [[package]]
 name = "simd-adler32"
-version = "0.3.9"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
@@ -2547,11 +1476,6 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
-
-[[package]]
-name = "smallvec"
-version = "1.15.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "smallvec"
@@ -2667,20 +1591,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "tiff"
-version = "0.11.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
-dependencies = [
- "fax",
- "flate2",
- "half",
- "quick-error 2.0.1",
- "weezl 0.1.12 (registry+https://github.com/rust-lang/crates.io-index)",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -2851,11 +1761,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ttf-parser"
-version = "0.24.1"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2866,26 +1771,6 @@ name = "unarray"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
-
-[[package]]
-name = "unicase"
-version = "2.9.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "unicode-bidi"
-version = "0.3.18"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "unicode-bidi-mirroring"
-version = "0.3.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "unicode-ccc"
-version = "0.3.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "unicode-general-category"
@@ -2909,19 +1794,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "unicode-properties"
-version = "0.1.4"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
-name = "unicode-script"
-version = "0.5.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-
-[[package]]
 name = "unicode-segmentation"
-version = "1.12.0"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "utf8parse"
@@ -2961,7 +1837,7 @@ version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
 dependencies = [
- "cfg-if 1.0.5",
+ "cfg-if",
  "rustversion",
  "wasm-bindgen-macro",
  "wasm-bindgen-shared",
@@ -2998,57 +1874,6 @@ checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
 ]
-
-[[package]]
-name = "wayland-backend"
-version = "0.3.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "downcast-rs 1.2.1 (git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947)",
- "scoped-tls",
- "smallvec 1.16.5",
- "wayland-sys",
-]
-
-[[package]]
-name = "wayland-client"
-version = "0.31.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "wayland-backend",
- "wayland-sys",
-]
-
-[[package]]
-name = "wayland-protocols"
-version = "0.32.10"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "bitflags 2.10.0",
- "wayland-backend",
- "wayland-client",
-]
-
-[[package]]
-name = "wayland-sys"
-version = "0.31.8"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
-dependencies = [
- "makepad-error-log",
- "pkg-config",
-]
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "git+https://github.com/tyPhoon-collab/makepad?rev=564da780347282f84b78ffd6d760382571d32947#564da780347282f84b78ffd6d760382571d32947"
 
 [[package]]
 name = "winapi"
@@ -3093,7 +1918,7 @@ version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
- "memchr 2.8.3",
+ "memchr",
 ]
 
 [[package]]
@@ -3106,48 +1931,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "x11rb"
-version = "0.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
-dependencies = [
- "gethostname",
- "rustix",
- "x11rb-protocol",
-]
-
-[[package]]
-name = "x11rb-protocol"
-version = "0.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
-
-[[package]]
 name = "xtask"
 version = "0.12.1"
-dependencies = [
- "makepad-micro-serde",
-]
-
-[[package]]
-name = "zerocopy"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
-dependencies = [
- "zerocopy-derive",
-]
-
-[[package]]
-name = "zerocopy-derive"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "zlib-rs"
@@ -3160,18 +1945,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[package]]
-name = "zune-core"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
-
-[[package]]
-name = "zune-jpeg"
-version = "0.5.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
-dependencies = [
- "zune-core",
-]

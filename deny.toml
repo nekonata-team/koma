@@ -5,7 +5,4 @@ yanked = "deny"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = [
-  "https://github.com/tyPhoon-collab/makepad",
-  "https://github.com/Uzaaft/libghostty-rs",
-]
+allow-git = ["https://github.com/Uzaaft/libghostty-rs"]

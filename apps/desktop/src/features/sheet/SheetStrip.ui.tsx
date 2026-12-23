@@ -1,0 +1,337 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { StripSnapshot } from "../../platform/ipc.js";
+import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import {
+  CARD_BORDER,
+  DRAG_THRESHOLD_PX,
+  HEADER_HEIGHT,
+  RESIZE_GUTTER,
+  computeDropIndex,
+  computeGapX,
+  computeResizeWidth,
+  computeStripLayout,
+  resolveSheetScrollDelta,
+  type ResizePreview,
+  type StripLayout,
+} from "./layout.shared.js";
+
+interface ActiveResizeDrag {
+  komaId: string;
+  pointerId: number;
+  startClientX: number;
+  startWidth: number;
+  previewWidth: number;
+}
+
+interface ActiveReorderDrag {
+  komaId: string;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  active: boolean;
+  dropIndex: number | null;
+}
+
+function TerminalHost({
+  komaId,
+  mountTerminal,
+}: {
+  komaId: string;
+  mountTerminal: (id: string, body: HTMLElement) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) {
+      mountTerminal(komaId, ref.current);
+    }
+  }, [komaId, mountTerminal]);
+  return <div ref={ref} style={{ width: "100%", height: "100%" }} />;
+}
+
+export interface SheetStripProps {
+  snapshot: StripSnapshot | null;
+  viewportWidth: number;
+  dispatch: (req: DesktopCommandRequest) => Promise<void>;
+  mountTerminal: (id: string, body: HTMLElement) => void;
+  onScrollDelta: (delta: number) => void;
+}
+
+export function SheetStrip({
+  snapshot,
+  viewportWidth,
+  dispatch,
+  mountTerminal,
+  onScrollDelta,
+}: SheetStripProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const resizeDragRef = useRef<ActiveResizeDrag | null>(null);
+  const reorderDragRef = useRef<ActiveReorderDrag | null>(null);
+  const latestLayoutRef = useRef<StripLayout | null>(null);
+  const latestSnapshotRef = useRef<DesktopWorkspaceSnapshot | null>(snapshot);
+  latestSnapshotRef.current = snapshot;
+
+  const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [dragClass, setDragClass] = useState<"" | "is-resizing" | "is-reordering">("");
+
+  const capturePointer = (pointerId: number) => {
+    try {
+      viewportRef.current?.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic pointer events in tests may not have an active pointerId.
+    }
+  };
+
+  const releasePointer = (pointerId: number) => {
+    try {
+      if (viewportRef.current?.hasPointerCapture(pointerId)) {
+        viewportRef.current.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore if pointer already released.
+    }
+  };
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return undefined;
+    viewport.style.setProperty("--card-border", `${String(CARD_BORDER)}px`);
+    viewport.style.setProperty("--resize-gutter", `${String(RESIZE_GUTTER)}px`);
+    viewport.style.setProperty("--koma-header-height", `${String(HEADER_HEIGHT)}px`);
+
+    const onWheel = (e: WheelEvent) => {
+      const delta = resolveSheetScrollDelta(
+        e.deltaX,
+        e.deltaY,
+        e.altKey,
+        e.deltaMode,
+        viewport.clientWidth,
+      );
+      if (delta !== 0) {
+        e.preventDefault();
+        onScrollDelta(delta);
+      }
+    };
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", onWheel);
+  }, [onScrollDelta]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const resizeDrag = resizeDragRef.current;
+      if (resizeDrag) {
+        const nextWidth = computeResizeWidth(
+          resizeDrag.startWidth,
+          e.clientX - resizeDrag.startClientX,
+        );
+        if (nextWidth !== resizeDrag.previewWidth) {
+          resizeDrag.previewWidth = nextWidth;
+          setResizePreview({ komaId: resizeDrag.komaId, width: nextWidth });
+        }
+        return;
+      }
+
+      const reorderDrag = reorderDragRef.current;
+      const layout = latestLayoutRef.current;
+      const viewport = viewportRef.current;
+      if (reorderDrag && layout && viewport) {
+        const dx = e.clientX - reorderDrag.startClientX;
+        const dy = e.clientY - reorderDrag.startClientY;
+        if (!reorderDrag.active && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+          reorderDrag.active = true;
+          setDragClass("is-reordering");
+        }
+        if (reorderDrag.active) {
+          const rect = viewport.getBoundingClientRect();
+          const pointerContentX = e.clientX - rect.left + viewport.scrollLeft;
+          const nextDrop = computeDropIndex(layout.slots, pointerContentX);
+          if (nextDrop !== reorderDrag.dropIndex) {
+            reorderDrag.dropIndex = nextDrop;
+            setDropIndex(nextDrop);
+          }
+        }
+      }
+    };
+
+    const onPointerUp = () => {
+      const resizeDrag = resizeDragRef.current;
+      if (resizeDrag) {
+        resizeDragRef.current = null;
+        releasePointer(resizeDrag.pointerId);
+        setDragClass("");
+        setResizePreview(null);
+        if (Math.abs(resizeDrag.previewWidth - resizeDrag.startWidth) > 0.5) {
+          void dispatch({
+            op: "set-koma-width",
+            komaId: resizeDrag.komaId,
+            width: resizeDrag.previewWidth,
+          });
+        }
+        return;
+      }
+
+      const reorderDrag = reorderDragRef.current;
+      if (reorderDrag) {
+        reorderDragRef.current = null;
+        releasePointer(reorderDrag.pointerId);
+        setDragClass("");
+        setDropIndex(null);
+        const snap = latestSnapshotRef.current;
+        const activeSheet = snap?.sheets[snap.activeSheetIndex];
+        if (reorderDrag.active && reorderDrag.dropIndex !== null && activeSheet) {
+          void dispatch({
+            op: "move-koma",
+            komaId: reorderDrag.komaId,
+            targetSheetId: activeSheet.id,
+            targetIndex: reorderDrag.dropIndex,
+          });
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("blur", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("blur", onPointerUp);
+    };
+  }, [dispatch]);
+
+  const sheet = snapshot?.sheets[snapshot.activeSheetIndex];
+  const gap = snapshot?.config.defaultGap ?? 10;
+  const radius = snapshot?.config.defaultRadius ?? 0;
+  const layout = sheet ? computeStripLayout(sheet.komas, viewportWidth, gap, resizePreview) : null;
+  latestLayoutRef.current = layout;
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.style.setProperty("--koma-gap", `${String(gap)}px`);
+    viewport.style.setProperty("--koma-radius", `${String(radius)}px`);
+  }, [gap, radius]);
+
+  const statuses = new Map(snapshot?.statuses.map((s) => [s.komaId, s.state]));
+  const trackWidth = layout ? Math.max(layout.totalWidth, viewportWidth) : 0;
+
+  return (
+    <div
+      id="sheet-strip-viewport"
+      ref={viewportRef}
+      aria-label="Sheet strip"
+      class={dragClass || undefined}
+    >
+      <div class="sheet-strip-track" style={{ width: `${String(trackWidth)}px` }}>
+        {!layout ? null : layout.slots.length === 0 ? (
+          <div class="sheet-strip-empty">Empty sheet — add a Terminal or Web koma to begin</div>
+        ) : (
+          layout.slots.map((slot) => {
+            const status = statuses.get(slot.id);
+            const web = snapshot?.webHeaders[slot.id];
+            const isFocused = sheet?.focusedKomaId === slot.id;
+            return (
+              <section
+                key={slot.id}
+                class={isFocused ? "koma-card is-focused" : "koma-card"}
+                data-koma-id={slot.id}
+                style={{
+                  left: `${String(slot.x)}px`,
+                  width: `${String(slot.width)}px`,
+                  top: `${String(gap)}px`,
+                  bottom: `${String(gap)}px`,
+                  borderRadius: `${String(radius)}px`,
+                }}
+              >
+                <header
+                  class={web?.loading ? "koma-header is-loading" : "koma-header"}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || resizeDragRef.current) return;
+                    e.preventDefault();
+                    reorderDragRef.current = {
+                      komaId: slot.id,
+                      pointerId: e.pointerId,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      active: false,
+                      dropIndex: null,
+                    };
+                    capturePointer(e.pointerId);
+                    if (!isFocused) {
+                      void dispatch({ op: "focus-koma", komaId: slot.id, reveal: false });
+                    } else if (snapshot?.mode === "koma-mode") {
+                      void dispatch({ op: "set-input-mode", mode: "content-input" });
+                    }
+                  }}
+                >
+                  {status && status !== "idle" && (
+                    <span class="status-dot" data-state={status} title={status} />
+                  )}
+                  <div class="koma-header-titles">
+                    <span class="koma-header-primary">
+                      {slot.koma.headerPrimary || slot.koma.label || slot.koma.kind}
+                    </span>
+                    {slot.koma.headerSecondary ? (
+                      <span class="koma-header-secondary">{slot.koma.headerSecondary}</span>
+                    ) : null}
+                  </div>
+                  {web?.vimiumOff && <span class="koma-header-vimium">[Vimium OFF]</span>}
+                </header>
+                <div
+                  class="koma-body"
+                  data-koma-id={slot.id}
+                  data-koma-kind={slot.koma.kind}
+                  onPointerDown={() => {
+                    if (!isFocused) {
+                      void dispatch({ op: "focus-koma", komaId: slot.id, reveal: false });
+                    } else if (snapshot?.mode === "koma-mode") {
+                      void dispatch({ op: "set-input-mode", mode: "content-input" });
+                    }
+                  }}
+                >
+                  {slot.koma.kind === "terminal" ? (
+                    <TerminalHost komaId={slot.id} mountTerminal={mountTerminal} />
+                  ) : (
+                    <div class="koma-body-detail">
+                      {slot.koma.detail || slot.koma.label || slot.id}
+                    </div>
+                  )}
+                </div>
+                <div
+                  class="koma-resize-handle"
+                  title="Drag to resize width"
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    resizeDragRef.current = {
+                      komaId: slot.id,
+                      pointerId: e.pointerId,
+                      startClientX: e.clientX,
+                      startWidth: slot.width,
+                      previewWidth: slot.width,
+                    };
+                    capturePointer(e.pointerId);
+                    setDragClass("is-resizing");
+                  }}
+                />
+              </section>
+            );
+          })
+        )}
+        {layout && dropIndex !== null ? (
+          <div
+            class="sheet-drop-indicator"
+            style={{
+              left: `${String(computeGapX(layout.slots, dropIndex, gap))}px`,
+              top: `${String(gap)}px`,
+              bottom: `${String(gap)}px`,
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}

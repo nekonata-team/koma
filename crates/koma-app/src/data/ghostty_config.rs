@@ -44,6 +44,23 @@ impl Default for TerminalSettings {
     }
 }
 
+impl TerminalSettings {
+    /// Converts Ghostty color settings into UI-independent `koma_terminal::TerminalColors`.
+    pub fn to_terminal_colors(&self) -> koma_terminal::TerminalColors {
+        koma_terminal::TerminalColors {
+            foreground: self.foreground.map(koma_terminal::Rgb::from),
+            background: self.background.map(koma_terminal::Rgb::from),
+            cursor: self.cursor_color.map(koma_terminal::Rgb::from),
+            palette: self
+                .palette
+                .iter()
+                .map(|(&idx, &rgb)| (idx, koma_terminal::Rgb::from(rgb)))
+                .collect(),
+            background_opacity: self.background_opacity,
+        }
+    }
+}
+
 pub fn load(home: Option<&Path>, dark: bool) -> (TerminalSettings, Vec<String>) {
     let xdg = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -550,5 +567,26 @@ config-file = config.ghostty
         let (settings, errors) = files.load(true);
         assert!(errors.is_empty());
         assert!(settings.ligatures);
+    }
+
+    #[test]
+    fn converts_to_koma_terminal_colors() {
+        let settings = TerminalSettings {
+            foreground: Some([1, 2, 3]),
+            background: Some([4, 5, 6]),
+            cursor_color: Some([7, 8, 9]),
+            palette: BTreeMap::from([(10, [11, 12, 13])]),
+            background_opacity: Some(0.85),
+            ..TerminalSettings::default()
+        };
+        let colors = settings.to_terminal_colors();
+        assert_eq!(colors.foreground, Some(koma_terminal::Rgb::new(1, 2, 3)));
+        assert_eq!(colors.background, Some(koma_terminal::Rgb::new(4, 5, 6)));
+        assert_eq!(colors.cursor, Some(koma_terminal::Rgb::new(7, 8, 9)));
+        assert_eq!(
+            colors.palette,
+            vec![(10, koma_terminal::Rgb::new(11, 12, 13))]
+        );
+        assert_eq!(colors.background_opacity, Some(0.85));
     }
 }

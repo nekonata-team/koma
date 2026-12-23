@@ -1,0 +1,735 @@
+import { waitUntil } from "./wait-until.js";
+import assert from "node:assert/strict";
+import { app, ipcMain, session, type IpcMainInvokeEvent } from "electron";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
+import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
+import {
+  DesktopLifecycleCoordinator,
+  ViewLifecycleManager,
+  syncNativeManagersWithSnapshot,
+} from "../src/features/workspace/lifecycle.main.js";
+import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
+import { TerminalManager } from "../src/features/terminal/terminal.main.js";
+import { WebPermissionManager } from "../src/features/web/web-permissions.main.js";
+import {
+  createIsolatedWebView,
+  createMainWindow,
+  overlayUiUrl,
+  stripUiUrl,
+  wrapWebContentsView,
+  sheetContainer,
+} from "../src/platform/window.js";
+import {
+  DESKTOP_IPC_CHANNEL,
+  INSTALL_KOMA_SKILL_COMMAND,
+  isHostAction,
+  toNativeCommandRequest,
+  type DesktopCommandRequest,
+  type DesktopCommandResult,
+  type SurfaceBounds,
+} from "../src/shared/contract.js";
+
+const tempRoot = mkdtempSync(join(tmpdir(), "koma-overlays-e2e-"));
+const tempUserData = join(tempRoot, "electron-user-data");
+const cfgPath = join(tempRoot, "config.toml");
+writeFileSync(cfgPath, '[aliases]\ngh = "https://github.com"\n', "utf8");
+app.setPath("userData", tempUserData);
+app.dock?.hide();
+
+async function run(): Promise<void> {
+  let step = "init";
+  let coordinator: DesktopLifecycleCoordinator | null = null;
+  let terminalManager: TerminalManager | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  try {
+    const native = loadNativeBridge();
+    const terminalBridge = loadTerminalBridge();
+
+    const started = native.startDesktopSession({
+      private: true,
+      stateDir: tempRoot,
+      configPath: cfgPath,
+    });
+    new WebPermissionManager({ stateDir: tempRoot, isPrivate: true }).attachToSession(
+      session.fromPartition(started.webPartition),
+    );
+    const sid = started.sessionId;
+    const win = createMainWindow({ show: false });
+    win.hide();
+    const stack = new SheetStack(win, () => {});
+    const ui = stack.overlay.webContents;
+
+    const defaultBounds: SurfaceBounds = { ...win.getContentBounds(), x: 0, y: 0, dpiScale: 1 };
+    const views = new ViewLifecycleManager({
+      partition: started.webPartition,
+      container: sheetContainer(stack),
+      createView: (_komaId, partition, url) => {
+        const raw = createIsolatedWebView(partition);
+        void raw.webContents.loadURL(url);
+        return wrapWebContentsView(raw);
+      },
+    });
+
+    const ptyTitles = new Map<string, string>();
+    const ptyNotifications: Array<{ komaId: string; title: string; body: string }> = [];
+
+    terminalManager = new TerminalManager({
+      native: terminalBridge,
+      clipboard: { readText: () => Promise.resolve(""), writeText: () => {} },
+      openExternal: () => {},
+      events: {
+        onTitleChanged: (komaId, title) => {
+          ptyTitles.set(komaId, title);
+        },
+        onNotification: (komaId, title, body) => {
+          ptyNotifications.push({ komaId, title, body });
+          try {
+            native.executeDesktopCommand(sid, {
+              op: "push-notification",
+              komaId,
+              label: title || "Terminal",
+              target: body,
+            });
+          } catch {
+            // Ignore if session is closing.
+          }
+        },
+        onProgramStatus: (komaId, st) => {
+          try {
+            native.executeDesktopCommand(sid, {
+              op: "apply-program-status",
+              komaId,
+              statusId: st.id,
+              statusState: st.state,
+              statusKind: st.kind,
+              statusProgress: st.progress,
+              statusApp: st.app,
+              statusTitle: st.title,
+              statusMessage: st.message,
+            });
+          } catch {
+            // Ignore if session is closing.
+          }
+        },
+      },
+    });
+
+    coordinator = new DesktopLifecycleCoordinator({
+      sessionId: sid,
+      native,
+      views,
+      initialConfig: started.config,
+      onFocusWindow: () => {},
+    });
+
+    let privateLaunches = 0;
+    const sentCommands: { id: string; command: string }[] = [];
+    const handler = createDesktopIpcHandler({
+      mainWebContents: ui,
+      activeStrip: () => stack.active.strip.webContents,
+      onOverlay: (state) => stack.setOverlay(state),
+      expectedUiUrl: overlayUiUrl(),
+      expectedStripUrl: stripUiUrl(),
+      native: {
+        ...native,
+        openDesktopWorkspace(sessionId, action, raw) {
+          if (action !== "open-private-workspace")
+            return native.openDesktopWorkspace(sessionId, action, raw);
+          assert.equal(sessionId, sid);
+          assert.equal(raw, undefined);
+          privateLaunches++;
+          return Promise.resolve();
+        },
+      },
+      sessionId: sid,
+      executeCommand: function runCmd(req: DesktopCommandRequest): DesktopCommandResult {
+        if (req.op === "install-koma-skill") {
+          const result = runCmd({ op: "create-koma", kind: "terminal", focus: true });
+          const id = result.terminalLaunches[0]?.komaId;
+          if (id) sentCommands.push({ id, command: INSTALL_KOMA_SKILL_COMMAND });
+          return result;
+        }
+        if (isHostAction(req)) {
+          return { snapshot: native.getDesktopWorkspace(sid), terminalLaunches: [] };
+        }
+        const result = native.executeDesktopCommand(sid, toNativeCommandRequest(req));
+        for (const launch of result.terminalLaunches) {
+          if (!terminalManager?.getSnapshot(launch.komaId)) {
+            terminalManager?.spawnTerminal({
+              ...launch,
+              cols: 80,
+              rows: 24,
+              cellPxW: 8,
+              cellPxH: 16,
+              bounds: defaultBounds,
+              shell: "/bin/sh",
+            });
+          }
+        }
+        stack.update(result.snapshot, defaultBounds);
+        syncNativeManagersWithSnapshot(result.snapshot, views, terminalManager, defaultBounds);
+        return result;
+      },
+    });
+
+    ipcMain.handle(
+      DESKTOP_IPC_CHANNEL,
+      (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) => handler(event, op, ...args),
+    );
+
+    pollTimer = setInterval(() => {
+      coordinator?.pollOnce();
+      terminalManager?.pollAll();
+    }, 25);
+
+    step = "load-ui";
+    await stack.load();
+    stack.update(native.getDesktopWorkspace(sid), defaultBounds);
+    await waitUntil(
+      async () => (await ui.executeJavaScript("document.body.dataset.ready")) === "true",
+      5000,
+      "renderer ready",
+    );
+
+    step = "palette-profile";
+    const other = native.startDesktopSession({
+      profile: "qa-blue",
+      createProfile: true,
+      stateDir: tempRoot,
+      configPath: cfgPath,
+    });
+    const enter = (text: string) =>
+      ui.executeJavaScript(`(() => {
+        const input = document.querySelector(".palette-input");
+        input.value = ${JSON.stringify(text)};
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      })()`);
+    const waitForUi = (condition: string) =>
+      waitUntil(() => ui.executeJavaScript(condition), 3000, condition);
+    const openPrompt = async (title: string) => {
+      ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+      await waitForUi('document.querySelector("#palette-overlay.is-open") !== null');
+      await enter("> " + title);
+      await waitForUi(
+        `document.querySelector(".palette-title").textContent === ${JSON.stringify(title)}`,
+      );
+    };
+    try {
+      await openPrompt("New Profile");
+      await enter("QA-Blue");
+      await waitForUi('document.getElementById("toaster").textContent.includes("already exists")');
+      await ui.executeJavaScript(
+        'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))',
+      );
+      await openPrompt("Switch Profile");
+      await enter("BLUE");
+      await waitUntil(
+        () => native.pollDesktopEvents(other.sessionId).focusWindow,
+        3000,
+        "activate filtered Profile",
+      );
+      await waitForUi('!document.querySelector("#palette-overlay.is-open")');
+    } finally {
+      native.shutdownDesktopSession(other.sessionId);
+    }
+
+    step = "palette-private";
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    await waitForUi('document.querySelector("#palette-overlay.is-open") !== null');
+    await enter("> New private workspace");
+    await waitForUi('!document.querySelector("#palette-overlay.is-open")');
+    assert.equal(privateLaunches, 1);
+
+    // 1. IME composition guard + Esc restores prior Koma Mode input target in real DOM.
+    step = "shortcut-ime-and-esc-restore";
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitUntil(
+      async () => (await ui.executeJavaScript("document.body.dataset.inputTarget")) === "koma-mode",
+      3000,
+      "koma-mode target",
+    );
+
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("palette-overlay").classList.contains("is-open")',
+          ),
+        ),
+      3000,
+      "palette open",
+    );
+
+    // Neither Enter nor the Workspace shortcut should dismiss Palette during composition.
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.value = ":gh";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new CompositionEvent("compositionstart", { data: "ｇ", bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+    })()`);
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(
+      await ui.executeJavaScript(
+        'document.getElementById("palette-overlay").classList.contains("is-open")',
+      ),
+      true,
+      "IME Enter and Workspace shortcut must not close Palette",
+    );
+    assert.equal(
+      await stack.active.strip.webContents.executeJavaScript(
+        'document.querySelectorAll(".koma-card").length',
+      ),
+      0,
+      "IME Enter must not execute Palette command",
+    );
+
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.dispatchEvent(new CompositionEvent("compositionend", { data: ":gh", bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        !(await ui.executeJavaScript(
+          'document.getElementById("palette-overlay").classList.contains("is-open")',
+        )),
+      3000,
+      "palette closed by Esc",
+    );
+    const targetAfterEsc = await ui.executeJavaScript("document.body.dataset.inputTarget");
+    assert.equal(targetAfterEsc, "koma-mode", "Esc must restore prior koma-mode input target");
+
+    step = "sheet-shortcut-and-close";
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "sheet-overlay");
+    await waitUntil(
+      () => ui.executeJavaScript('document.body.dataset.inputTarget === "overlay"'),
+      3000,
+      "Sheets open",
+    );
+    await ui.executeJavaScript(
+      'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))',
+    );
+    assert.equal(
+      await ui.executeJavaScript("document.body.dataset.inputTarget"),
+      "koma-mode",
+      "Closing Sheets must restore the prior input target",
+    );
+
+    // 2. Real Renderer -> Preload -> IPC -> Rust: Palette (:alias, search, > reload), Drawer, Notifications, Status.
+    step = "palette-alias-and-search";
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("palette-overlay").classList.contains("is-open")',
+          ),
+        ),
+      3000,
+      "palette reopen",
+    );
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.value = ":gh";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'Array.from(document.querySelectorAll(".palette-item")).some((el) => el.textContent.includes("https://github.com"))',
+          ),
+        ),
+      3000,
+      "alias candidate rendered",
+    );
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        (await stack.active.strip.webContents.executeJavaScript(
+          'document.querySelectorAll(".koma-card").length',
+        )) === 1,
+      3000,
+      "k1 created via palette alias",
+    );
+    assert.equal(await ui.executeJavaScript('document.querySelector(".koma-card") === null'), true);
+    const body: unknown = await stack.active.strip.webContents.executeJavaScript(`(()=>{
+      const {x,y,width,height}=document.querySelector(".koma-body").getBoundingClientRect();
+      return {x,y,width,height,dpiScale:1};
+    })()`);
+    const k1Id: unknown = await stack.active.strip.webContents.executeJavaScript(
+      'document.querySelector(".koma-card").dataset.komaId',
+    );
+    assert.ok(typeof k1Id === "string");
+    assert.deepEqual(
+      stack.active.frames.get(k1Id),
+      body,
+      "native Web bounds must match the visible card body",
+    );
+    assert.equal(await ui.executeJavaScript("document.body.dataset.inputTarget"), "koma-content");
+
+    const openPalette = () => {
+      ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    };
+
+    // Create k2 via search query in Palette.
+    openPalette();
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("palette-overlay").classList.contains("is-open")',
+          ),
+        ),
+      3000,
+      "palette open for search",
+    );
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.value = "electron docs";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'Array.from(document.querySelectorAll(".palette-item")).some((el) => el.textContent.includes("Open: electron docs"))',
+          ),
+        ),
+      3000,
+      "search candidate rendered",
+    );
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        (await stack.active.strip.webContents.executeJavaScript(
+          'document.querySelectorAll(".koma-card").length',
+        )) === 2,
+      3000,
+      "k2 created via palette search",
+    );
+    const k2Id: unknown = await stack.active.strip.webContents.executeJavaScript(
+      'document.querySelector(".koma-card.is-focused").dataset.komaId',
+    );
+    assert.ok(typeof k2Id === "string");
+    assert.notEqual(k2Id, k1Id);
+
+    // > reload config via Palette.
+    step = "palette-reload-config";
+    writeFileSync(cfgPath, '[layout]\ngap = 24\n[aliases]\ngh = "https://github.com"\n', "utf8");
+    openPalette();
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("palette-overlay").classList.contains("is-open")',
+          ),
+        ),
+      3000,
+      "palette open for reload",
+    );
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.value = "> reload";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'Array.from(document.querySelectorAll(".palette-item")).some((el) => el.textContent.includes("Reload config"))',
+          ),
+        ),
+      3000,
+      "reload candidate rendered",
+    );
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        (await ui.executeJavaScript('document.getElementById("toaster").textContent')) ===
+        "Config reloaded",
+      3000,
+      "config reloaded toast",
+    );
+
+    // 3. Real PTY + Drawer lifecycle: create terminal via Palette, stow (Alt+W), verify PTY keeps running, place from Drawer UI.
+    step = "pty-drawer-continuity";
+    openPalette();
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("palette-overlay").classList.contains("is-open")',
+          ),
+        ),
+      3000,
+      "palette open for terminal",
+    );
+    await ui.executeJavaScript(`(() => {
+      const input = document.querySelector(".palette-input");
+      input.value = ":terminal";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'Array.from(document.querySelectorAll(".palette-item")).some((el) => el.textContent.includes("Open: :terminal"))',
+          ),
+        ),
+      3000,
+      "terminal candidate rendered",
+    );
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        (await stack.active.strip.webContents.executeJavaScript(
+          'document.querySelectorAll(".koma-card").length',
+        )) === 3,
+      3000,
+      "terminal koma created",
+    );
+    const termId: unknown = await stack.active.strip.webContents.executeJavaScript(
+      'document.querySelector(".koma-card.is-focused").dataset.komaId',
+    );
+    assert.ok(typeof termId === "string");
+    assert.ok(terminalManager.getSnapshot(termId)?.visible, "terminal should start visible");
+
+    await waitForUi('!document.querySelector("#palette-overlay.is-open")');
+    // Stow focused terminal via Alt+W (through input-router -> IPC -> syncNativeManagersWithSnapshot).
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", altKey: true, bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        (await ui.executeJavaScript(
+          "(async () => (await window.komaDesktop.getWorkspace()).drawer.length)()",
+        )) === 1,
+      3000,
+      "terminal stowed to drawer",
+    );
+    assert.equal(
+      terminalManager.getSnapshot(termId)?.visible,
+      false,
+      "syncNativeManagersWithSnapshot must hide terminal overlay without closing PTY",
+    );
+
+    // Emit OSC 0 title + OSC 9 notification from the stowed PTY while it is in Drawer.
+    terminalManager.writeInput(
+      termId,
+      "printf '\\033]0;stowed-pty-alive\\007\\033]9;stowed-note\\007'\n",
+    );
+    await waitUntil(
+      () =>
+        ptyTitles.get(termId) === "stowed-pty-alive" &&
+        ptyNotifications.some(
+          (n) =>
+            n.komaId === termId &&
+            (n.title.includes("stowed-note") || n.body.includes("stowed-note")),
+        ),
+      3000,
+      "OSC output & notification from stowed PTY",
+    );
+
+    const pressKey = (key: string, altKey = false) =>
+      ui.executeJavaScript(`window.dispatchEvent(new KeyboardEvent("keydown", {
+        key: ${JSON.stringify(key)}, altKey: ${altKey}, bubbles: true
+      }))`);
+    await pressKey("d", true);
+    await waitForUi('!!document.querySelector("#drawer-overlay.is-open .is-selected")');
+    await pressKey("x");
+    await waitForUi('!!document.querySelector("#drawer-overlay .list-overlay-empty")');
+    await pressKey("u");
+    await waitForUi('!!document.querySelector("#drawer-overlay .is-selected")');
+    await pressKey("Tab");
+    await waitForUi('!document.querySelector("#drawer-overlay.is-open")');
+    await pressKey("d", true);
+    await waitForUi('!!document.querySelector("#drawer-overlay.is-open")');
+    await ui.executeJavaScript(`(() => {
+      document.querySelector('#drawer-overlay .list-overlay-row-main').click();
+    })()`);
+    await waitUntil(
+      async () =>
+        (await ui.executeJavaScript(
+          "(async () => (await window.komaDesktop.getWorkspace()).drawer.length)()",
+        )) === 0,
+      3000,
+      "terminal placed from drawer UI",
+    );
+    assert.equal(
+      terminalManager.getSnapshot(termId)?.visible,
+      true,
+      "placed terminal must reconnect and become visible",
+    );
+
+    // 4. Notifications (unread/read, focus source) & Status & Closed-Koma non-misdirection through Renderer UI.
+    step = "notifications-status-and-closed-guard";
+    await ui.executeJavaScript(`(async () => {
+      await window.komaDesktop.executeCommand({
+        op: "apply-program-status",
+        komaId: ${JSON.stringify(k1Id)},
+        statusId: "build",
+        statusState: "working",
+        statusProgress: 65,
+        statusApp: "cargo",
+        statusTitle: "Building",
+        statusMessage: "koma-desktop"
+      });
+      await window.komaDesktop.executeCommand({
+        op: "push-notification",
+        komaId: ${JSON.stringify(k1Id)},
+        label: "CI",
+        target: "Passed"
+      });
+      await window.komaDesktop.executeCommand({
+        op: "push-notification", komaId: ${JSON.stringify(k2Id)}, label: "Other", target: "Ready"
+      });
+      await window.komaDesktop.executeCommand({ op: "focus-koma", komaId: ${JSON.stringify(k2Id)} });
+    })()`);
+
+    // Open Notifications UI and click the k1 notification -> must focus k1 and mark read.
+    await ui.executeJavaScript(`(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", altKey: true, bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("notifications-overlay").classList.contains("is-open") && document.getElementById("notifications-overlay").textContent.includes("CI — Passed")',
+          ),
+        ),
+      3000,
+      "notifications overlay open with CI notification",
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("#notifications-overlay .list-overlay-items").style.height = "60px"',
+    );
+    await pressKey("j");
+    await waitForUi(`(() => {
+      const list = document.querySelector("#notifications-overlay .list-overlay-items");
+      const row = list.querySelector(".is-selected");
+      return row === list.children[1] && list.scrollTop > 0 &&
+        row.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1;
+    })()`);
+    await pressKey("k");
+    await waitForUi('!!document.querySelector("#notifications-overlay .is-selected:first-child")');
+    await pressKey("m");
+    await waitForUi('!document.querySelector("#notifications-overlay.is-open")');
+    await pressKey("n", true);
+    await waitForUi('!!document.querySelector("#notifications-overlay.is-open")');
+    await ui.executeJavaScript(`(() => {
+      const rows = Array.from(document.querySelectorAll('#notifications-overlay .list-overlay-row-main'));
+      const ci = rows.find((r) => r.textContent.includes("CI — Passed"));
+      ci.click();
+    })()`);
+    await waitUntil(
+      async () =>
+        (await stack.active.strip.webContents.executeJavaScript(
+          'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
+        )) === k1Id,
+      3000,
+      "notification focused k1",
+    );
+
+    await pressKey("u", true);
+    await waitForUi(`!!document.querySelector('#status-overlay.is-open .status-dot[data-state="working"]') &&
+      document.querySelector("#status-overlay .status-state").textContent === "working 65%" &&
+      document.querySelector("#status-overlay").textContent.includes("koma-desktop")`);
+    await pressKey("g");
+    await waitForUi('!document.querySelector("#status-overlay.is-open")');
+
+    // Close k1, focus k2, then click the old k1 notification -> must show error toast and stay focused on k2.
+    await ui.executeJavaScript(`(async () => {
+      await window.komaDesktop.executeCommand({ op: "close-koma", komaId: ${JSON.stringify(k1Id)} });
+      await window.komaDesktop.executeCommand({ op: "focus-koma", komaId: ${JSON.stringify(k2Id)} });
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", altKey: true, bubbles: true }));
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("notifications-overlay").textContent.includes("[Closed]")',
+          ),
+        ),
+      3000,
+      "closed notification marked [Closed]",
+    );
+    await ui.executeJavaScript(`(() => {
+      const rows = Array.from(document.querySelectorAll('#notifications-overlay .list-overlay-row-main'));
+      const ci = rows.find((r) => r.textContent.includes("CI — Passed"));
+      ci.click();
+    })()`);
+    await waitUntil(
+      async () =>
+        Boolean(
+          await ui.executeJavaScript(
+            'document.getElementById("toaster").textContent.includes("no longer exists")',
+          ),
+        ),
+      3000,
+      "closed koma error toast",
+    );
+    const focusedAfterClosedClick = await stack.active.strip.webContents.executeJavaScript(
+      'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
+    );
+    assert.equal(
+      focusedAfterClosedClick,
+      k2Id,
+      "clicking notification of closed koma must not misdirect focus away from k2",
+    );
+
+    step = "palette-install-koma-skill";
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
+    await waitForUi('document.querySelector("#palette-overlay.is-open") !== null');
+    await enter("> Install Koma skill");
+    await waitForUi('!document.querySelector("#palette-overlay.is-open")');
+    const afterInstall = native.getDesktopWorkspace(sid);
+    const installerId = afterInstall.sheets[afterInstall.activeSheetIndex]?.focusedKomaId;
+    assert.ok(
+      installerId && installerId !== k2Id && terminalManager.getSnapshot(installerId)?.visible,
+    );
+    assert.deepEqual(sentCommands, [
+      {
+        id: installerId,
+        command: "npx --yes skills@latest add nekonata-team/koma --skill koma --global",
+      },
+    ]);
+
+    win.close();
+  } catch (err) {
+    const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    throw new Error(`Overlay Electron runner failed at step [${step}]: ${message}`, { cause: err });
+  } finally {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+    }
+    terminalManager?.disposeAll();
+    coordinator?.shutdown();
+    rmSync(tempRoot, { recursive: true, force: true });
+    app.quit();
+  }
+}
+
+void app.whenReady().then(() =>
+  run().catch((err) => {
+    console.error(err);
+    app.exit(1);
+  }),
+);

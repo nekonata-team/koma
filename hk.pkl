@@ -5,13 +5,21 @@ local linters = new Mapping<String, Step> {
   ["trailing-whitespace"] = Builtins.trailing_whitespace
   ["newlines"] = Builtins.newlines
   ["mixed-line-ending"] = Builtins.mixed_line_ending
+  ["byte-order-marker"] = Builtins.byte_order_marker
   ["taplo-format"] = Builtins.taplo_format
+  // Builtins.just_format は GNU xargs -d を前提とし macOS で失敗するため、-d を使わずに実行する
+  ["just-format"] = (Builtins.just_format) {
+    check = "printf '%s\\n' {{files}} | xargs -n1 just --fmt --check --unstable --justfile"
+    fix = "printf '%s\\n' {{files}} | xargs -n1 just --fmt --unstable --justfile"
+  }
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   ["check-added-large-files"] = (Builtins.check_added_large_files) {
     // 665KB のアプリアイコン元画像のみ既定上限（500KB）の対象外にする
     exclude = List("crates/koma-app/resources/icon_1024.png")
   }
   ["check-case-conflict"] = Builtins.check_case_conflict
+  ["check-symlinks"] = Builtins.check_symlinks
+  ["destroyed-symlinks"] = Builtins.destroyed_symlinks
   ["forbid-submodules"] = Builtins.forbid_submodules
   ["detect-private-key"] = Builtins.detect_private_key
   ["betterleaks"] = Builtins.betterleaks
@@ -50,17 +58,43 @@ local linters = new Mapping<String, Step> {
     check = "cargo-machete"
   }
   ["architecture"] = new Step {
-    glob = List("crates/**/*.rs", "xtask/**/*.rs", "checks/*.yml")
+    glob = List("crates/**/*.rs", "xtask/**/*.rs", "apps/desktop/src/**/*.{ts,tsx}", "checks/*.yml")
     check = "just architecture"
   }
   ["nix-sync"] = new Step {
     glob = List("mise.toml", "flake.nix", "nix/settings.nix", "crates/koma-app/src/data/config.rs", "xtask/src/sync_check.rs")
     check = "cargo run --locked -p xtask -- sync-check"
   }
-  ["makepad-sync"] = new Step {
-    glob = List("Cargo.toml", "just/makepad.just", "xtask/src/makepad_check.rs")
-    check = "cargo run --locked -p xtask -- makepad-check"
+  ["desktop-fmt"] = new Step {
+    glob = List("apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}")
+    check = "cd apps/desktop && vp fmt --check"
+    fix = "cd apps/desktop && vp fmt"
   }
+  ["desktop-lint"] = new Step {
+    glob = List("apps/desktop/**/*.{ts,tsx,mts,js,mjs}", "apps/desktop/.oxlintrc.json")
+    check = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --deny-warnings"
+    fix = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --fix"
+  }
+  ["desktop-tsc"] = new Step {
+    glob = List(
+      "apps/desktop/src/**/*.{ts,tsx}",
+      "apps/desktop/test/**/*.ts",
+      "apps/desktop/package.json",
+      "apps/desktop/tsconfig.json",
+      "apps/desktop/tsconfig.renderer.json",
+    )
+    check = "cd apps/desktop && vp exec tsc --noEmit && vp exec tsc -p tsconfig.renderer.json --noEmit"
+  }
+  ["desktop-types-gen"] = new Step {
+    glob = List(
+      "crates/koma-desktop/**/*.rs",
+      "apps/desktop/scripts/gen-native-types.mjs",
+      "apps/desktop/src/platform/generated/native.ts",
+    )
+    check = "cd apps/desktop && vp run check:types-gen"
+    fix = "cd apps/desktop && vp run gen:types"
+  }
+  ["knip"] = Builtins.knip
 }
 
 hooks {
@@ -90,6 +124,13 @@ hooks {
           "just/test.just",
         )
         check = "just test::all"
+      }
+      ["desktop-test"] = new Step {
+        glob = List(
+          "apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}",
+          "just/test.just",
+        )
+        check = "just test::desktop"
       }
     }
   }

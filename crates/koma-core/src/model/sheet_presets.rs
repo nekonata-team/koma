@@ -124,12 +124,12 @@ mod tests {
     fn sheet_preset_saves_applies_and_stays_atomic_on_invalid_input() {
         let mut state = WorkspaceState::new();
         state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        state.insert_koma_after_focused("Makepad".into(), KomaContent::web("https://makepad.nl"));
+        state.insert_koma_after_focused("Example".into(), KomaContent::web("https://example.com"));
         let preset = state.save_current_sheet_as_preset("Work").unwrap();
         assert_eq!(preset.name, "Work");
         assert_eq!(
             preset.komas,
-            vec![":terminal".to_string(), "https://makepad.nl".to_string()]
+            vec![":terminal".to_string(), "https://example.com".to_string()]
         );
 
         let before = state.clone();
@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(state.sheets[1].label, "Work");
         assert_eq!(state.sheets[1].komas.len(), 2);
         assert!(state.sheets[1].komas[0].is_terminal());
-        assert_eq!(state.sheets[1].komas[1].url(), Some("https://makepad.nl"));
+        assert_eq!(state.sheets[1].komas[1].url(), Some("https://example.com"));
     }
 
     #[test]

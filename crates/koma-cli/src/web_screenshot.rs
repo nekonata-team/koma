@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use koma_ipc::protocol::WebScriptTargetData;
-use makepad_micro_serde::*;
+use serde_json::Value as JsonValue;
 use sha1::{Digest, Sha1};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -79,26 +79,22 @@ pub(super) fn capture_png_base64(target: &WebScriptTargetData) -> Result<String,
             0x1 => {
                 let text = String::from_utf8(data)
                     .map_err(|e| format!("Invalid UTF-8 in CDP response: {e}"))?;
-                let val = JsonValue::deserialize_json(&text)
-                    .map_err(|e| format!("Invalid JSON in CDP response: {e:?}"))?;
-                if val
-                    .key("id")
-                    .and_then(makepad_micro_serde::JsonValue::as_u64)
-                    != Some(1)
-                {
+                let val: JsonValue = serde_json::from_str(&text)
+                    .map_err(|e| format!("Invalid JSON in CDP response: {e}"))?;
+                if val.get("id").and_then(JsonValue::as_u64) != Some(1) {
                     continue;
                 }
-                if let Some(err) = val.key("error") {
+                if let Some(err) = val.get("error") {
                     let msg = err
-                        .key("message")
-                        .and_then(|v| v.string())
-                        .map_or("Page.captureScreenshot failed", String::as_str);
+                        .get("message")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or("Page.captureScreenshot failed");
                     return Err(format!("CDP error: {msg}"));
                 }
                 let b64 = val
-                    .key("result")
-                    .and_then(|r| r.key("data"))
-                    .and_then(|d| d.string())
+                    .get("result")
+                    .and_then(|r| r.get("data"))
+                    .and_then(JsonValue::as_str)
                     .ok_or_else(|| "CDP response missing screenshot data".to_string())?;
                 return Ok(b64.to_owned());
             }

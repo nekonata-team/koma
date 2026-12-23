@@ -6,7 +6,7 @@ Koma は、ターミナルと Web ページを同じキャンバスに並べて�
 ## インストール（macOS Apple Silicon）
 
 [GitHub Releases](https://github.com/nekonata-team/koma/releases) から `Koma-<version>-arm64.zip` をダウンロードして展開し、`Koma.app` を `アプリケーション` フォルダへ入れてください。
-CLI（`koma`）は `Koma.app/Contents/MacOS/koma` に同梱されています。
+CLI（`koma`）は `Koma.app/Contents/Resources/koma` に同梱されています。
 
 ### Nix Flakes（`aarch64-darwin`）
 
@@ -83,7 +83,8 @@ Palette の `> New Profile` で空の Workspace を作り、`> Switch Profile` �
 ### macOS でデフォルトのブラウザにする
 
 Palette の `> Show default browser` で、現在の既定ブラウザを確認できます。
-Koma に変えるには `> Set as default browser` を選び、macOS の確認画面で「Koma に変更」を選びます。
+Koma.app で `> Set as default browser` を選び、macOS の確認画面で変更を許可します。
+`just run` で起動した開発版では、現在の既定ブラウザの確認だけができます。
 別のブラウザに戻すには、macOS の「システム設定」→「デスクトップと Dock」→「デフォルトのウェブブラウザ」で選び直します。
 
 他のアプリから開いた Web リンクは、新しい Web Koma に表示されます。

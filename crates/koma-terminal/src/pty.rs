@@ -4,11 +4,13 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::SyncSender;
+use std::sync::Arc;
 
-use makepad_widgets::makepad_platform::thread::SignalToUI;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 
-pub(crate) struct Pty {
+pub type WakeCallback = Arc<dyn Fn() + Send + Sync>;
+
+pub struct Pty {
     master: Box<dyn MasterPty + Send>,
     child: RefCell<Box<dyn Child + Send + Sync>>,
     writer: RefCell<Box<dyn Write + Send>>,
@@ -68,8 +70,6 @@ fn shell_command(
     }
     cmd.cwd(dir);
     cmd.env_remove("NO_COLOR");
-    cmd.env_remove("MAKEPAD_HIDE_WINDOWS");
-    cmd.env_remove("MAKEPAD_STDIN_LOOP");
     // xterm-ghostty is only safe once its terminfo entry is available on every target.
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -82,14 +82,14 @@ fn shell_command(
 }
 
 impl Pty {
-    pub(crate) fn spawn(
-        cols: u16,
-        rows: u16,
+    pub fn spawn(
+        (cols, rows): (u16, u16),
         shell: Option<&str>,
         command: Option<&str>,
         env: &[(String, String)],
         cwd: Option<&Path>,
         output: SyncSender<Vec<u8>>,
+        on_wake: Option<WakeCallback>,
     ) -> io::Result<Rc<Self>> {
         let cmd = shell_command(shell, command, env, cwd)?;
         let pair = native_pty_system()
@@ -115,34 +115,38 @@ impl Pty {
                             if output.send(buf[..n].to_vec()).is_err() {
                                 return;
                             }
-                            SignalToUI::set_ui_signal();
+                            if let Some(wake) = on_wake.as_ref() {
+                                wake();
+                            }
                         }
                         Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                         Err(_) => break,
                     }
                 }
                 drop(output);
-                SignalToUI::set_ui_signal();
+                if let Some(wake) = on_wake.as_ref() {
+                    wake();
+                }
             })?;
         Ok(Rc::new(pty))
     }
 
-    pub(crate) fn child_exited(&self) -> bool {
+    pub fn child_exited(&self) -> bool {
         matches!(self.child.borrow_mut().try_wait(), Ok(Some(_)))
     }
 
-    pub(crate) fn write(&self, bytes: &[u8]) -> io::Result<()> {
+    pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
         self.writer.borrow_mut().write_all(bytes)
     }
 
-    pub(crate) fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
+    pub fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
         self.master
             .resize(size(cols, rows))
             .map_err(io::Error::other)
     }
 
     #[cfg(unix)]
-    pub(crate) fn signal_foreground(&self, name: &str) -> io::Result<()> {
+    pub fn signal_foreground(&self, name: &str) -> io::Result<()> {
         let name = name.to_ascii_uppercase();
         let name = name.strip_prefix("SIG").unwrap_or(&name);
         let signal = match name {
@@ -196,7 +200,7 @@ impl Pty {
     }
 
     #[cfg(windows)]
-    pub(crate) fn signal_foreground(&self, _name: &str) -> io::Result<()> {
+    pub fn signal_foreground(&self, _name: &str) -> io::Result<()> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "Foreground signals require macOS or Linux",
@@ -249,7 +253,6 @@ mod tests {
         let cmd = shell_command(Some("/bin/zsh"), Some("printf ok"), &env, None)?;
         assert_eq!(cmd.get_argv(), &["/bin/zsh", "-l", "-c", "printf ok"]);
         assert_eq!(cmd.get_env("TERM"), Some(std::ffi::OsStr::new("vt100")));
-        assert!(cmd.get_env("MAKEPAD_HIDE_WINDOWS").is_none());
         Ok(())
     }
 
@@ -258,13 +261,13 @@ mod tests {
     fn spawn_and_drop_reaps_running_child_without_hanging() -> io::Result<()> {
         let (tx, rx) = std::sync::mpsc::sync_channel(16);
         let pty = Pty::spawn(
-            80,
-            24,
+            (80, 24),
             Some("/bin/sh"),
             Some("printf ready; sleep 30"),
             &[],
             None,
             tx,
+            None,
         )?;
         let mut seen = Vec::new();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

@@ -1,8 +1,8 @@
 //! Newline-delimited JSON IPC protocol between `koma` CLI and the GUI app.
 
-use makepad_micro_serde::*;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct IpcRequest {
     pub caller_koma_id: Option<String>,
     pub profile_id: Option<String>,
@@ -20,12 +20,12 @@ impl IpcRequest {
 }
 
 /// Target a specific koma (or omit to resolve the caller/focused koma).
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KomaTarget {
     pub koma_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WebNewArgs {
     pub url: String,
     pub koma_api: bool,
@@ -35,65 +35,65 @@ pub struct WebNewArgs {
     pub wait: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebNavigateArgs {
     pub koma_id: Option<String>,
     pub url: String,
     pub wait: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WebSnapshotArgs {
     pub koma_id: Option<String>,
     pub within: Option<String>,
     pub full: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebReloadArgs {
     pub koma_id: Option<String>,
     pub koma_api: Option<bool>,
     pub wait: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebEvalArgs {
     pub koma_id: Option<String>,
     pub script: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebReadArgs {
     pub koma_id: Option<String>,
     pub within: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebClickArgs {
     pub koma_id: Option<String>,
     pub selector: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebFillArgs {
     pub koma_id: Option<String>,
     pub selector: String,
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KomaTextArgs {
     pub koma_id: Option<String>,
     pub text: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TerminalScreenshotArgs {
     pub koma_id: Option<String>,
     pub path: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TerminalNewArgs {
     pub cwd: Option<String>,
     pub run: Option<String>,
@@ -102,67 +102,65 @@ pub struct TerminalNewArgs {
     pub focus: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SheetCloseArgs {
     pub sheet_id: Option<String>,
     pub force: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NotificationListArgs {
     pub unread_only: bool,
     pub koma_id: Option<String>,
     pub limit: Option<usize>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StatusListArgs {
     pub state: Option<String>,
     pub koma_id: Option<String>,
     pub limit: Option<usize>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TerminalTextArgs {
     pub koma_id: Option<String>,
     pub lines: Option<usize>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrawerKeepArgs {
     pub input: String,
     pub title: Option<String>,
     pub koma_api: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NotificationSendArgs {
     pub koma_id: Option<String>,
     pub title: Option<String>,
     pub body: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum KomaPlacement {
     LeftOf(String),
     RightOf(String),
     EndOf(String),
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KomaListArgs {
     pub sheet_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KomaResizeAllArgs {
     pub sheet_id: Option<String>,
     pub width: f64,
 }
 
-// Variants that carry `Option` fields wrap a struct because `makepad-micro-serde`'s
-// enum struct-variant serializer can emit a trailing comma when an `Option` is `None`.
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum IpcCommand {
     Koma(KomaCommand),
     Sheet(SheetCommand),
@@ -174,7 +172,7 @@ pub enum IpcCommand {
     Workspace(WorkspaceCommand),
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum KomaCommand {
     List(KomaListArgs),
     Focused,
@@ -198,7 +196,7 @@ pub enum KomaCommand {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SheetCommand {
     Focus { sheet_index: usize },
     Close(SheetCloseArgs),
@@ -211,7 +209,7 @@ pub enum SheetCommand {
     OverviewToggle,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WebCommand {
     New(WebNewArgs),
     Navigate(WebNavigateArgs),
@@ -233,7 +231,7 @@ pub enum WebCommand {
     BenchSpawnWebs { count: usize },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TerminalCommand {
     New(TerminalNewArgs),
     Text(TerminalTextArgs),
@@ -245,7 +243,7 @@ pub enum TerminalCommand {
     Kill(KomaTextArgs),
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum DrawerCommand {
     List,
     Keep(DrawerKeepArgs),
@@ -254,7 +252,7 @@ pub enum DrawerCommand {
     Restore,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum NotificationCommand {
     Send(NotificationSendArgs),
     List(NotificationListArgs),
@@ -262,12 +260,12 @@ pub enum NotificationCommand {
     Unread { id: String },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum StatusCommand {
     List(StatusListArgs),
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkspaceCommand {
     Health,
     Inspect,
@@ -279,20 +277,20 @@ pub enum WorkspaceCommand {
     SettingsReload,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceEndpoint {
     pub id: String,
     pub is_private: bool,
     pub socket: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum KomaSummaryContent {
     Terminal,
     Web { url: String },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KomaSummary {
     pub id: String,
     pub label: String,
@@ -300,13 +298,13 @@ pub struct KomaSummary {
     pub is_focused: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KomaFocusedData {
     pub sheet_id: String,
     pub koma: Option<KomaSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SheetSummary {
     pub id: String,
     pub label: String,
@@ -314,7 +312,7 @@ pub struct SheetSummary {
     pub komas: Vec<KomaSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SheetListEntry {
     pub id: String,
     pub label: String,
@@ -322,7 +320,7 @@ pub struct SheetListEntry {
     pub koma_count: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum DrawerItemContent {
     Terminal {
         /// Absent until a path is given or reported by the shell (OSC 7).
@@ -333,14 +331,14 @@ pub enum DrawerItemContent {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrawerItemSummary {
     pub id: String,
     pub label: String,
     pub content: DrawerItemContent,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NotificationSummary {
     pub id: String,
     pub koma_id: String,
@@ -349,7 +347,7 @@ pub struct NotificationSummary {
     pub unread: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StatusSummary {
     pub koma_id: String,
     pub sheet_id: String,
@@ -365,33 +363,33 @@ pub struct StatusSummary {
     pub message: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PresetSummary {
     pub name: String,
     pub komas: Vec<String>,
     pub personal: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebKomaData {
     pub koma_id: String,
     pub url: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebSnapshotData {
     pub koma_id: String,
     pub snapshot: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebScriptTargetData {
     pub koma_id: String,
     pub port: u16,
     pub target_id: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebReadData {
     pub koma_id: String,
     pub markdown: Option<String>,
@@ -399,7 +397,7 @@ pub struct WebReadData {
     pub url: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum IpcPayload {
     Ack,
     WorkspaceEndpoint(WorkspaceEndpoint),
@@ -487,7 +485,7 @@ pub enum IpcPayload {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum IpcResponse {
     Ok(IpcPayload),
     Err(String),
@@ -518,11 +516,15 @@ impl IpcResponse {
 mod tests {
     use super::*;
 
-    fn assert_json_round_trip<T: SerJson + DeJson + PartialEq + std::fmt::Debug>(value: &T) {
-        let json = value.serialize_json();
+    fn assert_json_round_trip<
+        T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    >(
+        value: &T,
+    ) {
+        let json = serde_json::to_string(value).unwrap();
         assert!(!json.contains(",}"), "trailing comma in object: {json}");
         assert!(!json.contains(",]"), "trailing comma in array: {json}");
-        assert_eq!(T::deserialize_json(&json).unwrap(), *value);
+        assert_eq!(serde_json::from_str::<T>(&json).unwrap(), *value);
     }
 
     #[test]

@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  MIN_KOMA_WIDTH,
+  MIN_PROPORTIONAL_WIDTH,
+  computeDropIndex,
+  computeGapX,
+  computeResizeWidth,
+  computeStripLayout,
+  resolveKomaWidth,
+  resolveSheetScrollDelta,
+  revealScrollX,
+  targetRevealScrollX,
+  usableWidth,
+  visibleFrames,
+} from "../src/features/sheet/layout.shared.js";
+import {
+  MAX_KOMA_WIDTH,
+  toNativeCommandRequest,
+  type DesktopKomaSnapshot,
+} from "../src/shared/contract.js";
+import { parseDesktopCommand } from "../src/features/workspace/commands.shared.js";
+import { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
+
+function makeKoma(
+  id: string,
+  widthKind: "fixed" | "proportional",
+  widthValue: number,
+  maximized = false,
+): DesktopKomaSnapshot {
+  return {
+    id,
+    label: id,
+    kind: "terminal",
+    detail: "~/projects",
+    headerPrimary: id,
+    headerSecondary: "~/projects",
+    widthKind,
+    widthValue,
+    maximized,
+  };
+}
+
+void describe("UI layout and strip calculation", () => {
+  void it("fits 2-way proportional split (0.5 / 0.5) exactly in both narrow and wide viewports", () => {
+    const gap = 12;
+    const komas = [makeKoma("k1", "proportional", 0.5), makeKoma("k2", "proportional", 0.5)];
+
+    for (const viewportWidth of [680, 1280, 2560]) {
+      const layout = computeStripLayout(komas, viewportWidth, gap);
+      assert.equal(layout.slots.length, 2);
+      assert.equal(layout.slots[0]!.x, gap);
+      assert.equal(layout.slots[1]!.x, layout.slots[0]!.endX + gap);
+      assert.equal(layout.totalWidth, viewportWidth);
+      assert.equal(layout.slots[0]!.width, layout.slots[1]!.width);
+    }
+  });
+
+  void it("clamps proportional width to MIN_PROPORTIONAL_WIDTH on ultra-narrow viewports", () => {
+    const gap = 16;
+    const narrowWidth = resolveKomaWidth(
+      makeKoma("k1", "proportional", 0.25),
+      usableWidth(420, gap),
+      gap,
+    );
+    assert.equal(narrowWidth, MIN_PROPORTIONAL_WIDTH);
+  });
+
+  void it("resolves fixed, proportional, and maximized widths", () => {
+    const gap = 10;
+    const usable = usableWidth(1020, gap); // 1000
+    assert.equal(resolveKomaWidth(makeKoma("k1", "fixed", 640), usable, gap), 640);
+    assert.equal(resolveKomaWidth(makeKoma("k2", "fixed", 100), usable, gap), MIN_KOMA_WIDTH);
+    assert.equal(resolveKomaWidth(makeKoma("k3", "fixed", 9000), usable, gap), MAX_KOMA_WIDTH);
+    assert.equal(resolveKomaWidth(makeKoma("k4", "fixed", 500, true), usable, gap), 1000);
+  });
+
+  void it("applies center_focused modes (never, on-overflow, always) without jitter", () => {
+    const gap = 10;
+    const komas = [
+      makeKoma("k1", "fixed", 500),
+      makeKoma("k2", "fixed", 500),
+      makeKoma("k3", "fixed", 500),
+    ];
+    const layout = computeStripLayout(komas, 1000, gap);
+
+    // k1 is already fully visible at scroll=0 -> never and on-overflow stay at null, always centers (clamped to 0)
+    assert.equal(targetRevealScrollX(layout, "k1", 0, gap, "never"), null);
+    assert.equal(targetRevealScrollX(layout, "k1", 0, gap, "on-overflow"), null);
+    assert.equal(targetRevealScrollX(layout, "k1", 0, gap, "always"), 0);
+
+    // k2 is partially overflowing at scroll=0 (ends at 10 + 500 + 10 + 500 + 10 = 1030 > 1000)
+    const neverK2 = targetRevealScrollX(layout, "k2", 0, gap, "never");
+    const overflowK2 = targetRevealScrollX(layout, "k2", 0, gap, "on-overflow");
+    const alwaysK2 = targetRevealScrollX(layout, "k2", 0, gap, "always");
+    assert.equal(neverK2, 30);
+    assert.equal(overflowK2, 270); // center of [520..1020] is 770 -> 770 - 500 = 270
+    assert.equal(alwaysK2, 270);
+
+    // Wide koma covering viewport avoids jitter
+    assert.equal(revealScrollX(100, 1300, 200, 1000), null);
+  });
+
+  void it("computes drag resize clamping, reorder drop index, and horizontal wheel delta", () => {
+    assert.equal(computeResizeWidth(640, -500), MIN_KOMA_WIDTH);
+    assert.equal(computeResizeWidth(640, 200), 840);
+    assert.equal(computeResizeWidth(4000, 500), MAX_KOMA_WIDTH);
+
+    const komas = [makeKoma("k1", "fixed", 400), makeKoma("k2", "fixed", 400)];
+    const layout = computeStripLayout(komas, 1200, 10);
+    // k1: [10..410] mid=210, k2: [420..820] mid=620
+    assert.equal(computeDropIndex(layout.slots, 100), 0);
+    assert.equal(computeDropIndex(layout.slots, 300), 1);
+    assert.equal(computeDropIndex(layout.slots, 700), 2);
+    assert.equal(computeGapX(layout.slots, 1, 10), 415);
+
+    assert.equal(resolveSheetScrollDelta(24, 0, false), 24);
+    assert.equal(resolveSheetScrollDelta(0, 48, false), 0);
+    assert.equal(resolveSheetScrollDelta(0, 48, true), 48);
+    assert.equal(resolveSheetScrollDelta(12, -30, true), -30);
+    assert.equal(resolveSheetScrollDelta(-25, 10, true), -25);
+    // Line and page wheel delta modes scale to pixels.
+    assert.equal(resolveSheetScrollDelta(0, 3, true, 1, 1000), 96);
+    assert.equal(resolveSheetScrollDelta(0, 1, true, 2, 1000), 1000);
+    assert.equal(resolveSheetScrollDelta(2, 0, false, 1, 1000), 64);
+  });
+
+  void it("preserves client-only reveal: false on focus-koma and strips it before N-API", () => {
+    const parsed = parseDesktopCommand({ op: "focus-koma", komaId: "k2", reveal: false });
+    assert.deepEqual(parsed, { op: "focus-koma", komaId: "k2", reveal: false });
+    if (parsed.op === "focus-koma") {
+      assert.deepEqual(toNativeCommandRequest(parsed), { op: "focus-koma", komaId: "k2" });
+    }
+    const keyboardParsed = parseDesktopCommand({ op: "focus-koma", komaId: "k2" });
+    assert.deepEqual(keyboardParsed, { op: "focus-koma", komaId: "k2" });
+  });
+
+  void it("suppresses horizontal reveal on pointer-driven focusWorkspaceKoma and queued changes", async () => {
+    const calls: { reveal: boolean | undefined }[] = [];
+    const commands: unknown[] = [];
+    const uiWc = {
+      isFocused: () => true,
+      focus: () => {},
+      send: () => {},
+    };
+    const snap = {
+      mode: "content-input" as const,
+      activeSheetIndex: 0,
+      sheets: [
+        {
+          id: "s1",
+          label: "Main",
+          focusedKomaId: "k1",
+          komas: [makeKoma("k1", "fixed", 600), makeKoma("k2", "fixed", 600)],
+        },
+      ],
+      presets: [],
+      drawer: [],
+      notifications: [],
+      unreadNotificationCount: 0,
+      statuses: [],
+      config: {
+        defaultGap: 10,
+        defaultRadius: 0,
+        centerFocused: "never" as const,
+        widthStep: 80,
+        widthPresets: [1 / 3, 0.5, 2 / 3, 1],
+        webZoom: 1,
+        webSearchEngine: "duckduckgo" as const,
+        themeAppearance: "dark" as const,
+        vimiumEnabled: true,
+        vimiumIgnoredHosts: [],
+        vimiumHintCharacters: "",
+        workspaceShortcuts: [],
+        komaShortcuts: [],
+        overviewShortcuts: [],
+        terminalCopyOnSelect: false,
+        terminalFontFamily: [],
+        terminalFontFamilyBold: [],
+        terminalFontSize: 13,
+        terminalCellHeightScale: 1,
+        terminalCellHeightPixels: 0,
+        terminalLigatures: true,
+        shortcutHelp: [],
+      },
+    };
+    // These doubles implement only the Electron and native methods used by this test.
+    /* oxlint-disable typescript/no-unsafe-type-assertion */
+    const reconciler = new WorkspaceReconciler({
+      win: { isDestroyed: () => false, isFocused: () => true } as never,
+      sessionId: "sess",
+      native: { getDesktopWorkspace: () => snap } as never,
+      stack: {
+        active: { group: {}, frames: new Map(), strip: { webContents: uiWc } },
+        overlay: { webContents: uiWc },
+        modal: false,
+        widthMode: false,
+        previousId: undefined,
+        frames: () => new Map(),
+        update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
+          calls.push({ reveal: revealFocused });
+        },
+      } as never,
+      webRegistry: {
+        ensureView: () => {},
+        webManager: { getState: () => undefined },
+        bridges: { isVimiumEnabled: () => true },
+        reparentToActiveLayer: () => {},
+        views: { listSnapshots: () => [], getSnapshot: () => undefined },
+        getRawView: () => undefined,
+      } as never,
+      terminals: {
+        listKomaIds: () => [],
+        updateOverlay: () => {},
+        closeTerminal: () => false,
+      } as never,
+      overview: { isNativeHidden: () => false } as never,
+      getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
+      executeCommand: (req) => commands.push(req),
+    });
+
+    /* oxlint-enable typescript/no-unsafe-type-assertion */
+    reconciler.focusWorkspaceKoma("k2");
+    assert.deepEqual(commands, [{ op: "focus-koma", komaId: "k2", reveal: false }]);
+
+    reconciler.scheduleChange(false);
+    await Promise.resolve();
+    assert.deepEqual(calls, [{ reveal: false }]);
+
+    // Subsequent queued keyboard change still reveals.
+    reconciler.scheduleChange(false);
+    reconciler.scheduleChange(true);
+    await Promise.resolve();
+    assert.deepEqual(calls, [{ reveal: false }, { reveal: true }]);
+  });
+});
+
+void it("keeps partially visible native surfaces in Sheet coordinates", () => {
+  const bounds = { x: 0, y: 0, width: 500, height: 400, dpiScale: 2 };
+  const layout = computeStripLayout(
+    [makeKoma("a", "fixed", 600), makeKoma("b", "fixed", 600)],
+    500,
+    10,
+  );
+  const first = visibleFrames(layout, 0, 10, bounds);
+  const moving = visibleFrames(layout, 300, 10, bounds);
+  assert.deepEqual([...first.keys()], ["a"]);
+  assert.deepEqual([...moving.keys()], ["a", "b"]);
+  assert.deepEqual(moving.get("a"), first.get("a"));
+  assert.deepEqual([...visibleFrames(layout, 650, 10, bounds).keys()], ["b"]);
+});

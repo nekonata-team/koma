@@ -8,7 +8,6 @@ bench = []
 
 [dependencies]
 libghostty-vt.workspace = true
-makepad-widgets.workspace = true
 portable-pty = "0.9"
 
 [target.'cfg(unix)'.dependencies]

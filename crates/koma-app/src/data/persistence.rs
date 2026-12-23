@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use makepad_micro_serde::*;
+use serde::{Deserialize, Serialize};
 
 use koma_core::model::{
     FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, ProfileId,
@@ -12,7 +12,7 @@ use koma_core::model::{
 };
 pub use koma_ipc::workspaces::state_dir;
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum SavedKomaContent {
     Terminal {
         /// Absent until a path is given or reported by the shell (OSC 7).
@@ -26,7 +26,7 @@ enum SavedKomaContent {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct SavedKoma {
     id: String,
     label: String,
@@ -101,7 +101,7 @@ impl SavedKoma {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct SavedSheet {
     id: String,
     label: String,
@@ -109,19 +109,19 @@ struct SavedSheet {
     komas: Vec<SavedKoma>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct SavedRecent {
     input: String,
     label: String,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct SavedPreset {
     name: String,
     komas: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, SerJson, DeJson)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct SavedState {
     version: usize,
     profile_id: String,
@@ -141,7 +141,7 @@ pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
         .profile_id()
         .ok_or("Cannot save a Private Workspace")?;
     let drawer = state.drawer().items();
-    Ok(SavedState {
+    serde_json::to_string_pretty(&SavedState {
         version: VERSION,
         profile_id: profile_id.to_string(),
         active_sheet: state.active_sheet_index(),
@@ -178,8 +178,8 @@ pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
                 })
                 .collect()
         }),
-    }
-    .serialize_json_pretty())
+    })
+    .map_err(|e| format!("serialize state: {e}"))
 }
 
 enum ParseStateError {
@@ -197,8 +197,8 @@ impl ParseStateError {
 }
 
 fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
-    let saved = SavedState::deserialize_json(text)
-        .map_err(|e| ParseStateError::Corrupt(format!("Invalid state JSON: {e:?}")))?;
+    let saved: SavedState = serde_json::from_str(text)
+        .map_err(|e| ParseStateError::Corrupt(format!("Invalid state JSON: {e}")))?;
     if saved.version != VERSION {
         return Err(ParseStateError::UnsupportedVersion(saved.version));
     }
@@ -286,7 +286,7 @@ pub fn save(dir: &Path, state: &WorkspaceState) -> Result<(), String> {
     std::fs::rename(&tmp, dir.join("state.json")).map_err(|e| format!("save state: {e}"))
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, SerJson, DeJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SitePermissionRecord {
     pub camera: Option<bool>,
     pub microphone: Option<bool>,
@@ -302,8 +302,7 @@ pub fn load_site_permissions(dir: &Path) -> Result<HashMap<String, SitePermissio
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    HashMap::<String, SitePermissionRecord>::deserialize_json(&raw)
-        .map_err(|e| format!("Invalid site permissions JSON: {e:?}"))
+    serde_json::from_str(&raw).map_err(|e| format!("Invalid site permissions JSON: {e}"))
 }
 
 /// Writes `site_permissions.json` atomically (temp file + rename).
@@ -314,8 +313,9 @@ pub fn save_site_permissions(
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join("site_permissions.json");
     let tmp = dir.join("site_permissions.json.tmp");
-    std::fs::write(&tmp, permissions.serialize_json())
-        .map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let json = serde_json::to_string(permissions)
+        .map_err(|e| format!("serialize site permissions: {e}"))?;
+    std::fs::write(&tmp, json).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("save site permissions: {e}"))
 }
 
@@ -332,14 +332,14 @@ mod tests {
     }
 
     fn saved_state(state: &WorkspaceState) -> SavedState {
-        SavedState::deserialize_json(&to_json(state).unwrap()).unwrap()
+        serde_json::from_str(&to_json(state).unwrap()).unwrap()
     }
 
     #[test]
     fn rejects_invalid_profile_id_on_restore() {
         let mut saved = saved_state(&WorkspaceState::new());
         saved.profile_id = "private".into();
-        assert!(from_json(&saved.serialize_json()).is_err());
+        assert!(from_json(&serde_json::to_string(&saved).unwrap()).is_err());
     }
 
     #[test]
@@ -434,7 +434,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut saved = saved_state(&WorkspaceState::new());
         saved.version = VERSION + 1;
-        let json = saved.serialize_json_pretty();
+        let json = serde_json::to_string_pretty(&saved).unwrap();
         let path = dir.join("state.json");
         std::fs::write(&path, &json).unwrap();
 
@@ -460,7 +460,7 @@ mod tests {
         let mut saved = saved_state(&state);
         saved.sheets[0].focused_koma_id = Some("missing".into());
 
-        let mut restored = from_json(&saved.serialize_json()).unwrap();
+        let mut restored = from_json(&serde_json::to_string(&saved).unwrap()).unwrap();
         assert_eq!(restored.stow_focused_koma_to_drawer().unwrap().id, first.id);
         assert_eq!(restored.current_sheet().focused_koma_id(), Some(&second.id));
     }
@@ -472,7 +472,7 @@ mod tests {
         let mut saved = saved_state(&state);
         saved.sheets[1].id = saved.sheets[0].id.clone();
         assert_eq!(
-            from_json(&saved.serialize_json()).unwrap_err(),
+            from_json(&serde_json::to_string(&saved).unwrap()).unwrap_err(),
             format!(
                 "Duplicate Sheet ID {} at Sheet positions 1 and 2",
                 saved.sheets[0].id
@@ -492,7 +492,7 @@ mod tests {
 
         saved.drawer = Some(vec![koma.clone()]);
         assert_eq!(
-            from_json(&saved.serialize_json()).unwrap_err(),
+            from_json(&serde_json::to_string(&saved).unwrap()).unwrap_err(),
             format!(
                 "Duplicate Koma ID {}: Sheet {first_sheet}, item 1 and Drawer, item 1",
                 koma.id
@@ -502,7 +502,7 @@ mod tests {
         saved.drawer = None;
         saved.sheets[1].komas[0] = koma.clone();
         assert_eq!(
-            from_json(&saved.serialize_json()).unwrap_err(),
+            from_json(&serde_json::to_string(&saved).unwrap()).unwrap_err(),
             format!("Duplicate Koma ID {}: Sheet {first_sheet}, item 1 and Sheet {second_sheet}, item 1", koma.id)
         );
     }
@@ -512,7 +512,7 @@ mod tests {
         let mut saved = saved_state(&WorkspaceState::new());
         saved.active_sheet = saved.sheets.len();
         assert_eq!(
-            from_json(&saved.serialize_json()).unwrap_err(),
+            from_json(&serde_json::to_string(&saved).unwrap()).unwrap_err(),
             "State has no valid active Sheet"
         );
     }

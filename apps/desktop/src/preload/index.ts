@@ -1,0 +1,138 @@
+import { contextBridge, ipcRenderer, webUtils } from "electron";
+import {
+  DESKTOP_IPC_CHANNEL,
+  PIE_MENU_IPC_CHANNEL,
+  type KomaDesktopApi,
+  type KomaPieMenuApi,
+  type PieMenuCancelReason,
+  type PieMenuOpenPayload,
+} from "../platform/ipc.js";
+import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
+import type { JsTerminalFrame } from "../platform/generated/native.js";
+
+const CHANNEL = DESKTOP_IPC_CHANNEL;
+const PIE_MENU_CHANNEL = PIE_MENU_IPC_CHANNEL;
+
+const api: KomaDesktopApi = {
+  getInfo: () => ipcRenderer.invoke(CHANNEL, "get-info"),
+  ping: (message: string) => ipcRenderer.invoke(CHANNEL, "ping", message),
+  validateProfileId: (raw: string) => ipcRenderer.invoke(CHANNEL, "validate-profile-id", raw),
+  validateKomaId: (raw: string) => ipcRenderer.invoke(CHANNEL, "validate-koma-id", raw),
+  getWorkspace: () => ipcRenderer.invoke(CHANNEL, "get-workspace"),
+  onWorkspaceChanged: (listener: () => void) => {
+    const event = `${CHANNEL}:workspace-changed`;
+    const wrapped = () => listener();
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  onWorkspaceShortcut: (listener: (action: OverlayShortcut) => void) => {
+    const event = `${CHANNEL}:workspace-shortcut`;
+    const wrapped = (_event: unknown, action: OverlayShortcut) => listener(action);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  onToast: (listener: (message: string) => void) => {
+    const event = `${CHANNEL}:toast`;
+    const wrapped = (_event: unknown, message: string) => listener(message);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  onAuthPrompt: (listener) => {
+    const event = `${CHANNEL}:auth-prompt`;
+    const wrapped = (_event: unknown, prompt: Parameters<typeof listener>[0]) => listener(prompt);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  resolveAuthPrompt: (requestId, credentials) =>
+    ipcRenderer.invoke(`${CHANNEL}:auth-response`, requestId, credentials),
+  onDisplayMediaPrompt: (listener) => {
+    const event = `${CHANNEL}:display-media-prompt`;
+    const wrapped = (_event: unknown, prompt: Parameters<typeof listener>[0]) => listener(prompt);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  resolveDisplayMediaPrompt: (requestId, selection) =>
+    ipcRenderer.invoke(`${CHANNEL}:display-media-response`, requestId, selection),
+  terminalSurface: (komaId, action) =>
+    ipcRenderer.invoke(CHANNEL, "terminal-surface", komaId, action),
+  onTerminalFrame: (listener) => {
+    const event = `${CHANNEL}:terminal-frame`;
+    const wrapped = (_event: unknown, komaId: string, frame: JsTerminalFrame) =>
+      listener(komaId, frame);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  setOverlay: (state) => ipcRenderer.invoke(CHANNEL, "set-overlay", state),
+  onStrip: (listener) => {
+    ipcRenderer.on(CHANNEL + ":strip", (_, snapshot, width, mode) =>
+      listener(snapshot, width, mode),
+    );
+  },
+  centerFocused: () => ipcRenderer.send(CHANNEL + ":center"),
+  scrollStrip: (delta) => ipcRenderer.send(CHANNEL + ":scroll", delta),
+  onOverviewScroll: (listener) => {
+    ipcRenderer.on(CHANNEL + ":overview-scroll", (_, x) => listener(x));
+  },
+  paletteCandidates: (query, profiles) =>
+    ipcRenderer.invoke(CHANNEL, profiles ? "profile-candidates" : "palette-candidates", query),
+  openPrivateWorkspace: () => ipcRenderer.invoke(CHANNEL, "open-private-workspace"),
+  openProfile: (raw, create) =>
+    ipcRenderer.invoke(CHANNEL, create ? "new-profile" : "switch-profile", raw),
+  executeCommand: (req: DesktopCommand) => ipcRenderer.invoke(CHANNEL, "execute-command", req),
+  prepareOverview: (visibleKomaIds: string[], transitionSeq: number) =>
+    ipcRenderer.invoke(CHANNEL, "prepare-overview", visibleKomaIds, transitionSeq),
+  setOverviewNativeHidden: (hidden: boolean, transitionSeq: number) =>
+    ipcRenderer.invoke(CHANNEL, "set-overview-native-hidden", hidden, transitionSeq),
+};
+
+// Resolve File objects in the isolated world so paths stay out of the page.
+window.addEventListener("dragover", (e) => {
+  if (
+    e.target instanceof HTMLCanvasElement &&
+    e.target.dataset.terminalId &&
+    e.dataTransfer?.types.includes("Files")
+  ) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }
+});
+window.addEventListener("drop", (e) => {
+  if (!(e.target instanceof HTMLCanvasElement)) return;
+  const id = e.target.dataset.terminalId;
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  if (!id || files.length === 0) return;
+  e.preventDefault();
+  const paths = files.map((file) => webUtils.getPathForFile(file)).filter(Boolean);
+  if (paths.length === 0) return;
+  void (async () => {
+    for (const path of paths) {
+      try {
+        // Write dropped paths to the PTY in drop order.
+        // oxlint-disable-next-line no-await-in-loop
+        await api.terminalSurface(id, { kind: "drop-file", path });
+      } catch (err: unknown) {
+        console.warn(err);
+      }
+    }
+  })();
+});
+
+const pieMenuApi: KomaPieMenuApi = {
+  onOpen: (listener: (payload: PieMenuOpenPayload) => void) => {
+    const wrapped = (_event: unknown, payload: PieMenuOpenPayload) => listener(payload);
+    ipcRenderer.on(`${PIE_MENU_CHANNEL}:open`, wrapped);
+    return () => ipcRenderer.removeListener(`${PIE_MENU_CHANNEL}:open`, wrapped);
+  },
+  onClose: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(`${PIE_MENU_CHANNEL}:close`, wrapped);
+    return () => ipcRenderer.removeListener(`${PIE_MENU_CHANNEL}:close`, wrapped);
+  },
+  pick: (requestId: number, keyPath: string) =>
+    ipcRenderer.invoke(PIE_MENU_CHANNEL, "pick", requestId, keyPath),
+  cancel: (requestId: number, reason: PieMenuCancelReason) =>
+    ipcRenderer.invoke(PIE_MENU_CHANNEL, "cancel", requestId, reason),
+};
+
+contextBridge.exposeInMainWorld("komaDesktop", api);
+contextBridge.exposeInMainWorld("komaPieMenu", pieMenuApi);

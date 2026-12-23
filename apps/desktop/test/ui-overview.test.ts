@@ -1,0 +1,391 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  ViewLifecycleManager,
+  type WebViewHandleLike,
+} from "../src/features/workspace/lifecycle.main.js";
+import { OverviewCaptureCoordinator } from "../src/features/overview/overview.main.js";
+import {
+  DEFAULT_OVERVIEW_SCALE,
+  collectVisibleKomaIds,
+  computeOverviewCameraTarget,
+  computeOverviewDropTarget,
+  computeOverviewSheetYTop,
+  computeWorldTransform,
+  didOverviewFocusMove,
+  screenToWorld,
+  stepOverviewCamera,
+  zoomOverviewAtPoint,
+} from "../src/features/overview/overview.ui.js";
+import { computeStripLayout } from "../src/features/sheet/layout.shared.js";
+import {
+  validateIpcRequest,
+  type DesktopKomaSnapshot,
+  type DesktopSheetSnapshot,
+} from "../src/shared/contract.js";
+
+function makeKoma(
+  id: string,
+  kind: "terminal" | "web" = "web",
+  widthKind: "fixed" | "proportional" = "fixed",
+  widthValue = 600,
+): DesktopKomaSnapshot {
+  return {
+    id,
+    label: id,
+    kind,
+    detail: kind === "web" ? `https://example.com/${id}` : "~/projects",
+    headerPrimary: id,
+    headerSecondary: "",
+    widthKind,
+    widthValue,
+    maximized: false,
+  };
+}
+
+function makeSheet(
+  id: string,
+  komas: DesktopKomaSnapshot[],
+  focusedKomaId: string | null = komas[0]?.id ?? null,
+): DesktopSheetSnapshot {
+  return {
+    id,
+    label: id,
+    focusedKomaId,
+    komas,
+  };
+}
+
+void describe("UI Overview continuous zoom, capture, and resilience", () => {
+  void it("preserves exact normal-view coordinates at t=0 and produces intermediate frames during zoom", () => {
+    const sheets = [
+      makeSheet("sheet-1", [makeKoma("k1"), makeKoma("k2"), makeKoma("k3")]),
+      makeSheet("sheet-2", [makeKoma("k4", "terminal")]),
+    ];
+    const viewportWidth = 1200;
+    const viewportHeight = 760;
+    const scrollLeft = 180;
+    const gap = 10;
+
+    const normalTarget = computeOverviewCameraTarget({
+      inOverview: false,
+      sheets,
+      activeSheetIndex: 0,
+      viewportWidth,
+      viewportHeight,
+      scrollLeft,
+      gap,
+      scale: DEFAULT_OVERVIEW_SCALE,
+      panOffset: { x: 0, y: 0 },
+    });
+    assert.equal(normalTarget.t, 0);
+    assert.equal(normalTarget.camScale, 1.0);
+
+    const normalTransform = computeWorldTransform(normalTarget, viewportWidth, viewportHeight);
+    assert.equal(normalTransform.scale, 1.0);
+    assert.equal(normalTransform.tx, -scrollLeft);
+    assert.equal(normalTransform.ty, -computeOverviewSheetYTop(0, viewportHeight) || 0);
+
+    const stripLayout = computeStripLayout(sheets[0]!.komas, viewportWidth, gap);
+    for (const slot of stripLayout.slots) {
+      const overviewScreenX: number = slot.x * normalTransform.scale + normalTransform.tx;
+      const normalScreenX: number = slot.x - scrollLeft;
+      assert.equal(overviewScreenX, normalScreenX);
+    }
+
+    const overviewTarget = computeOverviewCameraTarget({
+      inOverview: true,
+      sheets,
+      activeSheetIndex: 0,
+      viewportWidth,
+      viewportHeight,
+      scrollLeft,
+      gap,
+      scale: DEFAULT_OVERVIEW_SCALE,
+      panOffset: { x: 0, y: 0 },
+    });
+    assert.equal(overviewTarget.t, 1);
+    assert.equal(overviewTarget.camScale, DEFAULT_OVERVIEW_SCALE);
+
+    // Step through intermediate frames and verify monotonic progress before settling.
+    let cam = { ...normalTarget };
+    const intermediateTs: number[] = [];
+    const intermediateScales: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      const step = stepOverviewCamera(cam, overviewTarget, 1 / 60);
+      cam = step.state;
+      if (!step.settled) {
+        intermediateTs.push(cam.t);
+        intermediateScales.push(cam.camScale);
+      } else {
+        break;
+      }
+    }
+    assert.ok(intermediateTs.length >= 5, "expected multiple intermediate frames");
+    assert.ok(intermediateTs[0]! > 0 && intermediateTs[0]! < 1);
+    assert.ok(
+      intermediateScales[0]! < 1.0 && intermediateScales[0]! > DEFAULT_OVERVIEW_SCALE,
+      "expected intermediate scale between 1.0 and target scale",
+    );
+    assert.equal(cam.t, 1);
+    assert.equal(cam.camScale, DEFAULT_OVERVIEW_SCALE);
+
+    // Zooming back in (e.g., on exit or resize) also produces intermediate frames and settles to 1.0.
+    const exitStep = stepOverviewCamera(cam, normalTarget, 1 / 60);
+    assert.equal(exitStep.settled, false);
+    assert.ok(exitStep.state.t < 1 && exitStep.state.t > 0);
+    assert.ok(exitStep.state.camScale > DEFAULT_OVERVIEW_SCALE && exitStep.state.camScale < 1.0);
+  });
+
+  void it("computes pointer-anchored zoom and cross-sheet drop targets", () => {
+    const sheets = [
+      makeSheet("sheet-1", [makeKoma("k1"), makeKoma("k2")]),
+      makeSheet("sheet-2", [makeKoma("k3")]),
+    ];
+    const transform = { scale: 0.44, tx: 300, ty: 200 };
+    const pointerX = 480;
+    const pointerY = 260;
+    const worldBefore = screenToWorld(pointerX, pointerY, transform);
+    const zoomed = zoomOverviewAtPoint({
+      nextScale: 0.6,
+      pointerX,
+      pointerY,
+      lastTransform: transform,
+      sheets,
+      activeSheetIndex: 0,
+      viewportWidth: 1200,
+      viewportHeight: 760,
+      gap: 10,
+    });
+    assert.equal(zoomed.scale, 0.6);
+
+    const drop = computeOverviewDropTarget(
+      worldBefore.x,
+      computeOverviewSheetYTop(1, 760) + 100,
+      sheets,
+      1200,
+      760,
+      10,
+    );
+    assert.ok(drop);
+    assert.equal(drop.sheetIndex, 1);
+    assert.equal(drop.sheetId, "sheet-2");
+  });
+
+  void it("captures only visible komas and skips offscreen/unvisited komas", async () => {
+    const sheet = makeSheet("sheet-1", [
+      makeKoma("k1", "web", "fixed", 600),
+      makeKoma("k2", "web", "fixed", 600),
+      makeKoma("k3", "web", "fixed", 600),
+    ]);
+    const visibleIds = collectVisibleKomaIds(sheet, 1000, 0, 10);
+    assert.deepEqual(visibleIds, ["k1", "k2"]);
+
+    const captured: string[] = [];
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: (id) => id === "k1" || id === "k2",
+      captureView: async (id) => {
+        captured.push(id);
+        return `data:image/png;base64,${id}`;
+      },
+      setNativeViewsHidden: () => {},
+    });
+
+    const result = await coordinator.prepareOverview(["k1", "k2", "k3"], 1);
+    assert.deepEqual(captured, ["k1", "k2"]);
+    assert.equal(result.snapshots.k1?.dataUrl, "data:image/png;base64,k1");
+    assert.equal(result.snapshots.k2?.dataUrl, "data:image/png;base64,k2");
+    assert.equal(result.snapshots.k3, undefined);
+  });
+
+  void it("invalidates stale image cache on navigation, SPA update, and disposal (including in-flight capture)", async () => {
+    let releaseCapture!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseCapture = resolve;
+    });
+
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: () => true,
+      captureView: async (id) => {
+        if (id === "k1") {
+          await gate;
+        }
+        return `data:image/png;base64,${id}`;
+      },
+      setNativeViewsHidden: () => {},
+    });
+
+    const inFlight = coordinator.prepareOverview(["k1"], 1);
+    // Simulate SPA navigation while capturePage() is in flight.
+    coordinator.invalidate("k1", "spa-navigation");
+    releaseCapture();
+
+    const res1 = await inFlight;
+    assert.equal(res1.snapshots.k1?.dataUrl, null);
+    assert.ok(res1.invalidatedIds.includes("k1"));
+    assert.equal(coordinator.getCachedSnapshot("k1")?.dataUrl, null);
+
+    // Subsequent capture succeeds, then full navigation and disposal clear it.
+    const res2 = await coordinator.prepareOverview(["k1"], 2);
+    assert.equal(res2.snapshots.k1?.dataUrl, "data:image/png;base64,k1");
+
+    coordinator.invalidate("k1", "navigation");
+    assert.equal(coordinator.getCachedSnapshot("k1")?.dataUrl, null);
+
+    coordinator.invalidate("k1", "disposed");
+    assert.equal(coordinator.getCachedSnapshot("k1"), undefined);
+  });
+
+  void it("survives capture failures and rapid toggle/cancel without leaving native views hidden", async () => {
+    let hiddenState = false;
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: () => true,
+      captureView: async (id) => {
+        if (id === "k1") {
+          throw new Error("capturePage failed");
+        }
+        return `data:image/png;base64,${id}`;
+      },
+      setNativeViewsHidden: (hidden) => {
+        hiddenState = hidden;
+      },
+    });
+
+    // Capture failure on k1 does not block k2.
+    const prep = await coordinator.prepareOverview(["k1", "k2"], 1);
+    assert.equal(prep.snapshots.k1?.dataUrl, null);
+    assert.match(prep.snapshots.k1?.error ?? "", /capturePage failed/);
+    assert.equal(prep.snapshots.k2?.dataUrl, "data:image/png;base64,k2");
+
+    // Rapid toggle/cancel: seq 2 exits before seq 1's hide arrives.
+    const exitRes = coordinator.setNativeHidden(false, 2);
+    assert.equal(exitRes.hidden, false);
+    assert.equal(hiddenState, false);
+
+    const staleHideRes = coordinator.setNativeHidden(true, 1);
+    assert.equal(staleHideRes.stale, true);
+    assert.equal(staleHideRes.hidden, false);
+    assert.equal(hiddenState, false);
+
+    coordinator.setNativeHidden(true, 3);
+    assert.equal(coordinator.setNativeHidden(false, 2).stale, true);
+    assert.equal(hiddenState, true);
+  });
+
+  void it("preserves ViewLifecycleManager active/stowed state across overview hide/restore", () => {
+    const visibilityLog: Array<{ id: string; visible: boolean }> = [];
+    const closed: string[] = [];
+
+    const views = new ViewLifecycleManager({
+      partition: "persist:test",
+      createView: (komaId): WebViewHandleLike => ({
+        setBounds: () => {},
+        setVisible: (visible) => {
+          visibilityLog.push({ id: komaId, visible });
+        },
+        close: () => {
+          closed.push(komaId);
+        },
+      }),
+    });
+
+    views.createView("k1", "https://example.com", { x: 0, y: 0, width: 600, height: 700 });
+    views.createView("k2", "https://example.com/2");
+    views.setPlacement("k2", "drawer");
+
+    views.setOverviewHidden(true);
+    // Exit updates live bounds before the final animation frame is presented.
+    views.setPlacement("k1", "sheet", { bounds: { x: 0, y: 0, width: 710, height: 700 } });
+    views.setOverviewHidden(false);
+
+    assert.equal(closed.length, 0);
+    assert.equal(views.getSnapshot("k1")?.visibility, "visible");
+    assert.equal(views.getSnapshot("k2")?.state, "stowed");
+    assert.deepEqual(
+      visibilityLog.filter((e) => e.id === "k1").map((e) => e.visible),
+      [true, false, false, true],
+    );
+  });
+
+  void it("validates overview IPC payloads strictly", () => {
+    const okPrep = validateIpcRequest("prepare-overview", [["k1", "k2"], 3]);
+    assert.equal(okPrep.op, "prepare-overview");
+
+    const okHide = validateIpcRequest("set-overview-native-hidden", [true, 3]);
+    assert.equal(okHide.op, "set-overview-native-hidden");
+
+    assert.throws(() => validateIpcRequest("prepare-overview", [["bad id!"], 1]));
+    assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], -1]));
+    assert.throws(() => validateIpcRequest("set-overview-native-hidden", ["true", 1]));
+  });
+
+  void it("detects overview focus changes across komas and sheets and animates camera target", () => {
+    const sheets = [
+      makeSheet(
+        "s1",
+        [makeKoma("k1"), makeKoma("k2"), makeKoma("k3"), makeKoma("k4"), makeKoma("k5")],
+        "k1",
+      ),
+      makeSheet("s2", [makeKoma("k6")], "k6"),
+      makeSheet("s3", [makeKoma("k7")], "k7"),
+      makeSheet("s4", [makeKoma("k8")], "k8"),
+      makeSheet("s5", [makeKoma("k9")], "k9"),
+    ];
+    const prev = { sheets, activeSheetIndex: 0 };
+    const sameFocus = { sheets, activeSheetIndex: 0 };
+    const nextKoma = {
+      sheets: [{ ...sheets[0]!, focusedKomaId: "k5" }, ...sheets.slice(1)],
+      activeSheetIndex: 0,
+    };
+    const nextSheet = { sheets, activeSheetIndex: 4 };
+
+    assert.equal(didOverviewFocusMove(null, prev), false);
+    assert.equal(didOverviewFocusMove(prev, sameFocus), false);
+    assert.equal(didOverviewFocusMove(prev, nextKoma), true);
+    assert.equal(didOverviewFocusMove(prev, nextSheet), true);
+
+    const startTarget = computeOverviewCameraTarget({
+      inOverview: true,
+      sheets: prev.sheets,
+      activeSheetIndex: prev.activeSheetIndex,
+      viewportWidth: 1200,
+      viewportHeight: 760,
+      scrollLeft: 0,
+      gap: 10,
+      scale: DEFAULT_OVERVIEW_SCALE,
+      panOffset: { x: 0, y: 0 },
+    });
+    const komaTarget = computeOverviewCameraTarget({
+      inOverview: true,
+      sheets: nextKoma.sheets,
+      activeSheetIndex: nextKoma.activeSheetIndex,
+      viewportWidth: 1200,
+      viewportHeight: 760,
+      scrollLeft: 0,
+      gap: 10,
+      scale: DEFAULT_OVERVIEW_SCALE,
+      panOffset: { x: 0, y: 0 },
+    });
+    const sheetTarget = computeOverviewCameraTarget({
+      inOverview: true,
+      sheets: nextSheet.sheets,
+      activeSheetIndex: nextSheet.activeSheetIndex,
+      viewportWidth: 1200,
+      viewportHeight: 760,
+      scrollLeft: 0,
+      gap: 10,
+      scale: DEFAULT_OVERVIEW_SCALE,
+      panOffset: { x: 0, y: 0 },
+    });
+    assert.ok(komaTarget.camX > startTarget.camX);
+    assert.ok(sheetTarget.camY > startTarget.camY);
+
+    let cam = { ...startTarget };
+    for (let i = 0; i < 60; i++) {
+      const step = stepOverviewCamera(cam, komaTarget, 1 / 60);
+      cam = step.state;
+      if (step.settled) break;
+    }
+    assert.equal(cam.camX, komaTarget.camX);
+  });
+});

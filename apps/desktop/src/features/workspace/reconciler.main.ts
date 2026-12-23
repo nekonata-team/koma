@@ -1,0 +1,142 @@
+import type { BrowserWindow, WebContents } from "electron";
+import {
+  DESKTOP_IPC_CHANNEL,
+  type DesktopCommandRequest,
+  type DesktopWorkspaceSnapshot,
+  type NativeDesktopBridge,
+  type SurfaceBounds,
+} from "../../shared/contract.js";
+import type { StripSnapshot } from "../../platform/ipc.js";
+import type { OverviewCaptureCoordinator } from "../overview/overview.main.js";
+import type { SheetStack } from "../sheet/sheet-stack.main.js";
+import type { TerminalManager } from "../terminal/terminal.main.js";
+import type { WebKomaRegistry } from "../web/registry.main.js";
+import { syncNativeManagersWithSnapshot } from "./lifecycle.main.js";
+
+export interface WorkspaceReconcilerDeps {
+  win: BrowserWindow;
+  sessionId: string;
+  native: NativeDesktopBridge;
+  stack: SheetStack;
+  webRegistry: WebKomaRegistry;
+  terminals: TerminalManager;
+  overview: OverviewCaptureCoordinator;
+  getDefaultBounds: () => SurfaceBounds;
+  executeCommand: (req: DesktopCommandRequest) => void;
+}
+
+export class WorkspaceReconciler {
+  private focusedWebIdState: string | undefined;
+  private focusTarget: WebContents | undefined;
+  private workspaceChangeQueued = false;
+  private queuedRevealFocused = true;
+
+  constructor(private readonly deps: WorkspaceReconcilerDeps) {}
+
+  get focusedWebId(): string | undefined {
+    return this.focusedWebIdState;
+  }
+
+  focusWorkspaceKoma(komaId: string): void {
+    try {
+      const snapshot = this.deps.native.getDesktopWorkspace(this.deps.sessionId);
+      const sheet = snapshot.sheets[snapshot.activeSheetIndex];
+      if (snapshot.mode === "overview" || !sheet?.komas.some((koma) => koma.id === komaId)) return;
+      if (snapshot.mode === "content-input" && sheet.focusedKomaId === komaId) return;
+      this.deps.executeCommand({ op: "focus-koma", komaId, reveal: false });
+    } catch {
+      // The Web Koma may have closed before its focus event was processed.
+    }
+  }
+
+  sync(snapshot?: DesktopWorkspaceSnapshot, render = true, revealFocused = true): void {
+    try {
+      const { win, sessionId, native, stack, webRegistry, terminals, overview } = this.deps;
+      const ui = stack.overlay.webContents;
+      const snap = snapshot ?? native.getDesktopWorkspace(sessionId);
+      const bounds = this.deps.getDefaultBounds();
+
+      for (const sheet of snap.sheets) {
+        for (const koma of sheet.komas) {
+          if (koma.kind === "web") {
+            webRegistry.ensureView(koma.id, koma.detail || "about:blank");
+          }
+        }
+      }
+
+      if (render) {
+        const old = stack.active;
+        const webHeaders: StripSnapshot["webHeaders"] = {};
+        for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {
+          if (koma.kind !== "web") continue;
+          webHeaders[koma.id] = {
+            loading: webRegistry.webManager.getState(koma.id)?.loading ?? false,
+            vimiumOff: !webRegistry.bridges.isVimiumEnabled(koma.id, koma.detail),
+          };
+        }
+        stack.update(snap, bounds, webHeaders, revealFocused);
+        if (old !== stack.active) {
+          webRegistry.reparentToActiveLayer(
+            old.group,
+            stack.active.group,
+            stack.active.frames.keys(),
+          );
+        }
+      }
+
+      const windowFocused = !win.isVisible() || win.isFocused();
+      syncNativeManagersWithSnapshot(
+        snap,
+        webRegistry.views,
+        terminals,
+        bounds,
+        stack.frames(),
+        stack.previousId,
+        windowFocused,
+      );
+
+      const selected = snap.sheets[snap.activeSheetIndex]?.focusedKomaId;
+      const next =
+        snap.mode === "content-input" &&
+        !overview.isNativeHidden() &&
+        selected &&
+        webRegistry.views.getSnapshot(selected)?.visibility === "visible"
+          ? selected
+          : undefined;
+      this.focusedWebIdState = stack.modal ? undefined : next;
+
+      const target =
+        stack.modal || stack.widthMode || snap.mode !== "content-input" || !selected
+          ? ui
+          : ((next ? webRegistry.getRawView(next)?.webContents : stack.active.strip.webContents) ??
+            ui);
+      if (target !== this.focusTarget || (!target.isFocused() && win.isFocused())) {
+        this.focusTarget = target;
+        target.focus();
+      }
+    } catch {
+      // Ignore if session is shutting down.
+    }
+  }
+
+  scheduleChange(revealFocused = true): void {
+    if (!this.workspaceChangeQueued) {
+      this.workspaceChangeQueued = true;
+      this.queuedRevealFocused = revealFocused;
+      queueMicrotask(() => {
+        const reveal = this.queuedRevealFocused;
+        this.workspaceChangeQueued = false;
+        this.queuedRevealFocused = true;
+        this.publishChange(reveal);
+      });
+    } else if (revealFocused) {
+      this.queuedRevealFocused = true;
+    }
+  }
+
+  publishChange(revealFocused = true): void {
+    if (this.deps.win.isDestroyed()) return;
+    this.sync(undefined, true, revealFocused);
+    this.deps.stack.overlay.webContents.send(`${DESKTOP_IPC_CHANNEL}:workspace-changed`);
+  }
+}

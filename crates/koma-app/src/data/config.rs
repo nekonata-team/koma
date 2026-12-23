@@ -1,4 +1,4 @@
-//! User settings loaded from `~/.config/koma/config.toml` (UI- and Makepad-independent).
+//! User settings loaded from `~/.config/koma/config.toml` (UI-independent).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,14 @@ pub enum CenterFocused {
 }
 
 impl CenterFocused {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Always => "always",
+            Self::OnOverflow => "on-overflow",
+        }
+    }
+
     pub fn parse(raw: &str) -> Result<Self, String> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "never" => Ok(Self::Never),
@@ -62,20 +70,6 @@ impl ThemeAppearance {
 pub struct ThemeConfig {
     pub appearance: ThemeAppearance,
     pub accent: Option<[f32; 4]>,
-}
-
-impl ThemeConfig {
-    /// Emits `mod.theme.color_primary` for Makepad's `set_app_theme_tokens`.
-    pub fn app_theme_tokens_script(&self) -> Option<String> {
-        let [r, g, b, a] = self.accent?;
-        Some(format!(
-            "mod.theme.color_primary = #{:02x}{:02x}{:02x}{:02x}",
-            (r * 255.0).round() as u8,
-            (g * 255.0).round() as u8,
-            (b * 255.0).round() as u8,
-            (a * 255.0).round() as u8,
-        ))
-    }
 }
 
 fn parse_hex_color(raw: &str, key: &str) -> Result<[f32; 4], String> {
@@ -796,10 +790,7 @@ accent = "#112233cc"
         assert_eq!(cfg.theme.appearance, ThemeAppearance::System);
         assert!(cfg.theme.appearance.is_dark(true));
         assert!(!cfg.theme.appearance.is_dark(false));
-        assert_eq!(
-            cfg.theme.app_theme_tokens_script().as_deref(),
-            Some("mod.theme.color_primary = #112233cc")
-        );
+        assert!(cfg.theme.accent.is_some());
 
         assert!(Config::parse("[theme]\nappearance = \"sepia\"").is_err());
         assert!(Config::parse("[theme]\naccent = \"red\"").is_err());

@@ -2,28 +2,21 @@
 default:
     @just --list release
 
-# Apple Silicon 向け配布用 Koma.app をビルド・同梱・署名する
+# Apple Silicon 向けの検証用 Electron バンドルを作る（配布・公証なし）
 [macos]
 [no-cd]
-macos:
-    cargo run --locked -p xtask -- macos
-
-# バージョン更新・検査・ビルド・署名・公証・zip 化を行う
-[macos]
-[no-cd]
-prepare $version:
-    caffeinate -i cargo run --locked -p xtask -- prepare "$version"
-
-# prepare 済みのリリースをコミット・タグ付け・GitHub Releases へ公開する
-[macos]
-[no-cd]
-[confirm("Publish prepared release to GitHub Releases?")]
-publish $version:
-    caffeinate -i cargo run --locked -p xtask -- publish "$version"
-
-# 開始時に確認し、macOS リリースの準備から GitHub Releases への公開まで実行する
-[macos]
-[no-cd]
-[confirm("Prepare and publish the macOS release to GitHub Releases?")]
-ship $version: (prepare version)
-    just --yes release publish "$version"
+macos-candidate output:
+    cd apps/desktop && KOMA_NATIVE_PROFILE=release vp run build
+    cargo build --release --locked -p koma-cli
+    out={{ quote(output) }}; case "$out" in /*) ;; *) out="$PWD/$out";; esac; \
+      target_dir="$(cd "${CARGO_TARGET_DIR:-target}" && pwd)"; \
+      cli="$target_dir/release/koma"; \
+      icns="$target_dir/release/AppIcon.icns"; \
+      cargo run --locked -p xtask -- icns crates/koma-app/resources/icon_1024.png "$icns"; \
+      cd apps/desktop && vp exec electron-packager . 'Koma Candidate' \
+        --platform=darwin --arch=arm64 --app-bundle-id=dev.nekonata.koma.candidate --app-version=0.0.0 \
+        --icon="$icns" \
+        --protocol=http --protocol-name=HTTP --protocol=https --protocol-name=HTTPS \
+        --no-prune --ignore='^/(?!package\.json$|dist(?:/|$))' \
+        --ignore='^/dist/(?!src(?:/|$)|renderer(?:/|$)|assets(?:/|$)|koma\.node$)' \
+        --extra-resource="$cli" --out="$out"

@@ -1,0 +1,348 @@
+import {
+  app,
+  clipboard,
+  dialog,
+  shell,
+  type BrowserWindow,
+  type IpcMain,
+  type Session,
+  type View,
+  WebContentsView,
+} from "electron";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../../shared/contract.js";
+import {
+  createIsolatedWebView,
+  sheetContainer,
+  wrapWebContentsView,
+} from "../../platform/window.js";
+import type { SheetStack } from "../sheet/sheet-stack.main.js";
+import { isSafeExternalLink } from "../terminal/terminal.main.js";
+import { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
+import {
+  WebBridgeManager,
+  routeWebNavEvent,
+  type WebNavEvent,
+  type WebNavUiActionKind,
+} from "./web-bridges.main.js";
+import {
+  WebPermissionManager,
+  type AuthCredentials,
+  type AuthPromptRequest,
+  type DisplayMediaPromptRequest,
+  type DownloadUpdateEvent,
+} from "./web-permissions.main.js";
+import {
+  DevToolsKomaController,
+  WebKomaManager,
+  formatAcceptLanguage,
+  type WebContextMenuEvent,
+} from "./web.main.js";
+
+const acceptLanguageSessions = new WeakSet<Session>();
+
+export interface WebKomaRegistryOptions {
+  win: BrowserWindow;
+  stack: SheetStack;
+  partition: string;
+  profileKey: string;
+  stateDir: string | undefined;
+  isPrivate: boolean;
+  config: DesktopConfigSnapshot;
+  routeWorkspaceInput: (event: Electron.Event, input: Electron.Input) => void;
+  onCreateChildKoma: (openerKomaId: string, url: string, foreground: boolean) => string;
+  onCreateDevToolsKoma?: ((targetKomaId: string, label: string) => string) | undefined;
+  onUrlCommitted: (komaId: string, url: string, title: string) => void;
+  onSnapshotInvalidated: (
+    komaId: string,
+    reason: "navigation" | "spa-navigation" | "disposed",
+  ) => void;
+  onContextMenu: (event: WebContextMenuEvent) => void;
+  onFocusKoma: (komaId: string) => void;
+  onNotification: (komaId: string, title: string, body: string) => void;
+  onViewClosed: (komaId: string) => void;
+  onExecuteCommand?: ((req: DesktopCommandRequest) => void) | undefined;
+  onWebNavUiAction?: ((action: WebNavUiActionKind, event: WebNavEvent) => void) | undefined;
+  onToast?: ((message: string) => void) | undefined;
+  onScrollStrip?: ((delta: number) => void) | undefined;
+  onAuthRequest?:
+    | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
+    | undefined;
+  onDisplayMediaSelect?:
+    | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
+    | undefined;
+  onDownloadUpdate?: ((ev: DownloadUpdateEvent) => void) | undefined;
+}
+
+/**
+ * Single owner of Web Koma resources (WebContentsView, navigation, bridges, permissions, lifecycle).
+ */
+export class WebKomaRegistry {
+  private readonly rawWebViews = new Map<string, WebContentsView>();
+  private readonly pendingChildViews = new Map<string, WebContentsView>();
+  readonly permissions: WebPermissionManager;
+  readonly bridges: WebBridgeManager;
+  readonly webManager: WebKomaManager;
+  readonly views: ViewLifecycleManager;
+  private readonly devTools: DevToolsKomaController;
+  private readonly hasDevToolsKomaFactory: boolean;
+
+  constructor(options: WebKomaRegistryOptions) {
+    const { win, stack, partition, config } = options;
+    this.hasDevToolsKomaFactory = Boolean(options.onCreateDevToolsKoma);
+
+    this.permissions = new WebPermissionManager({
+      stateDir: options.stateDir,
+      isPrivate: options.isPrivate,
+      onPrompt: async ({ origin, kinds }) => {
+        const result = await dialog.showMessageBox(win, {
+          type: "question",
+          buttons: ["Allow", "Deny"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "Permission request",
+          message: `${origin || "This site"} requests access to ${kinds.join(", ")}.`,
+        });
+        return result.response === 0;
+      },
+      onDownloadRequest: (info) => {
+        const chosen = dialog.showSaveDialogSync(win, {
+          defaultPath: join(homedir(), "Downloads", info.filename || "download"),
+        });
+        return chosen || null;
+      },
+      onDownloadUpdate: (ev) => {
+        options.onDownloadUpdate?.(ev);
+        if (ev.state === "completed") {
+          options.onToast?.(`Downloaded ${basename(ev.savePath || ev.filename || "file")}`);
+        } else if (ev.state === "interrupted") {
+          options.onToast?.(`Download interrupted: ${ev.filename || "file"}`);
+        } else if (ev.state === "cancelled") {
+          options.onToast?.(`Download cancelled: ${ev.filename || "file"}`);
+        }
+      },
+      onAuthRequest: options.onAuthRequest,
+      onDisplayMediaSelect: options.onDisplayMediaSelect,
+      onBeforeUnload: () => {
+        const res = dialog.showMessageBoxSync(win, {
+          type: "question",
+          buttons: ["Leave", "Stay"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "Leave page?",
+          message: "Changes you made may not be saved.",
+        });
+        return res === 0;
+      },
+    });
+
+    this.bridges = new WebBridgeManager({
+      profileKey: options.profileKey,
+      vimium: {
+        enabled: config.vimiumEnabled,
+        ignoredHosts: config.vimiumIgnoredHosts,
+        hintCharacters: config.vimiumHintCharacters,
+      },
+      onNotification: (note) => options.onNotification(note.komaId, note.title, note.body),
+      onAltScroll: (delta) => options.onScrollStrip?.(delta),
+      onWebNav: (ev) => {
+        routeWebNavEvent(ev, {
+          createWebKoma: (openerKomaId, url, foreground) => {
+            try {
+              options.onCreateChildKoma(openerKomaId, url, foreground);
+            } catch (err: unknown) {
+              options.onToast?.(err instanceof Error ? err.message : String(err));
+            }
+          },
+          navigateWebKoma: (komaId, url) => {
+            void this.webManager.navigate(komaId, url).catch((err: unknown) => {
+              options.onToast?.(err instanceof Error ? err.message : String(err));
+            });
+          },
+          closeKoma: (komaId) => {
+            options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: false });
+          },
+          reopenClosedKoma: () => {
+            options.onExecuteCommand?.({ op: "reopen-closed-koma" });
+          },
+          duplicateFocusedKoma: () => {
+            options.onExecuteCommand?.({ op: "duplicate-focused-koma" });
+          },
+          focusRelativeKoma: (delta) => {
+            options.onExecuteCommand?.({ op: "focus-relative-koma", delta });
+          },
+          toggleOverview: () => {
+            options.onExecuteCommand?.({ op: "toggle-overview" });
+          },
+          copyText: (text) => clipboard.writeText(text),
+          readClipboardText: () => clipboard.readText(),
+          toast: (message) => options.onToast?.(message),
+          onUiAction: options.onWebNavUiAction,
+        });
+      },
+      onKomaApi: (ev) => {
+        if (ev.kind === "focus-koma") {
+          options.onFocusKoma(ev.targetKomaId);
+        } else if (ev.kind === "show-toast") {
+          options.onToast?.(ev.message);
+        }
+      },
+    });
+
+    this.webManager = new WebKomaManager({
+      defaultZoomFactor: config.webZoom,
+      createChildView: (openerKomaId, url, foreground, createOptions) => {
+        const komaId = options.onCreateChildKoma(openerKomaId, url, foreground);
+        const rawChild = createIsolatedWebView(partition, createOptions);
+        return { komaId, view: rawChild };
+      },
+      onUrlCommitted: options.onUrlCommitted,
+      onSnapshotInvalidated: options.onSnapshotInvalidated,
+      onChildWindowCreated: (event) => {
+        if (!(event.view instanceof WebContentsView)) {
+          throw new Error("Child Web Koma requires an Electron WebContentsView");
+        }
+        this.pendingChildViews.set(event.komaId, event.view);
+        this.views.createView(event.komaId, event.url);
+      },
+      onContextMenu: options.onContextMenu,
+      onExternalUrl: (_komaId, url) => {
+        if (isSafeExternalLink(url) || url.toLowerCase().startsWith("tel:")) {
+          void shell.openExternal(url).catch(() => {});
+        }
+      },
+    });
+
+    this.devTools = new DevToolsKomaController({
+      getWebContents: (komaId) => this.rawWebViews.get(komaId)?.webContents,
+      getTargetLabel: (komaId) => {
+        const state = this.webManager.getState(komaId);
+        return state?.title || state?.url || "";
+      },
+      createDevToolsKoma: (targetKomaId, label) => {
+        if (!options.onCreateDevToolsKoma) {
+          throw new Error("DevTools Koma factory not configured");
+        }
+        return options.onCreateDevToolsKoma(targetKomaId, label);
+      },
+      ensureView: (komaId) => this.ensureView(komaId, "about:blank"),
+      markDevToolsView: (komaId) => this.webManager.markDevToolsView(komaId),
+      focusKoma: (komaId) => options.onFocusKoma(komaId),
+      closeKoma: (komaId) => {
+        options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: false });
+      },
+    });
+
+    this.views = new ViewLifecycleManager({
+      partition,
+      container: sheetContainer(stack),
+      onViewClosed: (komaId) => {
+        this.devTools.handleViewClosed(komaId);
+        this.rawWebViews.delete(komaId);
+        this.pendingChildViews.delete(komaId);
+        this.webManager.unregisterView(komaId);
+        this.bridges.unregisterView(komaId);
+        options.onViewClosed(komaId);
+      },
+      createView: (komaId, viewPartition, url) => {
+        const pending = this.pendingChildViews.get(komaId);
+        this.pendingChildViews.delete(komaId);
+        const raw = pending ?? createIsolatedWebView(viewPartition);
+        this.rawWebViews.set(komaId, raw);
+        if (!pending) this.webManager.registerView(komaId, raw, { initialUrl: url });
+        raw.webContents.on("did-start-loading", () => stack.setWebLoading(komaId, true));
+        raw.webContents.on("did-stop-loading", () => stack.setWebLoading(komaId, false));
+        raw.webContents.on("devtools-closed", () => this.devTools.handleDevToolsClosed(komaId));
+        raw.webContents.on("before-input-event", options.routeWorkspaceInput);
+        this.permissions.attachToWebContents(raw.webContents, komaId);
+        this.bridges.attachToWebContents(raw.webContents, komaId, url);
+        raw.webContents.on("focus", () => {
+          if (this.views.getSnapshot(komaId)?.visibility === "visible") {
+            options.onFocusKoma(komaId);
+          }
+        });
+        if (!pending && url && url !== "about:blank") {
+          void raw.webContents.loadURL(url).catch(() => {});
+        }
+        return wrapWebContentsView(raw);
+      },
+    });
+  }
+
+  attachToSession(browsingSession: Session, ipcMain: IpcMain): void {
+    this.permissions.attachToSession(browsingSession);
+    this.bridges.attachDocumentStart(browsingSession, ipcMain);
+    if (!acceptLanguageSessions.has(browsingSession)) {
+      acceptLanguageSessions.add(browsingSession);
+      const preferred =
+        typeof app.getPreferredSystemLanguages === "function"
+          ? formatAcceptLanguage(app.getPreferredSystemLanguages())
+          : "";
+      if (preferred) {
+        browsingSession.webRequest.onBeforeSendHeaders((details, callback) => {
+          const requestHeaders = { ...details.requestHeaders };
+          const hasExplicit = Object.keys(requestHeaders).some(
+            (key) => key.toLowerCase() === "accept-language",
+          );
+          if (!hasExplicit) {
+            requestHeaders["Accept-Language"] = preferred;
+          }
+          callback({ requestHeaders });
+        });
+      }
+    }
+  }
+
+  setDefaultZoomFactor(zoom: number): void {
+    this.webManager.setDefaultZoomFactor(zoom);
+  }
+
+  openDevToolsInKoma(targetKomaId: string, inspectPoint?: { x: number; y: number }): string | null {
+    if (!this.hasDevToolsKomaFactory) {
+      if (inspectPoint) {
+        this.rawWebViews
+          .get(targetKomaId)
+          ?.webContents.inspectElement(Math.round(inspectPoint.x), Math.round(inspectPoint.y));
+      }
+      this.webManager.openDevTools(targetKomaId);
+      return null;
+    }
+    return this.devTools.open(targetKomaId, inspectPoint);
+  }
+
+  toggleDevToolsInKoma(targetKomaId: string): boolean {
+    if (!this.hasDevToolsKomaFactory) {
+      return this.webManager.toggleDevTools(targetKomaId);
+    }
+    return this.devTools.toggle(targetKomaId);
+  }
+
+  getRawView(komaId: string): WebContentsView | undefined {
+    return this.rawWebViews.get(komaId);
+  }
+
+  hasRawView(komaId: string): boolean {
+    return this.rawWebViews.has(komaId);
+  }
+
+  get rawViewsMap(): Map<string, WebContentsView> {
+    return this.rawWebViews;
+  }
+
+  ensureView(komaId: string, url: string): void {
+    if (!this.views.getSnapshot(komaId)) {
+      this.views.createView(komaId, url || "about:blank");
+    }
+  }
+
+  reparentToActiveLayer(oldGroup: View, nextGroup: View, activeFrameIds: Iterable<string>): void {
+    for (const id of activeFrameIds) {
+      const view = this.rawWebViews.get(id);
+      if (view && oldGroup.children.includes(view)) {
+        oldGroup.removeChildView(view);
+        nextGroup.addChildView(view);
+      }
+    }
+  }
+}

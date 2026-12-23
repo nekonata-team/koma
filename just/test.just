@@ -12,28 +12,29 @@ unit: default
 core:
     cargo nextest run -p koma-core --locked
 
-# Headless E2E テスト（e2e）を実行する
-[no-cd]
-e2e:
-    cargo nextest run -p koma-app --test e2e --locked -j 1
+# Electron デスクトップの単体・境界テストを実行する
+[working-directory("../apps/desktop")]
+desktop:
+    vp run build
+    vp run test
 
-# Web / CEF を含む E2E テストを実行する（要 just setup）
-[no-cd]
-e2e-web:
-    cargo nextest run -p koma-app --test e2e --run-ignored ignored-only --locked -j 1
+# Electron の前面ウィンドウで入力とフォーカスを検証する
+[working-directory("../apps/desktop")]
+desktop-gui:
+    vp run build:ts
+    vp exec electron dist/test/electron-web-permissions-runner.js --foreground-vimium
 
-# CI 用のテストスイートを実行する（macOS は Headless E2E も含む）
-[macos]
-[no-cd]
-ci: unit e2e
+# Electron デスクトップのスモークテストを実行する
+[working-directory("../apps/desktop")]
+smoke:
+    vp run build
+    vp run smoke
 
 # CI 用のテストスイートを実行する
-[linux]
-[windows]
 [no-cd]
-ci: unit
+ci: all desktop
 
-# 統合テスト・Headless E2E を含む全テストを実行する
+# 統合テストを含む全 Rust テストを実行する
 [no-cd]
 all:
     cargo nextest run --workspace --locked

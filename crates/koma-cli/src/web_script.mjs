@@ -61,7 +61,7 @@ async function run() {
     const page = pages[matches.indexOf(true)];
     if (!page || page.isClosed()) throw new Error("The selected Web Koma is no longer open");
     const session = await page.context().newCDPSession(page);
-    // CEF pauses animation frames for hidden Komas. Playwright waits for
+    // Hidden WebContentsViews may pause animation frames. Playwright waits for
     // stable geometry, so keep only this target active for this CDP session.
     await session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     const snapshot = async ({ within = null, full = false } = {}) => {

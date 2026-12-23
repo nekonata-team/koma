@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>Koma PieMenu</title>
+    <style>
+      html,
+      body,
+      #pie-menu-root {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        user-select: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      .pie-backdrop {
+        position: fixed;
+        inset: 0;
+        background: transparent;
+      }
+
+      .pie-canvas {
+        position: fixed;
+        pointer-events: none;
+      }
+
+      .pie-frosted-ring {
+        position: absolute;
+        border-radius: 9999px;
+        background: rgba(24, 30, 41, 0.56);
+        backdrop-filter: blur(18px) saturate(145%);
+        -webkit-backdrop-filter: blur(18px) saturate(145%);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+      }
+
+      .pie-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .pie-wedge {
+        fill: rgba(28, 35, 48, 0.42);
+        stroke: rgba(255, 255, 255, 0.14);
+        stroke-width: 1;
+        transition:
+          fill 80ms ease,
+          stroke 80ms ease;
+      }
+
+      .pie-wedge.is-hot {
+        fill: rgba(91, 140, 255, 0.34);
+        stroke: rgba(130, 174, 255, 0.72);
+      }
+
+      .pie-wedge.is-disabled {
+        fill: rgba(20, 24, 33, 0.35);
+        stroke: rgba(255, 255, 255, 0.06);
+      }
+
+      .pie-hub {
+        fill: rgba(16, 21, 33, 0.76);
+        stroke: rgba(255, 255, 255, 0.16);
+        stroke-width: 1;
+      }
+
+      .pie-hub-label {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        color: rgba(230, 237, 243, 0.65);
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .pie-label {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        color: #e6edf3;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      }
+
+      .pie-label.is-hot {
+        color: #ffffff;
+      }
+
+      .pie-label.is-disabled {
+        opacity: 0.4;
+      }
+
+      .pie-digit {
+        display: inline-grid;
+        place-items: center;
+        width: 13px;
+        height: 13px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.12);
+        color: rgba(230, 237, 243, 0.85);
+        font-size: 9px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pie-menu-root"></div>
+    <script type="module" src="../app/pie-menu.tsx"></script>
+  </body>
+</html>

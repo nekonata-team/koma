@@ -1,0 +1,63 @@
+id: renderer-no-node-ts
+language: TypeScript
+files:
+  - "**/*.ui.ts"
+  - "**/*.shared.ts"
+  - "**/shared/**/*.ts"
+  - "**/platform/ipc.ts"
+severity: error
+message: Do not import or require electron or Node built-in modules from renderer code.
+rule:
+  kind: string_fragment
+  regex: '^(electron|node:.+|(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.*)?)$'
+  inside:
+    kind: string
+    any:
+      - inside:
+          kind: import_statement
+      - inside:
+          kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  kind: import
+              - has:
+                  field: function
+                  kind: identifier
+                  regex: '^require$'
+---
+id: renderer-no-node-tsx
+language: Tsx
+files:
+  - "**/*.ui.tsx"
+  - "**/app/strip.tsx"
+  - "**/app/overlay.tsx"
+  - "**/app/pie-menu.tsx"
+severity: error
+message: Do not import or require electron or Node built-in modules from renderer code.
+rule:
+  kind: string_fragment
+  regex: '^(electron|node:.+|(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.*)?)$'
+  inside:
+    kind: string
+    any:
+      - inside:
+          kind: import_statement
+      - inside:
+          kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  kind: import
+              - has:
+                  field: function
+                  kind: identifier
+                  regex: '^require$'

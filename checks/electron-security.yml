@@ -1,0 +1,46 @@
+id: electron-insecure-web-preferences
+language: TypeScript
+severity: error
+message: Keep Electron webPreferences secure (sandbox/contextIsolation/webSecurity enabled, nodeIntegration disabled).
+rule:
+  kind: pair
+  any:
+    - all:
+        - has:
+            field: key
+            regex: '^nodeIntegration$'
+        - has:
+            field: value
+            kind: "true"
+    - all:
+        - has:
+            field: key
+            regex: '^(contextIsolation|sandbox|webSecurity)$'
+        - has:
+            field: value
+            kind: "false"
+---
+id: electron-expose-raw-ipc-renderer
+language: TypeScript
+severity: error
+message: Do not expose raw ipcRenderer through contextBridge.exposeInMainWorld.
+rule:
+  kind: identifier
+  regex: '^ipcRenderer$'
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        pattern: contextBridge.exposeInMainWorld
+    stopBy: end
+---
+id: electron-no-eval
+language: TypeScript
+severity: error
+message: Do not use eval or new Function in Electron desktop code.
+rule:
+  any:
+    - pattern: eval($$$)
+    - pattern: new Function($$$)

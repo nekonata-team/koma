@@ -2,79 +2,51 @@
 
 用語は [GLOSSARY.md](GLOSSARY.md)、設計判断は [ADR](docs/adr/)、テスト方針は [テスト方針](docs/testing.md)、ソースからの起動手順は [開発環境](docs/development.md) を参照。
 
-## Cargo の依存境界
+## 全体構成と依存境界
 
-[ルートの Cargo.toml](Cargo.toml) はワークスペースを定義する。
-Koma のアプリと CLI は4つのパッケージに分かれる。`koma-browser-host` と `koma-cef-fetch` は同じ Makepad フォークを参照する起動用パッケージ、[xtask](xtask/) はリリース補助用のワークスペースタスク。
-下図の矢印は主なビルド時の依存を表す。
+[ルートの Cargo.toml](Cargo.toml) が Rust ワークスペースを定義し、Electron アプリは [apps/desktop](apps/desktop/) に分離している。`xtask` は `icns` 生成と設定同期検査の補助ツール。
 
 ```mermaid
 flowchart TD
-    App["koma-app<br/>GUI と実行時の接続"] --> Core["koma-core<br/>Workspace の状態と操作"]
-    App --> IPC["koma-ipc<br/>通信形式とクライアント通信"]
-    App --> Term["koma-terminal<br/>libghostty-vt ベースの端末 Widget"]
-    CLI["koma-cli<br/>実行ファイル: koma"] --> IPC
-    App --> GUI["makepad-widgets / makepad-browser-view"]
-    Term --> VT["libghostty-vt / portable-pty"]
-    Host["makepad-app-browser-host"] --> CEF["makepad-cef"]
+    Electron["apps/desktop<br/>(Electron Main / Preload / Renderer)"] --> Desktop["koma-desktop (cdylib)<br/>N-API 変換"]
+    Desktop --> App["koma-app (lib)<br/>アプリケーション層・data・runtime"]
+    App --> Core["koma-core (lib)<br/>Workspace の状態と操作"]
+    App --> IPC["koma-ipc (lib)<br/>通信形式とクライアント通信"]
+    App --> Term["koma-terminal (lib)<br/>libghostty-vt + portable-pty"]
+    CLI["koma-cli (bin: koma)<br/>CLI / MCP"] --> IPC
 ```
 
 - [koma-core](crates/koma-core/) は外部クレートに依存しない。Sheet の一覧と選択位置は Core の操作か検証付きの復元を通じて設定する。
-- [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は JSON の処理に `makepad-micro-serde` を使うが、Makepad の GUI に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
-- [koma-app](crates/koma-app/) が Core の操作を呼び、画面と保存を同期する。保存と設定の読み書きは [`data`](crates/koma-app/src/data/)、外部 URL 起動や macOS FFI は [`runtime/platform.rs`](crates/koma-app/src/runtime/platform.rs) が担う。
-- `koma-app` は Browser Host と通信するが、Host や CEF に依存しない。Browser Host も Koma のクレートに依存しない。
+- [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は `serde` / `serde_json` を使い、GUI・N-API に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
+- [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `portable-pty`）と描画スナップショット出力を担う。
+- [koma-app](crates/koma-app/) は GUI・CLI・MCP が共有するライブラリ層。状態操作・永続化・設定（[`data`](crates/koma-app/src/data/)）、IPC サーバー・ファイルロック（[`runtime`](crates/koma-app/src/runtime/)）、ヘッダ整形（[`koma_header.rs`](crates/koma-app/src/koma_header.rs)）を持つ。
+- [koma-desktop](crates/koma-desktop/) は N-API の薄い `cdylib` 境界。ロジック本体は `koma-app` / `koma-terminal` に置き、`cargo test` から N-API シンボルを切り離す。
 
-## koma-app の機能境界
+## Electron デスクトップ
 
-[`app`](crates/koma-app/src/app/) が Makepad のイベントや IPC の要求を受ける。
-下図の矢印は、`koma-app` 内の主な参照方向を表す。
+`apps/desktop/src` は Feature-First 構成を採用している。
 
-```mermaid
-flowchart TD
-    Main["main.rs"] --> App["app<br/>イベント処理と機能の組み合わせ"]
-    subgraph AppModules["app 内のモジュール"]
-        Feature["app/feature<br/>機能ごとの操作と表示"]
-        UI["app/ui<br/>SheetStrip と共通 Widget"]
-        Web["app/feature/web<br/>Web Koma の Widget と View"]
-    end
-    App --> Feature
-    App --> UI
-    App --> Web
-    App --> Data["data<br/>設定と保存データ"]
-    App --> Runtime["runtime<br/>IPC の配送と OS 連携"]
-    App --> Core["koma-core<br/>Workspace のモデルと操作ルール"]
-    Feature --> Core
-    Feature --> Data
-    Feature --> Runtime
-    Feature --> UI
-    UI -->|WebKoma Widget API| Web
-    Web -->|Host の応答待ち| Runtime
-    Data --> Core
-```
+- **エントリ（`apps/desktop/src/app`）**: 各プロセスの薄い起動点（`main.ts`・`strip.tsx`・`overlay.tsx`・`pie-menu.tsx`）。Vite+（`vp build` / `vp pack`）で Preload と 3 つの Renderer（`strip.html`・`overlay.html`・`pie-menu.html`）を個別にバンドルする。
+- **横断基盤（`apps/desktop/src/platform`）**: `crates/koma-desktop` から自動生成する N-API 型（`generated/native.ts`）、型付き IPC マップと信頼送信元検証（`ipc.ts`・`ipc-handler.ts`）、N-API ローダ（`native.ts`）、パス解決（`paths.ts`）、ウィンドウ生成（`window.ts`）。
+- **Preload（`apps/desktop/src/preload`）**: ローカル UI だけに型付き IPC API を公開する。外部 Web コンテンツ用 `WebContentsView` では `sandbox` / `contextIsolation` を有効にし、特権 IPC を公開しない。
+- **機能モジュール（`apps/desktop/src/features`）**: `workspace`（コマンド 3 分離・`WorkspaceReconciler`・`host-actions`・ショートカット・入力ルータ）、`sheet`（`SheetStack`・`SheetStrip`・`SheetOverlay`・共通レイアウト計算）、`web`（`WebKomaRegistry` による単一所有・ナビゲーション・Bridge・権限）、`terminal`（`TerminalManager`・Canvas 2D 描画）、`overview`（撮影調整・カメラ/アニメーション）、`palette`・`pie-menu`・`overlays`（Preact UI）、`profile`（Profile 起動・CLI/MCP ランタイム）。
+- **状態同期**: `DesktopSession` が Workspace の状態と永続化を持つ。UI と CLI の操作はいずれも Rust 側に渡し、`WorkspaceReconciler` が同じ Workspace スナップショットからビュー配置とフォーカスを同期する。
 
-[`app/feature`](crates/koma-app/src/app/feature/) には Profile、Workspace、Web、Terminal、Drawer、Notification、Status、Palette、スクリーンショット、設定の操作を置く。
-機能の実装を `app` の子モジュールに置くことで、既存の `App` の非公開状態を使いながら、操作を機能ごとにたどれる。
-複数の機能にまたがる操作は `App` が組み合わせ、Workspace の状態を一貫して変更するルールは `koma-core` が持つ。
-[`app/ui/sheet_strip`](crates/koma-app/src/app/ui/sheet_strip.rs) は `KomaTerm` と [`WebKoma`](crates/koma-app/src/app/feature/web/widget.rs) を並べる表示コンテナで、`WebViewRuntime` や `makepad_browser_view` を直接参照しない。Web ビューのバインドと破棄は `App` が担う。
-[Web View の管理](crates/koma-app/src/app/feature/web/views.rs) は Koma とビューの対応、ページへのスクリプト注入、表示イベントを扱う。
-[Browser Host の要求管理](crates/koma-app/src/runtime/browser_requests.rs) は JavaScript 評価、ページ読み込み、DevTools 接続先の応答を待ち、タイムアウトと取り消しを処理する。
-[Web の IPC 処理](crates/koma-app/src/app/feature/web/ipc.rs) がその結果を CLI の応答に変換する。
+### Sheet の描画
+
+[SheetStack](apps/desktop/src/features/sheet/sheet-stack.main.ts) は表示中と移動元の2つの描画領域を再利用する。各領域はヘッダと端末を描くローカルの `WebContentsView` と、外部 Web を表示する各 `WebContentsView` を同じ親 `View` にまとめる。縦横の移動では Main が親の座標を変える。
+
+Main と Renderer は[共通のレイアウト計算](apps/desktop/src/features/sheet/layout.shared.ts)を使う。Main は横移動の座標と表示対象を管理し、Renderer は Sheet の DOM を Preact で描画する。Palette などを開くと、透明なオーバーレイを前面に移す。背後の Web と端末は表示を継続する。Overview は表示中の Web と端末を撮影して静止画で拡縮する。
 
 ## 実行時のプロセス境界
 
-下図の線はプロセス間の通信を表す。
-
 ```mermaid
 flowchart LR
-    CLI["koma CLI"] <-->|"JSON IPC"| App["koma-app"]
-    App <-->|"操作メッセージと描画フレーム"| Host["makepad-app-browser-host / CEF"]
-    App <-->|"PTY（疑似端末）"| Shell["シェルまたはコマンド"]
+    CLI["koma CLI / MCP"] <-->|"JSON IPC"| Main["Electron Main + koma-desktop"]
+    Main <-->|"WebContentsView"| Web["Chromium レンダラー"]
+    Main <-->|"PTY（疑似端末）"| Shell["シェルまたはコマンド"]
 ```
 
-- **Profile**：永続 Profile ごとに GUI プロセスを持ち、状態とブラウザデータを分離する。[Profile 機能](crates/koma-app/src/app/feature/profile.rs) は、UI と IPC が共有する起動・切り替えと、ロックや接続先ファイルの管理を担当する。ロックで二重起動を防ぎ、起動済みの Profile には専用の IPC エンドポイントで前面表示を依頼する。
-- **CLI**：[IPC クライアント](crates/koma-ipc/src/transport.rs) がリクエストを送り、GUI 側の [IPC サーバー](crates/koma-app/src/runtime/ipc_server.rs) が受け取る。サーバーはキューと `SignalToUI` で UI スレッドに処理を渡す。
-- **MCP**：`koma mcp --http` がループバックで Streamable HTTP を受け付け、CLI と同じ IPC クライアントを使う。[MCP のツール定義](crates/koma-cli/src/mcp.rs) から、起動オプションに応じて公開するツールの一覧と入力スキーマを生成する。
-- **Web Koma**：[WebViewRuntime](crates/koma-app/src/app/feature/web/views.rs) が `makepad-browser-view` を使う。`makepad-browser-view` は最初のビューを開くときに別プロセスの Browser Host を起動し、共有テクスチャ経由でフレームを受け取る。
-- **Terminal Koma**：[SheetStrip](crates/koma-app/src/app/ui/sheet_strip.rs) が GUI プロセス内に [`KomaTerm`](crates/koma-terminal/src/lib.rs) を持つ。`koma-terminal` は `libghostty-vt` で VT エミュレーション（Kitty Keyboard / Kitty Graphics 含む）を行い、PTY 経由でシェルまたはコマンドと入出力する。
-
-GUI の起動は [`main.rs`](crates/koma-app/src/main.rs) の `app_main!(App)` から [`App`](crates/koma-app/src/app/mod.rs) を経由して、[初期化処理](crates/koma-app/src/app/lifecycle.rs) に進む。
+- **Profile**: 永続 Profile ごとに個別の Electron Main プロセスを持ち、`userData`・`KOMA_STATE_DIR`・IPC ソケットを分離する。ロックで二重起動を防ぎ、起動済みの Profile には IPC 経由で前面表示を依頼する。
+- **CLI**: [IPC クライアント](crates/koma-ipc/src/transport.rs) がリクエストを送り、アプリ側の [IPC サーバー](crates/koma-app/src/runtime/ipc_server.rs) が受け取る。
+- **MCP**: `koma mcp --http` がループバックで Streamable HTTP を受け付け、CLI と同じ IPC クライアントを使う。[MCP のツール定義](crates/koma-cli/src/mcp.rs) から、起動オプションに応じて公開するツールの一覧と入力スキーマを生成する。

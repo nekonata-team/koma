@@ -1,10 +1,10 @@
 id: data-no-gui
 language: Rust
 severity: error
-message: Keep data/ free of makepad_widgets GUI dependencies.
+message: Keep data/ free of N-API dependencies.
 rule:
   kind: identifier
-  regex: '^makepad_widgets$'
+  regex: '^napi(_derive|_build|_sys)?$'
   inside:
     any:
       - kind: use_declaration

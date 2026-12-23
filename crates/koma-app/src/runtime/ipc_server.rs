@@ -1,4 +1,4 @@
-//! Background IPC server waking the Makepad UI thread via `SignalToUI`.
+//! Background IPC server receiving CLI and MCP requests.
 
 use std::io::ErrorKind;
 #[cfg(not(unix))]
@@ -12,8 +12,6 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use koma_ipc::protocol::{IpcRequest, IpcResponse};
-use makepad_micro_serde::*;
-use makepad_widgets::makepad_platform::thread::SignalToUI;
 #[cfg(not(unix))]
 use mio::net::TcpListener as IpcListener;
 #[cfg(unix)]
@@ -39,7 +37,15 @@ pub struct IpcServer {
 }
 
 impl IpcServer {
-    pub fn start(socket_path: String, shared_endpoint: bool) -> Result<Self, String> {
+    pub fn start_headless(socket_path: String, shared_endpoint: bool) -> Result<Self, String> {
+        Self::start_with_wake(socket_path, shared_endpoint, Arc::new(|| {}))
+    }
+
+    pub fn start_with_wake(
+        socket_path: String,
+        shared_endpoint: bool,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Self, String> {
         let endpoint_lock = if shared_endpoint {
             let lock_path = format!("{socket_path}.lock");
             Some(
@@ -113,6 +119,7 @@ impl IpcServer {
                             },
                         };
                         let tx = tx.clone();
+                        let wake = Arc::clone(&wake);
                         std::thread::spawn(move || {
                             // Client workers use blocking I/O with timeouts.
                             if stream.set_nonblocking(false).is_err() {
@@ -122,7 +129,7 @@ impl IpcServer {
                             let _ = stream.set_read_timeout(Some(timeout));
                             let _ = stream.set_write_timeout(Some(timeout));
                             if let Ok(cloned) = stream.try_clone() {
-                                handle_client(cloned, stream, &tx);
+                                handle_client(cloned, stream, &tx, &*wake);
                             }
                         });
                     }
@@ -135,9 +142,14 @@ impl IpcServer {
     }
 
     pub fn publish_private_endpoint(&mut self, id: &str) -> Result<(), String> {
-        use koma_ipc::workspaces::{state_root, PRIVATE_ENDPOINTS};
+        let root = koma_ipc::workspaces::state_root()?;
+        self.publish_private_endpoint_in(&root, id)
+    }
 
-        let dir = state_root()?.join(PRIVATE_ENDPOINTS);
+    pub fn publish_private_endpoint_in(&mut self, root: &Path, id: &str) -> Result<(), String> {
+        use koma_ipc::workspaces::PRIVATE_ENDPOINTS;
+
+        let dir = root.join(PRIVATE_ENDPOINTS);
         let marker = dir.join(id);
         let temp = marker.with_extension("tmp");
         std::fs::create_dir_all(&dir)
@@ -157,13 +169,14 @@ fn handle_client<R: std::io::Read, W: std::io::Write>(
     reader: R,
     mut writer: W,
     tx: &mpsc::Sender<PendingIpc>,
+    wake: &dyn Fn(),
 ) {
     use std::io::{BufRead, BufReader};
 
     let mut line = String::new();
     let resp = match BufReader::new(reader).read_line(&mut line) {
         Ok(0) => return,
-        Ok(_) => match IpcRequest::deserialize_json(line.trim()) {
+        Ok(_) => match serde_json::from_str::<IpcRequest>(line.trim()) {
             Ok(req) => {
                 let (reply_tx, reply_rx) = mpsc::sync_channel(1);
                 if tx
@@ -175,18 +188,21 @@ fn handle_client<R: std::io::Read, W: std::io::Write>(
                 {
                     IpcResponse::err("App IPC channel closed")
                 } else {
-                    SignalToUI::set_ui_signal();
+                    wake();
                     reply_rx
                         .recv_timeout(Duration::from_secs(10))
                         .unwrap_or_else(|_| IpcResponse::err("IPC request timed out"))
                 }
             }
-            Err(e) => IpcResponse::err(format!("Invalid IPC request JSON: {e:?}")),
+            Err(e) => IpcResponse::err(format!("Invalid IPC request JSON: {e}")),
         },
         Err(e) => IpcResponse::err(format!("IPC read error: {e}")),
     };
 
-    let out = format!("{}\n", resp.serialize_json());
+    let out = format!(
+        "{}\n",
+        serde_json::to_string(&resp).unwrap_or_else(|_| r#"{"Err":"serialize failed"}"#.into())
+    );
     let _ = writer.write_all(out.as_bytes());
     let _ = writer.flush();
 }
@@ -235,7 +251,7 @@ mod tests {
     #[test]
     fn ipc_drop_stops_idle_listener() {
         let socket = test_socket("drop");
-        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
+        let server = IpcServer::start_headless(socket.to_str().unwrap().to_owned(), false).unwrap();
         let mut client = connect(&socket);
         client.shutdown(Shutdown::Write).unwrap();
         assert_eq!(client.read(&mut [0]).unwrap(), 0);
@@ -253,14 +269,14 @@ mod tests {
     #[test]
     fn ipc_sends_complete_large_web_read() {
         let socket = test_socket("large");
-        let server = IpcServer::start(socket.to_str().unwrap().to_owned(), false).unwrap();
+        let server = IpcServer::start_headless(socket.to_str().unwrap().to_owned(), false).unwrap();
         let mut client = connect(&socket);
 
         let request = IpcRequest::new(IpcCommand::Web(WebCommand::Read(WebReadArgs {
             koma_id: Some("web-1".into()),
             within: None,
         })));
-        writeln!(client, "{}", request.serialize_json()).unwrap();
+        writeln!(client, "{}", serde_json::to_string(&request).unwrap()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         let pending = loop {
             if let Some(pending) = server.try_recv() {
@@ -277,7 +293,7 @@ mod tests {
             title: None,
             url: None,
         }));
-        let expected = format!("{}\n", response.serialize_json());
+        let expected = format!("{}\n", serde_json::to_string(&response).unwrap());
         pending.reply.send(response).unwrap();
         let mut actual = String::new();
         BufReader::new(client).read_line(&mut actual).unwrap();

@@ -10,7 +10,6 @@ use std::thread;
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, IpcRequest, IpcResponse, WorkspaceCommand, WorkspaceEndpoint,
 };
-use makepad_micro_serde::{DeJson, SerJson};
 
 struct TestDir(PathBuf);
 
@@ -55,9 +54,9 @@ fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut line = String::new();
                 BufReader::new(&stream).read_line(&mut line).unwrap();
-                let req = IpcRequest::deserialize_json(line.trim()).unwrap();
+                let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
                 assert_eq!(req, IpcRequest::new(IpcCommand::Workspace(command)));
-                writeln!(stream, "{}", response.serialize_json()).unwrap();
+                writeln!(stream, "{}", serde_json::to_string(&response).unwrap()).unwrap();
             };
             respond(
                 WorkspaceCommand::Inspect,
@@ -95,7 +94,10 @@ fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
     let json = String::from_utf8(output.stdout).unwrap();
     assert_eq!(
         json.trim(),
-        format!("{{\"workspaces\":{}}}", expected.serialize_json())
+        format!(
+            "{{\"workspaces\":{}}}",
+            serde_json::to_string(&expected).unwrap()
+        )
     );
 
     let output = cli()
@@ -178,10 +180,10 @@ fn private_and_profile_open_return_workspace_endpoint_json() {
             let (mut stream, _) = listener.accept().unwrap();
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
-            let req = IpcRequest::deserialize_json(line.trim()).unwrap();
+            let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
             assert_eq!(req.command, IpcCommand::Workspace(expected_cmd));
             let resp = IpcResponse::Ok(IpcPayload::WorkspaceEndpoint(endpoint));
-            writeln!(stream, "{}", resp.serialize_json()).unwrap();
+            writeln!(stream, "{}", serde_json::to_string(&resp).unwrap()).unwrap();
         }
     });
 
@@ -192,7 +194,7 @@ fn private_and_profile_open_return_workspace_endpoint_json() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{:?}", output.stderr);
-        let expected_json = endpoint.serialize_json();
+        let expected_json = serde_json::to_string(&endpoint).unwrap();
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
             expected_json

@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-use crate::pty::Pty;
+use crate::input::{encode_key, encode_mouse, KeyAction, KeyCode, KeyModifiers, MouseInput};
+use crate::links::link_at as detect_link_at;
+use crate::pty::{Pty, WakeCallback};
 use libghostty_vt::color::Palette;
 use libghostty_vt::effect::{
     ClipboardLocation, ClipboardWriteError, ConformanceLevel, DeviceAttributeFeature,
@@ -14,11 +16,14 @@ use libghostty_vt::effect::{
     ProgramStatusKind as VtProgramStatusKind, ProgramStatusState as VtProgramStatusState,
     SecondaryDeviceAttributes, SemanticPromptKind, TertiaryDeviceAttributes,
 };
+use libghostty_vt::fmt::{Format as FmtFormat, Formatter};
+use libghostty_vt::grid_ref::TrackedGridRef;
 use libghostty_vt::mode::Mode;
+use libghostty_vt::point::{Coordinate, Point as GridPoint, Space};
 use libghostty_vt::render::{CellIterator, ImageIterator, RowIterator};
 use libghostty_vt::report::{SizeReport, SizeReportSize};
+use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::{key, mouse, RenderState, Terminal};
-use makepad_widgets::makepad_platform::thread::SignalToUI;
 
 use crate::{
     init_png_decoder, KomaTermAction, Rgb, TermProgramStatusEvent, TermProgramStatusKind,
@@ -153,43 +158,52 @@ fn parse_osc99_payload(raw: &[u8]) -> Option<KomaTermAction> {
     }
 }
 
-pub(crate) struct GhosttySession {
-    pub(crate) terminal: Terminal<'static, 'static>,
-    pub(crate) render_state: RenderState<'static>,
-    pub(crate) row_iter: RowIterator<'static>,
-    pub(crate) cell_iter: CellIterator<'static>,
-    pub(crate) image_iter: ImageIterator<'static>,
-    pub(crate) key_encoder: key::Encoder<'static>,
-    pub(crate) mouse_encoder: mouse::Encoder<'static>,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrainResult {
+    pub changed: bool,
+    pub backlog: bool,
+}
+
+pub struct GhosttySession {
+    pub terminal: Terminal<'static, 'static>,
+    pub render_state: RenderState<'static>,
+    pub row_iter: RowIterator<'static>,
+    pub cell_iter: CellIterator<'static>,
+    pub image_iter: ImageIterator<'static>,
+    pub key_encoder: key::Encoder<'static>,
+    pub mouse_encoder: mouse::Encoder<'static>,
     osc99: Osc99Scanner,
-    pub(crate) pty: Rc<Pty>,
+    pub pty: Rc<Pty>,
     rx: Receiver<Vec<u8>>,
+    on_wake: Option<WakeCallback>,
     pending_actions: Rc<RefCell<Vec<KomaTermAction>>>,
     reported_size: Rc<Cell<SizeReportSize>>,
     focused: Option<bool>,
-    pub(crate) cols: u16,
-    pub(crate) rows: u16,
-    pub(crate) cell_px_w: u32,
-    pub(crate) cell_px_h: u32,
-    pub(crate) exited: bool,
+    pub cols: u16,
+    pub rows: u16,
+    pub cell_px_w: u32,
+    pub cell_px_h: u32,
+    pub exited: bool,
+    selection_anchor: Option<(TrackedGridRef, u32)>,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct SessionGrid {
-    pub(crate) cols: u16,
-    pub(crate) rows: u16,
-    pub(crate) cell_px_w: u32,
-    pub(crate) cell_px_h: u32,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionGrid {
+    pub cols: u16,
+    pub rows: u16,
+    pub cell_px_w: u32,
+    pub cell_px_h: u32,
 }
 
 impl GhosttySession {
-    pub(crate) fn spawn(
+    pub fn spawn(
         grid: SessionGrid,
         cwd: Option<&Path>,
         shell: Option<&str>,
         command: Option<&str>,
         extra_env: &[(String, String)],
         colors: &TerminalColors,
+        on_wake: Option<WakeCallback>,
     ) -> Result<Self, String> {
         init_png_decoder();
         let SessionGrid {
@@ -202,8 +216,16 @@ impl GhosttySession {
         let rows = rows.max(2);
 
         let (tx, rx) = mpsc::sync_channel(BACKLOG_CHUNKS);
-        let pty = Pty::spawn(cols, rows, shell, command, extra_env, cwd, tx)
-            .map_err(|e| format!("Pty::spawn failed: {e}"))?;
+        let pty = Pty::spawn(
+            (cols, rows),
+            shell,
+            command,
+            extra_env,
+            cwd,
+            tx,
+            on_wake.clone(),
+        )
+        .map_err(|e| format!("Pty::spawn failed: {e}"))?;
         let reply_writer = Rc::clone(&pty);
 
         let mut terminal = Terminal::new(cols, rows).map_err(|e| format!("Terminal::new: {e}"))?;
@@ -351,6 +373,7 @@ impl GhosttySession {
             osc99: Osc99Scanner::default(),
             pty,
             rx,
+            on_wake,
             pending_actions,
             reported_size,
             focused: None,
@@ -359,10 +382,11 @@ impl GhosttySession {
             cell_px_w,
             cell_px_h,
             exited: false,
+            selection_anchor: None,
         })
     }
 
-    pub(crate) fn drain(&mut self) -> bool {
+    pub fn drain(&mut self) -> DrainResult {
         let deadline = Instant::now() + DRAIN_BUDGET;
         #[cfg(feature = "bench")]
         let mut sample = crate::bench::collecting().then(|| (Instant::now(), 0));
@@ -400,24 +424,26 @@ impl GhosttySession {
             }
         }
         if backlog {
-            SignalToUI::set_ui_signal();
+            if let Some(wake) = self.on_wake.as_ref() {
+                wake();
+            }
         }
         #[cfg(feature = "bench")]
         if let Some((start, bytes)) = sample {
             crate::bench::record(start.elapsed(), bytes);
         }
-        changed
+        DrainResult { changed, backlog }
     }
 
-    pub(crate) fn has_pending_actions(&self) -> bool {
+    pub fn has_pending_actions(&self) -> bool {
         !self.pending_actions.borrow().is_empty()
     }
 
-    pub(crate) fn take_actions(&self) -> Vec<KomaTermAction> {
+    pub fn take_actions(&self) -> Vec<KomaTermAction> {
         std::mem::take(&mut *self.pending_actions.borrow_mut())
     }
 
-    pub(crate) fn resize(&mut self, cols: u16, rows: u16, cell_px_w: u32, cell_px_h: u32) {
+    pub fn resize(&mut self, cols: u16, rows: u16, cell_px_w: u32, cell_px_h: u32) {
         let cols = cols.max(2);
         let rows = rows.max(2);
         let cell_px_w = cell_px_w.max(1);
@@ -450,7 +476,7 @@ impl GhosttySession {
         }
     }
 
-    pub(crate) fn report_focus(&mut self, focused: bool) {
+    pub fn report_focus(&mut self, focused: bool) {
         // A window transition can also generate a widget focus event.
         if self.focused.replace(focused) != Some(focused)
             && self.terminal.mode(Mode::FOCUS_EVENT).unwrap_or(false)
@@ -459,8 +485,305 @@ impl GhosttySession {
         }
     }
 
-    pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
+    pub fn write(&mut self, bytes: &[u8]) -> bool {
         !self.exited && !bytes.is_empty() && self.pty.write(bytes).is_ok()
+    }
+
+    pub fn set_colors(&mut self, colors: &TerminalColors) {
+        apply_colors_to_terminal(&mut self.terminal, colors);
+    }
+
+    pub fn paste(&mut self, text: &str) -> bool {
+        if self.exited || text.is_empty() {
+            return false;
+        }
+        let bracketed = self.terminal.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
+        let mut data = text.as_bytes().to_vec();
+        let mut buf = vec![0u8; data.len().saturating_add(32)];
+        if let Ok(len) = libghostty_vt::paste::encode(&mut data, bracketed, &mut buf) {
+            return self.write(&buf[..len]);
+        }
+        false
+    }
+
+    pub fn send_key(
+        &mut self,
+        code: KeyCode,
+        mods: KeyModifiers,
+        action: KeyAction,
+    ) -> Result<bool, String> {
+        self.key_encoder.set_options_from_terminal(&self.terminal);
+        #[cfg(target_os = "macos")]
+        self.key_encoder
+            .set_macos_option_as_alt(libghostty_vt::key::OptionAsAlt::True);
+        let mut out = Vec::new();
+        encode_key(&mut self.key_encoder, code, mods, action, &mut out)?;
+        Ok(!out.is_empty() && self.write(&out))
+    }
+
+    pub fn send_mouse(&mut self, input: MouseInput) -> Result<bool, String> {
+        if self.exited {
+            return Ok(false);
+        }
+        self.mouse_encoder.set_options_from_terminal(&self.terminal);
+        let mut out = Vec::new();
+        if encode_mouse(&mut self.mouse_encoder, input, &mut out)? {
+            return Ok(self.write(&out));
+        }
+        Ok(false)
+    }
+
+    pub fn scroll_viewport(&mut self, delta: isize) {
+        self.scroll_viewport_at(delta, None, None);
+    }
+
+    pub fn scroll_viewport_at(&mut self, delta: isize, x: Option<f32>, y: Option<f32>) {
+        if delta == 0 {
+            return;
+        }
+        let down = delta > 0;
+        let steps = delta.unsigned_abs().min(8);
+        let mouse_reporting = [
+            libghostty_vt::mode::Mode::X10_MOUSE,
+            libghostty_vt::mode::Mode::NORMAL_MOUSE,
+            libghostty_vt::mode::Mode::BUTTON_MOUSE,
+            libghostty_vt::mode::Mode::ANY_MOUSE,
+        ]
+        .into_iter()
+        .any(|mode| self.terminal.mode(mode).unwrap_or(false));
+
+        if mouse_reporting {
+            let button = if down {
+                crate::input::MouseButton::Five
+            } else {
+                crate::input::MouseButton::Four
+            };
+            let cell_w = self.cell_px_w.max(1);
+            let cell_h = self.cell_px_h.max(1);
+            let width_px = u32::from(self.cols).saturating_mul(cell_w).max(1);
+            let height_px = u32::from(self.rows).saturating_mul(cell_h).max(1);
+            let pos_x = x.filter(|v| v.is_finite()).map_or(cell_w as f32, |v| {
+                v.clamp(0.0, width_px.saturating_sub(1) as f32)
+            });
+            let pos_y = y.filter(|v| v.is_finite()).map_or(cell_h as f32, |v| {
+                v.clamp(0.0, height_px.saturating_sub(1) as f32)
+            });
+            let input = MouseInput {
+                x: pos_x,
+                y: pos_y,
+                width_px,
+                height_px,
+                cell_width_px: cell_w,
+                cell_height_px: cell_h,
+                action: crate::input::MouseAction::Press,
+                button: Some(button),
+                mods: KeyModifiers::default(),
+                any_button_pressed: false,
+            };
+            let mut sent = false;
+            for _ in 0..steps {
+                if self.send_mouse(input).unwrap_or(false) {
+                    sent = true;
+                } else {
+                    break;
+                }
+            }
+            if sent {
+                return;
+            }
+        }
+
+        let alternate_scroll = !mouse_reporting
+            && self
+                .terminal
+                .mode(libghostty_vt::mode::Mode::ALT_SCROLL)
+                .unwrap_or(false)
+            && (self
+                .terminal
+                .mode(libghostty_vt::mode::Mode::ALT_SCREEN)
+                .unwrap_or(false)
+                || self
+                    .terminal
+                    .mode(libghostty_vt::mode::Mode::ALT_SCREEN_SAVE)
+                    .unwrap_or(false)
+                || self
+                    .terminal
+                    .mode(libghostty_vt::mode::Mode::ALT_SCREEN_LEGACY)
+                    .unwrap_or(false));
+        if alternate_scroll {
+            let key = if down {
+                KeyCode::ArrowDown
+            } else {
+                KeyCode::ArrowUp
+            };
+            for _ in 0..steps {
+                if !self
+                    .send_key(key, KeyModifiers::default(), KeyAction::Press)
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+            return;
+        }
+
+        let _ = self.terminal.scroll_viewport(ScrollViewport::Delta(delta));
+    }
+
+    pub fn scroll_to_bottom(&mut self) {
+        let _ = self.terminal.scroll_viewport(ScrollViewport::Bottom);
+    }
+
+    pub fn is_exited(&self) -> bool {
+        self.exited
+    }
+
+    pub fn kitty_report_all(&self) -> bool {
+        self.terminal
+            .kitty_keyboard_flags()
+            .ok()
+            .is_some_and(|flags| flags.contains(key::KittyKeyFlags::REPORT_ALL))
+    }
+
+    pub fn begin_selection(&mut self, col: u16, row: u16, taps: u32) -> bool {
+        let point = GridPoint::Viewport(Coordinate {
+            x: col.min(self.cols.saturating_sub(1)),
+            y: u32::from(row.min(self.rows.saturating_sub(1))),
+        });
+        let Ok(cell) = self.terminal.grid_ref(point) else {
+            return false;
+        };
+        let selection = match taps {
+            0 | 1 => None,
+            2 => self.terminal.select_word(cell).finish().ok().flatten(),
+            _ => self.terminal.select_line(cell).finish().ok().flatten(),
+        };
+        if self.terminal.set_selection(selection).is_err() {
+            return false;
+        }
+        self.selection_anchor = self
+            .terminal
+            .track_grid_ref(point)
+            .ok()
+            .map(|anchor| (anchor, taps));
+        true
+    }
+
+    pub fn extend_selection(&mut self, col: u16, row: u16) -> bool {
+        let Some((anchor, taps)) = self.selection_anchor.as_ref() else {
+            return false;
+        };
+        let point = GridPoint::Viewport(Coordinate {
+            x: col.min(self.cols.saturating_sub(1)),
+            y: u32::from(row.min(self.rows.saturating_sub(1))),
+        });
+        let Ok(Some(anchor)) = anchor.snapshot(&self.terminal) else {
+            return false;
+        };
+        let Ok(end) = self.terminal.grid_ref(point) else {
+            return false;
+        };
+        let Ok(Some(a)) = self.terminal.point_from_grid_ref(anchor, Space::Screen) else {
+            return false;
+        };
+        let Ok(Some(b)) = self.terminal.point_from_grid_ref(end, Space::Screen) else {
+            return false;
+        };
+        let selection = match taps {
+            0 | 1 if a == b => None,
+            0 | 1 => Some(self.terminal.select(anchor, end, false)),
+            2 if a == b => self.terminal.select_word(anchor).finish().ok().flatten(),
+            2 => self
+                .terminal
+                .select_word_between(anchor, end)
+                .finish()
+                .ok()
+                .flatten(),
+            _ => {
+                let (first, last) = if (a.y, a.x) <= (b.y, b.x) {
+                    (anchor, end)
+                } else {
+                    (end, anchor)
+                };
+                let Ok(Some(first)) = self.terminal.select_line(first).finish() else {
+                    return false;
+                };
+                let Ok(Some(last)) = self.terminal.select_line(last).finish() else {
+                    return false;
+                };
+                Some(self.terminal.select(first.start(), last.end(), false))
+            }
+        };
+        self.terminal.set_selection(selection).is_ok()
+    }
+
+    pub fn select_all(&mut self) -> bool {
+        self.selection_anchor = None;
+        let Ok(Some(selection)) = self.terminal.select_all() else {
+            return false;
+        };
+        self.terminal.set_selection(Some(selection)).is_ok()
+    }
+
+    pub fn clear_selection(&mut self) -> bool {
+        self.selection_anchor = None;
+        let had = self.has_selection();
+        let _ = self.terminal.set_selection(None);
+        had
+    }
+
+    pub fn clear_screen(&mut self) {
+        self.clear_selection();
+        self.terminal.vt_write(b"\x1b[2J\x1b[3J\x1b[H");
+    }
+
+    pub fn has_selection(&self) -> bool {
+        self.terminal.selection().ok().flatten().is_some()
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let selection = self.terminal.selection().ok()??;
+        let mut formatter = Formatter::new(&self.terminal).ok()?;
+        formatter.set_format(FmtFormat::Plain).ok()?;
+        formatter.set_trim(true).ok()?;
+        formatter.set_unwrap(true).ok()?;
+        formatter.set_selection(Some(selection)).ok()?;
+        let bytes = formatter.format_alloc(None).ok()?;
+        (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    pub fn link_at(&self, col: u16, row: u16) -> Option<String> {
+        detect_link_at(
+            &self.terminal,
+            GridPoint::Viewport(Coordinate {
+                x: col,
+                y: u32::from(row),
+            }),
+        )
+    }
+
+    pub fn signal_foreground(&self, signal: &str) -> Result<(), String> {
+        if self.exited {
+            return Err("Terminal session has exited".to_owned());
+        }
+        self.pty
+            .signal_foreground(signal)
+            .map_err(|e| format!("Failed to signal terminal: {e}"))
+    }
+
+    pub fn ai_screen_rows(&self, limit: Option<usize>) -> Option<(Vec<String>, usize, usize)> {
+        let mut fmt = Formatter::new(&self.terminal).ok()?;
+        fmt.set_format(FmtFormat::Plain).ok()?;
+        let bytes = fmt.format_alloc(None).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        let all: Vec<String> = text.lines().map(str::to_owned).collect();
+        let total = all.len();
+        let rows = match limit {
+            Some(n) if n < total => all[total - n..].to_vec(),
+            _ => all,
+        };
+        let cols = usize::from(self.cols);
+        Some((rows, total, cols))
     }
 }
 
@@ -486,7 +809,7 @@ fn register_device_attributes(terminal: &mut Terminal<'_, '_>) {
     });
 }
 
-pub(crate) fn apply_colors_to_terminal(terminal: &mut Terminal<'_, '_>, colors: &TerminalColors) {
+pub fn apply_colors_to_terminal(terminal: &mut Terminal<'_, '_>, colors: &TerminalColors) {
     let default_fg = colors.foreground.unwrap_or(Rgb::new(0xa9, 0xb1, 0xd6));
     let default_bg = colors.background.unwrap_or(Rgb::new(0x1a, 0x1b, 0x26));
     let _ = terminal.set_default_fg_color(Some(default_fg.to_vt()));
@@ -598,5 +921,71 @@ mod tests {
         });
         terminal.vt_write(b"\x1b[14t");
         assert_eq!(replies.borrow().as_slice(), b"\x1b[4;1080;1800t");
+    }
+
+    #[test]
+    fn osc52_read_is_prohibited_and_emits_no_reply() {
+        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
+        let mut terminal = Terminal::new(80, 24).unwrap();
+        {
+            let replies = Rc::clone(&replies);
+            terminal
+                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
+                .unwrap();
+        }
+        // Explicitly leave on_clipboard_read unset (same as GhosttySession::spawn).
+        terminal.vt_write(b"\x1b]52;c;?\x07");
+        assert!(replies.borrow().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_emits_title_pwd_bell_notification_and_exited_without_ui() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let wakes_cb = Arc::clone(&wakes);
+        let mut session = GhosttySession::spawn(
+            SessionGrid {
+                cols: 80,
+                rows: 24,
+                cell_px_w: 10,
+                cell_px_h: 20,
+            },
+            None,
+            Some("/bin/sh"),
+            Some("printf '\\a\\e]2;MyTitle\\a\\e]7;file://localhost/tmp/dir%%20a\\a\\e]99;i=1:d=1;Done\\a'"),
+            &[],
+            &TerminalColors::default(),
+            Some(Arc::new(move || {
+                wakes_cb.fetch_add(1, Ordering::Relaxed);
+            })),
+        )
+        .unwrap();
+
+        let mut actions = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            let _ = session.drain();
+            actions.extend(session.take_actions());
+            if actions.iter().any(|a| matches!(a, KomaTermAction::Exited)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
+        assert!(wakes.load(Ordering::Relaxed) > 0);
+        assert!(actions.iter().any(|a| matches!(a, KomaTermAction::Bell)));
+        assert!(actions
+            .iter()
+            .any(|a| matches!(a, KomaTermAction::TitleChanged(t) if t == "MyTitle")));
+        assert!(actions
+            .iter()
+            .any(|a| matches!(a, KomaTermAction::PwdChanged(p) if p == "/tmp/dir a")));
+        assert!(actions
+            .iter()
+            .any(|a| matches!(a, KomaTermAction::Notification { title, .. } if title == "Done")));
+        assert!(actions.iter().any(|a| matches!(a, KomaTermAction::Exited)));
     }
 }

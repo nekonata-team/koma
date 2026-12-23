@@ -4,16 +4,16 @@ members = [
   "crates/koma-app",
   "crates/koma-cli",
   "crates/koma-core",
+  "crates/koma-desktop",
   "crates/koma-ipc",
   "crates/koma-terminal",
-  "crates/koma-browser-host",
-  "crates/koma-cef-fetch",
   "xtask",
 ]
 default-members = [
   "crates/koma-app",
   "crates/koma-cli",
   "crates/koma-core",
+  "crates/koma-desktop",
   "crates/koma-ipc",
   "crates/koma-terminal",
 ]
@@ -67,14 +67,5 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0
   "kitty-graphics",
   "png",
 ] }
-# Keep every Makepad crate on the same reviewed fork commit.
-makepad-app-browser-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-app-host = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-apple-sys = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-browser-view = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-cef-fetch = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-micro-serde = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-platform = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-studio-protocol = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-widgets = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
-makepad-zune-png = { git = "https://github.com/tyPhoon-collab/makepad", rev = "564da780347282f84b78ffd6d760382571d32947" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

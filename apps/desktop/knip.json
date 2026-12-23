@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/preload/*.ts",
+    "src/app/strip.tsx",
+    "src/app/overlay.tsx",
+    "src/app/pie-menu.tsx",
+    "scripts/*.mjs",
+    "test/*.ts",
+    "vite.config.mjs"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/*.ts"],
+  "ignore": ["src/platform/generated/**"],
+  "ignoreDependencies": ["@electron/packager"],
+  "ignoreBinaries": ["vp"]
+}

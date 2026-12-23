@@ -28,17 +28,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Linux build dependencies
+      - name: Install Linux build and Electron test dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libssl-dev libasound2-dev libpulse-dev libxkbcommon-dev \
-            libx11-dev libxcursor-dev libdrm-dev libwayland-dev \
-            libfontconfig1-dev libgtk-3-dev libcairo2-dev pkg-config
+            xvfb libnss3 libnspr4 libatk-bridge2.0-0 libcups2 libgbm1 libdrm2 \
+            libgtk-3-dev libasound2-dev libxkbcommon0 libxcomposite1 \
+            libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 pkg-config
       - name: Install Rust toolchain
         run: rustup show active-toolchain
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install desktop dependencies
+        run: just desktop::install
       - name: CI
+        if: matrix.os != 'ubuntu-latest'
         run: just ci
+      - name: CI (Linux with Xvfb)
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a just ci

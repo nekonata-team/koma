@@ -1,17 +1,197 @@
 //! Pure keyboard routing decisions for Content Input, Koma Mode, and Prompt input.
 
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
-use std::mem::discriminant;
 
 use koma_core::model::InputMode;
-use makepad_widgets::{key_from_name, key_name, KeyCode, KeyEvent};
 
 mod defaults;
 
 use defaults::{
     default_global_bindings, default_koma_bindings, default_overview_bindings, DefaultBinding,
 };
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum KeyCode {
+    #[default]
+    Unknown,
+    Key0,
+    Key1,
+    Key2,
+    Key3,
+    Key4,
+    Key5,
+    Key6,
+    Key7,
+    Key8,
+    Key9,
+    KeyA,
+    KeyB,
+    KeyC,
+    KeyD,
+    KeyE,
+    KeyF,
+    KeyG,
+    KeyH,
+    KeyI,
+    KeyJ,
+    KeyK,
+    KeyL,
+    KeyM,
+    KeyN,
+    KeyO,
+    KeyP,
+    KeyQ,
+    KeyR,
+    KeyS,
+    KeyT,
+    KeyU,
+    KeyV,
+    KeyW,
+    KeyX,
+    KeyY,
+    KeyZ,
+    Escape,
+    ReturnKey,
+    Tab,
+    Space,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Home,
+    End,
+    Comma,
+    Minus,
+    Equals,
+    NumpadAdd,
+    NumpadSubtract,
+    Semicolon,
+    Slash,
+    LBracket,
+    RBracket,
+}
+
+impl KeyCode {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "0" => Self::Key0,
+            "1" => Self::Key1,
+            "2" => Self::Key2,
+            "3" => Self::Key3,
+            "4" => Self::Key4,
+            "5" => Self::Key5,
+            "6" => Self::Key6,
+            "7" => Self::Key7,
+            "8" => Self::Key8,
+            "9" => Self::Key9,
+            "a" => Self::KeyA,
+            "b" => Self::KeyB,
+            "c" => Self::KeyC,
+            "d" => Self::KeyD,
+            "e" => Self::KeyE,
+            "f" => Self::KeyF,
+            "g" => Self::KeyG,
+            "h" => Self::KeyH,
+            "i" => Self::KeyI,
+            "j" => Self::KeyJ,
+            "k" => Self::KeyK,
+            "l" => Self::KeyL,
+            "m" => Self::KeyM,
+            "n" => Self::KeyN,
+            "o" => Self::KeyO,
+            "p" => Self::KeyP,
+            "q" => Self::KeyQ,
+            "r" => Self::KeyR,
+            "s" => Self::KeyS,
+            "t" => Self::KeyT,
+            "u" => Self::KeyU,
+            "v" => Self::KeyV,
+            "w" => Self::KeyW,
+            "x" => Self::KeyX,
+            "y" => Self::KeyY,
+            "z" => Self::KeyZ,
+            "comma" | "," => Self::Comma,
+            "space" => Self::Space,
+            "tab" => Self::Tab,
+            "esc" | "escape" => Self::Escape,
+            "enter" | "return" => Self::ReturnKey,
+            "minus" | "-" => Self::Minus,
+            "equal" | "equals" | "=" => Self::Equals,
+            "plus" => Self::NumpadAdd,
+            "semicolon" | ";" => Self::Semicolon,
+            "slash" | "/" | "?" => Self::Slash,
+            "[" | "bracket_left" => Self::LBracket,
+            "]" | "bracket_right" => Self::RBracket,
+            "left" => Self::ArrowLeft,
+            "right" => Self::ArrowRight,
+            "up" => Self::ArrowUp,
+            "down" => Self::ArrowDown,
+            "home" => Self::Home,
+            "end" => Self::End,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Unknown => return None,
+            Self::Key0 => "0",
+            Self::Key1 => "1",
+            Self::Key2 => "2",
+            Self::Key3 => "3",
+            Self::Key4 => "4",
+            Self::Key5 => "5",
+            Self::Key6 => "6",
+            Self::Key7 => "7",
+            Self::Key8 => "8",
+            Self::Key9 => "9",
+            Self::KeyA => "a",
+            Self::KeyB => "b",
+            Self::KeyC => "c",
+            Self::KeyD => "d",
+            Self::KeyE => "e",
+            Self::KeyF => "f",
+            Self::KeyG => "g",
+            Self::KeyH => "h",
+            Self::KeyI => "i",
+            Self::KeyJ => "j",
+            Self::KeyK => "k",
+            Self::KeyL => "l",
+            Self::KeyM => "m",
+            Self::KeyN => "n",
+            Self::KeyO => "o",
+            Self::KeyP => "p",
+            Self::KeyQ => "q",
+            Self::KeyR => "r",
+            Self::KeyS => "s",
+            Self::KeyT => "t",
+            Self::KeyU => "u",
+            Self::KeyV => "v",
+            Self::KeyW => "w",
+            Self::KeyX => "x",
+            Self::KeyY => "y",
+            Self::KeyZ => "z",
+            Self::Escape => "esc",
+            Self::ReturnKey => "enter",
+            Self::Tab => "tab",
+            Self::Space => "space",
+            Self::ArrowLeft => "left",
+            Self::ArrowRight => "right",
+            Self::ArrowUp => "up",
+            Self::ArrowDown => "down",
+            Self::Home => "home",
+            Self::End => "end",
+            Self::Comma => "comma",
+            Self::Minus | Self::NumpadSubtract => "minus",
+            Self::Equals => "equals",
+            Self::NumpadAdd => "plus",
+            Self::Semicolon => "semicolon",
+            Self::Slash => "slash",
+            Self::LBracket => "lbracket",
+            Self::RBracket => "rbracket",
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayKind {
@@ -25,7 +205,7 @@ pub enum OverlayKind {
     SheetMenu,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct KeyStroke {
     pub ctrl: bool,
     pub alt: bool,
@@ -34,32 +214,16 @@ pub struct KeyStroke {
     pub key: KeyCode,
 }
 
-impl From<&KeyEvent> for KeyStroke {
-    fn from(event: &KeyEvent) -> Self {
+impl KeyStroke {
+    /// Normalizes equivalent numpad keys into their primary key stroke representation.
+    pub fn normalized(self) -> Self {
         Self {
-            key: match event.key_code {
+            key: match self.key {
                 KeyCode::NumpadSubtract => KeyCode::Minus,
                 key => key,
             },
-            ctrl: event.modifiers.control,
-            alt: event.modifiers.alt,
-            logo: event.modifiers.logo,
-            shift: event.modifiers.shift,
+            ..self
         }
-    }
-}
-
-// Makepad's KeyCode is a fieldless enum without a Hash implementation.
-impl Hash for KeyStroke {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        (
-            discriminant(&self.key),
-            self.ctrl,
-            self.alt,
-            self.logo,
-            self.shift,
-        )
-            .hash(state);
     }
 }
 
@@ -198,18 +362,8 @@ pub fn parse_key_stroke_with_primary(
         stroke.shift = true;
     }
     let name = raw_key.to_ascii_lowercase();
-    stroke.key = match name.as_str() {
-        "?" => Some(KeyCode::Slash),
-        "plus" => Some(KeyCode::NumpadAdd),
-        "bracket_left" => Some(KeyCode::LBracket),
-        "bracket_right" => Some(KeyCode::RBracket),
-        "comma" | "," | "space" | "tab" | "esc" | "escape" | "enter" | "return" | "minus" | "-"
-        | "equal" | "equals" | "=" | "semicolon" | ";" | "slash" | "/" | "[" | "]" | "left"
-        | "right" | "up" | "down" | "home" | "end" => key_from_name(&name),
-        _ if matches!(name.as_bytes(), [b'a'..=b'z' | b'0'..=b'9']) => key_from_name(&name),
-        _ => None,
-    }
-    .ok_or_else(|| format!("Unknown key '{raw_key}' in '{spec}'"))?;
+    stroke.key =
+        KeyCode::from_name(&name).ok_or_else(|| format!("Unknown key '{raw_key}' in '{spec}'"))?;
     Ok(stroke)
 }
 
@@ -562,23 +716,8 @@ fn format_key_stroke(stroke: KeyStroke) -> String {
     if stroke.logo {
         parts.push("cmd");
     }
-    let key = match stroke.key {
-        KeyCode::Comma => "comma",
-        KeyCode::Space => "space",
-        KeyCode::Tab => "tab",
-        KeyCode::Escape => "esc",
-        KeyCode::ReturnKey => "enter",
-        KeyCode::Minus => "minus",
-        KeyCode::Equals => "equals",
-        KeyCode::NumpadAdd => "plus",
-        KeyCode::Semicolon => "semicolon",
-        KeyCode::Slash => "slash",
-        KeyCode::LBracket => "lbracket",
-        KeyCode::RBracket => "rbracket",
-        _ => match key_name(stroke.key) {
-            Some(name) => name,
-            None => return String::new(),
-        },
+    let Some(key) = stroke.key.name() else {
+        return String::new();
     };
     parts.push(key);
     parts.join("+").to_ascii_lowercase()
@@ -617,6 +756,43 @@ fn append_scope_entries(
     for (chord, label) in extras {
         out.push(format!("{label} = {chord}"));
     }
+}
+
+fn effective_scope_chords(
+    defaults: Vec<DefaultBinding>,
+    overrides: &HashMap<KeyStroke, Option<RouteDecision>>,
+) -> Vec<(String, RouteDecision)> {
+    let mut active: HashMap<_, _> = defaults
+        .into_iter()
+        .map(|binding| (binding.stroke, binding.action))
+        .collect();
+    for (&stroke, &action) in overrides {
+        if let Some(action) = action {
+            active.insert(stroke, action);
+        } else {
+            active.remove(&stroke);
+        }
+    }
+    let mut chords: Vec<_> = active
+        .into_iter()
+        .map(|(stroke, action)| (format_key_stroke(stroke), action))
+        .collect();
+    chords.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    chords
+}
+
+/// Effective Workspace-wide bindings for native menus. A configured chord
+/// replaces the default at that chord; `none` removes it.
+pub(crate) fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+    effective_scope_chords(default_global_bindings(PRIMARY_IS_LOGO), &bindings.global)
+}
+
+pub(crate) fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+    effective_scope_chords(default_koma_bindings(), &bindings.koma)
+}
+
+pub(crate) fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+    effective_scope_chords(default_overview_bindings(), &bindings.overview)
 }
 
 /// Builds `ShortcutHelp` lines (`# Heading` / `Label = chord`) reflecting `bindings`.
@@ -712,20 +888,17 @@ mod tests {
     }
 
     #[test]
-    fn numpad_zoom_keys_route_from_key_events() {
+    fn numpad_zoom_keys_route_after_normalization() {
         for (key_code, step) in [(KeyCode::NumpadAdd, 1), (KeyCode::NumpadSubtract, -1)] {
-            let event = KeyEvent {
-                key_code,
-                is_repeat: false,
-                modifiers: makepad_widgets::KeyModifiers {
-                    logo: PRIMARY_IS_LOGO,
-                    control: !PRIMARY_IS_LOGO,
-                    ..Default::default()
-                },
-                time: 0.0,
-            };
+            let stroke = KeyStroke {
+                logo: PRIMARY_IS_LOGO,
+                ctrl: !PRIMARY_IS_LOGO,
+                key: key_code,
+                ..Default::default()
+            }
+            .normalized();
             assert_eq!(
-                route_key(InputMode::ContentInput, false, KeyStroke::from(&event)),
+                route_key(InputMode::ContentInput, false, stroke),
                 RouteDecision::ContentZoom(step)
             );
         }

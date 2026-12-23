@@ -1,0 +1,63 @@
+id: renderer-no-main-ts
+language: TypeScript
+files:
+  - "**/*.ui.ts"
+  - "**/*.shared.ts"
+  - "**/shared/**/*.ts"
+  - "**/platform/ipc.ts"
+severity: error
+message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
+rule:
+  kind: string_fragment
+  regex: '(\.main(\.js|\.ts)?$|/platform/(native|window|paths|ipc-handler)(\.js|\.ts)?$|/app/main(\.js|\.ts)?$)'
+  inside:
+    kind: string
+    any:
+      - inside:
+          kind: import_statement
+      - inside:
+          kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  kind: import
+              - has:
+                  field: function
+                  kind: identifier
+                  regex: '^require$'
+---
+id: renderer-no-main-tsx
+language: Tsx
+files:
+  - "**/*.ui.tsx"
+  - "**/app/strip.tsx"
+  - "**/app/overlay.tsx"
+  - "**/app/pie-menu.tsx"
+severity: error
+message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
+rule:
+  kind: string_fragment
+  regex: '(\.main(\.js|\.ts)?$|/platform/(native|window|paths|ipc-handler)(\.js|\.ts)?$|/app/main(\.js|\.ts)?$)'
+  inside:
+    kind: string
+    any:
+      - inside:
+          kind: import_statement
+      - inside:
+          kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  kind: import
+              - has:
+                  field: function
+                  kind: identifier
+                  regex: '^require$'

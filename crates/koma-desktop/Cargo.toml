@@ -1,0 +1,20 @@
+[package]
+name = "koma-desktop"
+version.workspace = true
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+koma-app = { path = "../koma-app" }
+koma-core = { path = "../koma-core" }
+koma-terminal = { path = "../koma-terminal" }
+napi = { version = "2", default-features = false, features = ["napi8"] }
+napi-derive = "2"
+
+[build-dependencies]
+napi-build = "2"
+
+[lints]
+workspace = true
