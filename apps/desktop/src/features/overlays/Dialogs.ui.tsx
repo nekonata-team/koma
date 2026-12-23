@@ -118,19 +118,34 @@ export function ShortcutsHelpModal({
 
 export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
   const input = useRef<HTMLInputElement>(null);
+  const cancelBtn = useRef<HTMLButtonElement>(null);
+  const okBtn = useRef<HTMLButtonElement>(null);
   const finish = (value: string | null) =>
     window.komaDesktop.resolveWebPrompt(prompt.requestId, value);
+  const isPrompt = prompt.kind === "prompt";
+  const isAlert = prompt.kind === "alert";
+  const isBeforeUnload = prompt.kind === "beforeunload";
+  const isPermission = prompt.kind === "permission";
+  const cancelLabel = isBeforeUnload ? "Stay" : isPermission ? "Deny" : "Cancel";
+  const okLabel = isBeforeUnload ? "Leave" : isPermission ? "Allow" : "OK";
+  const okClass = isBeforeUnload ? "koma-btn koma-btn-danger" : "koma-btn koma-btn-primary";
   useEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
+    if (isPrompt) {
+      input.current?.focus();
+      input.current?.select();
+    } else if (isBeforeUnload || isPermission) {
+      cancelBtn.current?.focus();
+    } else {
+      okBtn.current?.focus();
+    }
+  }, [isPrompt, isBeforeUnload, isPermission]);
   return (
-    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label="Prompt">
+    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label={prompt.kind}>
       <form
         class="koma-confirm-dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          finish(input.current?.value ?? "");
+          finish(isPrompt ? (input.current?.value ?? "") : "ok");
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape" && !e.isComposing) {
@@ -142,16 +157,25 @@ export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
         <div class="koma-confirm-title">
           {prompt.origin === "null" ? "Web page" : prompt.origin}
         </div>
-        <label class="koma-confirm-body" for="web-prompt">
+        <label class="koma-confirm-body" for={isPrompt ? "web-prompt" : undefined}>
           {prompt.message}
         </label>
-        <input id="web-prompt" class="koma-auth-input" ref={input} defaultValue={prompt.initial} />
+        {isPrompt ? (
+          <input
+            id="web-prompt"
+            class="koma-auth-input"
+            ref={input}
+            defaultValue={prompt.initial}
+          />
+        ) : null}
         <div class="koma-confirm-actions">
-          <button type="button" class="koma-btn" onClick={() => finish(null)}>
-            Cancel
-          </button>
-          <button type="submit" class="koma-btn koma-btn-primary">
-            OK
+          {!isAlert ? (
+            <button ref={cancelBtn} type="button" class="koma-btn" onClick={() => finish(null)}>
+              {cancelLabel}
+            </button>
+          ) : null}
+          <button ref={okBtn} type="submit" class={okClass}>
+            {okLabel}
           </button>
         </div>
       </form>

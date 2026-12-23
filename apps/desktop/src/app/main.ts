@@ -477,6 +477,7 @@ async function bootstrap(): Promise<void> {
   webRegistry = new WebKomaRegistry({
     onDownloadUpdate: dialogs.onDownloadUpdate,
     attachPrompt: dialogs.attachPrompt,
+    requestDialog: dialogs.requestDialog,
     win,
     stack,
     partition: session.webPartition,

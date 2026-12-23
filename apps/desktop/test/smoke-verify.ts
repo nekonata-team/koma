@@ -222,18 +222,38 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     window.onbeforeunload = e => { e.preventDefault(); e.returnValue = ""; }; true`,
     true,
   );
-  let prompts = 0;
-  mock.method(dialog, "showMessageBoxSync", () => (++prompts === 1 ? 1 : 0));
+  let osSyncDialogs = 0;
+  mock.method(dialog, "showMessageBoxSync", () => ++osSyncDialogs);
   try {
     executeCommand({ op: "close-focused-koma" });
-    await waitFor(() => prompts === 1, "cancel close");
+    await waitUntil(
+      () => ui.executeJavaScript('Boolean(document.querySelector("[aria-label=beforeunload]"))'),
+      4000,
+      "cancel close modal",
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("[aria-label=beforeunload] button[type=button]").click()',
+    );
+    await waitUntil(
+      () => ui.executeJavaScript('!document.querySelector("[aria-label=beforeunload]")'),
+      4000,
+      "cancel close dismissed",
+    );
     assert.equal(await editor.executeJavaScript("document.body.textContent"), "draft");
     executeCommand({ op: "close-koma", komaId: guarded });
+    await waitUntil(
+      () => ui.executeJavaScript('Boolean(document.querySelector("[aria-label=beforeunload]"))'),
+      4000,
+      "confirm close modal",
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("[aria-label=beforeunload] button[type=submit]").click()',
+    );
     await waitFor(
       () => !first.frames.has(guarded) && !webRegistry.hasRawView(guarded),
       "confirm close",
     );
-    assert.equal(prompts, 2);
+    assert.equal(osSyncDialogs, 0);
   } finally {
     mock.restoreAll();
   }

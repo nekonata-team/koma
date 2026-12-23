@@ -54,13 +54,26 @@ export async function verifyWebDialogs(
       'document.querySelector("#web-prompt").form.querySelector("button").click()',
     );
     assert.equal(await cancelled, null);
-    let dialogs = 0;
-    mock.method(dialog, "showMessageBox", async () => ({
-      response: dialogs++,
-      checkboxChecked: false,
-    }));
-    assert.equal(await wc.executeJavaScript('alert("Hello");confirm("Continue?")'), false);
-    assert.equal(dialogs, 2);
+    let osDialogs = 0;
+    mock.method(dialog, "showMessageBox", async () => {
+      osDialogs++;
+      return { response: 1, checkboxChecked: false };
+    });
+    const alertAndConfirm = wc.executeJavaScript('alert("Hello");confirm("Continue?")');
+    await until(
+      'document.querySelector("[aria-label=alert] .koma-confirm-body")?.textContent === "Hello"',
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("[aria-label=alert] button[type=submit]").click()',
+    );
+    await until(
+      'document.querySelector("[aria-label=confirm] .koma-confirm-body")?.textContent === "Continue?"',
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("[aria-label=confirm] button[type=button]").click()',
+    );
+    assert.equal(await alertAndConfirm, false);
+    assert.equal(osDialogs, 0);
 
     mock.method(win, "isFocused", () => true);
     await wc.executeJavaScript('new Notification("Ready", {body: "From test page"});true');

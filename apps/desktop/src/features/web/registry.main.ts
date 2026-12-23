@@ -11,6 +11,7 @@ import {
 } from "electron";
 
 import { join } from "node:path";
+import type { WebPromptUI } from "../../platform/ipc.js";
 import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../../shared/contract.js";
 import {
   createIsolatedWebView,
@@ -74,6 +75,7 @@ export interface WebKomaRegistryOptions {
   onDisplayMediaSelect?:
     | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
     | undefined;
+  requestDialog?: ((prompt: Omit<WebPromptUI, "requestId">) => Promise<boolean>) | undefined;
   onDownloadUpdate: (ev: DownloadUpdateEvent, cancel?: () => void) => void;
   attachPrompt: (wc: Electron.WebContents) => void;
 }
@@ -92,16 +94,27 @@ export class WebKomaRegistry {
   private readonly devTools: DevToolsKomaController;
   private readonly hasDevToolsKomaFactory: boolean;
   private readonly win: BrowserWindow;
+  private readonly requestDialog:
+    | ((prompt: Omit<WebPromptUI, "requestId">) => Promise<boolean>)
+    | undefined;
 
   constructor(options: WebKomaRegistryOptions) {
     const { win, stack, partition, config } = options;
     this.win = win;
+    this.requestDialog = options.requestDialog;
     this.hasDevToolsKomaFactory = Boolean(options.onCreateDevToolsKoma);
 
     this.permissions = new WebPermissionManager({
       stateDir: options.stateDir,
       isPrivate: options.isPrivate,
       onPrompt: async ({ origin, kinds }) => {
+        if (this.requestDialog) {
+          return this.requestDialog({
+            kind: "permission",
+            origin: origin || "This site",
+            message: `Requests access to ${kinds.join(", ")}.`,
+          });
+        }
         const result = await dialog.showMessageBox(win, {
           type: "question",
           buttons: ["Allow", "Deny"],
@@ -121,18 +134,6 @@ export class WebKomaRegistry {
       onDownloadUpdate: options.onDownloadUpdate,
       onAuthRequest: options.onAuthRequest,
       onDisplayMediaSelect: options.onDisplayMediaSelect,
-      onBeforeUnload: (komaId) => {
-        const res = dialog.showMessageBoxSync(win, {
-          type: "question",
-          buttons: ["Leave", "Stay"],
-          defaultId: 1,
-          cancelId: 1,
-          title: "Leave page?",
-          message: "Changes you made may not be saved.",
-        });
-        if (res !== 0) this.closingViews.delete(komaId);
-        return res === 0;
-      },
     });
 
     this.bridges = new WebBridgeManager({
@@ -345,9 +346,25 @@ export class WebKomaRegistry {
     const wc = this.rawWebViews.get(komaId)?.webContents;
     if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return false;
     if (!this.closingViews.has(komaId)) {
-      // Commit the Workspace change only after Chromium accepts the close.
       this.closingViews.set(komaId, preferLeft);
-      wc.close({ waitForBeforeUnload: true });
+      void this.confirmBeforeUnload([komaId])
+        .then((allowed) => {
+          if (!allowed) {
+            this.closingViews.delete(komaId);
+            return undefined;
+          }
+          const current = this.rawWebViews.get(komaId)?.webContents;
+          if (current && !current.isDestroyed()) {
+            // Confirm already ran in Koma's modal; bypass Chromium's sync prompt.
+            current.close({ waitForBeforeUnload: false });
+          } else {
+            this.closingViews.delete(komaId);
+          }
+          return undefined;
+        })
+        .catch(() => {
+          this.closingViews.delete(komaId);
+        });
     }
     return true;
   }
@@ -385,6 +402,13 @@ export class WebKomaRegistry {
       (origin): origin is string => origin !== null,
     );
     if (dirtyOrigins.length === 0) return true;
+    if (this.requestDialog) {
+      return this.requestDialog({
+        kind: "beforeunload",
+        origin: dirtyOrigins.join(", "),
+        message: "Changes you made may not be saved.",
+      });
+    }
     const res = await dialog.showMessageBox(this.win, {
       type: "question",
       buttons: ["Leave", "Stay"],

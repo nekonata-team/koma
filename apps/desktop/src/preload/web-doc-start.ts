@@ -1,13 +1,23 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 if (window.top === window) {
-  // Electron supplies alert and confirm but throws for prompt. Keep IPC in the isolated world.
+  // Route alert, confirm, and prompt through Koma's in-app modal. Keep IPC in the isolated world.
   contextBridge.executeInMainWorld({
-    func: (ask: (message: string, initial: string) => string | null) => {
+    func: (
+      alertFn: (message: string) => void,
+      confirmFn: (message: string) => boolean,
+      promptFn: (message: string, initial: string) => string | null,
+    ) => {
+      window.alert = (message: unknown = "") => {
+        alertFn(String(message));
+      };
+      window.confirm = (message: unknown = "") => confirmFn(String(message));
       window.prompt = (message: unknown = "", initial: unknown = "") =>
-        ask(String(message), String(initial));
+        promptFn(String(message), String(initial));
     },
     args: [
+      (message: string) => ipcRenderer.sendSync("koma:web-alert", message),
+      (message: string) => Boolean(ipcRenderer.sendSync("koma:web-confirm", message)),
       (message: string, initial: string) =>
         ipcRenderer.sendSync("koma:web-prompt", message, initial),
     ],
