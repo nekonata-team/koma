@@ -126,19 +126,20 @@ export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
   const isAlert = prompt.kind === "alert";
   const isBeforeUnload = prompt.kind === "beforeunload";
   const isPermission = prompt.kind === "permission";
+  const isExternalUrl = prompt.kind === "external-url";
   const cancelLabel = isBeforeUnload ? "Stay" : isPermission ? "Deny" : "Cancel";
-  const okLabel = isBeforeUnload ? "Leave" : isPermission ? "Allow" : "OK";
+  const okLabel = isBeforeUnload ? "Leave" : isPermission ? "Allow" : isExternalUrl ? "Open" : "OK";
   const okClass = isBeforeUnload ? "koma-btn koma-btn-danger" : "koma-btn koma-btn-primary";
   useEffect(() => {
     if (isPrompt) {
       input.current?.focus();
       input.current?.select();
-    } else if (isBeforeUnload || isPermission) {
+    } else if (isBeforeUnload || isPermission || isExternalUrl) {
       cancelBtn.current?.focus();
     } else {
       okBtn.current?.focus();
     }
-  }, [isPrompt, isBeforeUnload, isPermission]);
+  }, [isPrompt, isBeforeUnload, isPermission, isExternalUrl]);
   return (
     <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label={prompt.kind}>
       <form

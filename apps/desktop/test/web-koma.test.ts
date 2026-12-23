@@ -6,7 +6,7 @@ import {
   WebKomaManager,
   classifyLoadError,
   formatAcceptLanguage,
-  isAppCallbackUrl,
+  isExternalAppUrl,
   isSupportedNavigationScheme,
   normalizeStartUrl,
   type WebContentsLike,
@@ -291,9 +291,18 @@ void describe("WebKomaManager", () => {
       assert.equal(cancelled, isMainFrame);
     }
     assert.deepEqual(external, [url]);
-    assert.ok(isAppCallbackUrl("vscode://extension/callback"));
-    assert.ok(!isAppCallbackUrl("javascript:alert(1)"));
-    assert.ok(!isAppCallbackUrl("unknown://open"));
+    assert.ok(isExternalAppUrl("vscode://extension/callback"));
+    assert.ok(isExternalAppUrl("obsidian://open?vault=notes"));
+    assert.ok(isExternalAppUrl("notion://www.notion.so/page"));
+    assert.ok(!isExternalAppUrl("http://example.com"));
+    assert.ok(!isExternalAppUrl("https://example.com"));
+    assert.ok(!isExternalAppUrl("file:///etc/passwd"));
+    assert.ok(!isExternalAppUrl("javascript:alert(1)"));
+    assert.ok(!isExternalAppUrl("data:text/html,hi"));
+    assert.ok(!isExternalAppUrl("blob:https://example.com/123"));
+    assert.ok(!isExternalAppUrl("devtools://devtools/bundled/inspector.html"));
+    assert.ok(!isExternalAppUrl("chrome://settings"));
+    assert.ok(!isExternalAppUrl("obsidian://open with space"));
   });
 
   void it("maintains independent zoom per KomaId across navigations and supports find/devtools", async () => {

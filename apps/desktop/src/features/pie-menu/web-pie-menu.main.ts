@@ -14,7 +14,6 @@ import {
   type WebContextMenuParamsLike,
   type WebKomaManager,
 } from "../web/web.main.js";
-import { isSafeExternalLink } from "../terminal/terminal.main.js";
 
 export interface WebPieMenuBuildInput {
   params: WebContextMenuParamsLike;
@@ -277,8 +276,11 @@ export class WebPieMenuController {
         if (url.length > 0) {
           if (isSupportedNavigationScheme(url)) {
             this.actions.openWebKoma(url);
-          } else if (isSafeExternalLink(url) || url.toLowerCase().startsWith("tel:")) {
-            this.actions.openExternalUrl?.(url);
+          } else {
+            const lower = url.toLowerCase();
+            if (lower.startsWith("mailto:") || lower.startsWith("tel:")) {
+              this.actions.openExternalUrl?.(url);
+            }
           }
         }
         return true;

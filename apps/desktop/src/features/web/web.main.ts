@@ -173,11 +173,31 @@ export function normalizeStartUrl(raw?: string | null): string {
   return trimmed.length === 0 ? "about:blank" : trimmed;
 }
 
-export function isAppCallbackUrl(url: string): boolean {
-  return (
-    /^(slack|vscode|vscode-insiders|msteams|discord|zoommtg):\/\/[^\s\p{Cc}]+$/iu.test(url) &&
-    URL.canParse(url)
-  );
+const BLOCKED_EXTERNAL_SCHEMES = new Set([
+  "http:",
+  "https:",
+  "file:",
+  "javascript:",
+  "vbscript:",
+  "data:",
+  "blob:",
+  "filesystem:",
+  "about:",
+  "chrome:",
+  "chrome-extension:",
+  "devtools:",
+  "electron:",
+  "view-source:",
+  "ws:",
+  "wss:",
+]);
+
+export function isExternalAppUrl(url: string): boolean {
+  if (!url || /[\s\p{Cc}]/u.test(url) || !URL.canParse(url)) {
+    return false;
+  }
+  const protocol = new URL(url).protocol.toLowerCase();
+  return !BLOCKED_EXTERNAL_SCHEMES.has(protocol);
 }
 
 export function isSupportedNavigationScheme(rawUrl: string): boolean {
@@ -519,7 +539,7 @@ export class WebKomaManager {
     });
 
     wc.on("will-redirect", (event: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => {
-      if (event.isMainFrame && isAppCallbackUrl(event.url)) {
+      if (event.isMainFrame && isExternalAppUrl(event.url)) {
         event.preventDefault();
         this.onExternalUrl?.(entry.state.komaId, event.url);
       }

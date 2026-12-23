@@ -72,7 +72,7 @@ export interface OverviewVisibilityResult {
 
 export interface WebPromptUI {
   requestId: number;
-  kind: "alert" | "confirm" | "prompt" | "beforeunload" | "permission";
+  kind: "alert" | "confirm" | "prompt" | "beforeunload" | "permission" | "external-url";
   origin: string;
   message: string;
   initial?: string | undefined;

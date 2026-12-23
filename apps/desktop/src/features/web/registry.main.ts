@@ -19,7 +19,6 @@ import {
   wrapWebContentsView,
 } from "../../platform/window.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
-import { isSafeExternalLink } from "../terminal/terminal.main.js";
 import { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
 import {
   WebBridgeManager,
@@ -38,7 +37,7 @@ import {
   DevToolsKomaController,
   WebKomaManager,
   formatAcceptLanguage,
-  isAppCallbackUrl,
+  isExternalAppUrl,
   type WebContextMenuEvent,
 } from "./web.main.js";
 
@@ -208,22 +207,35 @@ export class WebKomaRegistry {
       },
       onContextMenu: options.onContextMenu,
       onExternalUrl: (komaId, url) => {
-        if (isSafeExternalLink(url) || url.toLowerCase().startsWith("tel:")) {
+        const lower = url.toLowerCase();
+        if (lower.startsWith("mailto:") || lower.startsWith("tel:")) {
           void shell.openExternal(url).catch(() => {});
-        } else if (isAppCallbackUrl(url)) {
+        } else if (isExternalAppUrl(url)) {
           const source = this.rawWebViews.get(komaId)?.webContents.getURL();
           const origin = source && URL.canParse(source) ? new URL(source).origin : "";
-          void dialog
-            .showMessageBox(win, {
-              type: "question",
-              message: `Open the external app for ${new URL(url).protocol}?`,
-              detail:
-                origin && origin !== "null" ? `Requested by ${origin}` : "Requested by a web page",
-              buttons: ["Open", "Cancel"],
-              defaultId: 1,
-              cancelId: 1,
-            })
-            .then(({ response }) => (response === 0 ? shell.openExternal(url) : undefined))
+          const protocol = new URL(url).protocol;
+          const reqOrigin = origin && origin !== "null" ? origin : "Web page";
+          const confirm = this.requestDialog
+            ? this.requestDialog({
+                kind: "external-url",
+                origin: reqOrigin,
+                message: `Open the external app for ${protocol}?`,
+              })
+            : dialog
+                .showMessageBox(win, {
+                  type: "question",
+                  message: `Open the external app for ${protocol}?`,
+                  detail:
+                    origin && origin !== "null"
+                      ? `Requested by ${origin}`
+                      : "Requested by a web page",
+                  buttons: ["Open", "Cancel"],
+                  defaultId: 1,
+                  cancelId: 1,
+                })
+                .then(({ response }) => response === 0);
+          void confirm
+            .then((allowed) => (allowed ? shell.openExternal(url) : undefined))
             .catch(() => options.onToast?.("Could not open external app"));
         }
       },
