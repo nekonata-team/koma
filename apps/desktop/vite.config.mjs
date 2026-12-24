@@ -6,6 +6,7 @@ const rendererRoot = resolve(rootDir, "src", "renderer");
 
 const stripCrossOrigin = {
   name: "strip-crossorigin-for-file-url",
+  /** @param {string} html */
   transformIndexHtml(html) {
     return html.replaceAll(" crossorigin", "");
   },

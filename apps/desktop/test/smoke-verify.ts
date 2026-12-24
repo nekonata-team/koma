@@ -97,7 +97,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const { win, stack, webRegistry, terminals, reconciler, executeCommand } = ctx;
   const ui = stack.overlay.webContents;
 
-  const ready = await ui.executeJavaScript(
+  const ready: unknown = await ui.executeJavaScript(
     "new Promise((resolve) => {" +
       "const check = () => {" +
       "  const state = document.body.dataset.ready;" +
@@ -133,7 +133,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     throw new Error("Smoke check failed: terminal did not paint the PTY output");
   }
 
-  const cursors = await stack.active.strip.webContents.executeJavaScript(`(async () => {
+  const cursors: unknown = await stack.active.strip.webContents.executeJavaScript(`(async () => {
     const canvas = document.querySelector("canvas[data-terminal-id]");
     const rect = canvas.getBoundingClientRect();
     const mac = navigator.platform.startsWith("Mac");
@@ -193,7 +193,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const webId = web.snapshot.sheets[web.snapshot.activeSheetIndex]?.focusedKomaId;
   if (!webId) throw new Error("Missing Web Koma");
   await waitFor(() => first.x > 0 && first.frames.has(webId), "horizontal reveal");
-  const live = webRegistry.getRawView(webId)!;
+  const live = webRegistry.getRawView(webId);
+  assert.ok(live);
   await live.webContents.loadURL("about:blank");
   await live.webContents.executeJavaScript("document.body.style.background = 'rgb(15, 92, 177)'");
   await live.webContents.executeJavaScript('window.login = window.open("", "login"); true');
@@ -214,7 +215,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   }).createdKomaId;
   assert.ok(guarded);
   await waitFor(() => first.frames.has(guarded), "guarded Web Koma");
-  const editor = webRegistry.getRawView(guarded)!.webContents;
+  const editor = webRegistry.getRawView(guarded)?.webContents;
+  assert.ok(editor);
   await verifyWebDialogs(win, editor, ui, ctx.tempDir);
   await editor.loadURL("about:blank");
   await editor.executeJavaScript(
@@ -313,7 +315,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
         `window.komaDesktop.executeCommand({op:"focus-koma", komaId:${JSON.stringify(id)}})`,
       );
       await waitFor(() => first.frames.has(id), "screenshot target");
-      const frame = first.frames.get(id)!;
+      const frame = first.frames.get(id);
+      assert.ok(frame);
       for (const command of ["Screenshot koma", "Copy koma screenshot"]) {
         ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
         await waitFor(() => stack.modal, "screenshot Palette");
@@ -324,13 +327,16 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         })()`);
         await waitFor(() => !stack.modal, command);
-        const data =
-          command === "Screenshot koma"
-            ? await readFile(filePath)
-            : Buffer.from(await (await copied.pop()!.getType("image/png")).arrayBuffer());
+        let data: Buffer;
+        if (command === "Screenshot koma") data = await readFile(filePath);
+        else {
+          const item = copied.pop();
+          assert.ok(item);
+          data = Buffer.from(await (await item.getType("image/png")).arrayBuffer());
+        }
         const image = nativeImage.createFromBuffer(data);
         const { width, height } = image.getSize();
-        const scale = width / Math.round(frame.width);
+        const scale: number = width / Math.round(frame.width);
         assert.ok(scale >= 1 && Math.abs(height - Math.round(frame.height) * scale) < 2);
         const p = Math.round(5 * scale);
         const [b, g, r] = image.toBitmap().subarray((p * width + p) * 4);
@@ -385,7 +391,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     return false;
   })()`);
   assert.ok(await sheet2Painted(77, 88, 99), "new terminal on switched Sheet did not paint");
-  const activeFocused = await stack.active.strip.webContents.executeJavaScript(`(async () => {
+  const activeFocused: unknown = await stack.active.strip.webContents
+    .executeJavaScript(`(async () => {
     const until = performance.now() + 2000;
     while (performance.now() < until) {
       if (document.activeElement?.classList.contains("terminal-ime")) return true;
@@ -404,7 +411,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   assert.ok(await sheet2Painted(11, 22, 33), "typing into focused new terminal must reach PTY");
 
   // Reopening a closed terminal must spawn a fresh PTY session.
-  const closedSheet2Id = stack.active.frames.keys().next().value!;
+  const closedSheet2Id = stack.active.frames.keys().next().value;
+  assert.ok(closedSheet2Id);
   executeCommand({ op: "close-koma", komaId: closedSheet2Id });
   await waitFor(() => !terminals.getSnapshot(closedSheet2Id), "close terminal before reopen");
   const reopened = executeCommand({ op: "reopen-closed-koma" });

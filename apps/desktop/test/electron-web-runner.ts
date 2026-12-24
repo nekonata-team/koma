@@ -351,15 +351,18 @@ async function run(): Promise<void> {
       `const c = window.open('about:blank', '_blank'); setTimeout(() => { c.location.href = '${baseUrl}/target'; }, 50);`,
     );
     await waitUntil(() => childEvents.length > countBeforeBlank, 5000, "about:blank child created");
-    const blankChildId = childEvents.at(-1)!.komaId;
+    const blankChildId = childEvents.at(-1)?.komaId;
+    assert.ok(blankChildId);
     await waitUntil(
       () => manager.getState(blankChildId)?.title === "Target",
       5000,
       "about:blank navigated to /target",
     );
-    const openerText = await childViews
-      .get(blankChildId)!
-      .webContents.executeJavaScript("document.getElementById('opener').textContent");
+    const blankChild = childViews.get(blankChildId);
+    assert.ok(blankChild);
+    const openerText: unknown = await blankChild.webContents.executeJavaScript(
+      "document.getElementById('opener').textContent",
+    );
     assert.equal(openerText, "has-opener");
 
     // 6. Independent zoom on same origin across 2 komas + preserved across navigation
@@ -369,8 +372,9 @@ async function run(): Promise<void> {
     manager.registerView("zoom-b", viewB);
     await manager.navigate("zoom-a", `${baseUrl}/zoom-a`);
     await manager.navigate("zoom-b", `${baseUrl}/zoom-b`);
-    const dprA: number = await viewA.webContents.executeJavaScript("devicePixelRatio");
-    const dprB: number = await viewB.webContents.executeJavaScript("devicePixelRatio");
+    const dprA: unknown = await viewA.webContents.executeJavaScript("devicePixelRatio");
+    const dprB: unknown = await viewB.webContents.executeJavaScript("devicePixelRatio");
+    assert.ok(typeof dprA === "number" && typeof dprB === "number");
     manager.setZoomFactor("zoom-a", 1.5);
     manager.setZoomFactor("zoom-b", 0.75);
     await waitUntil(() => dprMatches(viewA, dprA, 1.5), 5000, "zoom-a page zoom 1.5");
@@ -414,7 +418,8 @@ async function run(): Promise<void> {
       5000,
       "OOPIF input ready",
     );
-    const childFrame = viewOopif.webContents.mainFrame.frames[0]!;
+    const childFrame = viewOopif.webContents.mainFrame.frames[0];
+    assert.ok(childFrame);
 
     step = "oopif-insert";
     const activeOk = await childFrame.executeJavaScript(

@@ -307,7 +307,7 @@ async function run(): Promise<void> {
       3000,
       "palette closed by Esc",
     );
-    const targetAfterEsc = await ui.executeJavaScript("document.body.dataset.inputTarget");
+    const targetAfterEsc: unknown = await ui.executeJavaScript("document.body.dataset.inputTarget");
     assert.equal(targetAfterEsc, "koma-mode", "Esc must restore prior koma-mode input target");
 
     step = "sheet-shortcut-and-close";
@@ -689,7 +689,7 @@ async function run(): Promise<void> {
       3000,
       "closed koma error toast",
     );
-    const focusedAfterClosedClick = await stack.active.strip.webContents.executeJavaScript(
+    const focusedAfterClosedClick: unknown = await stack.active.strip.webContents.executeJavaScript(
       'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
     );
     assert.equal(

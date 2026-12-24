@@ -142,7 +142,8 @@ export function hitTestPieMenu(
   }
   const angle = Math.atan2(dx, -dy);
   for (let i = rings.length - 1; i >= 0; i -= 1) {
-    const ring = rings[i]!;
+    const ring = rings[i];
+    if (!ring) continue;
     if (r >= ring.innerRadius && r <= ring.outerRadius) {
       if (!angleInArc(angle, ring.startAngle, ring.totalSpan)) {
         continue;
@@ -162,11 +163,10 @@ export function resolvePieDigit(
   digit: number,
   rings: readonly PieRingLayout[],
 ): PieWedgeLayout | null {
-  if (digit < 1 || digit > 9 || rings.length === 0) {
+  if (digit < 1 || digit > 9) {
     return null;
   }
-  const outermost = rings[rings.length - 1]!;
-  const wedge = outermost.wedges[digit - 1];
+  const wedge = rings.at(-1)?.wedges[digit - 1];
   if (!wedge || !wedge.node.enabled) {
     return null;
   }

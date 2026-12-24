@@ -208,7 +208,7 @@ export class SheetStack {
     const saved = switched ? this.positions.get(sheet.id) : undefined;
     const overview = snapshot.mode === "overview";
     const isInitial = !this.layout;
-    const resized = !isInitial && this.layout!.viewportWidth !== bounds.width;
+    const resized = this.layout !== undefined && this.layout.viewportWidth !== bounds.width;
     const nextFocusId = sheet.focusedKomaId ?? null;
     if (!isInitial && (switched || overview || nextFocusId !== this.focusId)) {
       this.startupReveal = false;
@@ -239,7 +239,7 @@ export class SheetStack {
     this.gap = gap;
     this.focusId = sheet.focusedKomaId ?? null;
     this.maxX = width - bounds.width;
-    if (switched) this.active = this.layers.find((l) => l !== previous)!;
+    if (switched) this.active = previous === this.layers[0] ? this.layers[1] : this.layers[0];
     const layer = this.active;
     if (switched) layer.x = saved?.x ?? 0;
     layer.id = sheet.id;

@@ -46,9 +46,10 @@ export async function verifyWebDialogs(
     );
     await loaded;
     assert.equal(await wc.executeJavaScript("window.answer"), "答え");
-    const entry = await ui.executeJavaScript(
+    const entry: unknown = await ui.executeJavaScript(
       `window.komaDesktop.getWorkspace().then(s => s.sheets.flatMap(sheet => sheet.komas).find(k=>k.detail === ${JSON.stringify(base + "/prompt")}))`,
     );
+    assert.ok(entry && typeof entry === "object" && "label" in entry);
     assert.equal(entry.label, new URL(base).host);
     const cancelled = wc.executeJavaScript('prompt("Cancel me")');
     await until('document.querySelector("[for=web-prompt]")?.textContent === "Cancel me"');

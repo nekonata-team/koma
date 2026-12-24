@@ -7,6 +7,7 @@ import type {
 } from "../../shared/contract.js";
 import {
   DRAG_THRESHOLD_PX,
+  computeDropIndex,
   computeGapX,
   computeStripLayout,
   type StripLayout,
@@ -275,23 +276,14 @@ export function computeOverviewDropTarget(
   viewportHeight: number,
   gap: number,
 ): OverviewDropTarget | null {
-  if (sheets.length === 0) {
-    return null;
-  }
   const step = sheetRowStep(viewportHeight);
   const rawIndex = Math.floor((worldY + OVERVIEW_SHEET_GAP * 0.5) / step);
   const sheetIndex = Math.min(Math.max(rawIndex, 0), sheets.length - 1);
-  const sheet = sheets[sheetIndex]!;
+  const sheet = sheets[sheetIndex];
+  if (!sheet) return null;
   const layout = computeStripLayout(sheet.komas, viewportWidth, gap);
 
-  let insertIndex = layout.slots.length;
-  for (let i = 0; i < layout.slots.length; i++) {
-    const slot = layout.slots[i]!;
-    if (worldX < slot.x + slot.width * 0.5) {
-      insertIndex = i;
-      break;
-    }
-  }
+  const insertIndex = computeDropIndex(layout.slots, worldX);
   return { sheetIndex, sheetId: sheet.id, insertIndex };
 }
 
@@ -448,8 +440,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
     world.replaceChildren();
     rowLayouts.clear();
 
-    for (let sheetIdx = 0; sheetIdx < sheets.length; sheetIdx++) {
-      const sheet = sheets[sheetIdx]!;
+    for (const [sheetIdx, sheet] of sheets.entries()) {
       const layout = computeStripLayout(sheet.komas, vp.width, gap);
       rowLayouts.set(sheet.id, layout);
 

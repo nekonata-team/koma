@@ -87,7 +87,8 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     assert.equal(normalTransform.tx, -scrollLeft);
     assert.equal(normalTransform.ty, -computeOverviewSheetYTop(0, viewportHeight) || 0);
 
-    const stripLayout = computeStripLayout(sheets[0]!.komas, viewportWidth, gap);
+    assert.ok(sheets[0]);
+    const stripLayout = computeStripLayout(sheets[0].komas, viewportWidth, gap);
     for (const slot of stripLayout.slots) {
       const overviewScreenX: number = slot.x * normalTransform.scale + normalTransform.tx;
       const normalScreenX: number = slot.x - scrollLeft;
@@ -123,9 +124,10 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
       }
     }
     assert.ok(intermediateTs.length >= 5, "expected multiple intermediate frames");
-    assert.ok(intermediateTs[0]! > 0 && intermediateTs[0]! < 1);
+    assert.ok(intermediateTs[0] !== undefined && intermediateScales[0] !== undefined);
+    assert.ok(intermediateTs[0] > 0 && intermediateTs[0] < 1);
     assert.ok(
-      intermediateScales[0]! < 1.0 && intermediateScales[0]! > DEFAULT_OVERVIEW_SCALE,
+      intermediateScales[0] < 1.0 && intermediateScales[0] > DEFAULT_OVERVIEW_SCALE,
       "expected intermediate scale between 1.0 and target scale",
     );
     assert.equal(cam.t, 1);
@@ -334,8 +336,9 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     ];
     const prev = { sheets, activeSheetIndex: 0 };
     const sameFocus = { sheets, activeSheetIndex: 0 };
+    assert.ok(sheets[0]);
     const nextKoma = {
-      sheets: [{ ...sheets[0]!, focusedKomaId: "k5" }, ...sheets.slice(1)],
+      sheets: [{ ...sheets[0], focusedKomaId: "k5" }, ...sheets.slice(1)],
       activeSheetIndex: 0,
     };
     const nextSheet = { sheets, activeSheetIndex: 4 };

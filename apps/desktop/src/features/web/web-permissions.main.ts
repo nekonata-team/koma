@@ -67,7 +67,7 @@ export interface WebPermissionManagerOptions {
   isPrivate?: boolean | undefined;
   onPrompt?: ((req: PermissionPromptRequest) => Promise<boolean> | boolean) | undefined;
   onDisplayMediaSelect?:
-    | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
+    | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
   onDownloadRequest?:
     | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
@@ -155,8 +155,10 @@ function getRecordValue(
       return record.geolocation;
     case "desktopCapture":
       return record.desktop_capture;
+    case "other":
+    default:
+      return undefined;
   }
-  return undefined;
 }
 
 function setRecordValue(
@@ -192,7 +194,7 @@ export class WebPermissionManager {
     | ((req: PermissionPromptRequest) => Promise<boolean> | boolean)
     | undefined;
   private readonly onDisplayMediaSelect:
-    | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
+    | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
   private readonly onDownloadRequest:
     | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
@@ -329,7 +331,25 @@ export class WebPermissionManager {
     return granted;
   }
 
-  attachToSession(electronSession: any): void {
+  attachToSession(
+    electronSession: Partial<
+      Pick<
+        Electron.Session,
+        | "setPermissionCheckHandler"
+        | "setPermissionRequestHandler"
+        | "setDisplayMediaRequestHandler"
+      >
+    > & {
+      on?(
+        event: "will-download",
+        listener: (
+          event: Electron.Event,
+          item: Electron.DownloadItem,
+          contents: Electron.WebContents,
+        ) => void,
+      ): void;
+    },
+  ): void {
     if (!electronSession || this.attachedSessions.has(electronSession)) {
       return;
     }
@@ -372,11 +392,11 @@ export class WebPermissionManager {
       async (
         request: {
           securityOrigin?: string;
-          frame?: { url?: string };
+          frame?: { url?: string } | null;
           videoRequested?: boolean;
           audioRequested?: boolean;
         },
-        callback: (streams: { video?: unknown; audio?: unknown }) => void,
+        callback: (streams: Electron.Streams) => void,
       ) => {
         // Never pick a screen on behalf of the user.
         if (!selectDisplay) {
@@ -384,7 +404,7 @@ export class WebPermissionManager {
           return;
         }
         const origin = request.securityOrigin || request.frame?.url || "";
-        let selection: { video?: unknown; audio?: unknown } | null = null;
+        let selection: Electron.Streams | null = null;
         try {
           if (await this.requestPermission(origin, "display-capture")) {
             selection = await selectDisplay({
@@ -486,7 +506,33 @@ export class WebPermissionManager {
     );
   }
 
-  attachToWebContents(wc: any, komaId: string): void {
+  attachToWebContents(
+    wc: {
+      on(
+        event: "certificate-error",
+        listener: (
+          event: Electron.Event,
+          url: string,
+          error: string,
+          cert: Electron.Certificate,
+          callback: (trust: boolean) => void,
+        ) => void,
+      ): void;
+      on(event: "will-prevent-unload", listener: (event: Electron.Event) => void): void;
+      on(
+        event: "login",
+        listener: (
+          event: Electron.Event,
+          request: Electron.AuthenticationResponseDetails,
+          auth: Electron.AuthInfo,
+          callback: (username?: string, password?: string) => void,
+        ) => void,
+      ): void;
+      session?: Electron.Session;
+      getURL?(): string;
+    },
+    komaId: string,
+  ): void {
     if (!wc) {
       return;
     }

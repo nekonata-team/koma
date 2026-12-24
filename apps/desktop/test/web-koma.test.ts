@@ -32,8 +32,9 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
   lastFind: { text: string; options?: unknown } | null = null;
   lastStopFindAction: string | null = null;
   private findSeq = 1;
-  private windowOpenHandler: ((details: WindowOpenDetailsLike) => WindowOpenResultLike) | null =
-    null;
+  private windowOpenHandler:
+    | ((details: WindowOpenDetailsLike) => WindowOpenResultLike<FakeWebContents>)
+    | null = null;
 
   navigationHistory = {
     canGoBack: () => this.historyIndex > 0,
@@ -41,13 +42,17 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
     goBack: () => {
       if (this.historyIndex > 0) {
         this.historyIndex -= 1;
-        this.navigateCommit(this.history[this.historyIndex]!);
+        const url = this.history[this.historyIndex];
+        assert.ok(url !== undefined);
+        this.navigateCommit(url);
       }
     },
     goForward: () => {
       if (this.historyIndex < this.history.length - 1) {
         this.historyIndex += 1;
-        this.navigateCommit(this.history[this.historyIndex]!);
+        const url = this.history[this.historyIndex];
+        assert.ok(url !== undefined);
+        this.navigateCommit(url);
       }
     },
   };
@@ -140,11 +145,13 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
 
   close(): void {}
 
-  setWindowOpenHandler(handler: (details: WindowOpenDetailsLike) => WindowOpenResultLike): void {
+  setWindowOpenHandler(
+    handler: (details: WindowOpenDetailsLike) => WindowOpenResultLike<FakeWebContents>,
+  ): void {
     this.windowOpenHandler = handler;
   }
 
-  triggerWindowOpen(details: WindowOpenDetailsLike): WindowOpenResultLike {
+  triggerWindowOpen(details: WindowOpenDetailsLike): WindowOpenResultLike<FakeWebContents> {
     if (!this.windowOpenHandler) {
       return { action: "deny" };
     }
@@ -152,9 +159,9 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
   }
 }
 
-function createFakeView(): { view: WebViewInstanceLike; wc: FakeWebContents } {
+function createFakeView(): { view: WebViewInstanceLike<FakeWebContents>; wc: FakeWebContents } {
   const wc = new FakeWebContents();
-  const view: WebViewInstanceLike = {
+  const view: WebViewInstanceLike<FakeWebContents> = {
     webContents: wc,
     setBounds() {},
     setVisible() {},
@@ -169,7 +176,7 @@ void describe("WebKomaManager", () => {
     assert.equal(normalizeStartUrl(undefined), "about:blank");
 
     const committed: Array<{ komaId: string; url: string }> = [];
-    const manager = new WebKomaManager({
+    const manager = new WebKomaManager<FakeWebContents>({
       onUrlCommitted: (komaId, url) => committed.push({ komaId, url }),
     });
     const { view, wc } = createFakeView();
@@ -198,7 +205,7 @@ void describe("WebKomaManager", () => {
     assert.equal(classifyLoadError(-107, "ERR_SSL_PROTOCOL_ERROR"), "tls-handshake");
     assert.equal(classifyLoadError(-202, "ERR_CERT_AUTHORITY_INVALID"), "tls-handshake");
 
-    const manager = new WebKomaManager();
+    const manager = new WebKomaManager<FakeWebContents>();
     const { view, wc } = createFakeView();
     manager.registerView("web-1", view);
 
@@ -226,7 +233,7 @@ void describe("WebKomaManager", () => {
 
     const children: Array<{ komaId: string; openerKomaId: string; foreground: boolean }> = [];
     const external: Array<{ komaId: string; url: string }> = [];
-    const manager = new WebKomaManager({
+    const manager = new WebKomaManager<FakeWebContents>({
       createChildView: (openerKomaId, url, foreground) => {
         assert.equal(openerKomaId, "web-1");
         assert.equal(url, "http://127.0.0.1:8080/next");
@@ -275,7 +282,9 @@ void describe("WebKomaManager", () => {
 
   void it("routes approved app callbacks from top-level redirects only", () => {
     const external: string[] = [];
-    const manager = new WebKomaManager({ onExternalUrl: (_, url) => external.push(url) });
+    const manager = new WebKomaManager<FakeWebContents>({
+      onExternalUrl: (_, url) => external.push(url),
+    });
     const { view, wc } = createFakeView();
     manager.registerView("web-1", view);
     const url = "slack://open?team=test";
@@ -307,7 +316,7 @@ void describe("WebKomaManager", () => {
 
   void it("maintains independent zoom per KomaId across navigations and supports find/devtools", async () => {
     const states: WebKomaState[] = [];
-    const manager = new WebKomaManager({
+    const manager = new WebKomaManager<FakeWebContents>({
       onStateChange: (s) => states.push(s),
     });
     const a = createFakeView();
@@ -350,7 +359,7 @@ void describe("WebKomaManager", () => {
     );
     assert.equal(formatAcceptLanguage([]), "");
 
-    const manager = new WebKomaManager();
+    const manager = new WebKomaManager<FakeWebContents>();
     const { view, wc } = createFakeView();
     manager.registerView("web-1", view, { initialUrl: "https://example.com/start" });
     wc.navigateCommit("https://example.com/start");
@@ -446,7 +455,7 @@ void describe("WebKomaManager", () => {
     // Mark DevTools view suppresses onUrlCommitted and external URL forwarding for devtools:.
     const committed: string[] = [];
     const external: string[] = [];
-    const manager = new WebKomaManager({
+    const manager = new WebKomaManager<FakeWebContents>({
       onUrlCommitted: (_id, url) => committed.push(url),
       onExternalUrl: (_id, url) => external.push(url),
     });

@@ -33,6 +33,7 @@ export function searchEngineUrl(engine: "duckduckgo" | "google" | "brave", query
       return `https://www.google.com/search?q=${encoded}`;
     case "brave":
       return `https://search.brave.com/search?q=${encoded}`;
+    case "duckduckgo":
     default:
       return `https://duckduckgo.com/?q=${encoded}`;
   }
@@ -76,6 +77,10 @@ export function executeHostAction(
   let toast: string | undefined;
 
   switch (req.op) {
+    case "screenshot-focused-koma":
+    case "copy-focused-koma-screenshot":
+      // Screenshot capture runs asynchronously in the renderer command handler.
+      break;
     case "reload-focused-web":
       if (focusedKoma?.kind === "web") ctx.webRegistry.webManager.reload(focusedKoma.id);
       break;
@@ -220,6 +225,37 @@ export function dispatchWorkspaceShortcut(
       case "toggle-input-mode":
       case "sheet-overlay":
         return;
+      case "drawer":
+      case "exit-overview":
+      case "focus-next-koma":
+      case "focus-prev-koma":
+      case "move-koma-left":
+      case "move-koma-right":
+      case "move-koma-sheet-next":
+      case "move-koma-sheet-prev":
+      case "notifications":
+      case "overview-zoom-in":
+      case "overview-zoom-out":
+      case "overview-zoom-reset":
+      case "palette":
+      case "reload-config":
+      case "shortcuts":
+      case "status":
+      case "switch-sheet-1":
+      case "switch-sheet-2":
+      case "switch-sheet-3":
+      case "switch-sheet-4":
+      case "switch-sheet-5":
+      case "switch-sheet-6":
+      case "switch-sheet-7":
+      case "switch-sheet-8":
+      case "switch-sheet-9":
+      case "switch-sheet-next":
+      case "switch-sheet-next-wrap":
+      case "switch-sheet-prev":
+      case "switch-sheet-prev-wrap":
+      case "toggle-overview":
+        break;
     }
   }
 

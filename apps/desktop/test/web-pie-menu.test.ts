@@ -116,9 +116,12 @@ class FakeWebContents extends EventEmitter implements WebContentsLike {
   setWindowOpenHandler(): void {}
 }
 
-function makeView(bounds: ViewBounds): { view: WebViewInstanceLike; wc: FakeWebContents } {
+function makeView(bounds: ViewBounds): {
+  view: WebViewInstanceLike<FakeWebContents>;
+  wc: FakeWebContents;
+} {
   const wc = new FakeWebContents();
-  const view: WebViewInstanceLike = {
+  const view: WebViewInstanceLike<FakeWebContents> = {
     webContents: wc,
     setBounds() {},
     getBounds() {
@@ -280,7 +283,7 @@ void describe("Web PieMenu items, geometry, and lifecycle", () => {
     let terminalCreateCount = 0;
 
     let controller!: WebPieMenuController;
-    const managerWithHook = new WebKomaManager({
+    const managerWithHook = new WebKomaManager<FakeWebContents>({
       onContextMenu: (ev) => controller.handleContextMenu(ev),
     });
     controller = new WebPieMenuController(overlay, {

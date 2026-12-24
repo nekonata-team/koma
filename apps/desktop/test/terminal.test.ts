@@ -136,7 +136,21 @@ function createFakeTerminalBridge() {
 void describe("TerminalManager and NativeTerminalBridge contract", () => {
   void it("verifies NativeTerminalBridge contract", () => {
     const fake = createFakeTerminalBridge();
-    assert.equal(assertTerminalContract(fake.bridge), fake.bridge);
+    const checked = assertTerminalContract(fake.bridge);
+    assert.equal(checked.terminalPoll("id").exited, false);
+    assert.throws(
+      () =>
+        Reflect.apply(checked.terminalSendMouse.bind(checked), undefined, [
+          "id",
+          { action: "bad" },
+        ]),
+      /argument 2 for terminalSendMouse/,
+    );
+    const broken = assertTerminalContract({
+      ...fake.bridge,
+      terminalPoll: () => ({ ...fake.bridge.terminalPoll("id"), frame: { glyphs: [null] } }),
+    });
+    assert.throws(() => broken.terminalPoll("id"), /result from terminalPoll/);
     assert.throws(() => assertTerminalContract({}), /missing required terminal export/);
   });
 

@@ -237,12 +237,17 @@ export function controlCommaShortcut(
   return matchWorkspaceShortcut(bindings, input);
 }
 
+type MenuItem = Omit<MenuItemConstructorOptions, "click"> & { click?: () => void };
+type MenuSection = Omit<MenuItemConstructorOptions, "submenu"> & {
+  submenu?: MenuItem[];
+};
+
 export function workspaceMenuItems(
   bindings: readonly ShortcutBindingLike[],
   run: (action: WorkspaceShortcut) => void,
-): MenuItemConstructorOptions[] {
+): MenuItem[] {
   const coreActions = Object.keys(coreLabels).filter(isCoreAction);
-  const items: MenuItemConstructorOptions[] = coreActions.flatMap((action) => {
+  const items: MenuItem[] = coreActions.flatMap((action) => {
     const item = { label: coreLabels[action], click: () => run(action) };
     const matched = bindings.flatMap((binding) => {
       if (binding.action !== action) return [];
@@ -275,8 +280,8 @@ export function buildApplicationMenuTemplate(
   bindings: readonly ShortcutBindingLike[],
   run: (action: WorkspaceShortcut) => void,
   platform: NodeJS.Platform = process.platform,
-): MenuItemConstructorOptions[] {
-  const template: MenuItemConstructorOptions[] = [];
+): MenuSection[] {
+  const template: MenuSection[] = [];
   if (platform === "darwin") {
     template.push({ role: "appMenu" });
   }

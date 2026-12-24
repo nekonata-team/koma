@@ -75,7 +75,7 @@ async function checkVimiumKeys(
   // On ignored host (127.0.0.1), pressing 'f' must NOT open hints while inherit
   await dispatchTrustedKey("f");
   await new Promise((r) => setTimeout(r, 80));
-  const hintsWhenIgnored = await viewA.webContents.executeJavaScript(
+  const hintsWhenIgnored: unknown = await viewA.webContents.executeJavaScript(
     `document.querySelectorAll('[data-koma-web-hints]').length`,
   );
   assert.equal(hintsWhenIgnored, 0);
@@ -95,10 +95,10 @@ async function checkVimiumKeys(
     2000,
     "Vimium hints after override enabled",
   ).catch(async (err) => {
-    const diag = await viewA.webContents.executeJavaScript(
+    const diag: unknown = await viewA.webContents.executeJavaScript(
       `JSON.stringify({ keys: window.__diagKeys, hints: document.querySelectorAll('[data-koma-web-hints]').length, linkRect: document.getElementById('lnk')?.getBoundingClientRect() })`,
     );
-    throw new Error(`${String(err)} | diag=${diag}`);
+    throw new Error(`${String(err)} | diag=${String(diag)}`);
   });
 }
 
@@ -382,7 +382,8 @@ window.addEventListener("beforeunload", (e) => {
     // Subframe notification attempt must not emit
     const frames = viewA.webContents.mainFrame.frames;
     if (frames.length > 0) {
-      await frames[0]!.executeJavaScript(
+      assert.ok(frames[0]);
+      await frames[0].executeJavaScript(
         `console.info('__KOMA_WEB_NOTIFICATION__:forged:{"origin":"${baseUrl}","title":"Sub","body":"No"}')`,
       );
     }
@@ -400,7 +401,7 @@ window.addEventListener("beforeunload", (e) => {
     // 4. HTTP Basic Auth (login)
     step = "http-auth";
     await viewA.webContents.loadURL(`${baseUrl}/auth`);
-    const authText = await viewA.webContents.executeJavaScript(
+    const authText: unknown = await viewA.webContents.executeJavaScript(
       `document.getElementById("status")?.textContent ?? ""`,
     );
     assert.equal(authText, "auth-ok");
@@ -436,17 +437,17 @@ window.addEventListener("beforeunload", (e) => {
     });
     viewA.webContents.debugger.detach();
 
-    const uploadedContent = await viewA.webContents.executeJavaScript(
+    const uploadedContent: unknown = await viewA.webContents.executeJavaScript(
       `(async () => { const f = document.getElementById("fileInput").files[0]; return f ? f.name + ":" + (await f.text()) : ""; })()`,
     );
     assert.equal(uploadedContent, "upload.txt:koma-upload-payload");
 
-    const selectedVal = await viewA.webContents.executeJavaScript(
+    const selectedVal: unknown = await viewA.webContents.executeJavaScript(
       `(() => { const s = document.getElementById("picker"); s.value = "beta"; s.dispatchEvent(new Event("change")); return s.value; })()`,
     );
     assert.equal(selectedVal, "beta");
 
-    const dndVal = await viewA.webContents.executeJavaScript(
+    const dndVal: unknown = await viewA.webContents.executeJavaScript(
       `(() => {
         const dt = new DataTransfer();
         const drag = document.getElementById("drag");
@@ -458,7 +459,7 @@ window.addEventListener("beforeunload", (e) => {
     );
     assert.equal(dndVal, "koma-dnd-item");
 
-    const pipSupported = await viewA.webContents.executeJavaScript(
+    const pipSupported: unknown = await viewA.webContents.executeJavaScript(
       `typeof document.pictureInPictureEnabled === "boolean" && typeof document.getElementById("vid").requestPictureInPicture === "function"`,
     );
     assert.equal(pipSupported, true);
@@ -526,7 +527,8 @@ window.addEventListener("beforeunload", (e) => {
     // Subframe inside permitted local HTML must NOT have window.koma
     const subFrames = viewA.webContents.mainFrame.frames;
     assert.ok(subFrames.length > 0);
-    const subframeHasKoma = await subFrames[0]!.executeJavaScript(
+    assert.ok(subFrames[0]);
+    const subframeHasKoma = await subFrames[0].executeJavaScript(
       `typeof window.koma !== "undefined"`,
     );
     assert.equal(subframeHasKoma, false);

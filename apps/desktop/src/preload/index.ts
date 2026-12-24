@@ -74,15 +74,15 @@ const api: KomaDesktopApi = {
   },
   setOverlay: (state) => ipcRenderer.invoke(CHANNEL, "set-overlay", state),
   onStrip: (listener) => {
-    ipcRenderer.on(CHANNEL + ":strip", (_, snapshot, width, mode) =>
-      listener(snapshot, width, mode),
+    ipcRenderer.on(CHANNEL + ":strip", (_, ...args: Parameters<typeof listener>) =>
+      listener(...args),
     );
   },
   centerFocused: () => ipcRenderer.send(CHANNEL + ":center"),
   scrollStrip: (delta) => ipcRenderer.send(CHANNEL + ":scroll", delta),
   previewResize: (komaId, width) => ipcRenderer.send(CHANNEL + ":resize-preview", komaId, width),
   onOverviewScroll: (listener) => {
-    ipcRenderer.on(CHANNEL + ":overview-scroll", (_, x) => listener(x));
+    ipcRenderer.on(CHANNEL + ":overview-scroll", (_, x: number) => listener(x));
   },
   paletteCandidates: (query, profiles) =>
     ipcRenderer.invoke(CHANNEL, profiles ? "profile-candidates" : "palette-candidates", query),

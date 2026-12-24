@@ -199,8 +199,10 @@ export function targetRevealScrollX(
       return reveal === null ? null : Math.min(Math.max(reveal, 0), maxScroll);
     case "always":
       return center;
+    case "on-overflow":
+    default:
+      return reveal === null ? null : center;
   }
-  return reveal === null ? null : center;
 }
 
 export function computeDropIndex(slots: readonly StripSlot[], pointerContentX: number): number {
@@ -210,16 +212,10 @@ export function computeDropIndex(slots: readonly StripSlot[], pointerContentX: n
 
 export function computeGapX(slots: readonly StripSlot[], insertIndex: number, gap: number): number {
   const safeGap = Math.max(0, gap);
-  if (slots.length === 0) {
-    return safeGap * 0.5;
-  }
-  if (insertIndex <= 0) {
-    return Math.max(slots[0]!.x - safeGap * 0.5, 0);
-  }
-  if (insertIndex >= slots.length) {
-    return slots[slots.length - 1]!.endX + safeGap * 0.5;
-  }
-  return slots[insertIndex]!.x - safeGap * 0.5;
+  const slot = slots[Math.max(0, insertIndex)];
+  if (!slot) return (slots.at(-1)?.endX ?? 0) + safeGap * 0.5;
+  const x = slot.x - safeGap * 0.5;
+  return insertIndex <= 0 ? Math.max(x, 0) : x;
 }
 
 export function computeResizeWidth(startWidth: number, deltaX: number): number {

@@ -72,7 +72,7 @@ export interface WebKomaRegistryOptions {
     | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
     | undefined;
   onDisplayMediaSelect?:
-    | ((req: DisplayMediaPromptRequest) => Promise<{ video?: unknown; audio?: unknown } | null>)
+    | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
   requestDialog?: ((prompt: Omit<WebPromptUI, "requestId">) => Promise<boolean>) | undefined;
   onDownloadUpdate: (ev: DownloadUpdateEvent, cancel?: () => void) => void;
@@ -386,7 +386,7 @@ export class WebKomaRegistry {
       const wc = this.rawWebViews.get(komaId)?.webContents;
       if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
       try {
-        const prevented = await wc.executeJavaScript(
+        const prevented: unknown = await wc.executeJavaScript(
           `(() => {
             const ev = new Event("beforeunload", { cancelable: true });
             window.dispatchEvent(ev);
@@ -401,7 +401,7 @@ export class WebKomaRegistry {
           })()`,
           true,
         );
-        if (!prevented) return null;
+        if (prevented !== true) return null;
         const rawUrl = typeof wc.getURL === "function" ? wc.getURL() : "";
         const label = rawUrl && URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
         return label || "a web page";

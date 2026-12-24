@@ -53,14 +53,18 @@ export interface WindowOpenDetailsLike {
   disposition: "default" | "foreground-tab" | "background-tab" | "new-window" | "other";
 }
 
-export type WindowOpenResultLike =
-  | { action: "deny" }
+type WindowOpenResponse<Child> = Omit<Electron.WindowOpenHandlerResponse, "createWindow"> & {
+  createWindow?: (options: Electron.BrowserWindowConstructorOptions) => Child;
+};
+
+export type WindowOpenResultLike<Child = Electron.WebContents> =
   | {
-      action: "allow";
-      outlivesOpener?: boolean;
-      overrideBrowserWindowOptions?: { webPreferences: { focusOnNavigation: boolean } };
-      createWindow?: (options: Electron.WebContentsViewConstructorOptions) => any;
-    };
+      action: "deny";
+      createWindow?: never;
+      overrideBrowserWindowOptions?: never;
+      outlivesOpener?: never;
+    }
+  | (WindowOpenResponse<Child> & { action: "allow" });
 
 export interface WebContentsLike {
   loadURL(url: string): Promise<void>;
@@ -94,12 +98,66 @@ export interface WebContentsLike {
   downloadURL?(url: string): void;
   inspectElement?(x: number, y: number): void;
   navigationHistory: WebNavigationHistoryLike;
-  on(event: any, listener: (...args: any[]) => void): unknown;
-  setWindowOpenHandler(handler: (details: WindowOpenDetailsLike) => WindowOpenResultLike): void;
+  on(
+    event:
+      | "did-start-loading"
+      | "did-stop-loading"
+      | "did-finish-load"
+      | "devtools-opened"
+      | "devtools-closed",
+    listener: () => void,
+  ): void;
+  on(
+    event: "will-navigate",
+    listener: (
+      event: Electron.Event<Electron.WebContentsWillNavigateEventParams>,
+      url: string,
+    ) => void,
+  ): void;
+  on(
+    event: "will-redirect",
+    listener: (event: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => void,
+  ): void;
+  on(
+    event: "did-start-navigation" | "did-redirect-navigation",
+    listener: (event: Electron.Event, url: string, inPlace: boolean, mainFrame: boolean) => void,
+  ): void;
+  on(
+    event: "did-navigate" | "page-title-updated",
+    listener: (event: Electron.Event, text: string) => void,
+  ): void;
+  on(
+    event: "did-navigate-in-page",
+    listener: (event: Electron.Event, url: string, mainFrame: boolean) => void,
+  ): void;
+  on(
+    event: "did-fail-load",
+    listener: (
+      event: Electron.Event,
+      code: number,
+      description: string,
+      url: string,
+      mainFrame: boolean,
+    ) => void,
+  ): void;
+  on(
+    event: "found-in-page",
+    listener: (event: Electron.Event, result: Electron.Result) => void,
+  ): void;
+  on(
+    event: "context-menu",
+    listener: (event: Electron.Event, params: Electron.ContextMenuParams) => void,
+  ): void;
 }
 
-export interface WebViewInstanceLike {
-  webContents: WebContentsLike;
+interface ManagedWebContents<Child> extends WebContentsLike {
+  setWindowOpenHandler(
+    handler: (details: WindowOpenDetailsLike) => WindowOpenResultLike<Child>,
+  ): void;
+}
+
+export interface WebViewInstanceLike<Contents = WebContentsLike> {
+  webContents: Contents;
   setBounds(bounds: ViewBounds): void;
   getBounds?(): ViewBounds;
   setVisible(visible: boolean): void;
@@ -142,14 +200,14 @@ export interface ChildWindowCreatedEvent {
   view: WebViewInstanceLike;
 }
 
-export interface WebKomaManagerOptions {
+export interface WebKomaManagerOptions<Contents = Electron.WebContents> {
   defaultZoomFactor?: number;
   createChildView?: (
     openerKomaId: string,
     url: string,
     foreground: boolean,
     createOptions: Electron.WebContentsViewConstructorOptions,
-  ) => { komaId: string; view: WebViewInstanceLike };
+  ) => { komaId: string; view: WebViewInstanceLike<Contents> };
   onStateChange?: (state: WebKomaState) => void;
   onUrlCommitted?: (komaId: string, url: string) => void;
   onChildWindowCreated?: (event: ChildWindowCreatedEvent) => void;
@@ -272,12 +330,12 @@ function isErrorPageUrl(url: string): boolean {
   return url.startsWith("chrome-error://");
 }
 
-export class WebKomaManager {
+export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Electron.WebContents> {
   private readonly entries = new Map<string, ManagedWebEntry>();
   private defaultZoomFactor: number;
-  private readonly createChildView: WebKomaManagerOptions["createChildView"];
+  private readonly createChildView: WebKomaManagerOptions<Contents>["createChildView"];
   private readonly onStateChange: ((state: WebKomaState) => void) | undefined;
-  private readonly onUrlCommitted: WebKomaManagerOptions["onUrlCommitted"];
+  private readonly onUrlCommitted: WebKomaManagerOptions<Contents>["onUrlCommitted"];
   private readonly onChildWindowCreated: ((event: ChildWindowCreatedEvent) => void) | undefined;
   private readonly onExternalUrl: ((komaId: string, url: string) => void) | undefined;
   private readonly onSnapshotInvalidated:
@@ -285,7 +343,7 @@ export class WebKomaManager {
     | undefined;
   private readonly onContextMenu: ((event: WebContextMenuEvent) => void) | undefined;
 
-  constructor(options: WebKomaManagerOptions = {}) {
+  constructor(options: WebKomaManagerOptions<Contents> = {}) {
     this.defaultZoomFactor = clampZoomFactor(options.defaultZoomFactor ?? DEFAULT_ZOOM_FACTOR);
     this.createChildView = options.createChildView;
     this.onStateChange = options.onStateChange;
@@ -298,7 +356,7 @@ export class WebKomaManager {
 
   registerView(
     komaId: string,
-    view: WebViewInstanceLike,
+    view: WebViewInstanceLike<Contents>,
     options?: { initialUrl?: string | null; zoomFactor?: number; openerKomaId?: string },
   ): WebKomaState {
     validateIpcRequest("validate-koma-id", [komaId]);
@@ -330,7 +388,7 @@ export class WebKomaManager {
     };
     view.webContents.setZoomMode("isolated");
     this.entries.set(komaId, entry);
-    this.bindWebContentsEvents(entry);
+    this.bindWebContentsEvents(entry, view.webContents);
 
     if (isSupportedNavigationScheme(initialUrl)) {
       this.applyZoom(entry);
@@ -525,9 +583,7 @@ export class WebKomaManager {
     return true;
   }
 
-  private bindWebContentsEvents(entry: ManagedWebEntry): void {
-    const wc = entry.view.webContents;
-
+  private bindWebContentsEvents(entry: ManagedWebEntry, wc: Contents): void {
     wc.on("will-navigate", (event: { preventDefault: () => void }, url: string) => {
       if (entry.isDevTools && url.startsWith("devtools:")) {
         return;
@@ -545,12 +601,13 @@ export class WebKomaManager {
       }
     });
 
-    wc.setWindowOpenHandler((details: WindowOpenDetailsLike): WindowOpenResultLike => {
+    wc.setWindowOpenHandler((details: WindowOpenDetailsLike): WindowOpenResultLike<Contents> => {
       if (!isSupportedNavigationScheme(details.url)) {
         this.onExternalUrl?.(entry.state.komaId, details.url);
         return { action: "deny" };
       }
-      if (!this.createChildView) {
+      const createChildView = this.createChildView;
+      if (!createChildView) {
         return { action: "deny" };
       }
       const foreground = details.disposition !== "background-tab";
@@ -563,7 +620,7 @@ export class WebKomaManager {
         // Workspace placement, not navigation in the new view, owns focus.
         overrideBrowserWindowOptions: { webPreferences: { focusOnNavigation: false } },
         createWindow: (options) => {
-          const { komaId: childKomaId, view: childView } = this.createChildView!(
+          const { komaId: childKomaId, view: childView } = createChildView(
             openerKomaId,
             initialUrl,
             foreground,

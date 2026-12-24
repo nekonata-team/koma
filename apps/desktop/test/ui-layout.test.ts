@@ -20,6 +20,7 @@ import {
   type DesktopKomaSnapshot,
 } from "../src/shared/contract.js";
 import { parseDesktopCommand } from "../src/features/workspace/commands.shared.js";
+import { ViewLifecycleManager } from "../src/features/workspace/lifecycle.main.js";
 import { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
 
 function makeKoma(
@@ -50,10 +51,11 @@ void describe("UI layout and strip calculation", () => {
     for (const viewportWidth of [680, 1280, 2560]) {
       const layout = computeStripLayout(komas, viewportWidth, gap);
       assert.equal(layout.slots.length, 2);
-      assert.equal(layout.slots[0]!.x, gap);
-      assert.equal(layout.slots[1]!.x, layout.slots[0]!.endX + gap);
+      assert.ok(layout.slots[0] && layout.slots[1]);
+      assert.equal(layout.slots[0].x, gap);
+      assert.equal(layout.slots[1].x, layout.slots[0].endX + gap);
       assert.equal(layout.totalWidth, viewportWidth);
-      assert.equal(layout.slots[0]!.width, layout.slots[1]!.width);
+      assert.equal(layout.slots[0].width, layout.slots[1].width);
     }
   });
 
@@ -185,12 +187,10 @@ void describe("UI layout and strip calculation", () => {
         shortcutHelp: [],
       },
     };
-    // These doubles implement only the Electron and native methods used by this test.
-    /* oxlint-disable typescript/no-unsafe-type-assertion */
     const reconciler = new WorkspaceReconciler({
-      win: { isDestroyed: () => false, isFocused: () => true } as never,
+      win: { isDestroyed: () => false, isVisible: () => true, isFocused: () => true },
       sessionId: "sess",
-      native: { getDesktopWorkspace: () => snap } as never,
+      native: { getDesktopWorkspace: () => snap },
       stack: {
         active: { group: {}, frames: new Map(), strip: { webContents: uiWc } },
         overlay: { webContents: uiWc },
@@ -201,26 +201,34 @@ void describe("UI layout and strip calculation", () => {
         update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
           calls.push({ reveal: revealFocused });
         },
-      } as never,
+      },
       webRegistry: {
         ensureView: () => {},
         webManager: { getState: () => undefined },
-        bridges: { isVimiumEnabled: () => true },
+        bridges: {
+          setVimiumOverride: () => {},
+          enableKomaApi: () => {},
+          isVimiumEnabled: () => true,
+        },
         reparentToActiveLayer: () => {},
-        views: { listSnapshots: () => [], getSnapshot: () => undefined },
+        views: new ViewLifecycleManager({
+          partition: "test",
+          createView: () => {
+            throw new Error("Unexpected view creation");
+          },
+        }),
         getRawView: () => undefined,
-      } as never,
+      },
       terminals: {
         listKomaIds: () => [],
         updateOverlay: () => {},
         closeTerminal: () => false,
-      } as never,
-      overview: { isNativeHidden: () => false } as never,
+      },
+      overview: { isNativeHidden: () => false },
       getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
       executeCommand: (req) => commands.push(req),
     });
 
-    /* oxlint-enable typescript/no-unsafe-type-assertion */
     reconciler.focusWorkspaceKoma("k2");
     assert.deepEqual(commands, [{ op: "focus-koma", komaId: "k2", reveal: false }]);
 

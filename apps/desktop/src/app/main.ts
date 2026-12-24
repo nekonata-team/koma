@@ -842,10 +842,11 @@ async function bootstrap(): Promise<void> {
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":center", (event) => {
     if (isTrustedIpcSender(event, ui, expectedUiUrl)) stack.centerFocused();
   });
-  ipcMain.on(DESKTOP_IPC_CHANNEL + ":scroll", (event, delta) => {
-    if (stripSender(event) && Number.isFinite(delta)) stack.scroll(delta);
+  ipcMain.on(DESKTOP_IPC_CHANNEL + ":scroll", (event, delta: unknown) => {
+    if (stripSender(event) && typeof delta === "number" && Number.isFinite(delta))
+      stack.scroll(delta);
   });
-  ipcMain.on(DESKTOP_IPC_CHANNEL + ":resize-preview", (event, komaId, width) => {
+  ipcMain.on(DESKTOP_IPC_CHANNEL + ":resize-preview", (event, komaId: unknown, width: unknown) => {
     if (
       stripSender(event) &&
       typeof komaId === "string" &&
@@ -1109,9 +1110,10 @@ async function bootstrap(): Promise<void> {
   });
 
   if (parsed.smoke) {
+    if (!smokeTempDir) throw new Error("Missing smoke directory");
     const { runSmokeEndToEnd } = await import("../../test/smoke-verify.js");
     await runSmokeEndToEnd({
-      tempDir: smokeTempDir!,
+      tempDir: smokeTempDir,
       win,
       stack,
       webRegistry,

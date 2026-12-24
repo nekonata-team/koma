@@ -398,7 +398,7 @@ export function Palette({
           case "run":
             shouldClose = await executeRunCommand(candidate.payload);
             break;
-          default:
+          case "switch-profile":
             onToast(`Unsupported palette action: ${candidate.actionKind}`);
             break;
         }

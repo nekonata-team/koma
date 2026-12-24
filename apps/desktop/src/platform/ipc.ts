@@ -1,7 +1,7 @@
 import { isObjectRecord } from "../shared/record.js";
 import {
-  NATIVE_DESKTOP_EXPORTS,
-  NATIVE_TERMINAL_EXPORTS,
+  bindNativeDesktopBridge,
+  bindNativeTerminalBridge,
   type DesktopInfo,
   type JsDesktopCommandResult,
   type JsDesktopPaletteCandidate,
@@ -574,17 +574,7 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
 }
 
 export function assertNativeContract(candidate: unknown): NativeDesktopBridge {
-  if (!isObjectRecord(candidate)) {
-    throw new Error("Native addon did not export an object");
-  }
-  for (const fn of NATIVE_DESKTOP_EXPORTS) {
-    if (typeof candidate[fn] !== "function") {
-      throw new Error(`Native addon missing required export '${fn}'`);
-    }
-  }
-  // The export names come from the same Rust declarations as the generated bridge type.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const bridge = candidate as unknown as NativeDesktopBridge;
+  const bridge = bindNativeDesktopBridge(candidate);
   const info = bridge.desktopInfo();
   if (info.protocolVersion !== PROTOCOL_VERSION) {
     throw new Error(
@@ -595,15 +585,5 @@ export function assertNativeContract(candidate: unknown): NativeDesktopBridge {
 }
 
 export function assertTerminalContract(candidate: unknown): NativeTerminalBridge {
-  if (!isObjectRecord(candidate)) {
-    throw new Error("Native addon did not export an object");
-  }
-  for (const fn of NATIVE_TERMINAL_EXPORTS) {
-    if (typeof candidate[fn] !== "function") {
-      throw new Error(`Native addon missing required terminal export '${fn}'`);
-    }
-  }
-  // The export names come from the same Rust declarations as the generated bridge type.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return candidate as unknown as NativeTerminalBridge;
+  return bindNativeTerminalBridge(candidate);
 }

@@ -1,4 +1,4 @@
-import type { BrowserWindow, WebContents } from "electron";
+import type { BrowserWindow, View, WebContents } from "electron";
 import {
   DESKTOP_IPC_CHANNEL,
   type DesktopCommandRequest,
@@ -9,30 +9,45 @@ import {
 import type { StripSnapshot } from "../../platform/ipc.js";
 import type { OverviewCaptureCoordinator } from "../overview/overview.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
-import type { TerminalManager } from "../terminal/terminal.main.js";
+
 import type { WebKomaRegistry } from "../web/registry.main.js";
 import { isLocalHtmlUrl } from "../web/web-bridges.main.js";
-import { syncNativeManagersWithSnapshot } from "./lifecycle.main.js";
+import { syncNativeManagersWithSnapshot, type TerminalSyncTarget } from "./lifecycle.main.js";
 
-export interface WorkspaceReconcilerDeps {
-  win: BrowserWindow;
+type FocusTarget = Pick<WebContents, "focus" | "isFocused">;
+interface WorkspaceReconcilerDeps<Group> {
+  win: Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isFocused">;
   sessionId: string;
-  native: NativeDesktopBridge;
-  stack: SheetStack;
-  webRegistry: WebKomaRegistry;
-  terminals: TerminalManager;
-  overview: OverviewCaptureCoordinator;
+  native: Pick<NativeDesktopBridge, "getDesktopWorkspace">;
+  stack: Pick<SheetStack, "update" | "frames" | "previousId" | "modal" | "widthMode"> & {
+    active: {
+      group: Group;
+      frames: SheetStack["active"]["frames"];
+      strip: { webContents: FocusTarget };
+    };
+    overlay: { webContents: FocusTarget & Pick<WebContents, "send"> };
+  };
+  webRegistry: Pick<WebKomaRegistry, "ensureView" | "getRawView" | "views"> & {
+    bridges: Pick<
+      WebKomaRegistry["bridges"],
+      "setVimiumOverride" | "enableKomaApi" | "isVimiumEnabled"
+    >;
+    webManager: Pick<WebKomaRegistry["webManager"], "getState">;
+    reparentToActiveLayer(oldGroup: Group, nextGroup: Group, ids: Iterable<string>): void;
+  };
+  terminals: TerminalSyncTarget;
+  overview: Pick<OverviewCaptureCoordinator, "isNativeHidden">;
   getDefaultBounds: () => SurfaceBounds;
   executeCommand: (req: DesktopCommandRequest) => void;
 }
 
-export class WorkspaceReconciler {
+export class WorkspaceReconciler<Group = View> {
   private focusedWebIdState: string | undefined;
-  private focusTarget: WebContents | undefined;
+  private focusTarget: FocusTarget | undefined;
   private workspaceChangeQueued = false;
   private queuedRevealFocused = true;
 
-  constructor(private readonly deps: WorkspaceReconcilerDeps) {}
+  constructor(private readonly deps: WorkspaceReconcilerDeps<Group>) {}
 
   get focusedWebId(): string | undefined {
     return this.focusedWebIdState;

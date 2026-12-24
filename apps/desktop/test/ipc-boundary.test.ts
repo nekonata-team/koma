@@ -343,7 +343,48 @@ void describe("Desktop IPC trust boundary", () => {
   void it("verifies native addon contract and protocol version", () => {
     const spy = createSpyBridge();
     const verified = assertNativeContract(spy.bridge);
-    assert.equal(verified, spy.bridge);
+    assert.equal(verified.ping("ok").echo, "ok");
+    assert.throws(
+      () =>
+        assertNativeContract({
+          ...spy.bridge,
+          desktopInfo: () => ({ protocolVersion: PROTOCOL_VERSION }),
+        }),
+      /result from desktopInfo/,
+    );
+    assert.throws(
+      () =>
+        assertNativeContract({
+          ...spy.bridge,
+          desktopInfo: () => ({
+            ...spy.bridge.desktopInfo(),
+            protocolVersion: PROTOCOL_VERSION + 1,
+          }),
+        }),
+      /protocol mismatch/,
+    );
     assert.throws(() => assertNativeContract({}), /missing required export/);
+  });
+
+  void it("checks native arguments and nested or asynchronous results", async () => {
+    const { bridge } = createSpyBridge();
+    const checked = assertNativeContract({
+      ...bridge,
+      getDesktopWorkspace: () => ({ ...bridge.getDesktopWorkspace("s"), sheets: [{ id: 123 }] }),
+      openDesktopWorkspace: () => Promise.resolve("unexpected"),
+    });
+    assert.throws(
+      () => Reflect.apply(checked.ping.bind(checked), undefined, [42]),
+      /argument 1 for ping/,
+    );
+    assert.throws(
+      () => Reflect.apply(checked.ping.bind(checked), undefined, []),
+      /argument count for ping/,
+    );
+    assert.throws(() => checked.getDesktopWorkspace("s"), /result from getDesktopWorkspace/);
+    await assert.rejects(
+      checked.openDesktopWorkspace("s", "new"),
+      /result from openDesktopWorkspace/,
+    );
   });
 });

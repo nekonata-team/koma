@@ -119,8 +119,8 @@ export function buildWebPieMenuNodes(input: WebPieMenuBuildInput): PieMenuNode[]
       children: imageNodes,
     });
   }
-  if (moreNodes.length === 1 && primary.length < 7) {
-    primary.push(moreNodes[0]!);
+  if (moreNodes.length === 1 && moreNodes[0] && primary.length < 7) {
+    primary.push(moreNodes[0]);
   } else if (moreNodes.length > 0) {
     primary.push({
       key: "group:more",

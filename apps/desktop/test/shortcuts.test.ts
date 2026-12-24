@@ -128,9 +128,7 @@ void it("builds application menu without Electron default close/reload/devtools 
   assert.ok(workspace && Array.isArray(workspace.submenu));
   const closeItem = workspace.submenu.find((item) => item.accelerator === "Command+W");
   assert.ok(closeItem && typeof closeItem.click === "function");
-  // The callback under test ignores the MenuItem that Electron normally supplies.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  closeItem.click({} as never, undefined, {});
+  closeItem.click();
   assert.deepEqual(triggered, ["close-focused-koma"]);
 });
 

@@ -26,7 +26,8 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
+    const dir = tempDirs.pop();
+    assert.ok(dir);
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -37,20 +38,15 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     const origin = "https://call.example.test";
     manager.setStoredPermission(origin, ["microphone"], true);
     manager.setStoredPermission(origin, ["camera"], false);
-    let check!: (
-      wc: null,
-      permission: string,
-      origin: string,
-      details: { mediaType: string },
-    ) => boolean;
+    let check!: NonNullable<Parameters<Electron.Session["setPermissionCheckHandler"]>[0]>;
     manager.attachToSession({
       setPermissionCheckHandler: (handler: typeof check) => {
         check = handler;
       },
     });
-    assert.equal(check(null, "media", origin, { mediaType: "audio" }), true);
-    assert.equal(check(null, "media", origin, { mediaType: "video" }), false);
-    assert.equal(check(null, "media", origin, { mediaType: "unknown" }), false);
+    assert.equal(check(null, "media", origin, { isMainFrame: true, mediaType: "audio" }), true);
+    assert.equal(check(null, "media", origin, { isMainFrame: true, mediaType: "video" }), false);
+    assert.equal(check(null, "media", origin, { isMainFrame: true, mediaType: "unknown" }), false);
   });
 
   void it("isolates permissions between Profile A, Profile B, and Private without disk leakage", async () => {
@@ -289,12 +285,10 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
     assert.equal(isLocalHtmlUrl("https://example.test/panel.html"), false);
     assert.equal(isLocalHtmlUrl("file:///tmp/data.json"), false);
 
-    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const listeners = new EventEmitter();
     const wc = {
       mainFrame: { id: 1 },
-      on: (event: string, fn: (...args: unknown[]) => void) => {
-        listeners.set(event, fn);
-      },
+      on: listeners.on.bind(listeners),
       executeJavaScript: () => Promise.resolve(),
       getURL: () => "file:///tmp/panel.html",
     };
@@ -314,7 +308,7 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
     assert.equal(bridge.isKomaApiPermitted("web-1", "file:///tmp/panel.html", false), false);
 
     // Post-navigation revocation: navigating to other.html revokes Koma API permission immediately.
-    listeners.get("did-navigate")?.({}, "file:///tmp/other.html");
+    listeners.emit("did-navigate", {}, "file:///tmp/other.html");
     assert.equal(bridge.isKomaApiPermitted("web-1", "file:///tmp/other.html", true), false);
     assert.equal(bridge.isKomaApiPermitted("web-1", "file:///tmp/panel.html", true), false);
     assert.equal(apiEvents.length, 0);
@@ -398,13 +392,11 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
     assert.deepEqual(scrolls, [2000, -64]);
 
     // DevTools pages must not receive document-start or did-finish-load bridges (e.g. Vimium).
-    const dtListeners = new Map<string, (...args: unknown[]) => void>();
+    const dtListeners = new EventEmitter();
     const injected: string[] = [];
     const dtWc = {
       mainFrame: { id: 2 },
-      on: (event: string, fn: (...args: unknown[]) => void) => {
-        dtListeners.set(event, fn);
-      },
+      on: dtListeners.on.bind(dtListeners),
       executeJavaScript: (expr: string) => {
         injected.push(expr);
         return Promise.resolve();
@@ -413,7 +405,7 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
     };
     bridge.attachToWebContents(dtWc, "dt-1", "devtools://devtools/bundled/devtools_app.html");
     assert.equal(bridge.getDocumentStartScript(dtWc, true), null);
-    dtListeners.get("did-finish-load")?.();
+    dtListeners.emit("did-finish-load");
     assert.deepEqual(injected, []);
   });
 });

@@ -16,10 +16,14 @@ if (window.top === window) {
         promptFn(String(message), String(initial));
     },
     args: [
-      (message: string) => ipcRenderer.sendSync("koma:web-alert", message),
+      (message: string) => {
+        ipcRenderer.sendSync("koma:web-alert", message);
+      },
       (message: string) => Boolean(ipcRenderer.sendSync("koma:web-confirm", message)),
-      (message: string, initial: string) =>
-        ipcRenderer.sendSync("koma:web-prompt", message, initial),
+      (message: string, initial: string) => {
+        const result: unknown = ipcRenderer.sendSync("koma:web-prompt", message, initial);
+        return typeof result === "string" ? result : null;
+      },
     ],
   });
   const script: unknown = ipcRenderer.sendSync("koma:web-doc-start");

@@ -399,9 +399,21 @@ function buildKomaApiInjectExpr(token: string): string {
   );
 }
 
+interface BridgeContents {
+  on(event: "did-navigate", listener: (event: Electron.Event, url: string) => void): void;
+  on(event: "did-finish-load", listener: () => void): void;
+  on(
+    event: "console-message",
+    listener: (details: Electron.Event<Electron.WebContentsConsoleMessageEventParams>) => void,
+  ): void;
+  mainFrame?: unknown;
+  getURL?(): string;
+  executeJavaScript?(code: string): Promise<unknown>;
+}
+
 interface ViewBridgeState {
   komaId: string;
-  wc: any;
+  wc: BridgeContents;
   token: string;
   currentUrl: string;
   vimiumOverride: VimiumOverride;
@@ -594,7 +606,7 @@ export class WebBridgeManager {
     }
   }
 
-  attachToWebContents(wc: any, komaId: string, initialUrl = "about:blank"): void {
+  attachToWebContents(wc: BridgeContents, komaId: string, initialUrl = "about:blank"): void {
     const token = randomBytes(16).toString("hex");
     const state: ViewBridgeState = {
       komaId,

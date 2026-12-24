@@ -3,11 +3,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packager } from "@electron/packager";
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
+  /** @type {Map<string, string>} */
   const args = new Map();
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
-    if (!key.startsWith("--")) {
+    if (!key?.startsWith("--")) {
       throw new Error(`Unexpected argument: ${key}`);
     }
     const val = argv[i + 1];
@@ -20,6 +22,10 @@ function parseArgs(argv) {
   return args;
 }
 
+/**
+ * @param {Map<string, string>} args
+ * @param {string} name
+ */
 function required(args, name) {
   const val = args.get(name);
   if (!val) {
@@ -46,6 +52,7 @@ async function main() {
     throw new Error(`Missing CLI binary: ${cli}`);
   }
 
+  /** @type {Parameters<typeof packager>[0]} */
   const options = {
     dir: desktopRoot,
     name,
