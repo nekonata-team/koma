@@ -1,0 +1,76 @@
+:root {
+  color-scheme: dark;
+
+  /* Colors */
+  --bg: #16171b;
+  --surface: #1e2027;
+  --surface-elevated: #252832;
+  --surface-overlay: color-mix(in srgb, var(--surface) 95%, transparent);
+  --surface-frosted: color-mix(in srgb, var(--surface) 92%, transparent);
+  --header-bg: #191b22;
+  --header-bg-focused: #1f283a;
+  --terminal-bg: #1a1b26;
+  --media-thumb-bg: #0f1116;
+  --backdrop: rgba(10, 11, 15, 0.55);
+  --overview-backdrop: rgb(16 17 21 / calc(0.92 * var(--overview-t, 0)));
+  --border: #2c303c;
+  --border-focused: #5b8cff;
+  --text: #e4e6eb;
+  --text-muted: #9ba1b0;
+  --accent: #5b8cff;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --danger: #e05d6f;
+  --warning: #efb450;
+  --success: #58c991;
+  --mode-koma: #f0a44b;
+  --mode-width: #4cc9c0;
+
+  /* Layout */
+  --koma-gap: 10px;
+  --koma-header-height: 22px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Elevation & Blur */
+  --shadow-surface: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --blur-backdrop: blur(4px);
+  --blur-surface: blur(12px);
+
+  /* Motion */
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-elevated: #f8f9fb;
+  --header-bg: #e9ecf2;
+  --header-bg-focused: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --media-thumb-bg: #e9ecf2;
+  --backdrop: rgba(15, 23, 42, 0.28);
+  --overview-backdrop: rgb(243 244 247 / calc(0.92 * var(--overview-t, 0)));
+  --border: #d5d9e2;
+  --border-focused: #3b6ef5;
+  --text: #1c1f26;
+  --text-muted: #5a6272;
+  --accent: #3b6ef5;
+  --danger: #c93b4b;
+  --warning: #c98a12;
+  --success: #2f9e66;
+  --mode-koma: #d98218;
+  --mode-width: #0f9d95;
+  --shadow-surface: 0 10px 28px rgba(15, 23, 42, 0.14);
+  --shadow-modal: 0 16px 40px rgba(15, 23, 42, 0.18);
+}

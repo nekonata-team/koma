@@ -7,6 +7,7 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
     />
     <title>Koma PieMenu</title>
+    <link rel="stylesheet" href="./tokens.css" />
     <style>
       html,
       body,
@@ -17,7 +18,7 @@
         overflow: hidden;
         background: transparent;
         user-select: none;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: var(--font-sans);
       }
 
       .pie-backdrop {
@@ -29,15 +30,27 @@
       .pie-canvas {
         position: fixed;
         pointer-events: none;
+        animation: pie-enter var(--duration-fast) var(--ease-out);
+      }
+
+      @keyframes pie-enter {
+        from {
+          opacity: 0;
+          transform: scale(0.92);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
       }
 
       .pie-frosted-ring {
         position: absolute;
-        border-radius: 9999px;
-        background: rgba(24, 30, 41, 0.56);
-        backdrop-filter: blur(18px) saturate(145%);
-        -webkit-backdrop-filter: blur(18px) saturate(145%);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+        border-radius: var(--radius-full);
+        background: color-mix(in srgb, var(--surface) 62%, transparent);
+        backdrop-filter: var(--blur-surface) saturate(140%);
+        -webkit-backdrop-filter: var(--blur-surface) saturate(140%);
+        box-shadow: var(--shadow-surface);
       }
 
       .pie-svg {
@@ -48,34 +61,34 @@
       }
 
       .pie-wedge {
-        fill: rgba(28, 35, 48, 0.42);
-        stroke: rgba(255, 255, 255, 0.14);
+        fill: color-mix(in srgb, var(--surface-elevated) 48%, transparent);
+        stroke: color-mix(in srgb, var(--text) 14%, transparent);
         stroke-width: 1;
         transition:
-          fill 80ms ease,
-          stroke 80ms ease;
+          fill var(--duration-fast) var(--ease-out),
+          stroke var(--duration-fast) var(--ease-out);
       }
 
       .pie-wedge.is-hot {
-        fill: rgba(91, 140, 255, 0.34);
-        stroke: rgba(130, 174, 255, 0.72);
+        fill: color-mix(in srgb, var(--accent) 34%, transparent);
+        stroke: color-mix(in srgb, var(--accent) 72%, transparent);
       }
 
       .pie-wedge.is-disabled {
-        fill: rgba(20, 24, 33, 0.35);
-        stroke: rgba(255, 255, 255, 0.06);
+        fill: color-mix(in srgb, var(--bg) 35%, transparent);
+        stroke: color-mix(in srgb, var(--text) 6%, transparent);
       }
 
       .pie-hub {
-        fill: rgba(16, 21, 33, 0.76);
-        stroke: rgba(255, 255, 255, 0.16);
+        fill: color-mix(in srgb, var(--bg) 78%, transparent);
+        stroke: color-mix(in srgb, var(--text) 16%, transparent);
         stroke-width: 1;
       }
 
       .pie-hub-label {
         position: absolute;
         transform: translate(-50%, -50%);
-        color: rgba(230, 237, 243, 0.65);
+        color: var(--text-muted);
         font-size: 13px;
         font-weight: 500;
       }
@@ -86,11 +99,11 @@
         display: flex;
         align-items: center;
         gap: 3px;
-        color: #e6edf3;
+        color: var(--text);
         font-size: 11px;
         font-weight: 500;
         white-space: nowrap;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
       }
 
       .pie-label.is-hot {
@@ -106,9 +119,9 @@
         place-items: center;
         width: 13px;
         height: 13px;
-        border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.12);
-        color: rgba(230, 237, 243, 0.85);
+        border-radius: var(--radius-full);
+        background: color-mix(in srgb, var(--text) 12%, transparent);
+        color: var(--text);
         font-size: 9px;
         font-weight: 600;
       }

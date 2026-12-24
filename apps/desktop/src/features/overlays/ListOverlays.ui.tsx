@@ -36,9 +36,6 @@ function OverlayShell({
         <div class="list-overlay-header">
           <span class="list-overlay-title">{title}</span>
           <div class="list-overlay-actions">{headerActions}</div>
-          <button type="button" class="koma-btn" onClick={() => onClose("escape")}>
-            Esc
-          </button>
         </div>
         <div class="list-overlay-items">{children}</div>
       </div>
