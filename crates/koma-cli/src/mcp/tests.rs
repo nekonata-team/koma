@@ -359,10 +359,11 @@ async fn unsafe_tools_are_only_available_when_enabled() {
     let enabled = router(None, None, true);
     let tools = result(&enabled, post("tools/list", None, Value::Null)).await;
     let names = tools["tools"].as_array().unwrap();
-    assert_eq!(names.len(), 13);
+    assert_eq!(names.len(), 14);
     for name in [
         "run_web_script",
         "run_terminal_command",
+        "press_terminal_key",
         "create_terminal",
         "open_page",
         "create_sheet",
@@ -386,6 +387,7 @@ async fn unsafe_tools_are_only_available_when_enabled() {
             "run_terminal_command",
             json!({"koma_id": "", "command": ""}),
         ),
+        ("press_terminal_key", json!({"koma_id": "", "key": ""})),
         ("close_koma", json!({"koma_id": " "})),
         ("close_sheet", json!({"sheet_id": " "})),
         ("read_page", json!({"koma_id": " "})),
@@ -449,6 +451,7 @@ async fn tool_schemas_and_annotations_are_published() {
         "close_sheet",
         "run_web_script",
         "run_terminal_command",
+        "press_terminal_key",
     ] {
         assert_eq!(
             find(name)["annotations"]["destructiveHint"],
@@ -629,6 +632,36 @@ async fn run_terminal_command_forwards_command_and_returns_target() {
             Some("run_terminal_command"),
             json!({
                 "koma_id": "koma-2", "command": "printf '%s\\n' 'hello'",
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(text_json(&response), json!({"koma_id": "koma-2"}));
+    mock.finish();
+}
+
+#[tokio::test]
+async fn press_terminal_key_forwards_key_and_returns_target() {
+    let mock = MockIpc::start(
+        "press",
+        [(
+            IpcCommand::Terminal(TerminalCommand::Press(KomaTextArgs {
+                koma_id: Some("koma-2".into()),
+                text: "ctrl+c".into(),
+            })),
+            IpcPayload::KomaId {
+                koma_id: "koma-2".into(),
+            },
+        )],
+    );
+    let app = mock.router(true);
+    let response = result(
+        &app,
+        post(
+            "tools/call",
+            Some("press_terminal_key"),
+            json!({
+                "koma_id": "koma-2", "key": "ctrl+c",
             }),
         ),
     )

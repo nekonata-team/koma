@@ -130,6 +130,15 @@ struct TerminalRunArgs {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct TerminalPressArgs {
+    /// Terminal Koma ID from overview.
+    koma_id: NonBlankString,
+    /// Key or chord to press (e.g. Escape, Enter, Tab, Up, Down, Left, Right, ctrl+c, shift+tab).
+    key: NonBlankString,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CreateTerminalArgs {
     /// Absolute working directory on the Koma host. Omit to use Koma's default.
     cwd: Option<NonBlankString>,
@@ -665,6 +674,30 @@ impl KomaMcp {
             IpcCommand::Terminal(TerminalCommand::Run(KomaTextArgs {
                 koma_id: Some(args.koma_id.into_inner()),
                 text: args.command.into_inner(),
+            })),
+            expect_koma_id,
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Press a single key or modifier chord in an open Terminal Koma (e.g. Enter, Tab, Backspace, Esc, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1-F12, ctrl+c, shift+tab). Returns once sent. Use read_terminal to inspect output.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn press_terminal_key(
+        &self,
+        Parameters(args): Parameters<TerminalPressArgs>,
+    ) -> Result<CallToolResult, ToolError> {
+        self.request_json(
+            "press_terminal_key",
+            IpcCommand::Terminal(TerminalCommand::Press(KomaTextArgs {
+                koma_id: Some(args.koma_id.into_inner()),
+                text: args.key.into_inner(),
             })),
             expect_koma_id,
         )
