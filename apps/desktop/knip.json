@@ -11,6 +11,5 @@
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/*.ts"],
   "ignore": ["src/platform/generated/**"],
-  "ignoreDependencies": ["@electron/packager"],
   "ignoreBinaries": ["vp"]
 }
