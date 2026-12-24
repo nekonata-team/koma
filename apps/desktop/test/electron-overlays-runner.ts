@@ -715,6 +715,29 @@ async function run(): Promise<void> {
       },
     ]);
 
+    step = "background-insert";
+    const sheet = afterInstall.sheets[afterInstall.activeSheetIndex];
+    const focused = sheet?.komas.find((k) => k.id === installerId);
+    assert.ok(sheet && focused);
+    const bounds = { ...defaultBounds, width: 800 };
+    const original = { ...focused, widthKind: "fixed" as const, widthValue: 640 };
+    const update = (komas: typeof sheet.komas) =>
+      stack.update({ ...afterInstall, activeSheetIndex: 0, sheets: [{ ...sheet, komas }] }, bounds);
+    update([original]);
+    const screenX = () => {
+      const frame = stack.active.frames.get(installerId);
+      assert.ok(frame);
+      return frame.x + stack.active.group.getBounds().x;
+    };
+    const before = screenX();
+    const inserted = { ...original, id: "inserted" };
+    update([inserted, original]);
+    assert.equal(screenX(), before);
+    update([inserted, original]);
+    assert.equal(screenX(), before);
+    update([inserted, { ...original, id: "second", widthValue: 420 }, original]);
+    assert.equal(screenX(), before);
+
     win.close();
   } catch (err) {
     const message = err instanceof Error ? (err.stack ?? err.message) : String(err);

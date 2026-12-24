@@ -74,7 +74,7 @@ export class SheetStack {
   private pan(x: number) {
     if (!this.layout || !this.bounds) return;
     const layer = this.active;
-    layer.x = Math.max(0, Math.min(this.maxX, Math.round(x)));
+    layer.x = Math.max(0, Math.min(Math.max(this.maxX, layer.x), Math.round(x)));
     this.place(layer);
     const frames = visibleFrames(this.layout, layer.x, this.gap, this.bounds);
     if (frames.size === layer.frames.size && [...frames.keys()].every((id) => layer.frames.has(id)))
@@ -226,7 +226,23 @@ export class SheetStack {
       prevSlot !== undefined &&
       nextSlot !== undefined &&
       (prevSlot.x !== nextSlot.x || prevSlot.width !== nextSlot.width);
+    // Keep the focused card at its screen coordinate during background inserts.
+    const backgroundInsert =
+      !switched &&
+      !resized &&
+      !overview &&
+      !this.overview &&
+      this.layout &&
+      layout.slots.length > this.layout.slots.length &&
+      prevSlot &&
+      nextSlot &&
+      prevSlot.id === nextSlot.id;
+    if (backgroundInsert && nextSlot.x !== prevSlot.x) {
+      this.cancelPan?.();
+      previous.x = Math.max(0, previous.x + nextSlot.x - prevSlot.x);
+    }
     const reveal =
+      !backgroundInsert &&
       (revealFocused || startupSnap) &&
       (switched ||
         sheet.focusedKomaId !== this.focusId ||
@@ -234,6 +250,15 @@ export class SheetStack {
         this.overview !== overview ||
         width !== this.active.strip.getBounds().width ||
         this.layout?.viewportWidth !== bounds.width);
+    // An insert can preserve trailing whitespace beyond the normal scroll limit.
+    const keepPosition =
+      backgroundInsert ||
+      (!switched &&
+        !resized &&
+        !focusedMoved &&
+        nextFocusId === this.focusId &&
+        overview === this.overview &&
+        layout.totalWidth === this.layout?.totalWidth);
     this.layout = layout;
     this.bounds = bounds;
     this.gap = gap;
@@ -244,7 +269,7 @@ export class SheetStack {
     if (switched) layer.x = saved?.x ?? 0;
     layer.id = sheet.id;
     layer.index = snapshot.activeSheetIndex;
-    layer.x = Math.min(layer.x, this.maxX);
+    if (!keepPosition) layer.x = Math.min(layer.x, this.maxX);
     const target =
       reveal && !overview && this.focusId && saved?.focusId !== this.focusId
         ? targetRevealScrollX(layout, this.focusId, layer.x, gap, snapshot.config.centerFocused)
