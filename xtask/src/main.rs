@@ -1,3 +1,4 @@
+mod release;
 mod sync_check;
 
 use std::error::Error;
@@ -22,7 +23,16 @@ fn main() -> ExitCode {
     {
         ["icns", src, dst] => build_icns(Path::new(src), Path::new(dst)),
         ["sync-check"] => sync_check::run(),
-        _ => Err("Usage: xtask <icns <src> <dst>|sync-check>".into()),
+        ["macos"] => release::Config::from_env().and_then(|cfg| release::cmd_macos(&cfg)),
+        ["prepare", ver] => {
+            release::Config::from_env().and_then(|cfg| release::cmd_prepare(&cfg, ver))
+        }
+        ["publish", ver] => {
+            release::Config::from_env().and_then(|cfg| release::cmd_publish(&cfg, ver))
+        }
+        _ => Err(
+            "Usage: xtask <icns <src> <dst>|sync-check|macos|prepare <ver>|publish <ver>>".into(),
+        ),
     };
     match res {
         Ok(()) => ExitCode::SUCCESS,

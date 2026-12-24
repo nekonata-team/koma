@@ -23,11 +23,11 @@ just run
 | Rust 全テスト（統合含む） | `just test::all` |
 | Rust 静的検査・整形 | `just fmt-check` / `just clippy` / `just architecture` / `just deny` |
 
-## macOS の Electron 検証バンドル
+## macOS のリリース
 
-Apple Silicon では、`just desktop::install` のあと `just release::macos-candidate <出力ディレクトリ>` を実行すると、Electron Packager が `<出力ディレクトリ>/Koma Candidate-darwin-arm64/Koma Candidate.app` を作ります。CLI はバンドル内の `Contents/Resources/koma` にあります。
+Nix 向けの macOS リリースは `just release::ship <X.Y.Z>`（または `just release::prepare <X.Y.Z>` → `just release::publish <X.Y.Z>`）で実行します。`prepare` は `Cargo.toml` / `Cargo.lock` のバージョン更新、`just ci`、`@electron/packager` + `@electron/osx-sign` による `Koma.app` 作成と署名、`notarytool` 公証・`staple`・`ditto` による `.zip` 化、`flake.nix` の `version` / `hash` 更新を行います。
 
-検証には専用の `KOMA_STATE_DIR` と `KOMA_SOCKET` を指定してください。配布用署名・公証・公開は行いません。
+署名なしのローカル確認は `CODESIGN_IDENTITY=- just release::macos` で実行できます。
 
 ## 依存ライブラリの出典
 

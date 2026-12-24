@@ -36,7 +36,7 @@
           runHook preInstall
           mkdir -p "$out/Applications" "$out/bin"
           cp -R Koma.app "$out/Applications/"
-          ln -s "$out/Applications/Koma.app/Contents/MacOS/koma" "$out/bin/koma"
+          ln -s "$out/Applications/Koma.app/Contents/Resources/koma" "$out/bin/koma"
           runHook postInstall
         '';
 
