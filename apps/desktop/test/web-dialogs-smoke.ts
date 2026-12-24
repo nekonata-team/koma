@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { mock } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { SHORT_TOAST_DURATION_MS } from "../src/features/overlays/toast-timing.shared.js";
 import { waitUntil } from "./wait-until.js";
 
 export async function verifyWebDialogs(
@@ -88,19 +90,53 @@ export async function verifyWebDialogs(
     let revealed = "";
     const file = join(dir, "test.bin");
     let saves = 0;
-    mock.method(dialog, "showSaveDialogSync", () => (saves++ ? join(dir, "second.bin") : file));
+    mock.method(dialog, "showSaveDialogSync", () =>
+      saves++ ? join(dir, `test-${saves}.bin`) : file,
+    );
     mock.method(shell, "showItemInFolder", (path: string) => {
       revealed = path;
     });
     wc.downloadURL(base + "/file");
-    await until('document.querySelector("#toaster").textContent.includes("50%")');
-    await until('document.querySelector(".download-row button").getBoundingClientRect().width > 0');
+    const halfComplete = 'document.querySelector(".download-row progress")?.position === 0.5';
+    await until(halfComplete);
+    await ui.loadURL(ui.getURL());
+    await until(halfComplete);
+
+    wc.downloadURL(base + "/unknown");
     wc.downloadURL(base + "/unknown");
     await until(
-      'document.querySelectorAll(".download-row").length===2 && document.querySelector("#toaster").textContent.includes("Downloading…")',
+      'document.querySelectorAll(".download-row").length === 3 && document.querySelectorAll(".download-row progress:not([value])").length === 2',
     );
-    await ui.executeJavaScript('document.querySelectorAll(".download-row button")[1].click()');
-    await until('document.querySelector("#toaster").textContent.includes("Canceled")');
+    assert.equal(
+      await ui.executeJavaScript(`(() => {
+        const stack = document.querySelector("#toaster");
+        const [first, second] = stack.querySelectorAll(".download-row");
+        return getComputedStyle(stack).backgroundColor === "rgba(0, 0, 0, 0)" &&
+          getComputedStyle(first).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+          getComputedStyle(second).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+          second.offsetTop > first.offsetTop + first.offsetHeight;
+      })()`),
+      true,
+      "adjacent toasts use separate cards with a visible gap",
+    );
+    await ui.executeJavaScript('window.komaDesktop.showToast("Waiting result")');
+    await until('document.querySelector("#toaster").textContent.includes("1 waiting")');
+    await delay(SHORT_TOAST_DURATION_MS + 100);
+    await until('document.querySelector("#toaster").textContent.includes("1 waiting")');
+
+    await ui.executeJavaScript(
+      'document.querySelectorAll(".download-row")[1].querySelector("button").click()',
+    );
+    await until('document.querySelectorAll(".download-row")[1]?.textContent.includes("Canceled")');
+    await ui.executeJavaScript(
+      'document.querySelectorAll(".download-row")[1].querySelector("[aria-label=Dismiss]").click()',
+    );
+    await until(
+      'document.querySelector(".notification-toast")?.textContent.includes("Waiting result")',
+    );
+    await ui.executeJavaScript(
+      'document.querySelectorAll(".download-row")[1].querySelector("button").click()',
+    );
     assert.ok(transfer);
     transfer.end(Buffer.alloc(65536));
     await until('document.querySelector("#toaster").textContent.includes("Saved")');

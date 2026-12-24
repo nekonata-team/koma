@@ -4,6 +4,7 @@ import { app, ipcMain, session, type IpcMainInvokeEvent } from "electron";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { attachToastStack } from "../src/features/overlays/toast-stack.main.js";
 import { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
 import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
 import {
@@ -62,6 +63,7 @@ async function run(): Promise<void> {
     win.hide();
     const stack = new SheetStack(win, () => {});
     const ui = stack.overlay.webContents;
+    attachToastStack(win, ui, overlayUiUrl());
 
     const defaultBounds: SurfaceBounds = { ...win.getContentBounds(), x: 0, y: 0, dpiScale: 1 };
     const views = new ViewLifecycleManager({
@@ -461,8 +463,9 @@ async function run(): Promise<void> {
     })()`);
     await waitUntil(
       async () =>
-        (await ui.executeJavaScript('document.getElementById("toaster").textContent')) ===
-        "Config reloaded",
+        (await ui.executeJavaScript(
+          'document.querySelector("#toaster .notification-toast span")?.textContent',
+        )) === "Config reloaded",
       3000,
       "config reloaded toast",
     );

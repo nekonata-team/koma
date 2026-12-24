@@ -550,6 +550,15 @@ body[data-input-mode="width-mode"] .koma-card.is-focused {
   right: 14px;
   bottom: 14px;
   z-index: 40;
+  width: 366px;
+}
+
+#toaster:not([hidden]) {
+  display: grid;
+  gap: 6px;
+}
+
+.toast-card {
   padding: 6px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -921,16 +930,25 @@ html.controller,
 .download-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 340px;
-  padding: 3px 0;
+  gap: 8px;
 }
 
-.download-row span {
+.download-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.download-info span {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.download-info progress {
+  display: block;
+  width: 100%;
+  margin-block-start: 4px;
 }
 
 .notification-toast button,
@@ -939,6 +957,7 @@ html.controller,
 }
 
 .notification-toast span {
+  flex: 1;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 4;

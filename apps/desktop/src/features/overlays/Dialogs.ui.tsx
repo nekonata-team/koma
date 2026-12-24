@@ -3,6 +3,7 @@ import type {
   AuthPromptUI,
   DisplayMediaPromptUI,
   DownloadUI,
+  ToastStackUI,
   WebPromptUI,
 } from "../../platform/ipc.js";
 import type { DesktopConfirmCloseSheet } from "../../shared/contract.js";
@@ -184,52 +185,66 @@ export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
   );
 }
 
+function ToastDismiss({ id }: { id: string }) {
+  return (
+    <button
+      class="koma-btn"
+      aria-label="Dismiss"
+      onClick={() => window.komaDesktop.toastAction(id, "dismiss")}
+    >
+      ×
+    </button>
+  );
+}
+
 function DownloadRow({ item }: { item: DownloadUI }) {
   const active = item.state === "progressing";
   const saved = item.state === "completed";
-  const percent =
-    item.totalBytes > 0
-      ? Math.min(100, Math.floor((100 * item.receivedBytes) / item.totalBytes))
-      : null;
   const label = active
-    ? percent === null
-      ? "Downloading…"
-      : `Downloading ${percent}%`
+    ? "Downloading…"
     : saved
       ? "Saved"
       : item.state === "cancelled"
         ? "Canceled"
         : "Failed";
   return (
-    <div class="download-row">
-      <span>
-        {label} · <bdi>{item.filename}</bdi>
-      </span>
+    <div class="toast-card download-row">
+      <div class="download-info">
+        <span>
+          {label} · <bdi>{item.filename}</bdi>
+        </span>
+        {active && (
+          <progress
+            aria-label={`Download progress: ${item.filename}`}
+            max={item.totalBytes > 0 ? item.totalBytes : undefined}
+            value={item.totalBytes > 0 ? item.receivedBytes : undefined}
+          />
+        )}
+      </div>
       {(active || saved) && (
         <button
           class="koma-btn"
-          onClick={() => window.komaDesktop.downloadAction(item.id, active ? "cancel" : "reveal")}
+          onClick={() => window.komaDesktop.toastAction(item.id, active ? "cancel" : "reveal")}
         >
           {active ? "Cancel" : "Show in folder"}
         </button>
       )}
+      {!active && <ToastDismiss id={item.id} />}
     </div>
   );
 }
 
 export function Toaster({
   onOpen,
-  message,
   onSizeChange,
 }: {
-  onOpen: (() => void) | undefined;
-  message: string | null;
+  onOpen: (notificationId: string) => void;
   onSizeChange: (width: number, height: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [downloads, setDownloads] = useState<DownloadUI[]>([]);
-  useEffect(() => window.komaDesktop.onDownloads(setDownloads), []);
-  const visible = !!message || downloads.length > 0;
+  const [stack, setStack] = useState<ToastStackUI>({ visible: [], waiting: 0 });
+  useEffect(() => window.komaDesktop.onToastStack(setStack), []);
+  const visible = stack.visible.length > 0;
 
   useEffect(() => {
     const el = ref.current;
@@ -249,19 +264,27 @@ export function Toaster({
 
   return (
     <div id="toaster" ref={ref} hidden={!visible}>
-      {downloads.map((item) => (
-        <DownloadRow key={item.id} item={item} />
-      ))}
-      {onOpen ? (
-        <div class="notification-toast">
-          <span>{message}</span>
-          <button class="koma-btn" onClick={onOpen}>
-            Open
-          </button>
-        </div>
-      ) : (
-        message
-      )}
+      {stack.visible.map((toast) => {
+        if (toast.kind === "download") return <DownloadRow key={toast.id} item={toast} />;
+        return (
+          <div class="toast-card notification-toast" key={toast.id}>
+            <span>{toast.message}</span>
+            {toast.kind === "notification" && (
+              <button
+                class="koma-btn"
+                onClick={() => {
+                  window.komaDesktop.toastAction(toast.id, "dismiss");
+                  onOpen(toast.notificationId);
+                }}
+              >
+                Open
+              </button>
+            )}
+            <ToastDismiss id={toast.id} />
+          </div>
+        );
+      })}
+      {stack.waiting > 0 && <div class="toast-card">{stack.waiting} waiting</div>}
     </div>
   );
 }

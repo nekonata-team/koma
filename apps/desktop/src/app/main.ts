@@ -32,6 +32,7 @@ import {
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
 import { TerminalManager } from "../features/terminal/terminal.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
+import { attachToastStack } from "../features/overlays/toast-stack.main.js";
 import { attachWebDialogs } from "../features/web/dialogs.main.js";
 import { WebKomaRegistry } from "../features/web/registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
@@ -218,11 +219,7 @@ async function bootstrap(): Promise<void> {
   let reconciler!: WorkspaceReconciler;
   const stack = new SheetStack(win, () => reconciler.sync(undefined, false));
   const ui = stack.overlay.webContents;
-  const sendToast = (message: string) => {
-    if (!ui.isDestroyed()) {
-      ui.send(`${DESKTOP_IPC_CHANNEL}:toast`, message);
-    }
-  };
+  const { showToast: sendToast, onDownloadUpdate } = attachToastStack(win, ui, expectedUiUrl);
   let nextPromptRequestId = 1;
   const pendingAuthPrompts = new Map<
     number,
@@ -475,7 +472,7 @@ async function bootstrap(): Promise<void> {
   let lastWebToast = -Infinity;
   const dialogs = attachWebDialogs(win, ui, expectedUiUrl);
   webRegistry = new WebKomaRegistry({
-    onDownloadUpdate: dialogs.onDownloadUpdate,
+    onDownloadUpdate,
     attachPrompt: dialogs.attachPrompt,
     requestDialog: dialogs.requestDialog,
     win,
@@ -542,8 +539,7 @@ async function bootstrap(): Promise<void> {
         const note = snapshot.notifications.at(-1);
         if (note && win.isFocused() && performance.now() - lastWebToast >= 4000) {
           lastWebToast = performance.now();
-          ui.send(
-            `${DESKTOP_IPC_CHANNEL}:toast`,
+          sendToast(
             [note.sourceContext, note.title, note.body].filter(Boolean).join(" — "),
             note.id,
           );

@@ -1,12 +1,5 @@
-import { ipcMain, shell, type BrowserWindow, type WebContents } from "electron";
-import { basename } from "node:path";
-import {
-  DESKTOP_IPC_CHANNEL,
-  isTrustedIpcSender,
-  type DownloadUI,
-  type WebPromptUI,
-} from "../../platform/ipc.js";
-import type { DownloadUpdateEvent } from "./web-permissions.main.js";
+import { ipcMain, type BrowserWindow, type WebContents } from "electron";
+import { DESKTOP_IPC_CHANNEL, isTrustedIpcSender, type WebPromptUI } from "../../platform/ipc.js";
 
 export function attachWebDialogs(win: BrowserWindow, ui: WebContents, uiUrl: string) {
   let nextId = 1;
@@ -94,42 +87,5 @@ export function attachWebDialogs(win: BrowserWindow, ui: WebContents, uiUrl: str
     for (const request of prompts.values()) request.finish(null);
   });
 
-  const downloads = new Map<number, { info: DownloadUI; action?: (() => void) | undefined }>();
-  const publish = () => {
-    if (!ui.isDestroyed())
-      ui.send(
-        `${DESKTOP_IPC_CHANNEL}:downloads`,
-        Array.from(downloads.values(), (d) => d.info),
-      );
-  };
-  function onDownloadUpdate(ev: DownloadUpdateEvent, cancel?: () => void) {
-    const { id, state, receivedBytes, totalBytes, savePath } = ev;
-    const info = {
-      id,
-      state,
-      receivedBytes,
-      totalBytes,
-      filename: basename(savePath || ev.filename),
-    };
-    const action =
-      state === "completed" && savePath ? () => shell.showItemInFolder(savePath) : cancel;
-    downloads.set(id, { info, action });
-    publish();
-    if (state !== "progressing") {
-      setTimeout(() => {
-        downloads.delete(id);
-        publish();
-      }, 6000).unref();
-    }
-  }
-  ipcMain.on(`${DESKTOP_IPC_CHANNEL}:download-action`, (event, id: unknown, action: unknown) => {
-    if (!isTrustedIpcSender(event, ui, uiUrl) || typeof id !== "number") return;
-    const entry = downloads.get(id);
-    if (
-      (action === "cancel" && entry?.info.state === "progressing") ||
-      (action === "reveal" && entry?.info.state === "completed")
-    )
-      entry.action?.();
-  });
-  return { attachPrompt, requestDialog, onDownloadUpdate };
+  return { attachPrompt, requestDialog };
 }

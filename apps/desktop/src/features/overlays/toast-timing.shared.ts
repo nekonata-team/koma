@@ -1,0 +1,2 @@
+export const SHORT_TOAST_DURATION_MS = 4_000;
+export const LONG_TOAST_DURATION_MS = 8_000;

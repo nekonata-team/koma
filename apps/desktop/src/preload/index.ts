@@ -31,13 +31,15 @@ const api: KomaDesktopApi = {
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);
   },
-  onToast: (listener) => {
-    const event = `${CHANNEL}:toast`;
-    const wrapped = (_event: unknown, message: string, notificationId?: string) =>
-      listener(message, notificationId);
-    ipcRenderer.on(event, wrapped);
-    return () => ipcRenderer.removeListener(event, wrapped);
+  onToastStack: (listener) => {
+    const channel = `${CHANNEL}:toast-stack`;
+    const wrapped = (_event: unknown, stack: Parameters<typeof listener>[0]) => listener(stack);
+    ipcRenderer.on(channel, wrapped);
+    ipcRenderer.send(`${CHANNEL}:subscribe-toast-stack`);
+    return () => ipcRenderer.removeListener(channel, wrapped);
   },
+  toastAction: (id, action) => ipcRenderer.send(`${CHANNEL}:toast-action`, id, action),
+  showToast: (message) => ipcRenderer.send(`${CHANNEL}:show-toast`, message),
   onWebPrompt: (listener) => {
     const channel = `${CHANNEL}:web-prompt`;
     const wrapped = (_event: unknown, prompt: Parameters<typeof listener>[0]) => listener(prompt);
@@ -45,14 +47,6 @@ const api: KomaDesktopApi = {
     return () => ipcRenderer.removeListener(channel, wrapped);
   },
   resolveWebPrompt: (id, value) => ipcRenderer.send(`${CHANNEL}:web-prompt-response`, id, value),
-  onDownloads: (listener) => {
-    const channel = `${CHANNEL}:downloads`;
-    const wrapped = (_event: unknown, downloads: Parameters<typeof listener>[0]) =>
-      listener(downloads);
-    ipcRenderer.on(channel, wrapped);
-    return () => ipcRenderer.removeListener(channel, wrapped);
-  },
-  downloadAction: (id, action) => ipcRenderer.send(`${CHANNEL}:download-action`, id, action),
   onAuthPrompt: (listener) => {
     const event = `${CHANNEL}:auth-prompt`;
     const wrapped = (_event: unknown, prompt: Parameters<typeof listener>[0]) => listener(prompt);

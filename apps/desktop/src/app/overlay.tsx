@@ -56,10 +56,6 @@ function OverlayApp() {
   const [displayMediaQueue, setDisplayMediaQueue] = useState<DisplayMediaPromptUI[]>([]);
   const authPrompt = authQueue[0] ?? null;
   const displayMediaPrompt = displayMediaQueue[0] ?? null;
-  const [toast, setToast] = useState<{
-    message: string;
-    notificationId: string | undefined;
-  } | null>(null);
   const [toastSize, setToastSize] = useState({ width: 0, height: 0 });
   const [overviewVisible, setOverviewVisible] = useState(false);
   const [promptRequest, setPromptRequest] = useState<PalettePromptRequest | null>(null);
@@ -68,7 +64,6 @@ function OverlayApp() {
   const overviewElRef = useRef<HTMLDivElement>(null);
   const overviewRef = useRef<OverviewController | null>(null);
   const overviewXRef = useRef(0);
-  const toastTimerRef = useRef<number | null>(null);
   const promptSeqRef = useRef(0);
   const openOverlaySeqRef = useRef(0);
   const routerRef = useRef(createInputRouterState("content-input"));
@@ -79,18 +74,8 @@ function OverlayApp() {
   routerRef.current.activeOverlay = activeOverlay;
   routerRef.current.mode = mode;
 
-  const showToast = useCallback((message: string, notificationId?: string) => {
-    setToast({ message, notificationId });
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(
-      () => {
-        setToast(null);
-        toastTimerRef.current = null;
-      },
-      notificationId ? 6000 : 2400,
-    );
+  const showToast = useCallback((message: string) => {
+    window.komaDesktop.showToast(message);
   }, []);
 
   const applySnapshot = useCallback((next: DesktopWorkspaceSnapshot) => {
@@ -342,7 +327,6 @@ function OverlayApp() {
       }
     });
 
-    const offToast = window.komaDesktop.onToast(showToast);
     const offWebPrompt = window.komaDesktop.onWebPrompt(setWebPrompt);
     const offAuth = window.komaDesktop.onAuthPrompt((prompt) => {
       if (!prompt) return;
@@ -380,7 +364,6 @@ function OverlayApp() {
       window.removeEventListener("compositionend", onCompEnd);
       window.removeEventListener("focusout", onCompEnd);
       offShortcut();
-      offToast();
       offWebPrompt();
       offAuth();
       offMedia();
@@ -576,19 +559,10 @@ function OverlayApp() {
       />
       {webPrompt && <WebPromptModal key={webPrompt.requestId} prompt={webPrompt} />}
       <Toaster
-        message={toast?.message ?? null}
         onSizeChange={handleToastSize}
-        onOpen={
-          toast?.notificationId
-            ? () => {
-                setToast(null);
-                void dispatch({
-                  op: "focus-notification-source",
-                  notificationId: toast.notificationId!,
-                });
-              }
-            : undefined
-        }
+        onOpen={(notificationId) => {
+          void dispatch({ op: "focus-notification-source", notificationId });
+        }}
       />
     </>
   );

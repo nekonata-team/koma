@@ -79,11 +79,22 @@ export interface WebPromptUI {
 }
 
 export interface DownloadUI {
-  id: number;
+  kind: "download";
+  id: string;
   filename: string;
   state: "progressing" | "completed" | "cancelled" | "interrupted";
   receivedBytes: number;
   totalBytes: number;
+}
+
+export type ToastUI =
+  | { kind: "result"; id: string; message: string }
+  | { kind: "notification"; id: string; message: string; notificationId: string }
+  | DownloadUI;
+
+export interface ToastStackUI {
+  visible: ToastUI[];
+  waiting: number;
 }
 
 export interface AuthPromptUI {
@@ -146,9 +157,8 @@ interface DesktopInvokeMap {
 interface DesktopEventMap {
   "workspace-changed": [];
   "workspace-shortcut": [action: OverlayShortcut];
-  toast: [message: string, notificationId?: string];
+  "toast-stack": [stack: ToastStackUI];
   "web-prompt": [prompt: WebPromptUI | null];
-  downloads: [downloads: DownloadUI[]];
   "auth-prompt": [prompt: AuthPromptUI | null];
   "display-media-prompt": [prompt: DisplayMediaPromptUI | null];
   strip: [snapshot: StripSnapshot, width: number, mode: string];
@@ -186,9 +196,9 @@ export interface KomaDesktopApi {
   onWorkspaceShortcut: EventListenerFn<"workspace-shortcut">;
   onWebPrompt: EventListenerFn<"web-prompt">;
   resolveWebPrompt(id: number, value: string | null): void;
-  onDownloads: EventListenerFn<"downloads">;
-  downloadAction(id: number, action: "cancel" | "reveal"): void;
-  onToast: EventListenerFn<"toast">;
+  onToastStack: EventListenerFn<"toast-stack">;
+  toastAction(id: string, action: "dismiss" | "cancel" | "reveal"): void;
+  showToast(message: string): void;
   onAuthPrompt: EventListenerFn<"auth-prompt">;
   resolveAuthPrompt(
     requestId: number,
