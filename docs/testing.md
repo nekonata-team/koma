@@ -10,6 +10,17 @@
 | **Desktop 境界・Smoke** | `apps/desktop/test/`、`apps/desktop/src/app/main.ts --smoke` | N-API 契約・IPC・Sandbox 隔離・Chromium と非表示ビューの結合 | `just desktop::check` / `just test::desktop` / `just test::smoke` |
 | **Desktop 前面入力** | `apps/desktop/test/electron-web-permissions-runner.ts` | フォーカスされたページで、信頼済みのキーから Vimium が動くこと | `just test::desktop-gui`（前面ウィンドウを使う） |
 
+## 変更後の検証
+
+変更が複数の層にまたがる場合は、該当する検証を組み合わせる。
+
+- Rust の内部ロジックは `just test::unit`、Workspace の状態遷移は `just test::core` で検証する。
+- CLI・IPC・MCP は `just test::all` で検証する。このコマンドは上記の Rust テストも含む。
+- Electron、N-API、または Electron と CLI の連携を変更したら `just test::desktop` も実行する。
+- 実ウィンドウでの端末描画、WebView の分離、Overview の操作に影響する変更では `just test::smoke` を追加する。前面入力の検証には `just test::desktop-gui` を使う。
+
+`just ci` は全体の静的検査、Rust 全テスト、Desktop テストを実行する。macOS と Linux では POSIX シェルを使う Smoke も実行する。前面入力のテストは手動で実行する。
+
 ## どの層に置くか
 
 - 純粋ロジックや境界値は **Unit** に置く。

@@ -12,10 +12,13 @@ unit: default
 core:
     cargo nextest run -p koma-core --locked
 
+[working-directory("../apps/desktop")]
+_desktop-build:
+    vp run build
+
 # Electron デスクトップの単体・境界テストを実行する
 [working-directory("../apps/desktop")]
-desktop:
-    vp run build
+desktop: _desktop-build
     vp run test
 
 # Electron の前面ウィンドウで入力とフォーカスを検証する
@@ -26,12 +29,15 @@ desktop-gui:
 
 # Electron デスクトップのスモークテストを実行する
 [working-directory("../apps/desktop")]
-smoke:
-    vp run build
+smoke: _desktop-build
     vp run smoke
 
 # CI 用のテストスイートを実行する
-[no-cd]
+[unix]
+ci: all desktop smoke
+
+# Smoke は POSIX シェルを使うため Windows では実行しない
+[windows]
 ci: all desktop
 
 # 統合テストを含む全 Rust テストを実行する

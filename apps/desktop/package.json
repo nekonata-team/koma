@@ -8,7 +8,7 @@
     "build:preload": "node scripts/build-preload.mjs",
     "build:renderer": "vp build",
     "build:validators": "node scripts/build-validators.mjs",
-    "build:ts": "tsc && vp run build:validators && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
+    "build:ts": "node -e \"require('node:fs').rmSync('dist/test', { recursive: true, force: true })\" && tsc && vp run build:validators && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build": "vp run build:ts && vp run build:native",
     "check": "vp check && vp lint -c .oxlintrc.json --type-aware --deny-warnings && tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit",

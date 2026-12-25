@@ -128,6 +128,11 @@ hooks {
       ["desktop-test"] = new Step {
         glob = List(
           "apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}",
+          "crates/**/*.rs",
+          "**/Cargo.toml",
+          "**/Cargo.lock",
+          "crates/koma-ipc/assets/*",
+          "crates/koma-app/assets/*",
           "just/test.just",
         )
         check = "just test::desktop"
