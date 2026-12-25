@@ -1289,46 +1289,6 @@ impl DesktopSession {
                     },
                 );
             }
-            WebCommand::BenchSpawnWebs { count } => {
-                let mut created = 0usize;
-                let mut last_err = None;
-                for i in 1..=count {
-                    let url = if i % 2 == 1 {
-                        "https://example.com"
-                    } else {
-                        "https://example.org"
-                    };
-                    match execute_workspace_command(
-                        &mut self.state,
-                        &self.config,
-                        AppWorkspaceCommand::CreateKoma {
-                            input: KomaInput::Web {
-                                url: url.to_owned(),
-                                label: format!("bench-web-{i}"),
-                            },
-                            recent: None,
-                            caller: caller.cloned(),
-                            options: None,
-                        },
-                    ) {
-                        Ok(_) => created += 1,
-                        Err(err) => {
-                            last_err = Some(err);
-                            break;
-                        }
-                    }
-                }
-                if created > 0 {
-                    batch.state_changed = true;
-                }
-                if let Some(err) = last_err {
-                    let _ = reply.send(IpcResponse::err(err));
-                } else {
-                    let _ = reply.send(IpcResponse::Ok(IpcPayload::BenchSpawnWebs {
-                        total_views: created,
-                    }));
-                }
-            }
         }
     }
 

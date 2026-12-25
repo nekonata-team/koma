@@ -247,9 +247,6 @@ enum Command {
     /// Inspect Program Statuses.
     #[command(subcommand)]
     Status(Status),
-    /// Run a benchmark operation.
-    #[command(subcommand)]
-    Bench(Bench),
     /// Open Koma's config file in `$VISUAL` / `$EDITOR`, print its path, or reload config.
     Settings {
         /// Print the resolved config path without opening an editor.
@@ -635,11 +632,6 @@ enum Status {
         #[arg(long, value_name = "SECONDS")]
         timeout: Option<NonZeroU64>,
     },
-}
-
-#[derive(Debug, Subcommand)]
-enum Bench {
-    SpawnWebs { count: usize },
 }
 
 impl Args {
@@ -1029,9 +1021,6 @@ impl Args {
                     states,
                     timeout,
                 });
-            }
-            Command::Bench(Bench::SpawnWebs { count }) => {
-                IpcCommand::Web(WebCommand::BenchSpawnWebs { count })
             }
             Command::Settings {
                 command: Some(SettingsAction::Reload { all: true }),

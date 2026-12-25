@@ -286,7 +286,6 @@ pub(crate) fn payload_json(payload: IpcPayload) -> Result<Value, String> {
             let statuses: Vec<_> = statuses.into_iter().map(StatusOutput::from).collect();
             json!({ "statuses": statuses })
         }
-        IpcPayload::BenchSpawnWebs { total_views } => json!({ "total_views": total_views }),
     };
     Ok(value)
 }

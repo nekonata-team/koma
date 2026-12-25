@@ -388,17 +388,11 @@ impl GhosttySession {
 
     pub fn drain(&mut self) -> DrainResult {
         let deadline = Instant::now() + DRAIN_BUDGET;
-        #[cfg(feature = "bench")]
-        let mut sample = crate::bench::collecting().then(|| (Instant::now(), 0));
         let mut changed = false;
         let mut backlog = false;
         loop {
             match self.rx.try_recv() {
                 Ok(bytes) => {
-                    #[cfg(feature = "bench")]
-                    if let Some((_, total)) = sample.as_mut() {
-                        *total += bytes.len();
-                    }
                     {
                         let mut actions = self.pending_actions.borrow_mut();
                         self.osc99.feed(&bytes, &mut actions);
@@ -427,10 +421,6 @@ impl GhosttySession {
             if let Some(wake) = self.on_wake.as_ref() {
                 wake();
             }
-        }
-        #[cfg(feature = "bench")]
-        if let Some((start, bytes)) = sample {
-            crate::bench::record(start.elapsed(), bytes);
         }
         DrainResult { changed, backlog }
     }

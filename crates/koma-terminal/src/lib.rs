@@ -1,8 +1,6 @@
 //! UI-independent terminal session, PTY, input encoding, link detection, and render snapshots
 //! backed by `libghostty-vt` (Kitty Keyboard + Kitty Graphics).
 
-#[cfg(feature = "bench")]
-pub mod bench;
 pub mod input;
 pub mod links;
 pub mod pty;

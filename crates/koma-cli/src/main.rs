@@ -280,8 +280,7 @@ fn print_ipc_payload(payload: IpcPayload, is_health: bool) -> Result<(), String>
         }
         IpcPayload::PresetSaved { .. }
         | IpcPayload::PresetApplied { .. }
-        | IpcPayload::NotificationSent { .. }
-        | IpcPayload::BenchSpawnWebs { .. } => println!("ok"),
+        | IpcPayload::NotificationSent { .. } => println!("ok"),
     }
     Ok(())
 }

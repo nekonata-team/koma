@@ -228,7 +228,6 @@ pub enum WebCommand {
     Type(KomaTextArgs),
     Press(KomaTextArgs),
     Scroll(KomaTextArgs),
-    BenchSpawnWebs { count: usize },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -480,9 +479,6 @@ pub enum IpcPayload {
     StatusList {
         statuses: Vec<StatusSummary>,
     },
-    BenchSpawnWebs {
-        total_views: usize,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -664,7 +660,6 @@ mod tests {
                 koma_id: None,
                 text: "down".into(),
             })),
-            IpcCommand::Web(WebCommand::BenchSpawnWebs { count: 4 }),
             // Terminal
             IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs::default())),
             IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
@@ -800,8 +795,7 @@ mod tests {
                     | WebCommand::Fill(_)
                     | WebCommand::Type(_)
                     | WebCommand::Press(_)
-                    | WebCommand::Scroll(_)
-                    | WebCommand::BenchSpawnWebs { .. } => {}
+                    | WebCommand::Scroll(_) => {}
                 },
                 IpcCommand::Terminal(c) => match c {
                     TerminalCommand::New(_)
@@ -1055,7 +1049,6 @@ mod tests {
                     },
                 ],
             },
-            IpcPayload::BenchSpawnWebs { total_views: 8 },
         ];
 
         // Compile-time exhaustiveness guard so newly added variants are covered above.
@@ -1088,8 +1081,7 @@ mod tests {
                 | IpcPayload::DrawerList { .. }
                 | IpcPayload::NotificationSent { .. }
                 | IpcPayload::NotificationList { .. }
-                | IpcPayload::StatusList { .. }
-                | IpcPayload::BenchSpawnWebs { .. } => {}
+                | IpcPayload::StatusList { .. } => {}
             }
         }
 

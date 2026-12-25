@@ -15,4 +15,3 @@
 - 純粋ロジックや境界値は **Unit** に置く。
 - 状態遷移の組み合わせ漏れは **Property** に置く。`WorkspaceState` の操作や遷移を変えたら、`workspace_proptest.rs` の `Op` と不変条件も更新する。
 - IPC・DOM・Profile の結合テストは非表示で実行する。前面ウィンドウは、OS の入力フォーカスや実画面の合成が契約に含まれるケースだけで使う。
-- 性能計測は [ベンチマーク](benchmarks.md) を参照。
