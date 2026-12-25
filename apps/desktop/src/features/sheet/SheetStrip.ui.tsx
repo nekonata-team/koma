@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { StripSnapshot } from "../../platform/ipc.js";
 import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
 import {
-  CARD_BORDER,
+  KOMA_BORDER_WIDTH,
   DRAG_THRESHOLD_PX,
   HEADER_HEIGHT,
   RESIZE_GUTTER,
@@ -97,7 +97,7 @@ export function SheetStrip({
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return undefined;
-    viewport.style.setProperty("--card-border", `${String(CARD_BORDER)}px`);
+    viewport.style.setProperty("--koma-border-width", `${String(KOMA_BORDER_WIDTH)}px`);
     viewport.style.setProperty("--resize-gutter", `${String(RESIZE_GUTTER)}px`);
     viewport.style.setProperty("--koma-header-height", `${String(HEADER_HEIGHT)}px`);
 
@@ -157,7 +157,7 @@ export function SheetStrip({
         if (reorderDrag.active) {
           const rect = viewport.getBoundingClientRect();
           const pointerContentX = e.clientX - rect.left + viewport.scrollLeft;
-          const nextDrop = computeDropIndex(layout.slots, pointerContentX);
+          const nextDrop = computeDropIndex(layout.items, pointerContentX);
           if (nextDrop !== reorderDrag.dropIndex) {
             reorderDrag.dropIndex = nextDrop;
             setDropIndex(nextDrop);
@@ -245,21 +245,21 @@ export function SheetStrip({
       class={dragClass || undefined}
     >
       <div class="sheet-strip-track" style={{ width: `${String(trackWidth)}px` }}>
-        {!layout ? null : layout.slots.length === 0 ? (
+        {!layout ? null : layout.items.length === 0 ? (
           <div class="sheet-strip-empty">Empty sheet — add a Terminal or Web koma to begin</div>
         ) : (
-          layout.slots.map((slot) => {
-            const status = statuses.get(slot.id);
-            const web = snapshot?.webHeaders[slot.id];
-            const isFocused = sheet?.focusedKomaId === slot.id;
+          layout.items.map((item) => {
+            const status = statuses.get(item.id);
+            const web = snapshot?.webHeaders[item.id];
+            const isFocused = sheet?.focusedKomaId === item.id;
             return (
               <section
-                key={slot.id}
+                key={item.id}
                 class={isFocused ? "koma-card is-focused" : "koma-card"}
-                data-koma-id={slot.id}
+                data-koma-id={item.id}
                 style={{
-                  left: `${String(slot.x)}px`,
-                  width: `${String(slot.width)}px`,
+                  left: `${String(item.x)}px`,
+                  width: `${String(item.width)}px`,
                   top: `${String(gap)}px`,
                   bottom: `${String(gap)}px`,
                   borderRadius: `${String(radius)}px`,
@@ -271,7 +271,7 @@ export function SheetStrip({
                     if (e.button !== 0 || resizeDragRef.current) return;
                     e.preventDefault();
                     reorderDragRef.current = {
-                      komaId: slot.id,
+                      komaId: item.id,
                       pointerId: e.pointerId,
                       startClientX: e.clientX,
                       startClientY: e.clientY,
@@ -280,7 +280,7 @@ export function SheetStrip({
                     };
                     capturePointer(e.pointerId);
                     if (!isFocused) {
-                      void dispatch({ op: "focus-koma", komaId: slot.id, reveal: false });
+                      void dispatch({ op: "focus-koma", komaId: item.id, reveal: false });
                     } else if (snapshot?.mode === "koma-mode") {
                       void dispatch({ op: "set-input-mode", mode: "content-input" });
                     }
@@ -291,31 +291,31 @@ export function SheetStrip({
                   )}
                   <div class="koma-header-titles">
                     <span class="koma-header-primary">
-                      {slot.koma.headerPrimary || slot.koma.label || slot.koma.kind}
+                      {item.koma.headerPrimary || item.koma.label || item.koma.kind}
                     </span>
-                    {slot.koma.headerSecondary ? (
-                      <span class="koma-header-secondary">{slot.koma.headerSecondary}</span>
+                    {item.koma.headerSecondary ? (
+                      <span class="koma-header-secondary">{item.koma.headerSecondary}</span>
                     ) : null}
                   </div>
                   {web?.vimiumOff && <span class="koma-header-vimium">[Vimium OFF]</span>}
                 </header>
                 <div
                   class="koma-body"
-                  data-koma-id={slot.id}
-                  data-koma-kind={slot.koma.kind}
+                  data-koma-id={item.id}
+                  data-koma-kind={item.koma.kind}
                   onPointerDown={() => {
                     if (!isFocused) {
-                      void dispatch({ op: "focus-koma", komaId: slot.id, reveal: false });
+                      void dispatch({ op: "focus-koma", komaId: item.id, reveal: false });
                     } else if (snapshot?.mode === "koma-mode") {
                       void dispatch({ op: "set-input-mode", mode: "content-input" });
                     }
                   }}
                 >
-                  {slot.koma.kind === "terminal" ? (
-                    <TerminalHost komaId={slot.id} mountTerminal={mountTerminal} />
+                  {item.koma.kind === "terminal" ? (
+                    <TerminalHost komaId={item.id} mountTerminal={mountTerminal} />
                   ) : (
                     <div class="koma-body-detail">
-                      {slot.koma.detail || slot.koma.label || slot.id}
+                      {item.koma.detail || item.koma.label || item.id}
                     </div>
                   )}
                 </div>
@@ -327,11 +327,11 @@ export function SheetStrip({
                     e.preventDefault();
                     e.stopPropagation();
                     resizeDragRef.current = {
-                      komaId: slot.id,
+                      komaId: item.id,
                       pointerId: e.pointerId,
                       startClientX: e.clientX,
-                      startWidth: slot.width,
-                      previewWidth: slot.width,
+                      startWidth: item.width,
+                      previewWidth: item.width,
                     };
                     capturePointer(e.pointerId);
                     setDragClass("is-resizing");
@@ -345,7 +345,7 @@ export function SheetStrip({
           <div
             class="sheet-drop-indicator"
             style={{
-              left: `${String(computeGapX(layout.slots, dropIndex, gap))}px`,
+              left: `${String(computeGapX(layout.items, dropIndex, gap))}px`,
               top: `${String(gap)}px`,
               bottom: `${String(gap)}px`,
             }}

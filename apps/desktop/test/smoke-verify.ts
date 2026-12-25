@@ -10,8 +10,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { mock } from "node:test";
 import type { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
-import type { TerminalManager } from "../src/features/terminal/terminal.main.js";
-import type { WebKomaRegistry } from "../src/features/web/registry.main.js";
+import type { TerminalManager } from "../src/features/terminal/terminal-manager.main.js";
+import type { WebKomaRegistry } from "../src/features/web/web-koma-registry.main.js";
 import type { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
 import {
   DESKTOP_IPC_CHANNEL,
@@ -150,7 +150,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   assert.deepEqual(cursors, ["pointer", "text"]);
 
   const first = stack.active;
-  const terminalId = first.frames.keys().next().value;
+  const terminalId = first.contentBoundsByKomaId.keys().next().value;
   if (!terminalId) throw new Error("Missing terminal viewport");
   const copyOnSelect = terminals.copyOnSelect;
   let selection = "";
@@ -192,7 +192,10 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const web = executeCommand({ op: "create-koma", kind: "web", target: "about:blank" });
   const webId = web.snapshot.sheets[web.snapshot.activeSheetIndex]?.focusedKomaId;
   if (!webId) throw new Error("Missing Web Koma");
-  await waitFor(() => first.x > 0 && first.frames.has(webId), "horizontal reveal");
+  await waitFor(
+    () => first.scrollX > 0 && first.contentBoundsByKomaId.has(webId),
+    "horizontal reveal",
+  );
   const live = webRegistry.getRawView(webId);
   assert.ok(live);
   await live.webContents.loadURL("about:blank");
@@ -200,10 +203,10 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   await live.webContents.executeJavaScript('window.login = window.open("", "login"); true');
   const popup = webRegistry.webManager.listStates().find((state) => state.openerKomaId === webId);
   assert.ok(popup);
-  await waitFor(() => first.frames.has(popup.komaId), "login popup");
+  await waitFor(() => first.contentBoundsByKomaId.has(popup.komaId), "login popup");
   await live.webContents.executeJavaScript("window.login.close()");
   await waitFor(
-    () => !first.frames.has(popup.komaId) && !webRegistry.hasRawView(popup.komaId),
+    () => !first.contentBoundsByKomaId.has(popup.komaId) && !webRegistry.hasRawView(popup.komaId),
     "popup closed",
   );
   assert.equal(webRegistry.webManager.getState(popup.komaId), undefined);
@@ -214,7 +217,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     focus: true,
   }).createdKomaId;
   assert.ok(guarded);
-  await waitFor(() => first.frames.has(guarded), "guarded Web Koma");
+  await waitFor(() => first.contentBoundsByKomaId.has(guarded), "guarded Web Koma");
   const editor = webRegistry.getRawView(guarded)?.webContents;
   assert.ok(editor);
   await verifyWebDialogs(win, editor, ui, ctx.tempDir);
@@ -252,7 +255,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
       'document.querySelector("[aria-label=beforeunload] button[type=submit]").click()',
     );
     await waitFor(
-      () => !first.frames.has(guarded) && !webRegistry.hasRawView(guarded),
+      () => !first.contentBoundsByKomaId.has(guarded) && !webRegistry.hasRawView(guarded),
       "confirm close",
     );
     assert.equal(osSyncDialogs, 0);
@@ -314,8 +317,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
       await ui.executeJavaScript(
         `window.komaDesktop.executeCommand({op:"focus-koma", komaId:${JSON.stringify(id)}})`,
       );
-      await waitFor(() => first.frames.has(id), "screenshot target");
-      const frame = first.frames.get(id);
+      await waitFor(() => first.contentBoundsByKomaId.has(id), "screenshot target");
+      const frame = first.contentBoundsByKomaId.get(id);
       assert.ok(frame);
       for (const command of ["Screenshot koma", "Copy koma screenshot"]) {
         ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "palette");
@@ -358,8 +361,8 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     throw new Error("Sheet did not settle");
   }
   stack.scroll(80);
-  const savedX = first.x;
-  assert.ok(savedX > 0);
+  const savedScrollX = first.scrollX;
+  assert.ok(savedScrollX > 0);
   // Let each Sheet transition settle before switching again.
   /* oxlint-disable no-await-in-loop */
   for (const index of [1, 2, 0]) {
@@ -368,7 +371,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     await waitFor(() => stack.active.index === index && !stack.previousId, "Sheet switch");
   }
   /* oxlint-enable no-await-in-loop */
-  assert.equal(stack.active.x, savedX, "Sheet lost its horizontal scroll position");
+  assert.equal(stack.active.scrollX, savedScrollX, "Sheet lost its horizontal scroll position");
 
   // Switching to a fresh Sheet and creating a new terminal must focus `.terminal-ime` without clicking.
   executeCommand({ op: "switch-sheet", index: 2 });
@@ -411,7 +414,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   assert.ok(await sheet2Painted(11, 22, 33), "typing into focused new terminal must reach PTY");
 
   // Reopening a closed terminal must spawn a fresh PTY session.
-  const closedSheet2Id = stack.active.frames.keys().next().value;
+  const closedSheet2Id = stack.active.contentBoundsByKomaId.keys().next().value;
   assert.ok(closedSheet2Id);
   executeCommand({ op: "close-koma", komaId: closedSheet2Id });
   await waitFor(() => !terminals.getSnapshot(closedSheet2Id), "close terminal before reopen");

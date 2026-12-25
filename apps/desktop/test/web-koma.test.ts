@@ -14,7 +14,7 @@ import {
   type WebViewInstanceLike,
   type WindowOpenDetailsLike,
   type WindowOpenResultLike,
-} from "../src/features/web/web.main.js";
+} from "../src/features/web/web-koma-manager.main.js";
 
 class FakeWebContents extends EventEmitter implements WebContentsLike {
   url = "about:blank";

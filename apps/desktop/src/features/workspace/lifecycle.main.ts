@@ -357,32 +357,34 @@ export interface TerminalSyncTarget {
   closeTerminal(komaId: string): boolean;
 }
 
-export function syncNativeManagersWithSnapshot(
+export function syncWebViewsAndTerminals(
   snapshot: DesktopWorkspaceSnapshot,
   views: ViewLifecycleManager,
   terminals: TerminalSyncTarget | null | undefined,
   defaultBounds: SurfaceBounds,
   komaFrames?: ReadonlyMap<string, SurfaceBounds>,
-  outgoingId?: string,
+  outgoingSheetId?: string,
   windowFocused = true,
 ): void {
   const activeSheet = snapshot.sheets[snapshot.activeSheetIndex];
-  const outgoing = outgoingId ? snapshot.sheets.find((s) => s.id === outgoingId) : undefined;
-  const focusedId = activeSheet?.focusedKomaId ?? null;
-  const activeIds = new Set<string>();
+  const outgoing = outgoingSheetId
+    ? snapshot.sheets.find((s) => s.id === outgoingSheetId)
+    : undefined;
+  const focusedKomaId = activeSheet?.focusedKomaId ?? null;
+  const onSheetKomaIds = new Set<string>();
   for (const sheet of snapshot.sheets) {
     for (const koma of sheet.komas) {
-      activeIds.add(koma.id);
+      onSheetKomaIds.add(koma.id);
     }
   }
-  const stowedIds = new Set(snapshot.drawer.map((item) => item.id));
+  const stowedKomaIds = new Set(snapshot.drawer.map((item) => item.id));
 
   for (const snap of views.listSnapshots()) {
-    if (stowedIds.has(snap.komaId)) {
+    if (stowedKomaIds.has(snap.komaId)) {
       if (snap.placement !== "drawer") {
         views.setPlacement(snap.komaId, "drawer");
       }
-    } else if (activeIds.has(snap.komaId)) {
+    } else if (onSheetKomaIds.has(snap.komaId)) {
       // Keep the last visible Web view mounted until Overview captures it.
       if (snapshot.mode === "overview" && komaFrames) continue;
       const frame = komaFrames?.get(snap.komaId);
@@ -412,13 +414,13 @@ export function syncNativeManagersWithSnapshot(
     return;
   }
   for (const komaId of terminals.listKomaIds()) {
-    if (stowedIds.has(komaId)) {
+    if (stowedKomaIds.has(komaId)) {
       terminals.updateOverlay(komaId, defaultBounds, {
         visible: false,
         focused: false,
         zOrder: 0,
       });
-    } else if (activeIds.has(komaId)) {
+    } else if (onSheetKomaIds.has(komaId)) {
       const frame = komaFrames?.get(komaId);
       const visible =
         snapshot.mode !== "overview" &&
@@ -428,7 +430,7 @@ export function syncNativeManagersWithSnapshot(
           outgoing?.komas.some((k) => k.id === komaId),
         );
       const focused =
-        windowFocused && visible && komaId === focusedId && snapshot.mode === "content-input";
+        windowFocused && visible && komaId === focusedKomaId && snapshot.mode === "content-input";
       terminals.updateOverlay(komaId, frame ?? defaultBounds, {
         visible,
         focused,

@@ -1,7 +1,7 @@
 import {
   computeStripLayout,
   targetRevealScrollX,
-  visibleFrames,
+  computeVisibleContentBounds,
   type StripLayout,
 } from "./layout.shared.js";
 import type { StripSnapshot } from "../../platform/ipc.js";
@@ -34,7 +34,15 @@ function sheetLayer() {
   const strip = localView();
   group.addChildView(strip);
   group.setVisible(false);
-  return { group, strip, id: "", index: 0, x: 0, y: 0, frames: new Map<string, SurfaceBounds>() };
+  return {
+    group,
+    strip,
+    id: "",
+    index: 0,
+    scrollX: 0,
+    y: 0,
+    contentBoundsByKomaId: new Map<string, SurfaceBounds>(),
+  };
 }
 
 type Layer = ReturnType<typeof sheetLayer>;
@@ -63,30 +71,38 @@ export class SheetStack {
   private height = 0;
   private layout?: StripLayout;
   private currentStrip?: StripSnapshot;
-  private readonly positions = new Map<string, { x: number; focusId: string | null }>();
-  private focusId: string | null = null;
+  private readonly positions = new Map<string, { scrollX: number; focusedKomaId: string | null }>();
+  private focusedKomaId: string | null = null;
   private overview = false;
   private startupReveal = true;
-  private maxX = 0;
+  private maxScrollX = 0;
   private gap = 0;
   private bounds?: SurfaceBounds;
 
   private pan(x: number) {
     if (!this.layout || !this.bounds) return;
     const layer = this.active;
-    layer.x = Math.max(0, Math.min(Math.max(this.maxX, layer.x), Math.round(x)));
+    layer.scrollX = Math.max(0, Math.min(Math.max(this.maxScrollX, layer.scrollX), Math.round(x)));
     this.place(layer);
-    const frames = visibleFrames(this.layout, layer.x, this.gap, this.bounds);
-    if (frames.size === layer.frames.size && [...frames.keys()].every((id) => layer.frames.has(id)))
+    const contentBoundsByKomaId = computeVisibleContentBounds(
+      this.layout,
+      layer.scrollX,
+      this.gap,
+      this.bounds,
+    );
+    if (
+      contentBoundsByKomaId.size === layer.contentBoundsByKomaId.size &&
+      [...contentBoundsByKomaId.keys()].every((id) => layer.contentBoundsByKomaId.has(id))
+    )
       return;
-    layer.frames = frames;
+    layer.contentBoundsByKomaId = contentBoundsByKomaId;
     this.syncVisible();
   }
 
   scroll(delta: number) {
     this.startupReveal = false;
     this.cancelPan?.();
-    this.pan(this.active.x + delta);
+    this.pan(this.active.scrollX + delta);
   }
 
   previewResize(komaId: string, width: number | null) {
@@ -98,27 +114,32 @@ export class SheetStack {
     const stripWidth = Math.max(this.bounds.width, Math.ceil(layout.totalWidth));
     const layer = this.active;
     const prevStripBounds = layer.strip.getBounds();
-    const prevX = layer.x;
+    const prevScrollX = layer.scrollX;
     this.layout = layout;
-    this.maxX = stripWidth - this.bounds.width;
-    layer.x = Math.min(layer.x, this.maxX);
-    layer.frames = visibleFrames(layout, layer.x, this.gap, this.bounds);
+    this.maxScrollX = stripWidth - this.bounds.width;
+    layer.scrollX = Math.min(layer.scrollX, this.maxScrollX);
+    layer.contentBoundsByKomaId = computeVisibleContentBounds(
+      layout,
+      layer.scrollX,
+      this.gap,
+      this.bounds,
+    );
     const grew = stripWidth > prevStripBounds.width;
     if (grew) {
       layer.strip.setBounds({ x: 0, y: 0, width: stripWidth, height: this.bounds.height });
     }
-    if (grew || layer.x !== prevX) {
+    if (grew || layer.scrollX !== prevScrollX) {
       this.place(layer);
     }
     this.syncVisible();
   }
 
   centerFocused() {
-    if (!this.focusId || !this.layout) return;
+    if (!this.focusedKomaId || !this.layout) return;
     const target = targetRevealScrollX(
       this.layout,
-      this.focusId,
-      this.active.x,
+      this.focusedKomaId,
+      this.active.scrollX,
       this.gap,
       "always",
     );
@@ -127,7 +148,7 @@ export class SheetStack {
 
   private animateTo(target: number) {
     this.cancelPan?.();
-    this.cancelPan = slide(this.active.x, target, (x) => this.pan(x));
+    this.cancelPan = slide(this.active.scrollX, target, (x) => this.pan(x));
   }
 
   constructor(
@@ -161,7 +182,7 @@ export class SheetStack {
 
   private place(layer: Layer) {
     const { width, height } = layer.strip.getBounds();
-    layer.group.setBounds({ x: -layer.x, y: layer.y, width, height });
+    layer.group.setBounds({ x: -layer.scrollX, y: layer.y, width, height });
   }
 
   private slide(previous: Layer, direction: number) {
@@ -183,7 +204,7 @@ export class SheetStack {
       },
       () => {
         previous.group.setVisible(false);
-        previous.frames.clear();
+        previous.contentBoundsByKomaId.clear();
         this.outgoing = undefined;
         this.syncVisible();
       },
@@ -201,7 +222,10 @@ export class SheetStack {
     const previous = this.active;
     const switched = previous.id !== sheet.id;
     if (switched && previous.id) {
-      this.positions.set(previous.id, { x: previous.x, focusId: this.focusId });
+      this.positions.set(previous.id, {
+        scrollX: previous.scrollX,
+        focusedKomaId: this.focusedKomaId,
+      });
       const live = new Set(snapshot.sheets.map((s) => s.id));
       for (const id of this.positions.keys()) if (!live.has(id)) this.positions.delete(id);
     }
@@ -209,23 +233,25 @@ export class SheetStack {
     const overview = snapshot.mode === "overview";
     const isInitial = !this.layout;
     const resized = this.layout !== undefined && this.layout.viewportWidth !== bounds.width;
-    const nextFocusId = sheet.focusedKomaId ?? null;
-    if (!isInitial && (switched || overview || nextFocusId !== this.focusId)) {
+    const nextFocusedKomaId = sheet.focusedKomaId ?? null;
+    if (!isInitial && (switched || overview || nextFocusedKomaId !== this.focusedKomaId)) {
       this.startupReveal = false;
     }
     const gap = snapshot.config.defaultGap;
     const layout = computeStripLayout(sheet.komas, bounds.width, gap);
     const width = Math.max(bounds.width, Math.ceil(layout.totalWidth));
     const startupSnap = this.startupReveal && resized && !overview;
-    const prevSlot =
-      this.focusId && this.layout
-        ? this.layout.slots.find((s) => s.id === this.focusId)
+    const prevItem =
+      this.focusedKomaId && this.layout
+        ? this.layout.items.find((s) => s.id === this.focusedKomaId)
         : undefined;
-    const nextSlot = nextFocusId ? layout.slots.find((s) => s.id === nextFocusId) : undefined;
+    const nextItem = nextFocusedKomaId
+      ? layout.items.find((s) => s.id === nextFocusedKomaId)
+      : undefined;
     const focusedMoved =
-      prevSlot !== undefined &&
-      nextSlot !== undefined &&
-      (prevSlot.x !== nextSlot.x || prevSlot.width !== nextSlot.width);
+      prevItem !== undefined &&
+      nextItem !== undefined &&
+      (prevItem.x !== nextItem.x || prevItem.width !== nextItem.width);
     // Keep the focused card at its screen coordinate during background inserts.
     const backgroundInsert =
       !switched &&
@@ -233,19 +259,19 @@ export class SheetStack {
       !overview &&
       !this.overview &&
       this.layout &&
-      layout.slots.length > this.layout.slots.length &&
-      prevSlot &&
-      nextSlot &&
-      prevSlot.id === nextSlot.id;
-    if (backgroundInsert && nextSlot.x !== prevSlot.x) {
+      layout.items.length > this.layout.items.length &&
+      prevItem &&
+      nextItem &&
+      prevItem.id === nextItem.id;
+    if (backgroundInsert && nextItem.x !== prevItem.x) {
       this.cancelPan?.();
-      previous.x = Math.max(0, previous.x + nextSlot.x - prevSlot.x);
+      previous.scrollX = Math.max(0, previous.scrollX + nextItem.x - prevItem.x);
     }
     const reveal =
       !backgroundInsert &&
       (revealFocused || startupSnap) &&
       (switched ||
-        sheet.focusedKomaId !== this.focusId ||
+        sheet.focusedKomaId !== this.focusedKomaId ||
         focusedMoved ||
         this.overview !== overview ||
         width !== this.active.strip.getBounds().width ||
@@ -256,28 +282,37 @@ export class SheetStack {
       (!switched &&
         !resized &&
         !focusedMoved &&
-        nextFocusId === this.focusId &&
+        nextFocusedKomaId === this.focusedKomaId &&
         overview === this.overview &&
         layout.totalWidth === this.layout?.totalWidth);
     this.layout = layout;
     this.bounds = bounds;
     this.gap = gap;
-    this.focusId = sheet.focusedKomaId ?? null;
-    this.maxX = width - bounds.width;
+    this.focusedKomaId = sheet.focusedKomaId ?? null;
+    this.maxScrollX = width - bounds.width;
     if (switched) this.active = previous === this.layers[0] ? this.layers[1] : this.layers[0];
     const layer = this.active;
-    if (switched) layer.x = saved?.x ?? 0;
+    if (switched) layer.scrollX = saved?.scrollX ?? 0;
     layer.id = sheet.id;
     layer.index = snapshot.activeSheetIndex;
-    if (!keepPosition) layer.x = Math.min(layer.x, this.maxX);
+    if (!keepPosition) layer.scrollX = Math.min(layer.scrollX, this.maxScrollX);
     const target =
-      reveal && !overview && this.focusId && saved?.focusId !== this.focusId
-        ? targetRevealScrollX(layout, this.focusId, layer.x, gap, snapshot.config.centerFocused)
+      reveal && !overview && this.focusedKomaId && saved?.focusedKomaId !== this.focusedKomaId
+        ? targetRevealScrollX(
+            layout,
+            this.focusedKomaId,
+            layer.scrollX,
+            gap,
+            snapshot.config.centerFocused,
+          )
         : null;
     if (reveal) this.cancelPan?.();
-    if (switched || this.overview || startupSnap) layer.x = Math.round(target ?? layer.x);
-    layer.frames = visibleFrames(layout, layer.x, gap, bounds);
-    if (switched) for (const id of layer.frames.keys()) previous.frames.delete(id);
+    if (switched || this.overview || startupSnap)
+      layer.scrollX = Math.round(target ?? layer.scrollX);
+    layer.contentBoundsByKomaId = computeVisibleContentBounds(layout, layer.scrollX, gap, bounds);
+    if (switched)
+      for (const id of layer.contentBoundsByKomaId.keys())
+        previous.contentBoundsByKomaId.delete(id);
     layer.strip.setBounds({ x: 0, y: 0, width, height: bounds.height });
     this.currentStrip = { ...snapshot, webHeaders };
     if (switched && previous.id && !overview && !this.overview) {
@@ -286,7 +321,7 @@ export class SheetStack {
       if (switched) {
         this.cancelSlide?.();
         previous.group.setVisible(false);
-        previous.frames.clear();
+        previous.contentBoundsByKomaId.clear();
         this.outgoing = undefined;
         layer.y = 0;
       }
@@ -295,9 +330,9 @@ export class SheetStack {
     layer.group.setVisible(true);
     this.sendStrip();
     if (overview || this.overview)
-      this.overlay.webContents.send(DESKTOP_IPC_CHANNEL + ":overview-scroll", layer.x);
+      this.overlay.webContents.send(DESKTOP_IPC_CHANNEL + ":overview-scroll", layer.scrollX);
     this.overview = overview;
-    if (target !== null && Math.round(target) !== layer.x) this.animateTo(target);
+    if (target !== null && Math.round(target) !== layer.scrollX) this.animateTo(target);
   }
 
   setWebLoading(komaId: string, loading: boolean) {
@@ -334,10 +369,10 @@ export class SheetStack {
     }
   }
 
-  frames() {
+  contentBoundsByKomaId() {
     return this.outgoing
-      ? new Map([...this.outgoing.frames, ...this.active.frames])
-      : this.active.frames;
+      ? new Map([...this.outgoing.contentBoundsByKomaId, ...this.active.contentBoundsByKomaId])
+      : this.active.contentBoundsByKomaId;
   }
 
   get previousId() {

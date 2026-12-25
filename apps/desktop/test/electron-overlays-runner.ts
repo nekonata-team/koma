@@ -10,10 +10,10 @@ import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
 import {
   DesktopLifecycleCoordinator,
   ViewLifecycleManager,
-  syncNativeManagersWithSnapshot,
+  syncWebViewsAndTerminals,
 } from "../src/features/workspace/lifecycle.main.js";
 import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
-import { TerminalManager } from "../src/features/terminal/terminal.main.js";
+import { TerminalManager } from "../src/features/terminal/terminal-manager.main.js";
 import { WebPermissionManager } from "../src/features/web/web-permissions.main.js";
 import {
   createIsolatedWebView,
@@ -173,7 +173,7 @@ async function run(): Promise<void> {
           }
         }
         stack.update(result.snapshot, defaultBounds);
-        syncNativeManagersWithSnapshot(result.snapshot, views, terminalManager, defaultBounds);
+        syncWebViewsAndTerminals(result.snapshot, views, terminalManager, defaultBounds);
         return result;
       },
     });
@@ -375,7 +375,7 @@ async function run(): Promise<void> {
     );
     assert.ok(typeof k1Id === "string");
     assert.deepEqual(
-      stack.active.frames.get(k1Id),
+      stack.active.contentBoundsByKomaId.get(k1Id),
       body,
       "native Web bounds must match the visible card body",
     );
@@ -516,7 +516,7 @@ async function run(): Promise<void> {
     assert.ok(terminalManager.getSnapshot(termId)?.visible, "terminal should start visible");
 
     await waitForUi('!document.querySelector("#palette-overlay.is-open")');
-    // Stow focused terminal via Alt+W (through input-router -> IPC -> syncNativeManagersWithSnapshot).
+    // Stow focused terminal via Alt+W (through input-router -> IPC -> syncWebViewsAndTerminals).
     await ui.executeJavaScript(`(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", altKey: true, bubbles: true }));
     })()`);
@@ -531,7 +531,7 @@ async function run(): Promise<void> {
     assert.equal(
       terminalManager.getSnapshot(termId)?.visible,
       false,
-      "syncNativeManagersWithSnapshot must hide terminal overlay without closing PTY",
+      "syncWebViewsAndTerminals must hide terminal overlay without closing PTY",
     );
 
     // Emit OSC 0 title + OSC 9 notification from the stowed PTY while it is in Drawer.
@@ -725,7 +725,7 @@ async function run(): Promise<void> {
       stack.update({ ...afterInstall, activeSheetIndex: 0, sheets: [{ ...sheet, komas }] }, bounds);
     update([original]);
     const screenX = () => {
-      const frame = stack.active.frames.get(installerId);
+      const frame = stack.active.contentBoundsByKomaId.get(installerId);
       assert.ok(frame);
       return frame.x + stack.active.group.getBounds().x;
     };

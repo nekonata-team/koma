@@ -58,7 +58,7 @@ class OverviewSnapshotCache {
   }
 }
 
-export interface OverviewCoordinatorOptions {
+export interface OverviewCaptureCoordinatorOptions {
   isViewVisible: (komaId: string) => boolean;
   captureView: (komaId: string) => Promise<string | null>;
   setNativeViewsHidden: (hidden: boolean) => void;
@@ -73,7 +73,7 @@ export class OverviewCaptureCoordinator {
   private latestSeq = 0;
   private nativeHidden = false;
 
-  constructor(options: OverviewCoordinatorOptions) {
+  constructor(options: OverviewCaptureCoordinatorOptions) {
     this.isViewVisible = options.isViewVisible;
     this.captureView = options.captureView;
     this.setNativeViewsHidden = options.setNativeViewsHidden;

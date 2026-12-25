@@ -1,7 +1,10 @@
 import { assertTerminalContract } from "../src/platform/native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TerminalManager, isSafeExternalLink } from "../src/features/terminal/terminal.main.js";
+import {
+  TerminalManager,
+  isSafeExternalLink,
+} from "../src/features/terminal/terminal-manager.main.js";
 import { resolveTerminalTypography } from "../src/features/terminal/terminal-surface.ui.js";
 import {
   validateIpcRequest,

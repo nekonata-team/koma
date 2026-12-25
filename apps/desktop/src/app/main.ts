@@ -15,13 +15,13 @@ import {
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OverviewCaptureCoordinator } from "../features/overview/overview.main.js";
+import { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
 import { TerminalPieMenuController } from "../features/pie-menu/terminal-pie-menu.main.js";
 import {
   WebPieMenuController,
   createElectronPieMenuOverlay,
 } from "../features/pie-menu/web-pie-menu.main.js";
-import { DesktopIpcRuntime } from "../features/profile/cli-runtime.main.js";
+import { DesktopIpcRuntime } from "../features/profile/desktop-ipc-runtime.main.js";
 import {
   applyElectronProfilePaths,
   parseStartupArgs,
@@ -30,11 +30,11 @@ import {
   type ProfileSessionOutcome,
 } from "../features/profile/profile.main.js";
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
-import { TerminalManager } from "../features/terminal/terminal.main.js";
+import { TerminalManager } from "../features/terminal/terminal-manager.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
 import { attachToastStack } from "../features/overlays/toast-stack.main.js";
 import { attachWebDialogs } from "../features/web/dialogs.main.js";
-import { WebKomaRegistry } from "../features/web/registry.main.js";
+import { WebKomaRegistry } from "../features/web/web-koma-registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
 import {
   dispatchWorkspaceShortcut,
@@ -298,7 +298,7 @@ async function bootstrap(): Promise<void> {
     if (raw) {
       image = await raw.webContents.capturePage();
     } else {
-      const frame = stack.active.frames.get(komaId);
+      const frame = stack.active.contentBoundsByKomaId.get(komaId);
       if (!frame) return null;
       image = await stack.active.strip.webContents.capturePage({
         x: Math.round(frame.x),
@@ -312,7 +312,8 @@ async function bootstrap(): Promise<void> {
 
   const overview = new OverviewCaptureCoordinator({
     isViewVisible: (komaId) => {
-      if (stack.active.frames.has(komaId) && !webRegistry.hasRawView(komaId)) return true;
+      if (stack.active.contentBoundsByKomaId.has(komaId) && !webRegistry.hasRawView(komaId))
+        return true;
       const snap = webRegistry.views.getSnapshot(komaId);
       return Boolean(
         snap && !snap.disposed && snap.state === "active" && snap.visibility === "visible",
@@ -952,7 +953,7 @@ async function bootstrap(): Promise<void> {
     coordinator.pollOnce();
     for (const [id, { frame }] of terminals.pollAll(true)) {
       if (frame && !ui.isDestroyed()) {
-        const layer = stack.layers.find((l) => l.frames.has(id));
+        const layer = stack.layers.find((l) => l.contentBoundsByKomaId.has(id));
         layer?.strip.webContents.send(`${DESKTOP_IPC_CHANNEL}:terminal-frame`, id, frame);
       }
     }

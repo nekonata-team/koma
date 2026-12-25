@@ -8,12 +8,12 @@ import {
   type NativeTerminalBridge,
   type WorkspaceShortcut,
 } from "../../shared/contract.js";
-import type { OverviewCaptureCoordinator } from "../overview/overview.main.js";
+import type { OverviewCaptureCoordinator } from "../overview/capture-coordinator.main.js";
 import type { WebPieMenuController } from "../pie-menu/web-pie-menu.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
-import type { TerminalManager } from "../terminal/terminal.main.js";
+import type { TerminalManager } from "../terminal/terminal-manager.main.js";
 import { setDefaultBrowser, showDefaultBrowser } from "../web/default-browser.main.js";
-import type { WebKomaRegistry } from "../web/registry.main.js";
+import type { WebKomaRegistry } from "../web/web-koma-registry.main.js";
 import type { HostAction } from "./commands.shared.js";
 import type { WorkspaceReconciler } from "./reconciler.main.js";
 
@@ -305,11 +305,11 @@ export function dispatchWorkspaceShortcut(
         return;
       }
       const snap = ctx.native.getDesktopWorkspace(ctx.sessionId);
-      const focusedId = snap.sheets[snap.activeSheetIndex]?.focusedKomaId;
-      if (focusedId && ctx.terminals.getSnapshot(focusedId)) {
-        if (action === "content-zoom-in") ctx.terminals.adjustZoom(focusedId, 1);
-        else if (action === "content-zoom-out") ctx.terminals.adjustZoom(focusedId, -1);
-        else ctx.terminals.adjustZoom(focusedId, 0);
+      const focusedKomaId = snap.sheets[snap.activeSheetIndex]?.focusedKomaId;
+      if (focusedKomaId && ctx.terminals.getSnapshot(focusedKomaId)) {
+        if (action === "content-zoom-in") ctx.terminals.adjustZoom(focusedKomaId, 1);
+        else if (action === "content-zoom-out") ctx.terminals.adjustZoom(focusedKomaId, -1);
+        else ctx.terminals.adjustZoom(focusedKomaId, 0);
       }
       return;
     }

@@ -103,8 +103,8 @@ function computeOverviewBaseCamera(
     if (rowW <= visW - 80) {
       baseX = rowW * 0.5;
     } else if (activeSheet.focusedKomaId) {
-      const slot = layout.slots.find((s) => s.id === activeSheet.focusedKomaId);
-      baseX = slot ? (slot.x + slot.endX) * 0.5 : rowW * 0.5;
+      const item = layout.items.find((s) => s.id === activeSheet.focusedKomaId);
+      baseX = item ? (item.x + item.endX) * 0.5 : rowW * 0.5;
     } else {
       baseX = rowW * 0.5;
     }
@@ -283,7 +283,7 @@ export function computeOverviewDropTarget(
   if (!sheet) return null;
   const layout = computeStripLayout(sheet.komas, viewportWidth, gap);
 
-  const insertIndex = computeDropIndex(layout.slots, worldX);
+  const insertIndex = computeDropIndex(layout.items, worldX);
   return { sheetIndex, sheetId: sheet.id, insertIndex };
 }
 
@@ -299,9 +299,9 @@ export function collectVisibleKomaIds(
   const layout = computeStripLayout(sheet.komas, viewportWidth, gap);
   const viewLeft = scrollLeft;
   const viewRight = scrollLeft + viewportWidth;
-  return layout.slots
-    .filter((slot) => slot.endX > viewLeft && slot.x < viewRight)
-    .map((slot) => slot.id);
+  return layout.items
+    .filter((item) => item.endX > viewLeft && item.x < viewRight)
+    .map((item) => item.id);
 }
 
 export function zoomOverviewAtPoint(params: {
@@ -457,14 +457,14 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
       rowLabel.textContent = sheet.label;
       row.appendChild(rowLabel);
 
-      for (const slot of layout.slots) {
-        const isFocused = sheetIdx === activeIdx && sheet.focusedKomaId === slot.id;
+      for (const item of layout.items) {
+        const isFocused = sheetIdx === activeIdx && sheet.focusedKomaId === item.id;
         const card = document.createElement("article");
         card.className = isFocused ? "overview-koma-card is-focused" : "overview-koma-card";
-        card.dataset.komaId = slot.id;
-        card.style.left = `${String(slot.x)}px`;
+        card.dataset.komaId = item.id;
+        card.style.left = `${String(item.x)}px`;
         card.style.top = `${String(gap)}px`;
-        card.style.width = `${String(slot.width)}px`;
+        card.style.width = `${String(item.width)}px`;
         card.style.height = `${String(Math.max(vp.height - 2 * gap, 40))}px`;
         card.style.borderRadius = `${String(radius)}px`;
 
@@ -472,21 +472,21 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
         header.className = "overview-koma-header";
         const title = document.createElement("span");
         title.className = "overview-koma-title";
-        title.textContent = slot.koma.headerPrimary || slot.koma.label || slot.koma.kind;
+        title.textContent = item.koma.headerPrimary || item.koma.label || item.koma.kind;
         const badge = document.createElement("span");
         badge.className = "overview-koma-badge";
-        badge.textContent = slot.koma.kind.toUpperCase();
+        badge.textContent = item.koma.kind.toUpperCase();
         header.append(title, badge);
 
         const body = document.createElement("div");
         body.className = "overview-koma-body";
 
-        const cachedImage = snapshotImages.get(slot.id);
+        const cachedImage = snapshotImages.get(item.id);
         if (cachedImage) {
           const img = document.createElement("img");
           img.className = "overview-koma-still";
           img.src = cachedImage;
-          img.alt = title.textContent ?? slot.id;
+          img.alt = title.textContent ?? item.id;
           img.draggable = false;
           body.appendChild(img);
         } else {
@@ -495,16 +495,16 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
           const icon = document.createElement("div");
           icon.className = "overview-koma-icon";
           icon.textContent = faviconLabelForDetail(
-            slot.koma.kind,
-            slot.koma.detail,
-            slot.koma.label,
+            item.koma.kind,
+            item.koma.detail,
+            item.koma.label,
           );
           const fallbackTitle = document.createElement("div");
           fallbackTitle.className = "overview-koma-fallback-title";
-          fallbackTitle.textContent = title.textContent ?? slot.id;
+          fallbackTitle.textContent = title.textContent ?? item.id;
           const fallbackDetail = document.createElement("div");
           fallbackDetail.className = "overview-koma-fallback-detail";
-          fallbackDetail.textContent = slot.koma.detail || slot.koma.headerSecondary || "";
+          fallbackDetail.textContent = item.koma.detail || item.koma.headerSecondary || "";
           fallback.append(icon, fallbackTitle, fallbackDetail);
           body.appendChild(fallback);
         }
@@ -689,7 +689,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
       const layout = target && rowLayouts.get(target.sheetId);
       dropIndicator.hidden = !layout;
       if (target && layout) {
-        const dropX = computeGapX(layout.slots, target.insertIndex, gap);
+        const dropX = computeGapX(layout.items, target.insertIndex, gap);
         const topY = computeOverviewSheetYTop(target.sheetIndex, vp.height) + gap;
         dropIndicator.style.left = `${String(dropX)}px`;
         dropIndicator.style.top = `${String(topY)}px`;

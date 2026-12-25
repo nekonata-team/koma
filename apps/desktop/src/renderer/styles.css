@@ -91,7 +91,7 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: var(--card-border) solid var(--border);
+  border: var(--koma-border-width) solid var(--border);
   overflow: hidden;
   transition: border-color var(--duration-fast) var(--ease-out);
 }

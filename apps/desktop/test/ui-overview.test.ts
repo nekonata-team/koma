@@ -4,7 +4,7 @@ import {
   ViewLifecycleManager,
   type WebViewHandleLike,
 } from "../src/features/workspace/lifecycle.main.js";
-import { OverviewCaptureCoordinator } from "../src/features/overview/overview.main.js";
+import { OverviewCaptureCoordinator } from "../src/features/overview/capture-coordinator.main.js";
 import {
   DEFAULT_OVERVIEW_SCALE,
   collectVisibleKomaIds,
@@ -89,9 +89,9 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
 
     assert.ok(sheets[0]);
     const stripLayout = computeStripLayout(sheets[0].komas, viewportWidth, gap);
-    for (const slot of stripLayout.slots) {
-      const overviewScreenX: number = slot.x * normalTransform.scale + normalTransform.tx;
-      const normalScreenX: number = slot.x - scrollLeft;
+    for (const item of stripLayout.items) {
+      const overviewScreenX: number = item.x * normalTransform.scale + normalTransform.tx;
+      const normalScreenX: number = item.x - scrollLeft;
       assert.equal(overviewScreenX, normalScreenX);
     }
 

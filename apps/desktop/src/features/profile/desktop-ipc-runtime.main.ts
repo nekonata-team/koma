@@ -13,8 +13,8 @@ import type {
   SurfaceBounds,
 } from "../../shared/contract.js";
 import type { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
-import type { TerminalManager } from "../terminal/terminal.main.js";
-import { isSupportedNavigationScheme, type WebKomaManager } from "../web/web.main.js";
+import type { TerminalManager } from "../terminal/terminal-manager.main.js";
+import { isSupportedNavigationScheme, type WebKomaManager } from "../web/web-koma-manager.main.js";
 import type { WebBridgeManager } from "../web/web-bridges.main.js";
 
 interface PendingLoadWait {

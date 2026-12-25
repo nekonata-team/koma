@@ -9,7 +9,7 @@ import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { WebKomaManager } from "../src/features/web/web.main.js";
+import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
 import {
   type KomaApiEvent,
   WebBridgeManager,

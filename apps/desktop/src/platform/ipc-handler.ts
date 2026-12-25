@@ -11,7 +11,7 @@ import {
   type OverlayStateUI,
   type TerminalSurfaceAction,
 } from "../shared/contract.js";
-import type { OverviewCaptureCoordinator } from "../features/overview/overview.main.js";
+import type { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
 
 export interface DesktopIpcContext {
   mainWebContents: MainWebContentsLike;

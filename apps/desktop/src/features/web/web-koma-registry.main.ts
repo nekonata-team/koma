@@ -39,7 +39,7 @@ import {
   formatAcceptLanguage,
   isExternalAppUrl,
   type WebContextMenuEvent,
-} from "./web.main.js";
+} from "./web-koma-manager.main.js";
 
 const acceptLanguageSessions = new WeakSet<Session>();
 

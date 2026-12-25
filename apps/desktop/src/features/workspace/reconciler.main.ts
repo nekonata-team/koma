@@ -7,22 +7,25 @@ import {
   type SurfaceBounds,
 } from "../../shared/contract.js";
 import type { StripSnapshot } from "../../platform/ipc.js";
-import type { OverviewCaptureCoordinator } from "../overview/overview.main.js";
+import type { OverviewCaptureCoordinator } from "../overview/capture-coordinator.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
 
-import type { WebKomaRegistry } from "../web/registry.main.js";
+import type { WebKomaRegistry } from "../web/web-koma-registry.main.js";
 import { isLocalHtmlUrl } from "../web/web-bridges.main.js";
-import { syncNativeManagersWithSnapshot, type TerminalSyncTarget } from "./lifecycle.main.js";
+import { syncWebViewsAndTerminals, type TerminalSyncTarget } from "./lifecycle.main.js";
 
 type FocusTarget = Pick<WebContents, "focus" | "isFocused">;
 interface WorkspaceReconcilerDeps<Group> {
   win: Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isFocused">;
   sessionId: string;
   native: Pick<NativeDesktopBridge, "getDesktopWorkspace">;
-  stack: Pick<SheetStack, "update" | "frames" | "previousId" | "modal" | "widthMode"> & {
+  stack: Pick<
+    SheetStack,
+    "update" | "contentBoundsByKomaId" | "previousId" | "modal" | "widthMode"
+  > & {
     active: {
       group: Group;
-      frames: SheetStack["active"]["frames"];
+      contentBoundsByKomaId: SheetStack["active"]["contentBoundsByKomaId"];
       strip: { webContents: FocusTarget };
     };
     overlay: { webContents: FocusTarget & Pick<WebContents, "send"> };
@@ -111,18 +114,18 @@ export class WorkspaceReconciler<Group = View> {
           webRegistry.reparentToActiveLayer(
             old.group,
             stack.active.group,
-            stack.active.frames.keys(),
+            stack.active.contentBoundsByKomaId.keys(),
           );
         }
       }
 
       const windowFocused = !win.isVisible() || win.isFocused();
-      syncNativeManagersWithSnapshot(
+      syncWebViewsAndTerminals(
         snap,
         webRegistry.views,
         terminals,
         bounds,
-        stack.frames(),
+        stack.contentBoundsByKomaId(),
         stack.previousId,
         windowFocused,
       );

@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WebKomaManager } from "../src/features/web/web.main.js";
+import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
 import { WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
 
 const tempUserData = mkdtempSync(join(tmpdir(), "koma-web-e2e-"));

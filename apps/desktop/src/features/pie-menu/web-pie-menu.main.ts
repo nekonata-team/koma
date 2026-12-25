@@ -13,7 +13,7 @@ import {
   type WebContextMenuEvent,
   type WebContextMenuParamsLike,
   type WebKomaManager,
-} from "../web/web.main.js";
+} from "../web/web-koma-manager.main.js";
 
 export interface WebPieMenuBuildInput {
   params: WebContextMenuParamsLike;

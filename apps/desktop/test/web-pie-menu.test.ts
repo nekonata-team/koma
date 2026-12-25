@@ -8,7 +8,7 @@ import {
   type WebContentsLike,
   type WebContextMenuParamsLike,
   type WebViewInstanceLike,
-} from "../src/features/web/web.main.js";
+} from "../src/features/web/web-koma-manager.main.js";
 import {
   WebPieMenuController,
   buildWebPieMenuNodes,

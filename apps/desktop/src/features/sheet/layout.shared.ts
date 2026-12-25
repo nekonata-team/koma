@@ -10,30 +10,30 @@ export const MIN_KOMA_WIDTH = 320;
 export const MIN_PROPORTIONAL_WIDTH = 200;
 export const DRAG_THRESHOLD_PX = 5;
 export const HEADER_HEIGHT = 22;
-export const CARD_BORDER = 2;
+export const KOMA_BORDER_WIDTH = 2;
 export const RESIZE_GUTTER = 7;
 
 // The native parent clips horizontally. Keep each child and its PTY grid at full width.
-export function visibleFrames(
+export function computeVisibleContentBounds(
   layout: StripLayout,
   scroll: number,
   gap: number,
   bounds: SurfaceBounds,
 ) {
   const result = new Map<string, SurfaceBounds>();
-  const y = gap + CARD_BORDER + HEADER_HEIGHT;
-  const height = bounds.height - y - gap - CARD_BORDER;
-  for (const slot of layout.slots) {
-    const x = slot.x + CARD_BORDER;
-    const width = slot.width - 2 * CARD_BORDER - RESIZE_GUTTER;
+  const y = gap + KOMA_BORDER_WIDTH + HEADER_HEIGHT;
+  const height = bounds.height - y - gap - KOMA_BORDER_WIDTH;
+  for (const item of layout.items) {
+    const x = item.x + KOMA_BORDER_WIDTH;
+    const width = item.width - 2 * KOMA_BORDER_WIDTH - RESIZE_GUTTER;
     if (x >= scroll + bounds.width) break;
     if (x + width > scroll && height > 0)
-      result.set(slot.id, { x, y, width, height, dpiScale: bounds.dpiScale });
+      result.set(item.id, { x, y, width, height, dpiScale: bounds.dpiScale });
   }
   return result;
 }
 
-export interface StripSlot {
+export interface KomaLayoutItem {
   id: string;
   x: number;
   width: number;
@@ -45,7 +45,7 @@ export interface StripLayout {
   viewportWidth: number;
   usableWidth: number;
   totalWidth: number;
-  slots: StripSlot[];
+  items: KomaLayoutItem[];
 }
 
 export interface ResizePreview {
@@ -90,7 +90,7 @@ export function computeStripLayout(
 ): StripLayout {
   const safeGap = Math.max(0, gap);
   const usable = usableWidth(viewportWidth, safeGap);
-  const slots: StripSlot[] = [];
+  const items: KomaLayoutItem[] = [];
   let cursorX = safeGap;
 
   for (const koma of komas) {
@@ -99,7 +99,7 @@ export function computeStripLayout(
         ? clampKomaWidth(resizePreview.width)
         : resolveKomaWidth(koma, usable, safeGap);
     const endX = cursorX + width;
-    slots.push({
+    items.push({
       id: koma.id,
       x: cursorX,
       width,
@@ -109,12 +109,12 @@ export function computeStripLayout(
     cursorX = endX + safeGap;
   }
 
-  const totalWidth = slots.length === 0 ? 0 : cursorX;
+  const totalWidth = items.length === 0 ? 0 : cursorX;
   return {
     viewportWidth,
     usableWidth: usable,
     totalWidth,
-    slots,
+    items,
   };
 }
 
@@ -179,18 +179,18 @@ export function targetRevealScrollX(
   if (layout.viewportWidth <= 1) {
     return null;
   }
-  const slot = layout.slots.find((s) => s.id === komaId);
-  if (!slot) {
+  const item = layout.items.find((s) => s.id === komaId);
+  if (!item) {
     return null;
   }
   const safeGap = Math.max(0, gap);
   const maxScroll = maxScrollX(layout.totalWidth, layout.viewportWidth);
   const clampedCur = Math.min(Math.max(curX, 0), maxScroll);
-  const wantLeft = Math.max(slot.x - safeGap, 0);
-  const wantRight = slot.endX + safeGap;
+  const wantLeft = Math.max(item.x - safeGap, 0);
+  const wantRight = item.endX + safeGap;
   const reveal = revealScrollX(wantLeft, wantRight, clampedCur, layout.viewportWidth);
   const center = Math.min(
-    Math.max((slot.x + slot.endX) * 0.5 - layout.viewportWidth * 0.5, 0),
+    Math.max((item.x + item.endX) * 0.5 - layout.viewportWidth * 0.5, 0),
     maxScroll,
   );
 
@@ -205,16 +205,23 @@ export function targetRevealScrollX(
   }
 }
 
-export function computeDropIndex(slots: readonly StripSlot[], pointerContentX: number): number {
-  const index = slots.findIndex((slot) => pointerContentX < slot.x + slot.width * 0.5);
-  return index === -1 ? slots.length : index;
+export function computeDropIndex(
+  items: readonly KomaLayoutItem[],
+  pointerContentX: number,
+): number {
+  const index = items.findIndex((item) => pointerContentX < item.x + item.width * 0.5);
+  return index === -1 ? items.length : index;
 }
 
-export function computeGapX(slots: readonly StripSlot[], insertIndex: number, gap: number): number {
+export function computeGapX(
+  items: readonly KomaLayoutItem[],
+  insertIndex: number,
+  gap: number,
+): number {
   const safeGap = Math.max(0, gap);
-  const slot = slots[Math.max(0, insertIndex)];
-  if (!slot) return (slots.at(-1)?.endX ?? 0) + safeGap * 0.5;
-  const x = slot.x - safeGap * 0.5;
+  const item = items[Math.max(0, insertIndex)];
+  if (!item) return (items.at(-1)?.endX ?? 0) + safeGap * 0.5;
+  const x = item.x - safeGap * 0.5;
   return insertIndex <= 0 ? Math.max(x, 0) : x;
 }
 

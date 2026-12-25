@@ -12,7 +12,7 @@ import {
   revealScrollX,
   targetRevealScrollX,
   usableWidth,
-  visibleFrames,
+  computeVisibleContentBounds,
 } from "../src/features/sheet/layout.shared.js";
 import {
   MAX_KOMA_WIDTH,
@@ -50,12 +50,12 @@ void describe("UI layout and strip calculation", () => {
 
     for (const viewportWidth of [680, 1280, 2560]) {
       const layout = computeStripLayout(komas, viewportWidth, gap);
-      assert.equal(layout.slots.length, 2);
-      assert.ok(layout.slots[0] && layout.slots[1]);
-      assert.equal(layout.slots[0].x, gap);
-      assert.equal(layout.slots[1].x, layout.slots[0].endX + gap);
+      assert.equal(layout.items.length, 2);
+      assert.ok(layout.items[0] && layout.items[1]);
+      assert.equal(layout.items[0].x, gap);
+      assert.equal(layout.items[1].x, layout.items[0].endX + gap);
       assert.equal(layout.totalWidth, viewportWidth);
-      assert.equal(layout.slots[0].width, layout.slots[1].width);
+      assert.equal(layout.items[0].width, layout.items[1].width);
     }
   });
 
@@ -112,10 +112,10 @@ void describe("UI layout and strip calculation", () => {
     const komas = [makeKoma("k1", "fixed", 400), makeKoma("k2", "fixed", 400)];
     const layout = computeStripLayout(komas, 1200, 10);
     // k1: [10..410] mid=210, k2: [420..820] mid=620
-    assert.equal(computeDropIndex(layout.slots, 100), 0);
-    assert.equal(computeDropIndex(layout.slots, 300), 1);
-    assert.equal(computeDropIndex(layout.slots, 700), 2);
-    assert.equal(computeGapX(layout.slots, 1, 10), 415);
+    assert.equal(computeDropIndex(layout.items, 100), 0);
+    assert.equal(computeDropIndex(layout.items, 300), 1);
+    assert.equal(computeDropIndex(layout.items, 700), 2);
+    assert.equal(computeGapX(layout.items, 1, 10), 415);
 
     assert.equal(resolveSheetScrollDelta(24, 0, false), 24);
     assert.equal(resolveSheetScrollDelta(0, 48, false), 0);
@@ -192,12 +192,12 @@ void describe("UI layout and strip calculation", () => {
       sessionId: "sess",
       native: { getDesktopWorkspace: () => snap },
       stack: {
-        active: { group: {}, frames: new Map(), strip: { webContents: uiWc } },
+        active: { group: {}, contentBoundsByKomaId: new Map(), strip: { webContents: uiWc } },
         overlay: { webContents: uiWc },
         modal: false,
         widthMode: false,
         previousId: undefined,
-        frames: () => new Map(),
+        contentBoundsByKomaId: () => new Map(),
         update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
           calls.push({ reveal: revealFocused });
         },
@@ -251,10 +251,10 @@ void it("keeps partially visible native surfaces in Sheet coordinates", () => {
     500,
     10,
   );
-  const first = visibleFrames(layout, 0, 10, bounds);
-  const moving = visibleFrames(layout, 300, 10, bounds);
+  const first = computeVisibleContentBounds(layout, 0, 10, bounds);
+  const moving = computeVisibleContentBounds(layout, 300, 10, bounds);
   assert.deepEqual([...first.keys()], ["a"]);
   assert.deepEqual([...moving.keys()], ["a", "b"]);
   assert.deepEqual(moving.get("a"), first.get("a"));
-  assert.deepEqual([...visibleFrames(layout, 650, 10, bounds).keys()], ["b"]);
+  assert.deepEqual([...computeVisibleContentBounds(layout, 650, 10, bounds).keys()], ["b"]);
 });
