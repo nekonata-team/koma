@@ -7,7 +7,8 @@
     "check:types-gen": "node scripts/gen-native-types.mjs --check",
     "build:preload": "node scripts/build-preload.mjs",
     "build:renderer": "vp build",
-    "build:ts": "tsc && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
+    "build:validators": "node scripts/build-validators.mjs",
+    "build:ts": "tsc && vp run build:validators && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build": "vp run build:ts && vp run build:native",
     "check": "vp check && vp lint -c .oxlintrc.json --type-aware --deny-warnings && tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit",
@@ -23,7 +24,9 @@
     "@types/debug": "4.1.13",
     "@types/node": "26.6.12",
     "electron": "45.7.0",
-    "typescript": "7.0.2"
+    "ttsc": "0.41.2",
+    "typescript": "7.1.2",
+    "typia": "15.7.0"
   },
   "productName": "Koma"
 }

@@ -17,6 +17,7 @@ zig = "0.17.1"
 zizmor = "1.33.1"
 
 [env]
+TTSC_CACHE_DIR = "{{ xdg_cache_home }}/koma/ttsc"
 RUSTC_WRAPPER = "kache"
 LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"
 

@@ -45,8 +45,6 @@ export {
   PIE_MENU_IPC_CHANNEL,
   PROTOCOL_VERSION,
   WEB_CONTENT_PREFERENCES,
-  assertNativeContract,
-  assertTerminalContract,
   isTrustedIpcSender,
   validateIpcRequest,
   type IpcSenderEventLike,

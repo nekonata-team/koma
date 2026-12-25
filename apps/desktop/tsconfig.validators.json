@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "rootDir": "src",
+    "outDir": "dist/typia",
+    "types": [],
+    "plugins": [{ "transform": "typia/lib/transform", "finite": true }]
+  },
+  "include": ["src/platform/generated/native.ts"]
+}

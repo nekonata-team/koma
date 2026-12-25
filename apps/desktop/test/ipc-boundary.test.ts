@@ -1,10 +1,10 @@
+import { assertNativeContract } from "../src/platform/native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
 import {
   PROTOCOL_VERSION,
   WEB_CONTENT_PREFERENCES,
-  assertNativeContract,
   type NativeDesktopBridge,
 } from "../src/shared/contract.js";
 
@@ -375,11 +375,15 @@ void describe("Desktop IPC trust boundary", () => {
     });
     assert.throws(
       () => Reflect.apply(checked.ping.bind(checked), undefined, [42]),
-      /argument 1 for ping/,
+      /arguments for ping/,
     );
     assert.throws(
       () => Reflect.apply(checked.ping.bind(checked), undefined, []),
-      /argument count for ping/,
+      /arguments for ping/,
+    );
+    assert.throws(
+      () => Reflect.apply(checked.ping.bind(checked), undefined, ["ok", true]),
+      /arguments for ping/,
     );
     assert.throws(() => checked.getDesktopWorkspace("s"), /result from getDesktopWorkspace/);
     await assert.rejects(

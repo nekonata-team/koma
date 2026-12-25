@@ -23,6 +23,12 @@ just run
 | Rust 全テスト（統合含む） | `just test::all` |
 | Rust 静的検査・整形 | `just fmt-check` / `just clippy` / `just architecture` / `just deny` |
 
+## N-API の実行時検証
+
+`vp run build:ts` は通常の `tsc` に続き、Main が読み込む N-API の検証コードだけを `ttsc` と Typia で生成し、`vp pack` で配布用にまとめます。`tsc` 単独では Typia の変換が走りません。
+
+初回は `ttsc` が同梱の Go でプラグインをビルドします。mise を有効にすると、同じマシンの作業ツリー間で `TTSC_CACHE_DIR` を共有します。実際の保存先は `mise exec -- printenv TTSC_CACHE_DIR` で確認できます。
+
 ## macOS のリリース
 
 Nix 向けの macOS リリースは `just release::ship <X.Y.Z>`（または `just release::prepare <X.Y.Z>` → `just release::publish <X.Y.Z>`）で実行します。`prepare` は `Cargo.toml` / `Cargo.lock` のバージョン更新、`just ci`、`@electron/packager` + `@electron/osx-sign` による `Koma.app` 作成と署名、`notarytool` 公証・`staple`・`ditto` による `.zip` 化、`flake.nix` の `version` / `hash` 更新を行います。

@@ -1,9 +1,9 @@
+import { assertTerminalContract } from "../src/platform/native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TerminalManager, isSafeExternalLink } from "../src/features/terminal/terminal.main.js";
 import { resolveTerminalTypography } from "../src/features/terminal/terminal-surface.ui.js";
 import {
-  assertTerminalContract,
   validateIpcRequest,
   type NativeTerminalBridge,
   type TerminalMouseInput,
@@ -144,14 +144,41 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
           "id",
           { action: "bad" },
         ]),
-      /argument 2 for terminalSendMouse/,
+      /arguments for terminalSendMouse/,
     );
-    const broken = assertTerminalContract({
-      ...fake.bridge,
-      terminalPoll: () => ({ ...fake.bridge.terminalPoll("id"), frame: { glyphs: [null] } }),
-    });
-    assert.throws(() => broken.terminalPoll("id"), /result from terminalPoll/);
+    assert.throws(() => checked.terminalScroll("id", NaN), /arguments for terminalScroll/);
+    assert.throws(() => checked.terminalScroll("id", 1, Infinity), /arguments for terminalScroll/);
+    const prefixes = ["session"];
+    prefixes.length = 2;
+    assert.throws(
+      () => checked.terminalResolveRestoreCommand("cmd", prefixes),
+      /arguments for terminalResolveRestoreCommand/,
+    );
     assert.throws(() => assertTerminalContract({}), /missing required terminal export/);
+  });
+
+  void it("requires binary RGBA data inside terminal frames", () => {
+    const { bridge } = createFakeTerminalBridge();
+    const poll = (rgba: unknown) =>
+      assertTerminalContract({
+        ...bridge,
+        terminalPoll: () => ({
+          ...bridge.terminalPoll("id"),
+          frame: {
+            background: "#000000",
+            backgrounds: [],
+            glyphs: [],
+            decorations: [],
+            images: [{ key: "pixel", width: 1, height: 1, rgba }],
+            imagePlacements: [],
+            zoomFactor: 1,
+            kittyReportAll: false,
+          },
+        }),
+      }).terminalPoll("id", true);
+    const bytes = new Uint8Array([0, 0, 0, 255]);
+    assert.equal(poll(bytes).frame?.images[0]?.rgba, bytes);
+    assert.throws(() => poll([...bytes]), /result from terminalPoll/);
   });
 
   void it("reconnects only permitted sessions on restore and skips single-shot commands", () => {

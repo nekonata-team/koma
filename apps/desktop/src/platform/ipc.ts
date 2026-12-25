@@ -1,18 +1,14 @@
 import { isObjectRecord } from "../shared/record.js";
-import {
-  bindNativeDesktopBridge,
-  bindNativeTerminalBridge,
-  type DesktopInfo,
-  type JsDesktopCommandResult,
-  type JsDesktopPaletteCandidate,
-  type JsDesktopWorkspaceSnapshot,
-  type JsKeyModifiers,
-  type JsMouseInput,
-  type JsTerminalFrame,
-  type NativeDesktopBridge,
-  type NativeTerminalBridge,
-  type ValidateIdResult,
-  type PingResult,
+import type {
+  DesktopInfo,
+  JsDesktopCommandResult,
+  JsDesktopPaletteCandidate,
+  JsDesktopWorkspaceSnapshot,
+  JsKeyModifiers,
+  JsMouseInput,
+  JsTerminalFrame,
+  ValidateIdResult,
+  PingResult,
 } from "./generated/native.js";
 import {
   parseDesktopCommand,
@@ -571,19 +567,4 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
     default:
       throw new Error(`Unknown IPC operation: ${op}`);
   }
-}
-
-export function assertNativeContract(candidate: unknown): NativeDesktopBridge {
-  const bridge = bindNativeDesktopBridge(candidate);
-  const info = bridge.desktopInfo();
-  if (info.protocolVersion !== PROTOCOL_VERSION) {
-    throw new Error(
-      `Native protocol mismatch: expected ${PROTOCOL_VERSION}, got ${String(info.protocolVersion)}`,
-    );
-  }
-  return bridge;
-}
-
-export function assertTerminalContract(candidate: unknown): NativeTerminalBridge {
-  return bindNativeTerminalBridge(candidate);
 }
