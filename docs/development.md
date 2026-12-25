@@ -1,10 +1,9 @@
 # 開発環境
 
-`just run` は Electron 版 Koma をビルドして起動します。
+`just run` は Electron 版 Koma をビルドして起動します。Desktop の依存関係は、ビルドやテスト、静的検査の前に自動でインストールされます。
 Rust のバージョンは `rust-toolchain.toml`、Zig・Node.js・`vp` のバージョンは `mise.toml` を参照してください。
 
 ```sh
-just desktop::install
 just run
 ```
 
@@ -14,7 +13,7 @@ just run
 
 | 用途 | コマンド |
 | :--- | :--- |
-| Electron 依存インストール | `just desktop::install` |
+| Electron の依存関係だけをインストール | `just desktop::install` |
 | Electron ビルド（TS + N-API） | `just desktop::build` |
 | Electron 静的検査 | `just desktop::check` |
 | Electron 単体・境界テスト | `just test::desktop` |
@@ -22,6 +21,18 @@ just run
 | Rust 単体テスト | `just test::unit` |
 | Rust 全テスト（統合含む） | `just test::all` |
 | Rust 静的検査・整形 | `just fmt-check` / `just clippy` / `just architecture` / `just deny` |
+
+## Desktop の依存関係の更新
+
+自動インストールと `just desktop::install` は `--frozen-lockfile` を使います。package.json と pnpm-lock.yaml が一致しない場合は、ファイルを変更せずに失敗します。
+
+依存関係を更新するときは apps/desktop で `vp add` や `vp update` を使います。package.json を直接編集した場合は、同じディレクトリで `vp install --no-frozen-lockfile` を実行して pnpm-lock.yaml を更新してください。リポジトリのルートで `just ci` を通し、両ファイルの変更をまとめてコミットします。
+
+## N-API の型生成
+
+crates/koma-desktop の Rust 側で N-API の公開インターフェースを変更したら、apps/desktop で `vp run gen:types` を実行してください。生成先の apps/desktop/src/platform/generated/native.ts は直接編集せず、Rust 側の変更と一緒にコミットしてください。
+
+apps/desktop で `vp run check:types-gen` を実行すると、ファイルを書き換えずに生成結果との差分を検査できます。
 
 ## N-API の実行時検証
 

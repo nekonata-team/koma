@@ -6,6 +6,7 @@ default:
 [macos]
 [no-cd]
 macos:
+    just desktop::install
     cargo run --locked -p xtask -- macos
 
 # バージョン更新・検査・ビルド・署名・公証・zip 化・flake.nix 更新を行う

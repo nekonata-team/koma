@@ -12,9 +12,9 @@ unit: default
 core:
     cargo nextest run -p koma-core --locked
 
-[working-directory("../apps/desktop")]
+[no-cd]
 _desktop-build:
-    vp run build
+    just desktop::build
 
 # Electron デスクトップの単体・境界テストを実行する
 [working-directory("../apps/desktop")]
@@ -24,6 +24,7 @@ desktop: _desktop-build
 # Electron の前面ウィンドウで入力とフォーカスを検証する
 [working-directory("../apps/desktop")]
 desktop-gui:
+    just desktop::install
     vp run build:ts
     vp exec electron dist/test/electron-web-permissions-runner.js --foreground-vimium
 

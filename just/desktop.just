@@ -5,7 +5,7 @@ default:
 # Electron デスクトップの依存関係をインストールする
 [working-directory("../apps/desktop")]
 install:
-    vp install
+    vp install --frozen-lockfile
 
 # Electron デスクトップ（TS + N-API）をビルドする
 [working-directory("../apps/desktop")]
@@ -14,5 +14,5 @@ build: install
 
 # Electron デスクトップの静的検査を実行する
 [working-directory("../apps/desktop")]
-check:
+check: install
     vp run check

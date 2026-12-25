@@ -40,8 +40,6 @@ jobs:
         run: rustup show active-toolchain
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install desktop dependencies
-        run: just desktop::install
       - name: Cache Typia compiler plugin
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:

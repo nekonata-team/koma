@@ -310,7 +310,6 @@ pub fn cmd_prepare(cfg: &Config, ver: &str) -> Res {
     )?;
     capture("cargo", &["metadata", "--offline", "--format-version", "1"])?;
 
-    run("just", &["desktop::install"])?;
     run("just", &["ci"])?;
     build_macos(cfg, ver)?;
 

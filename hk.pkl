@@ -1,6 +1,8 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
+local desktopLockfile = "apps/desktop/pnpm-lock.yaml"
+
 local linters = new Mapping<String, Step> {
   ["trailing-whitespace"] = Builtins.trailing_whitespace
   ["newlines"] = Builtins.newlines
@@ -65,36 +67,48 @@ local linters = new Mapping<String, Step> {
     glob = List("mise.toml", "flake.nix", "nix/settings.nix", "crates/koma-app/src/data/config.rs", "xtask/src/sync_check.rs")
     check = "cargo run --locked -p xtask -- sync-check"
   }
+  ["desktop-install"] = new Step {
+    glob = List("apps/desktop/**", "crates/koma-desktop/**/*.rs")
+    check = "just desktop::install"
+  }
   ["desktop-fmt"] = new Step {
-    glob = List("apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}")
+    depends = List("desktop-install")
+    glob = List(desktopLockfile, "apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}")
     check = "cd apps/desktop && vp fmt --check"
     fix = "cd apps/desktop && vp fmt"
   }
   ["desktop-lint"] = new Step {
-    glob = List("apps/desktop/**/*.{ts,tsx,mts,js,mjs}", "apps/desktop/.oxlintrc.json")
+    depends = List("desktop-install")
+    glob = List(desktopLockfile, "apps/desktop/**/*.{ts,tsx,mts,js,mjs}", "apps/desktop/.oxlintrc.json")
     check = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --deny-warnings"
     fix = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --fix"
   }
   ["desktop-tsc"] = new Step {
+    depends = List("desktop-install")
     glob = List(
       "apps/desktop/src/**/*.{ts,tsx}",
       "apps/desktop/test/**/*.ts",
+      "apps/desktop/scripts/**/*.mjs",
+      "apps/desktop/vite.config.mjs",
       "apps/desktop/package.json",
+      desktopLockfile,
       "apps/desktop/tsconfig.json",
       "apps/desktop/tsconfig.renderer.json",
     )
     check = "cd apps/desktop && vp exec tsc --noEmit && vp exec tsc -p tsconfig.renderer.json --noEmit"
   }
   ["desktop-types-gen"] = new Step {
+    depends = List("desktop-install")
     glob = List(
       "crates/koma-desktop/**/*.rs",
       "apps/desktop/scripts/gen-native-types.mjs",
+      desktopLockfile,
       "apps/desktop/src/platform/generated/native.ts",
     )
     check = "cd apps/desktop && vp run check:types-gen"
     fix = "cd apps/desktop && vp run gen:types"
   }
-  ["knip"] = Builtins.knip
+  ["knip"] = (Builtins.knip) { depends = List("desktop-install") }
 }
 
 hooks {
@@ -126,8 +140,10 @@ hooks {
         check = "just test::all"
       }
       ["desktop-test"] = new Step {
+        depends = List("desktop-install")
         glob = List(
           "apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}",
+          desktopLockfile,
           "crates/**/*.rs",
           "**/Cargo.toml",
           "**/Cargo.lock",
