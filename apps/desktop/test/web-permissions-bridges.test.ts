@@ -78,18 +78,26 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(await managerA.requestPermission(origin, "geolocation"), true);
     assert.equal(await managerA.requestPermission(origin, "display-capture"), true);
 
+    assert.equal(managerA.getStoredPermission(origin, "media", { mediaTypes: ["video"] }), true);
+    assert.equal(managerA.getStoredPermission(origin, "geolocation"), true);
+    assert.equal(managerA.getStoredPermission(origin, "display-capture"), true);
     assert.equal(managerA.checkPermission(origin, "media", { mediaTypes: ["video"] }), true);
     assert.equal(managerA.checkPermission(origin, "geolocation"), true);
     assert.equal(managerA.checkPermission(origin, "display-capture"), true);
 
     // Profile B must not inherit Profile A's permissions.
-    assert.equal(managerB.checkPermission(origin, "media", { mediaTypes: ["video"] }), false);
+    // Undecided managed permissions pass checkPermission (to avoid reporting "denied" before prompt),
+    // while explicit denial blocks subsequent checks.
+    assert.equal(managerB.getStoredPermission(origin, "media", { mediaTypes: ["video"] }), null);
+    assert.equal(managerB.checkPermission(origin, "media", { mediaTypes: ["video"] }), true);
     assert.equal(await managerB.requestPermission(origin, "geolocation"), false);
+    assert.equal(managerB.getStoredPermission(origin, "geolocation"), false);
+    assert.equal(managerB.checkPermission(origin, "geolocation"), false);
 
     // Reloading Profile A from disk restores persisted permissions.
     const reloadedA = new WebPermissionManager({ stateDir: dirA, isPrivate: false });
-    assert.equal(reloadedA.checkPermission(origin, "media", { mediaTypes: ["audio"] }), true);
-    assert.equal(reloadedA.checkPermission(origin, "display-capture"), true);
+    assert.equal(reloadedA.getStoredPermission(origin, "media", { mediaTypes: ["audio"] }), true);
+    assert.equal(reloadedA.getStoredPermission(origin, "display-capture"), true);
 
     const savedJson: unknown = JSON.parse(
       readFileSync(join(dirA, "site_permissions.json"), "utf8"),
@@ -98,7 +106,7 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
 
     // Private mode keeps permissions in memory only and never writes to disk.
     assert.equal(await managerPrivate.requestPermission(origin, "geolocation"), true);
-    assert.equal(managerPrivate.checkPermission(origin, "geolocation"), true);
+    assert.equal(managerPrivate.getStoredPermission(origin, "geolocation"), true);
     assert.equal(existsSync(join(privateDir, "site_permissions.json")), false);
 
     // Unknown / other permissions are never persisted.
@@ -110,6 +118,22 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(managerA.checkPermission(origin, "clipboard-read"), false);
     assert.equal(managerB.requestPermission(origin, "clipboard-read").constructor, Promise);
     assert.equal(await managerB.requestPermission(origin, "clipboard-read"), false);
+
+    // Local network and loopback permissions stay separate, persist per origin, and stay isolated across Profiles.
+    assert.equal(managerA.getStoredPermission(origin, "loopback-network"), null);
+    assert.equal(managerA.checkPermission(origin, "loopback-network"), true);
+    assert.equal(await managerA.requestPermission(origin, "loopback-network"), true);
+    assert.equal(managerA.getStoredPermission(origin, "loopback-network"), true);
+    assert.equal(managerA.getStoredPermission(origin, "local-network"), null);
+    assert.equal(managerA.getStoredPermission(origin, "local-network-access"), null);
+    assert.equal(managerB.getStoredPermission(origin, "loopback-network"), null);
+    assert.equal(await managerB.requestPermission(origin, "loopback-network"), false);
+    assert.equal(managerB.checkPermission(origin, "loopback-network"), false);
+    assert.equal(managerB.checkPermission(origin, "local-network-access"), false);
+    assert.equal(managerB.checkPermission(origin, "local-network"), true);
+    const reloadedLocalNetworkA = new WebPermissionManager({ stateDir: dirA, isPrivate: false });
+    assert.equal(reloadedLocalNetworkA.getStoredPermission(origin, "loopback-network"), true);
+    assert.equal(reloadedLocalNetworkA.getStoredPermission(origin, "local-network"), null);
   });
 
   void it("answers Electron once when the authentication prompt throws", async () => {

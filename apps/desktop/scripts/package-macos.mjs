@@ -68,6 +68,10 @@ async function main() {
       { name: "HTTP", schemes: ["http"] },
       { name: "HTTPS", schemes: ["https"] },
     ],
+    extendInfo: {
+      NSLocalNetworkUsageDescription:
+        "Koma needs access to devices and services on your local network.",
+    },
     ignore: [
       /^\/(?!package\.json$|dist(?:\/|$))/,
       /^\/dist\/(?!src(?:\/|$)|renderer(?:\/|$)|assets(?:\/|$)|koma\.node$)/,

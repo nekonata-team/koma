@@ -292,6 +292,8 @@ pub struct SitePermissionRecord {
     pub microphone: Option<bool>,
     pub geolocation: Option<bool>,
     pub desktop_capture: Option<bool>,
+    pub local_network: Option<bool>,
+    pub loopback_network: Option<bool>,
 }
 
 /// Loads `site_permissions.json`; a missing file yields an empty map.
@@ -530,6 +532,8 @@ mod tests {
                 microphone: Some(false),
                 geolocation: None,
                 desktop_capture: Some(true),
+                local_network: Some(true),
+                loopback_network: Some(false),
             },
         );
         save_site_permissions(&dir, &perms).unwrap();

@@ -107,12 +107,23 @@ export class WebKomaRegistry {
     this.permissions = new WebPermissionManager({
       stateDir: options.stateDir,
       isPrivate: options.isPrivate,
-      onPrompt: async ({ origin, kinds }) => {
+      onPrompt: async ({ origin, permission, kinds }) => {
+        const labels: Record<string, string> = {
+          camera: "camera",
+          microphone: "microphone",
+          geolocation: "location",
+          desktopCapture: "screen sharing",
+          localNetwork: "local network",
+          loopbackNetwork: "apps on this device",
+        };
+        const label = kinds.includes("other")
+          ? permission
+          : kinds.map((kind) => labels[kind] ?? kind).join(", ");
         if (this.requestDialog) {
           return this.requestDialog({
             kind: "permission",
             origin: origin || "This site",
-            message: `Requests access to ${kinds.join(", ")}.`,
+            message: `Requests access to ${label}.`,
           });
         }
         const result = await dialog.showMessageBox(win, {
@@ -121,7 +132,7 @@ export class WebKomaRegistry {
           defaultId: 1,
           cancelId: 1,
           title: "Permission request",
-          message: `${origin || "This site"} requests access to ${kinds.join(", ")}.`,
+          message: `${origin || "This site"} requests access to ${label}.`,
         });
         return result.response === 0;
       },

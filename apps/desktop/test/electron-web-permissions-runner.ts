@@ -337,9 +337,9 @@ window.addEventListener("beforeunload", (e) => {
     // 1. Profile/Private permission isolation
     step = "permission-isolation";
     assert.equal(await permA.requestPermission(baseUrl, "geolocation"), true);
-    assert.equal(permA.checkPermission(baseUrl, "geolocation"), true);
-    assert.equal(permB.checkPermission(baseUrl, "geolocation"), false);
-    assert.equal(permPriv.checkPermission(baseUrl, "geolocation"), false);
+    assert.equal(permA.getStoredPermission(baseUrl, "geolocation"), true);
+    assert.equal(permB.getStoredPermission(baseUrl, "geolocation"), null);
+    assert.equal(permPriv.getStoredPermission(baseUrl, "geolocation"), null);
     assert.equal(existsSync(join(privateStateDir, "site_permissions.json")), false);
 
     // Creating another Web Koma must preserve the Chromium handler for the shared Session.
@@ -351,6 +351,21 @@ window.addEventListener("beforeunload", (e) => {
         'navigator.permissions.query({name: "geolocation"}).then(permission => permission.state)',
       ),
       "granted",
+    );
+    assert.equal(
+      await anotherA.webContents.executeJavaScript(
+        'navigator.permissions.query({name: "loopback-network"}).then(permission => permission.state)',
+      ),
+      "granted",
+    );
+    // Explicitly denied loopback permission must be reported as denied to Chromium.
+    assert.equal(await permB.requestPermission(baseUrl, "loopback-network"), false);
+    await viewB.webContents.loadURL(`${baseUrl}/notify-sub`);
+    assert.equal(
+      await viewB.webContents.executeJavaScript(
+        'navigator.permissions.query({name: "loopback-network"}).then(permission => permission.state)',
+      ),
+      "denied",
     );
     anotherA.webContents.close();
 

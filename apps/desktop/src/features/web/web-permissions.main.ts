@@ -7,6 +7,8 @@ export type SitePermissionKind =
   | "microphone"
   | "geolocation"
   | "desktopCapture"
+  | "localNetwork"
+  | "loopbackNetwork"
   | "other";
 
 export interface SitePermissionRecord {
@@ -14,6 +16,8 @@ export interface SitePermissionRecord {
   microphone?: boolean;
   geolocation?: boolean;
   desktop_capture?: boolean;
+  local_network?: boolean;
+  loopback_network?: boolean;
 }
 
 export interface PermissionPromptRequest {
@@ -139,6 +143,15 @@ function resolvePermissionKinds(
   if (permission === "display-capture") {
     return ["desktopCapture"];
   }
+  if (permission === "local-network") {
+    return ["localNetwork"];
+  }
+  if (permission === "loopback-network") {
+    return ["loopbackNetwork"];
+  }
+  if (permission === "local-network-access") {
+    return ["localNetwork", "loopbackNetwork"];
+  }
   return ["other"];
 }
 
@@ -155,6 +168,10 @@ function getRecordValue(
       return record.geolocation;
     case "desktopCapture":
       return record.desktop_capture;
+    case "localNetwork":
+      return record.local_network;
+    case "loopbackNetwork":
+      return record.loopback_network;
     case "other":
     default:
       return undefined;
@@ -178,6 +195,12 @@ function setRecordValue(
       break;
     case "desktopCapture":
       record.desktop_capture = granted;
+      break;
+    case "localNetwork":
+      record.local_network = granted;
+      break;
+    case "loopbackNetwork":
+      record.loopback_network = granted;
       break;
     case "other":
       break;
@@ -234,7 +257,14 @@ export class WebPermissionManager {
       for (const [origin, record] of Object.entries(parsed)) {
         if (!isObjectRecord(record)) continue;
         const permissions: SitePermissionRecord = {};
-        for (const key of ["camera", "microphone", "geolocation", "desktop_capture"] as const) {
+        for (const key of [
+          "camera",
+          "microphone",
+          "geolocation",
+          "desktop_capture",
+          "local_network",
+          "loopback_network",
+        ] as const) {
           const value = record[key];
           if (typeof value === "boolean") permissions[key] = value;
         }
@@ -306,7 +336,15 @@ export class WebPermissionManager {
     permission: string,
     details?: { mediaTypes?: string[] },
   ): boolean {
-    return this.getStoredPermission(originOrUrl, permission, details) === true;
+    const origin = normalizeOrigin(originOrUrl);
+    const kinds = resolvePermissionKinds(permission, details);
+    if (!origin || kinds.includes("other")) {
+      return false;
+    }
+    // Electron's check handler is boolean-only and cannot return "prompt".
+    // Allow undecided managed permissions through so sites do not treat first-time
+    // queries as permanently denied; interactive APIs still enforce requestPermission.
+    return this.getStoredPermission(origin, permission, details) !== false;
   }
 
   async requestPermission(
