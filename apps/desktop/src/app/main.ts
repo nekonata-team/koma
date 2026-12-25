@@ -136,6 +136,7 @@ try {
     app.exit(0);
   } else {
     applyElectronProfilePaths(app, sessionOutcome.session);
+    app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
     if (!app.commandLine.hasSwitch("remote-debugging-port")) {
       app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
       app.commandLine.appendSwitch("remote-debugging-port", "0");

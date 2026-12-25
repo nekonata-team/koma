@@ -73,6 +73,12 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
       `Smoke check failed: unexpected browser User-Agent: ${String(userAgent)} (fallback=${app.userAgentFallback})`,
     );
   }
+  const webdriver: unknown = await rawView.webContents.executeJavaScript("navigator.webdriver");
+  if (webdriver !== false) {
+    throw new Error(
+      `Smoke check failed: expected navigator.webdriver=false, got ${String(webdriver)}`,
+    );
+  }
 
   const wc = rawView.webContents;
   wc.debugger.attach();
