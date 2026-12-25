@@ -9,6 +9,7 @@ import {
   isExternalAppUrl,
   isSupportedNavigationScheme,
   normalizeStartUrl,
+  stripElectronUserAgent,
   type WebContentsLike,
   type WebKomaState,
   type WebViewInstanceLike,
@@ -473,5 +474,23 @@ void describe("WebKomaManager", () => {
     assert.equal(prevent.count, 0);
     assert.deepEqual(external, []);
     assert.deepEqual(committed, []);
+  });
+
+  void it("strips app and Electron tokens from the browser User-Agent", () => {
+    const expected =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
+    assert.equal(
+      stripElectronUserAgent(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Koma/0.1.0 Chrome/146.0.0.0 Electron/45.7.0 Safari/537.36",
+      ),
+      expected,
+    );
+    assert.equal(
+      stripElectronUserAgent(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) @koma/desktop/0.0.0 Chrome/146.0.0.0 Electron/45.7.0-beta.1 Safari/537.36",
+      ),
+      expected,
+    );
+    assert.equal(stripElectronUserAgent(expected), expected);
   });
 });

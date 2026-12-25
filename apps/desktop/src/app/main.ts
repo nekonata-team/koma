@@ -34,6 +34,7 @@ import { TerminalManager } from "../features/terminal/terminal-manager.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
 import { attachToastStack } from "../features/overlays/toast-stack.main.js";
 import { attachWebDialogs } from "../features/web/dialogs.main.js";
+import { stripElectronUserAgent } from "../features/web/web-koma-manager.main.js";
 import { WebKomaRegistry } from "../features/web/web-koma-registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
 import {
@@ -205,6 +206,10 @@ async function bootstrap(): Promise<void> {
   if (!isHeadless && !app.isPackaged) {
     const icon = nativeImage.createFromPath(resolveDesktopAssetPath("icon_1024.png"));
     if (!icon.isEmpty()) app.dock?.setIcon(icon);
+  }
+  const browserUa = stripElectronUserAgent(app.userAgentFallback);
+  if (browserUa) {
+    app.userAgentFallback = browserUa;
   }
   const browsing = electronSession.fromPartition(session.webPartition);
   if (!session.isPrivate && !parsed.smoke) {

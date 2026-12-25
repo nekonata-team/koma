@@ -38,6 +38,7 @@ import {
   WebKomaManager,
   formatAcceptLanguage,
   isExternalAppUrl,
+  stripElectronUserAgent,
   type WebContextMenuEvent,
 } from "./web-koma-manager.main.js";
 
@@ -311,6 +312,10 @@ export class WebKomaRegistry {
     this.bridges.attachDocumentStart(browsingSession, ipcMain);
     if (!acceptLanguageSessions.has(browsingSession)) {
       acceptLanguageSessions.add(browsingSession);
+      const browserUa = stripElectronUserAgent(browsingSession.getUserAgent());
+      if (browserUa) {
+        browsingSession.setUserAgent(browserUa);
+      }
       const preferred =
         typeof app.getPreferredSystemLanguages === "function"
           ? formatAcceptLanguage(app.getPreferredSystemLanguages())
