@@ -18,7 +18,7 @@ build:
 [positional-arguments]
 [working-directory("apps/desktop")]
 run *args: desktop::build
-    vp exec electron . "$@"
+    vp exec electron . --log-level=3 "$@"
 
 # koma CLI を実行する
 [positional-arguments]
