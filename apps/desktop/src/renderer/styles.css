@@ -113,6 +113,7 @@ body {
   padding: 0 8px;
   background: var(--header-bg);
   cursor: grab;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .koma-card.is-focused .koma-header {
@@ -514,9 +515,17 @@ body[data-input-mode="koma-mode"] .koma-card.is-focused {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-koma) 45%, transparent);
 }
 
+body[data-input-mode="koma-mode"] .koma-card.is-focused .koma-header {
+  background-color: var(--header-bg-koma);
+}
+
 body[data-input-mode="width-mode"] .koma-card.is-focused {
   border-color: var(--mode-width);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-width) 45%, transparent);
+}
+
+body[data-input-mode="width-mode"] .koma-card.is-focused .koma-header {
+  background-color: var(--header-bg-width);
 }
 
 .shortcuts-panel {

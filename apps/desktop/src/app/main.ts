@@ -50,7 +50,11 @@ import {
   executeSheetClose,
 } from "../features/workspace/lifecycle.main.js";
 import { screenshotFocusedKoma } from "../features/workspace/screenshot.main.js";
-import { WorkspaceReconciler } from "../features/workspace/reconciler.main.js";
+import {
+  WorkspaceReconciler,
+  formatProfileLabel,
+  formatWindowTitle,
+} from "../features/workspace/reconciler.main.js";
 import {
   buildApplicationMenuTemplate,
   matchWorkspaceShortcut,
@@ -209,7 +213,11 @@ async function bootstrap(): Promise<void> {
       console.warn("Could not restore session cookies"),
     );
   }
-  const win = createMainWindow({ show: !isHeadless });
+  const profileLabel = formatProfileLabel(session.profileId, session.isPrivate);
+  const win = createMainWindow({
+    show: !isHeadless,
+    title: formatWindowTitle(profileLabel, "content-input", false),
+  });
   const expectedUiUrl = overlayUiUrl();
   const expectedStripUrl = stripUiUrl();
   let reconciler!: WorkspaceReconciler;
@@ -712,6 +720,7 @@ async function bootstrap(): Promise<void> {
 
   reconciler = new WorkspaceReconciler({
     win,
+    profileLabel,
     sessionId: session.sessionId,
     native,
     stack,

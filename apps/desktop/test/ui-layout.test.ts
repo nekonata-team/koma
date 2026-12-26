@@ -23,7 +23,11 @@ import {
 } from "../src/shared/contract.js";
 import { parseDesktopCommand } from "../src/features/workspace/commands.shared.js";
 import { ViewLifecycleManager } from "../src/features/workspace/lifecycle.main.js";
-import { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
+import {
+  WorkspaceReconciler,
+  formatProfileLabel,
+  formatWindowTitle,
+} from "../src/features/workspace/reconciler.main.js";
 
 function makeKoma(
   id: string,
@@ -43,6 +47,108 @@ function makeKoma(
     maximized,
     komaApiEnabled: false,
   };
+}
+
+function makeReconcilerFixture(options?: {
+  profileLabel?: string;
+  getMode?: () => "content-input" | "koma-mode" | "overview";
+  getWidthMode?: () => boolean;
+  onUpdate?: (revealFocused?: boolean) => void;
+  onCommand?: (req: unknown) => void;
+  onTitle?: (title: string) => void;
+}) {
+  const uiWc = { isFocused: () => true, focus: () => {}, send: () => {} };
+  const snap = () => ({
+    mode: options?.getMode?.() ?? ("content-input" as const),
+    activeSheetIndex: 0,
+    sheets: [
+      {
+        id: SheetId("s1"),
+        label: "Main",
+        focusedKomaId: KomaId("k1"),
+        komas: [makeKoma("k1", "fixed", 600), makeKoma("k2", "fixed", 600)],
+      },
+    ],
+    presets: [],
+    drawer: [],
+    notifications: [],
+    unreadNotificationCount: 0,
+    statuses: [],
+    config: {
+      defaultGap: 10,
+      defaultRadius: 0,
+      centerFocused: "never" as const,
+      widthStep: 80,
+      widthPresets: [1 / 3, 0.5, 2 / 3, 1],
+      webZoom: 1,
+      webSearchEngine: "duckduckgo" as const,
+      themeAppearance: "dark" as const,
+      vimiumEnabled: true,
+      vimiumIgnoredHosts: [],
+      vimiumHintCharacters: "",
+      workspaceShortcuts: [],
+      komaShortcuts: [],
+      overviewShortcuts: [],
+      terminalCopyOnSelect: false,
+      terminalFontFamily: [],
+      terminalFontFamilyBold: [],
+      terminalFontSize: 13,
+      terminalCellHeightScale: 1,
+      terminalCellHeightPixels: 0,
+      terminalLigatures: true,
+      shortcutHelp: [],
+    },
+  });
+  return new WorkspaceReconciler({
+    win: {
+      isDestroyed: () => false,
+      isVisible: () => true,
+      isFocused: () => true,
+      setTitle: (title: string) => options?.onTitle?.(title),
+    },
+    profileLabel: options?.profileLabel ?? "Default",
+    sessionId: "sess",
+    native: { getDesktopWorkspace: snap },
+    stack: {
+      active: { group: {}, contentBoundsByKomaId: new Map(), strip: { webContents: uiWc } },
+      overlay: { webContents: uiWc },
+      modal: false,
+      get widthMode() {
+        return options?.getWidthMode?.() ?? false;
+      },
+      previousId: undefined,
+      contentBoundsByKomaId: () => new Map(),
+      update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
+        options?.onUpdate?.(revealFocused);
+      },
+    },
+    webRegistry: {
+      failedWebUrls: new Map(),
+      ensureView: () => {},
+      webManager: { getState: () => undefined },
+      bridges: {
+        setVimiumOverride: () => {},
+        enableKomaApi: () => {},
+        isVimiumEnabled: () => true,
+      },
+      reparentToActiveLayer: () => {},
+      views: new ViewLifecycleManager({
+        partition: "test",
+        createView: () => {
+          throw new Error("Unexpected view creation");
+        },
+      }),
+      getRawView: () => undefined,
+    },
+    terminals: {
+      listKomaIds: () => [],
+      updateOverlay: () => {},
+      closeTerminal: () => false,
+    },
+    overview: { isNativeHidden: () => false },
+    getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
+    executeCommand: (req) => options?.onCommand?.(req),
+  });
 }
 
 void describe("UI layout and strip calculation", () => {
@@ -143,93 +249,9 @@ void describe("UI layout and strip calculation", () => {
   void it("suppresses horizontal reveal on pointer-driven focusWorkspaceKoma and queued changes", async () => {
     const calls: { reveal: boolean | undefined }[] = [];
     const commands: unknown[] = [];
-    const uiWc = {
-      isFocused: () => true,
-      focus: () => {},
-      send: () => {},
-    };
-    const snap = {
-      mode: "content-input" as const,
-      activeSheetIndex: 0,
-      sheets: [
-        {
-          id: SheetId("s1"),
-          label: "Main",
-          focusedKomaId: KomaId("k1"),
-          komas: [makeKoma("k1", "fixed", 600), makeKoma("k2", "fixed", 600)],
-        },
-      ],
-      presets: [],
-      drawer: [],
-      notifications: [],
-      unreadNotificationCount: 0,
-      statuses: [],
-      config: {
-        defaultGap: 10,
-        defaultRadius: 0,
-        centerFocused: "never" as const,
-        widthStep: 80,
-        widthPresets: [1 / 3, 0.5, 2 / 3, 1],
-        webZoom: 1,
-        webSearchEngine: "duckduckgo" as const,
-        themeAppearance: "dark" as const,
-        vimiumEnabled: true,
-        vimiumIgnoredHosts: [],
-        vimiumHintCharacters: "",
-        workspaceShortcuts: [],
-        komaShortcuts: [],
-        overviewShortcuts: [],
-        terminalCopyOnSelect: false,
-        terminalFontFamily: [],
-        terminalFontFamilyBold: [],
-        terminalFontSize: 13,
-        terminalCellHeightScale: 1,
-        terminalCellHeightPixels: 0,
-        terminalLigatures: true,
-        shortcutHelp: [],
-      },
-    };
-    const reconciler = new WorkspaceReconciler({
-      win: { isDestroyed: () => false, isVisible: () => true, isFocused: () => true },
-      sessionId: "sess",
-      native: { getDesktopWorkspace: () => snap },
-      stack: {
-        active: { group: {}, contentBoundsByKomaId: new Map(), strip: { webContents: uiWc } },
-        overlay: { webContents: uiWc },
-        modal: false,
-        widthMode: false,
-        previousId: undefined,
-        contentBoundsByKomaId: () => new Map(),
-        update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
-          calls.push({ reveal: revealFocused });
-        },
-      },
-      webRegistry: {
-        failedWebUrls: new Map(),
-        ensureView: () => {},
-        webManager: { getState: () => undefined },
-        bridges: {
-          setVimiumOverride: () => {},
-          enableKomaApi: () => {},
-          isVimiumEnabled: () => true,
-        },
-        reparentToActiveLayer: () => {},
-        views: new ViewLifecycleManager({
-          partition: "test",
-          createView: () => {
-            throw new Error("Unexpected view creation");
-          },
-        }),
-        getRawView: () => undefined,
-      },
-      terminals: {
-        listKomaIds: () => [],
-        updateOverlay: () => {},
-        closeTerminal: () => false,
-      },
-      overview: { isNativeHidden: () => false },
-      getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
-      executeCommand: (req) => commands.push(req),
+    const reconciler = makeReconcilerFixture({
+      onUpdate: (reveal) => calls.push({ reveal }),
+      onCommand: (req) => commands.push(req),
     });
 
     reconciler.focusWorkspaceKoma("k2");
@@ -244,6 +266,51 @@ void describe("UI layout and strip calculation", () => {
     reconciler.scheduleChange(true);
     await Promise.resolve();
     assert.deepEqual(calls, [{ reveal: false }, { reveal: true }]);
+  });
+
+  void it("updates the window title with profile and mode only when changed", () => {
+    assert.equal(formatProfileLabel("default", false), "Default");
+    assert.equal(formatProfileLabel("work", false), "work");
+    assert.equal(formatProfileLabel("work", true), "Private");
+    assert.equal(formatProfileLabel(undefined, false), "Private");
+
+    assert.equal(
+      formatWindowTitle("Default", "content-input", false),
+      "Koma [Default] — CONTENT INPUT",
+    );
+    assert.equal(formatWindowTitle("work", "koma-mode", false), "Koma [work] — KOMA MODE");
+    assert.equal(formatWindowTitle("Private", "koma-mode", true), "Koma [Private] — WIDTH MODE");
+    assert.equal(formatWindowTitle("Default", "overview", true), "Koma [Default] — OVERVIEW");
+
+    const titles: string[] = [];
+    let mode: "content-input" | "koma-mode" | "overview" = "content-input";
+    let widthMode = false;
+    const reconciler = makeReconcilerFixture({
+      profileLabel: "work",
+      getMode: () => mode,
+      getWidthMode: () => widthMode,
+      onTitle: (title) => titles.push(title),
+    });
+
+    reconciler.sync();
+    reconciler.sync(); // duplicate title must not re-invoke setTitle
+    mode = "koma-mode";
+    reconciler.sync();
+    widthMode = true;
+    reconciler.sync();
+    mode = "overview";
+    reconciler.sync();
+    widthMode = false;
+    mode = "content-input";
+    reconciler.sync();
+
+    assert.deepEqual(titles, [
+      "Koma [work] — CONTENT INPUT",
+      "Koma [work] — KOMA MODE",
+      "Koma [work] — WIDTH MODE",
+      "Koma [work] — OVERVIEW",
+      "Koma [work] — CONTENT INPUT",
+    ]);
   });
 });
 

@@ -9,6 +9,8 @@
   --surface-frosted: color-mix(in srgb, var(--surface) 92%, transparent);
   --header-bg: #191b22;
   --header-bg-focused: #1f283a;
+  --header-bg-koma: color-mix(in srgb, var(--mode-koma) 24%, var(--header-bg));
+  --header-bg-width: color-mix(in srgb, var(--mode-width) 22%, var(--header-bg));
   --terminal-bg: #1a1b26;
   --media-thumb-bg: #0f1116;
   --backdrop: rgba(10, 11, 15, 0.55);
@@ -58,6 +60,8 @@
   --surface-elevated: #f8f9fb;
   --header-bg: #e9ecf2;
   --header-bg-focused: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --header-bg-koma: color-mix(in srgb, var(--mode-koma) 18%, var(--surface));
+  --header-bg-width: color-mix(in srgb, var(--mode-width) 18%, var(--surface));
   --media-thumb-bg: #e9ecf2;
   --backdrop: rgba(15, 23, 42, 0.28);
   --overview-backdrop: rgb(243 244 247 / calc(0.92 * var(--overview-t, 0)));

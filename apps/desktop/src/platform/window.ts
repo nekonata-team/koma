@@ -10,9 +10,9 @@ import { resolveDesktopAssetPath } from "./paths.js";
 
 export { overlayUiUrl, stripUiUrl } from "./paths.js";
 
-export function createMainWindow(options?: { show?: boolean }): BrowserWindow {
+export function createMainWindow(options?: { show?: boolean; title?: string }): BrowserWindow {
   const win = new BrowserWindow({
-    title: "Koma",
+    title: options?.title ?? "Koma",
     show: options?.show ?? process.env.KOMA_HEADLESS !== "1",
     width: 1200,
     height: 760,

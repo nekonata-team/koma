@@ -15,9 +15,31 @@ import type { WebKomaRegistry } from "../web/web-koma-registry.main.js";
 import { isLocalHtmlUrl } from "../web/web-bridges.main.js";
 import { syncWebViewsAndTerminals, type TerminalSyncTarget } from "./lifecycle.main.js";
 
+export function formatProfileLabel(profileId: string | undefined, isPrivate: boolean): string {
+  if (isPrivate || !profileId) return "Private";
+  return profileId === "default" ? "Default" : profileId;
+}
+
+export function formatWindowTitle(
+  profileLabel: string,
+  mode: DesktopWorkspaceSnapshot["mode"],
+  widthMode: boolean,
+): string {
+  const modeLabel =
+    mode === "overview"
+      ? "OVERVIEW"
+      : widthMode
+        ? "WIDTH MODE"
+        : mode === "koma-mode"
+          ? "KOMA MODE"
+          : "CONTENT INPUT";
+  return `Koma [${profileLabel}] — ${modeLabel}`;
+}
+
 type FocusTarget = Pick<WebContents, "focus" | "isFocused">;
 interface WorkspaceReconcilerDeps<Group> {
-  win: Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isFocused">;
+  win: Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isFocused" | "setTitle">;
+  profileLabel: string;
   sessionId: string;
   native: Pick<NativeDesktopBridge, "getDesktopWorkspace">;
   stack: Pick<
@@ -48,6 +70,7 @@ interface WorkspaceReconcilerDeps<Group> {
 export class WorkspaceReconciler<Group = View> {
   private focusedWebIdState: string | undefined;
   private focusTarget: FocusTarget | undefined;
+  private lastTitle: string | undefined;
   private workspaceChangeQueued = false;
   private queuedRevealFocused = true;
 
@@ -71,9 +94,15 @@ export class WorkspaceReconciler<Group = View> {
 
   sync(snapshot?: DesktopWorkspaceSnapshot, render = true, revealFocused = true): void {
     try {
-      const { win, sessionId, native, stack, webRegistry, terminals, overview } = this.deps;
+      const { win, profileLabel, sessionId, native, stack, webRegistry, terminals, overview } =
+        this.deps;
       const ui = stack.overlay.webContents;
       const snap = snapshot ?? native.getDesktopWorkspace(sessionId);
+      const title = formatWindowTitle(profileLabel, snap.mode, stack.widthMode);
+      if (title !== this.lastTitle && !win.isDestroyed()) {
+        this.lastTitle = title;
+        win.setTitle(title);
+      }
       const bounds = this.deps.getDefaultBounds();
 
       for (const sheet of snap.sheets) {
