@@ -2,16 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:best-practices",
-    "schedule:weekly",
     ":timezone(Asia/Tokyo)"
   ],
   "minimumReleaseAge": "3 days",
-  "prCreation": "not-pending",
   "nix": {
     "enabled": true
   },
   "lockFileMaintenance": {
-    "enabled": true
+    "schedule": ["* * * * 1"]
   },
   "packageRules": [
     {
