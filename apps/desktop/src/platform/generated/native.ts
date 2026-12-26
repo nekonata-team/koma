@@ -30,14 +30,88 @@ export type DesktopProgramStatusKind = "none" | "permission" | "question" | "aut
 
 export type DesktopStartStatus = "started" | "delegated";
 
-export type DesktopPaletteActionKind =
-  | "open"
-  | "open-input"
-  | "prefill"
-  | "apply-preset"
-  | "focus-koma"
+export type DesktopAction =
+  | "focus-prev-koma"
+  | "focus-next-koma"
+  | "move-koma-left"
+  | "move-koma-right"
+  | "switch-sheet-prev"
+  | "switch-sheet-next"
+  | "switch-sheet-prev-wrap"
+  | "switch-sheet-next-wrap"
+  | "move-koma-sheet-prev"
+  | "move-koma-sheet-next"
+  | "move-sheet-up"
+  | "move-sheet-down"
+  | "switch-sheet-1"
+  | "switch-sheet-2"
+  | "switch-sheet-3"
+  | "switch-sheet-4"
+  | "switch-sheet-5"
+  | "switch-sheet-6"
+  | "switch-sheet-7"
+  | "switch-sheet-8"
+  | "switch-sheet-9"
+  | "apply-width-preset-1"
+  | "apply-width-preset-2"
+  | "apply-width-preset-3"
+  | "apply-width-preset-4"
+  | "apply-width-preset-5"
+  | "apply-width-preset-6"
+  | "apply-width-preset-7"
+  | "apply-width-preset-8"
+  | "apply-width-preset-9"
+  | "palette"
+  | "add-sheet"
+  | "open-new-sheet-prompt"
+  | "open-save-sheet-preset-prompt"
+  | "open-private-workspace"
+  | "new-profile"
   | "switch-profile"
-  | "run";
+  | "show-default-browser"
+  | "set-default-browser"
+  | "install-koma-skill"
+  | "duplicate-focused-koma"
+  | "close-focused-koma"
+  | "close-focused-koma-focus-left"
+  | "request-close-current-sheet"
+  | "reopen-closed-koma"
+  | "toggle-overview"
+  | "exit-overview"
+  | "toggle-maximize-focused-koma"
+  | "resize-koma-wider"
+  | "resize-koma-narrower"
+  | "drawer"
+  | "stow-focused-to-drawer"
+  | "notifications"
+  | "status"
+  | "sheet-overlay"
+  | "enter-content-input"
+  | "toggle-input-mode"
+  | "overview-zoom-in"
+  | "overview-zoom-out"
+  | "overview-zoom-reset"
+  | "edit-focused-url"
+  | "rename-focused-koma"
+  | "rename-current-sheet"
+  | "width-mode"
+  | "center-focused-koma"
+  | "toggle-vimium"
+  | "history-back-focused-web"
+  | "history-forward-focused-web"
+  | "reload-focused-web"
+  | "content-zoom-in"
+  | "content-zoom-out"
+  | "content-zoom-reset"
+  | "open-devtools"
+  | "screenshot-focused-koma"
+  | "copy-focused-koma-screenshot"
+  | "copy-focused-koma-id"
+  | "copy-current-sheet-id"
+  | "shortcuts"
+  | "cycle-width-preset"
+  | "create-terminal"
+  | "reload-config";
 
 export type DesktopStartOptions = {
   appPath?: string | undefined;
@@ -50,7 +124,7 @@ export type DesktopStartOptions = {
   hostDark?: boolean | undefined;
 };
 
-export type DesktopWorkspaceShortcut = { chord: string; action: string };
+export type DesktopWorkspaceShortcut = { chord: string; action: DesktopAction };
 
 export type DesktopConfigSnapshot = {
   defaultGap: number;
@@ -221,11 +295,14 @@ export type DesktopIpcReply = {
   error?: string | undefined;
 };
 
-export type DesktopPaletteCandidate = {
-  label: string;
-  actionKind: DesktopPaletteActionKind;
-  payload: string;
-};
+export type DesktopPaletteCandidate =
+  | { actionKind: "open"; label: string; payload: string }
+  | { actionKind: "open-input"; label: string; payload: string }
+  | { actionKind: "prefill"; label: string; payload: string }
+  | { actionKind: "apply-preset"; label: string; payload: string }
+  | { actionKind: "focus-koma"; label: string; payload: string }
+  | { actionKind: "switch-profile"; label: string; payload: string }
+  | { actionKind: "run"; label: string; action: DesktopAction };
 
 export type DesktopCommand =
   | { op: "update-terminal-cwd"; komaId: KomaId; target: string }

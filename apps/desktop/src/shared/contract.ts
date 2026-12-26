@@ -1,6 +1,7 @@
 // Compatibility barrel while migrating modules to Feature-First paths.
 // All native types are auto-generated in platform/generated/native.ts.
 export type {
+  DesktopAction,
   DesktopCommandResult,
   DesktopConfigSnapshot,
   DesktopConfirmCloseSheet,
@@ -13,6 +14,7 @@ export type {
   DesktopTerminalIpcRequest,
   DesktopTerminalLaunch,
   DesktopWebIpcRequest,
+  DesktopWorkspaceShortcut,
   DesktopWorkspaceSnapshot,
   JsKeyModifiers as KeyModifiers,
   JsMouseInput as TerminalMouseInput,

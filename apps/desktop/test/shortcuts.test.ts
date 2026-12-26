@@ -256,7 +256,7 @@ void it("maps extended punctuation, function, navigation, and numpad keys and me
 });
 
 void it("routes width-mode keys from widthShortcuts without mutating router mode on exit", () => {
-  const widthShortcuts = [
+  const widthShortcuts: ModeShortcutBinding[] = [
     { chord: "f", action: "toggle-maximize-focused-koma" },
     { chord: "c", action: "center-focused-koma" },
     { chord: "2", action: "apply-width-preset-2" },

@@ -3,7 +3,7 @@
 use crate::data::config::Config;
 use crate::data::sheet_presets::available_sheet_presets;
 use crate::input::RouteDecision;
-use crate::profile::DesktopPaletteActionKind;
+use crate::profile::DesktopAction;
 use koma_core::input::parse_run_command;
 use koma_core::model::{KomaId, ProfileId, WorkspaceState};
 use serde::{Deserialize, Serialize};
@@ -30,11 +30,40 @@ pub struct PaletteItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopPaletteCandidate {
-    pub label: String,
-    pub action_kind: DesktopPaletteActionKind,
-    pub payload: String,
+#[serde(
+    tag = "actionKind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum DesktopPaletteCandidate {
+    Open {
+        label: String,
+        payload: String,
+    },
+    OpenInput {
+        label: String,
+        payload: String,
+    },
+    Prefill {
+        label: String,
+        payload: String,
+    },
+    ApplyPreset {
+        label: String,
+        payload: String,
+    },
+    FocusKoma {
+        label: String,
+        payload: String,
+    },
+    SwitchProfile {
+        label: String,
+        payload: String,
+    },
+    Run {
+        label: String,
+        action: DesktopAction,
+    },
 }
 
 const COMMANDS: &[(&str, RouteDecision)] = &[
@@ -182,50 +211,6 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
     items
 }
 
-pub fn route_decision_id(route: RouteDecision) -> &'static str {
-    match route {
-        RouteDecision::ToggleOverview => "toggle-overview",
-        RouteDecision::CreateTerminal => "create-terminal",
-        RouteDecision::DuplicateFocusedKoma => "duplicate-focused-koma",
-        RouteDecision::OpenNewSheetPrompt => "open-new-sheet-prompt",
-        RouteDecision::CloseCurrentSheet => "close-current-sheet",
-        RouteDecision::MoveCurrentSheet(-1) => "move-sheet-up",
-        RouteDecision::MoveCurrentSheet(_) => "move-sheet-down",
-        RouteDecision::OpenSaveSheetPresetPrompt => "open-save-sheet-preset-prompt",
-        RouteDecision::OpenPrivateWorkspace => "open-private-workspace",
-        RouteDecision::NewProfile => "new-profile",
-        RouteDecision::SwitchProfile => "switch-profile",
-        RouteDecision::ShowDefaultBrowser => "show-default-browser",
-        RouteDecision::SetDefaultBrowser => "set-default-browser",
-        RouteDecision::InstallKomaSkill => "install-koma-skill",
-        RouteDecision::OpenDevTools => "open-devtools",
-        RouteDecision::ToggleNotifications => "toggle-notifications",
-        RouteDecision::ToggleStatus => "toggle-status",
-        RouteDecision::ToggleShortcuts => "toggle-shortcuts",
-        RouteDecision::ToggleDrawer => "toggle-drawer",
-        RouteDecision::ToggleSheetMenu => "toggle-sheet-menu",
-        RouteDecision::CloseFocusedKoma => "close-focused-koma",
-        RouteDecision::ReopenClosedKoma => "reopen-closed-koma",
-        RouteDecision::CycleWidthPreset => "cycle-width-preset",
-        RouteDecision::ToggleMaximizeFocusedKoma => "toggle-maximize-focused-koma",
-        RouteDecision::CenterFocusedKoma => "center-focused-koma",
-        RouteDecision::EditFocusedUrl => "edit-focused-url",
-        RouteDecision::RenameFocusedKoma => "rename-focused-koma",
-        RouteDecision::RenameCurrentSheet => "rename-current-sheet",
-        RouteDecision::ReloadConfig => "reload-config",
-        RouteDecision::ScreenshotFocusedKoma => "screenshot-focused-koma",
-        RouteDecision::CopyFocusedKomaScreenshot => "copy-focused-koma-screenshot",
-        RouteDecision::CopyFocusedKomaId => "copy-focused-koma-id",
-        RouteDecision::CopyCurrentSheetId => "copy-current-sheet-id",
-        RouteDecision::ReloadFocusedWeb => "reload-focused-web",
-        RouteDecision::ToggleVimium => "toggle-vimium",
-        RouteDecision::HistoryBackFocusedWeb => "history-back-focused-web",
-        RouteDecision::HistoryForwardFocusedWeb => "history-forward-focused-web",
-        RouteDecision::ToggleMode => "toggle-mode",
-        _ => "unsupported",
-    }
-}
-
 pub fn desktop_candidates(
     query: &str,
     state: &WorkspaceState,
@@ -234,42 +219,39 @@ pub fn desktop_candidates(
     let trimmed = query.trim().to_owned();
     candidates(query, state, config)
         .into_iter()
-        .map(|item| match item.action {
-            PaletteAction::Open => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::Open,
-                payload: trimmed.clone(),
-            },
-            PaletteAction::OpenInput(input) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::OpenInput,
-                payload: input,
-            },
-            PaletteAction::Prefill(text) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::Prefill,
-                payload: text,
-            },
-            PaletteAction::ApplyPreset(name) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::ApplyPreset,
-                payload: name,
-            },
-            PaletteAction::FocusKoma(koma_id) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::FocusKoma,
-                payload: koma_id.into_string(),
-            },
-            PaletteAction::SwitchProfile(profile_id) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::SwitchProfile,
-                payload: profile_id.to_string(),
-            },
-            PaletteAction::Run(route) => DesktopPaletteCandidate {
-                label: item.label,
-                action_kind: DesktopPaletteActionKind::Run,
-                payload: route_decision_id(route).to_owned(),
-            },
+        .filter_map(|item| {
+            Some(match item.action {
+                PaletteAction::Open => DesktopPaletteCandidate::Open {
+                    label: item.label,
+                    payload: trimmed.clone(),
+                },
+                PaletteAction::OpenInput(payload) => DesktopPaletteCandidate::OpenInput {
+                    label: item.label,
+                    payload,
+                },
+                PaletteAction::Prefill(payload) => DesktopPaletteCandidate::Prefill {
+                    label: item.label,
+                    payload,
+                },
+                PaletteAction::ApplyPreset(payload) => DesktopPaletteCandidate::ApplyPreset {
+                    label: item.label,
+                    payload,
+                },
+                PaletteAction::FocusKoma(koma_id) => DesktopPaletteCandidate::FocusKoma {
+                    label: item.label,
+                    payload: koma_id.into_string(),
+                },
+                PaletteAction::SwitchProfile(profile_id) => {
+                    DesktopPaletteCandidate::SwitchProfile {
+                        label: item.label,
+                        payload: profile_id.to_string(),
+                    }
+                }
+                PaletteAction::Run(route) => DesktopPaletteCandidate::Run {
+                    label: item.label,
+                    action: DesktopAction::from_route_decision(route)?,
+                },
+            })
         })
         .collect()
 }
@@ -463,15 +445,30 @@ komas = [":terminal", ":terminal /tmp"]
         let term =
             state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
         let items = desktop_candidates("term", &state, &Config::default());
-        assert_eq!(items[0].action_kind, DesktopPaletteActionKind::Open);
-        assert_eq!(items[0].payload, "term");
-        assert!(items
-            .iter()
-            .any(|i| i.action_kind == DesktopPaletteActionKind::FocusKoma
-                && i.payload == term.id.as_str()));
-        assert!(items
-            .iter()
-            .any(|i| i.action_kind == DesktopPaletteActionKind::Run
-                && i.payload == "create-terminal"));
+        assert!(matches!(
+            &items[0],
+            DesktopPaletteCandidate::Open { payload, .. } if payload == "term"
+        ));
+        assert!(items.iter().any(|i| matches!(
+            i,
+            DesktopPaletteCandidate::FocusKoma { payload, .. } if payload == term.id.as_str()
+        )));
+        assert!(items.iter().any(|i| matches!(
+            i,
+            DesktopPaletteCandidate::Run {
+                action: DesktopAction::CreateTerminal,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn every_palette_command_maps_to_a_desktop_action() {
+        for &(name, route) in COMMANDS {
+            assert!(
+                DesktopAction::from_route_decision(route).is_some(),
+                "palette command '{name}' ({route:?}) must map to a DesktopAction"
+            );
+        }
     }
 }

@@ -462,90 +462,7 @@ pub fn process_socket(kind: &str) -> String {
 // Electron Desktop Session Lifecycle (ADR 0008 / 0010)
 // ---------------------------------------------------------------------------
 
-const SWITCH_SHEET_ACTIONS: [&str; 9] = [
-    "switch-sheet-1",
-    "switch-sheet-2",
-    "switch-sheet-3",
-    "switch-sheet-4",
-    "switch-sheet-5",
-    "switch-sheet-6",
-    "switch-sheet-7",
-    "switch-sheet-8",
-    "switch-sheet-9",
-];
-
-const APPLY_WIDTH_PRESET_ACTIONS: [&str; 9] = [
-    "apply-width-preset-1",
-    "apply-width-preset-2",
-    "apply-width-preset-3",
-    "apply-width-preset-4",
-    "apply-width-preset-5",
-    "apply-width-preset-6",
-    "apply-width-preset-7",
-    "apply-width-preset-8",
-    "apply-width-preset-9",
-];
-
-fn mode_shortcut_action(action: crate::input::RouteDecision) -> Option<&'static str> {
-    use crate::input::RouteDecision::*;
-    Some(match action {
-        FocusRelativeKoma(d) if d < 0 => "focus-prev-koma",
-        FocusRelativeKoma(d) if d > 0 => "focus-next-koma",
-        MoveFocusedKoma(d) if d < 0 => "move-koma-left",
-        MoveFocusedKoma(d) if d > 0 => "move-koma-right",
-        SwitchSheetRelative(d, false) if d < 0 => "switch-sheet-prev",
-        SwitchSheetRelative(d, false) if d > 0 => "switch-sheet-next",
-        SwitchSheetRelative(d, true) if d < 0 => "switch-sheet-prev-wrap",
-        SwitchSheetRelative(d, true) if d > 0 => "switch-sheet-next-wrap",
-        MoveFocusedKomaToSheet(d) if d < 0 => "move-koma-sheet-prev",
-        MoveFocusedKomaToSheet(d) if d > 0 => "move-koma-sheet-next",
-        SwitchSheet(i) => *SWITCH_SHEET_ACTIONS.get(i)?,
-        ApplyWidthPreset(i) => *APPLY_WIDTH_PRESET_ACTIONS.get(i)?,
-        OpenKomaPrompt => "palette",
-        AddSheet => "add-sheet",
-        DuplicateFocusedKoma => "duplicate-focused-koma",
-        CloseFocusedKoma => "close-focused-koma",
-        CloseFocusedKomaFocusLeft => "close-focused-koma-focus-left",
-        CloseCurrentSheet => "request-close-current-sheet",
-        ReopenClosedKoma => "reopen-closed-koma",
-        ToggleOverview => "toggle-overview",
-        ExitOverview => "exit-overview",
-        ToggleMaximizeFocusedKoma => "toggle-maximize-focused-koma",
-        ResizeFocusedKoma(d) if d > 0 => "resize-koma-wider",
-        ResizeFocusedKoma(d) if d < 0 => "resize-koma-narrower",
-        ToggleDrawer => "drawer",
-        StowFocusedToDrawer => "stow-focused-to-drawer",
-        ToggleNotifications => "notifications",
-        ToggleStatus => "status",
-        ToggleSheetMenu => "sheet-overlay",
-        EnterContentInput => "enter-content-input",
-        ToggleMode => "toggle-input-mode",
-        OverviewZoom(d) if d > 0 => "overview-zoom-in",
-        OverviewZoom(d) if d < 0 => "overview-zoom-out",
-        OverviewZoomReset => "overview-zoom-reset",
-        EditFocusedUrl => "edit-focused-url",
-        RenameFocusedKoma => "rename-focused-koma",
-        RenameCurrentSheet => "rename-current-sheet",
-        EnterWidthMode => "width-mode",
-        CenterFocusedKoma => "center-focused-koma",
-        ToggleVimium => "toggle-vimium",
-        HistoryBackFocusedWeb => "history-back-focused-web",
-        HistoryForwardFocusedWeb => "history-forward-focused-web",
-        ReloadFocusedWeb => "reload-focused-web",
-        OpenDevTools => "open-devtools",
-        ScreenshotFocusedKoma => "screenshot-focused-koma",
-        CopyFocusedKomaScreenshot => "copy-focused-koma-screenshot",
-        CopyFocusedKomaId => "copy-focused-koma-id",
-        CopyCurrentSheetId => "copy-current-sheet-id",
-        ToggleShortcuts => "shortcuts",
-        CycleWidthPreset => "cycle-width-preset",
-        CreateTerminal => "create-terminal",
-        ReloadConfig => "reload-config",
-        _ => return None,
-    })
-}
-
-fn collect_mode_shortcuts(
+fn collect_shortcuts(
     chords: Vec<(String, crate::input::RouteDecision)>,
 ) -> Vec<DesktopWorkspaceShortcut> {
     chords
@@ -553,7 +470,7 @@ fn collect_mode_shortcuts(
         .filter_map(|(chord, action)| {
             Some(DesktopWorkspaceShortcut {
                 chord,
-                action: mode_shortcut_action(action)?.to_owned(),
+                action: DesktopAction::from_route_decision(action)?,
             })
         })
         .collect()
@@ -629,29 +546,16 @@ impl DesktopConfigSnapshot {
             vimium_enabled: cfg.vimium_enabled,
             vimium_ignored_hosts: cfg.vimium_ignored_hosts.clone(),
             vimium_hint_characters: cfg.vimium_hint_characters.clone(),
-            workspace_shortcuts: crate::input::effective_global_chords(&cfg.keybindings)
-                .into_iter()
-                .filter_map(|(chord, action)| {
-                    use crate::input::RouteDecision::ContentZoom;
-                    let action = match action {
-                        ContentZoom(d) if d > 0 => "content-zoom-in",
-                        ContentZoom(d) if d < 0 => "content-zoom-out",
-                        ContentZoom(_) => "content-zoom-reset",
-                        other => mode_shortcut_action(other)?,
-                    };
-                    Some(DesktopWorkspaceShortcut {
-                        chord,
-                        action: action.to_owned(),
-                    })
-                })
-                .collect(),
-            koma_shortcuts: collect_mode_shortcuts(crate::input::effective_koma_chords(
+            workspace_shortcuts: collect_shortcuts(crate::input::effective_global_chords(
                 &cfg.keybindings,
             )),
-            overview_shortcuts: collect_mode_shortcuts(crate::input::effective_overview_chords(
+            koma_shortcuts: collect_shortcuts(crate::input::effective_koma_chords(
                 &cfg.keybindings,
             )),
-            width_shortcuts: collect_mode_shortcuts(crate::input::effective_width_chords()),
+            overview_shortcuts: collect_shortcuts(crate::input::effective_overview_chords(
+                &cfg.keybindings,
+            )),
+            width_shortcuts: collect_shortcuts(crate::input::effective_width_chords()),
             terminal_shell: cfg.terminal.shell.clone(),
             terminal_copy_on_select: terminal.copy_on_select,
             terminal_font_family: terminal.font_family.clone(),
@@ -998,9 +902,8 @@ impl DesktopSession {
             .into_iter()
             .filter(|id| id.as_str().contains(&needle))
             .take(crate::palette::MAX_CANDIDATES)
-            .map(|id| DesktopPaletteCandidate {
+            .map(|id| DesktopPaletteCandidate::SwitchProfile {
                 label: id.label().to_owned(),
-                action_kind: DesktopPaletteActionKind::SwitchProfile,
                 payload: id.to_string(),
             })
             .collect())
@@ -2111,28 +2014,31 @@ mod tests {
         } else {
             ("ctrl", "ctrl+shift")
         };
-        fn chords<'a>(list: &'a [DesktopWorkspaceShortcut], action: &str) -> Vec<&'a str> {
+        fn chords(list: &[DesktopWorkspaceShortcut], action: DesktopAction) -> Vec<&str> {
             list.iter()
                 .filter(|binding| binding.action == action)
                 .map(|binding| binding.chord.as_str())
                 .collect()
         }
         assert_eq!(
-            chords(bindings, "toggle-overview"),
+            chords(bindings, DesktopAction::ToggleOverview),
             [format!("{shifted_primary}+y")]
         );
-        assert_eq!(chords(bindings, "toggle-input-mode"), ["ctrl+comma"]);
-        assert!(chords(bindings, "palette").is_empty());
+        assert_eq!(
+            chords(bindings, DesktopAction::ToggleInputMode),
+            ["ctrl+comma"]
+        );
+        assert!(chords(bindings, DesktopAction::Palette).is_empty());
         let mut sheet_chords = [format!("{shifted_primary}+s"), format!("{primary}+t")];
         sheet_chords.sort();
-        assert_eq!(chords(bindings, "sheet-overlay"), sheet_chords);
+        assert_eq!(chords(bindings, DesktopAction::SheetOverlay), sheet_chords);
         assert_eq!(
-            chords(&snapshot.koma_shortcuts, "close-focused-koma"),
+            chords(&snapshot.koma_shortcuts, DesktopAction::CloseFocusedKoma),
             ["z"]
         );
-        assert!(chords(&snapshot.koma_shortcuts, "palette").contains(&"ctrl+alt+k"));
-        assert!(chords(&snapshot.overview_shortcuts, "exit-overview").contains(&"q"));
-        assert!(!chords(&snapshot.overview_shortcuts, "exit-overview").contains(&"o"));
+        assert!(chords(&snapshot.koma_shortcuts, DesktopAction::Palette).contains(&"ctrl+alt+k"));
+        assert!(chords(&snapshot.overview_shortcuts, DesktopAction::ExitOverview).contains(&"q"));
+        assert!(!chords(&snapshot.overview_shortcuts, DesktopAction::ExitOverview).contains(&"o"));
     }
 
     #[test]
@@ -2412,10 +2318,10 @@ mod tests {
 
         // 1. Palette open (alias, URL, search), reload-config, and mode switching.
         let alias_candidates = session.palette_candidates("gh");
-        assert!(alias_candidates
-            .iter()
-            .any(|c| c.action_kind == DesktopPaletteActionKind::OpenInput
-                && c.payload == "https://github.com"));
+        assert!(alias_candidates.iter().any(|c| matches!(
+            c,
+            DesktopPaletteCandidate::OpenInput { payload, .. } if payload == "https://github.com"
+        )));
 
         let res_web = session
             .execute_workspace_command(DesktopCommand::PaletteOpen {

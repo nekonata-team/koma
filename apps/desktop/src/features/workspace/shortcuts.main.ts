@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
-import type { WorkspaceShortcut } from "../../shared/contract.js";
+import type { DesktopWorkspaceShortcut, WorkspaceShortcut } from "../../shared/contract.js";
 import { buildChord, normalizeCodeName } from "./input-router.shared.js";
 
 const coreLabels = {
@@ -151,10 +151,7 @@ function inputToChord(
   });
 }
 
-export interface ShortcutBindingLike {
-  chord: string;
-  action: string;
-}
+export type ShortcutBindingLike = DesktopWorkspaceShortcut;
 
 // Electron's menu can bypass or drop non-Command / arrow accelerators on focused WebContents.
 export function matchWorkspaceShortcut(

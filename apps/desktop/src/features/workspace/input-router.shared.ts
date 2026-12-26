@@ -1,4 +1,8 @@
-import type { DesktopInputMode } from "../../platform/generated/native.js";
+import type {
+  DesktopAction,
+  DesktopInputMode,
+  DesktopWorkspaceShortcut,
+} from "../../platform/generated/native.js";
 import type { DesktopCommand, OverlayKind, UiAction } from "./commands.shared.js";
 
 export type { OverlayKind };
@@ -25,9 +29,9 @@ export interface KeyChordModifiers {
 }
 
 export interface ModeShortcutConfig {
-  komaShortcuts?: readonly { chord: string; action: string }[] | undefined;
-  overviewShortcuts?: readonly { chord: string; action: string }[] | undefined;
-  widthShortcuts?: readonly { chord: string; action: string }[] | undefined;
+  komaShortcuts?: readonly DesktopWorkspaceShortcut[] | undefined;
+  overviewShortcuts?: readonly DesktopWorkspaceShortcut[] | undefined;
+  widthShortcuts?: readonly DesktopWorkspaceShortcut[] | undefined;
 }
 
 export type RoutedInputAction =
@@ -224,7 +228,7 @@ export function keyEventToChord(ev: KeyEventLike): string | null {
   });
 }
 
-function routeModeAction(action: string): RoutedInputAction | null {
+export function resolveDesktopAction(action: DesktopAction): RoutedInputAction | null {
   switch (action) {
     case "focus-prev-koma":
       return { kind: "command", command: { op: "focus-relative-koma", delta: -1 } };
@@ -246,6 +250,10 @@ function routeModeAction(action: string): RoutedInputAction | null {
       return { kind: "command", command: { op: "move-focused-koma-to-sheet", delta: -1 } };
     case "move-koma-sheet-next":
       return { kind: "command", command: { op: "move-focused-koma-to-sheet", delta: 1 } };
+    case "move-sheet-up":
+      return { kind: "command", command: { op: "move-current-sheet", delta: -1 } };
+    case "move-sheet-down":
+      return { kind: "command", command: { op: "move-current-sheet", delta: 1 } };
     case "switch-sheet-1":
     case "switch-sheet-2":
     case "switch-sheet-3":
@@ -314,6 +322,9 @@ function routeModeAction(action: string): RoutedInputAction | null {
     case "copy-focused-koma-id":
     case "copy-current-sheet-id":
     case "reload-config":
+    case "show-default-browser":
+    case "set-default-browser":
+    case "install-koma-skill":
       return { kind: "command", command: { op: action } };
     case "enter-content-input":
       return { kind: "command", command: { op: "set-input-mode", mode: "content-input" } };
@@ -327,20 +338,29 @@ function routeModeAction(action: string): RoutedInputAction | null {
       return { kind: "overview-zoom", delta: -1 };
     case "overview-zoom-reset":
       return { kind: "overview-zoom", delta: 0 };
-    default:
+    case "content-zoom-in":
+    case "content-zoom-out":
+    case "content-zoom-reset":
+    case "open-new-sheet-prompt":
+    case "open-save-sheet-preset-prompt":
+    case "open-private-workspace":
+    case "new-profile":
+    case "switch-profile":
       return null;
+    default:
+      return action satisfies never;
   }
 }
 
 function matchModeBinding(
   ev: KeyEventLike,
-  bindings: readonly { chord: string; action: string }[] | undefined,
+  bindings: readonly DesktopWorkspaceShortcut[] | undefined,
 ): RoutedInputAction | null {
   if (!bindings) return null;
   const chord = keyEventToChord(ev);
   if (!chord) return null;
   const matched = bindings.find((binding) => binding.chord === chord);
-  return matched ? routeModeAction(matched.action) : null;
+  return matched ? resolveDesktopAction(matched.action) : null;
 }
 
 export function routeKeyInput(

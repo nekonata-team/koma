@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   KomaId,
+  type DesktopAction,
   type DesktopCommandRequest,
   type DesktopPaletteCandidate,
   type KomaDesktopApi,
   type SheetId,
 } from "../../shared/contract.js";
 import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
-import type { OverlayKind } from "../workspace/input-router.shared.js";
+import { resolveDesktopAction, type OverlayKind } from "../workspace/input-router.shared.js";
 
 export type PalettePromptMode =
   | "search"
@@ -188,110 +189,64 @@ export function Palette({
   }, [selected, items]);
 
   const executeRunCommand = useCallback(
-    async (cmdId: string): Promise<boolean> => {
-      switch (cmdId) {
-        case "toggle-overview":
-          await dispatch({ op: "toggle-overview" });
-          return true;
-        case "create-terminal":
-          await dispatch({ op: "create-koma", kind: "terminal" });
-          return true;
-        case "duplicate-focused-koma":
-          await dispatch({ op: "duplicate-focused-koma" });
-          return true;
-        case "open-private-workspace": {
-          const seq = querySeqRef.current;
-          const error = await bridge.openPrivateWorkspace();
-          if (error) onToast(error);
-          return !error && seq === querySeqRef.current;
-        }
-        case "new-profile":
-        case "switch-profile":
-          enterPromptMode(cmdId);
-          return false;
-        case "new-sheet":
-        case "open-new-sheet-prompt":
-          enterPromptMode("new-sheet");
-          return false;
-        case "edit-focused-url": {
-          const ctx = getPromptContext();
-          if (ctx.focusedKomaKind !== "web") {
-            onToast("Focus a Web Koma to edit its URL");
-            return true;
-          }
-          enterPromptMode("edit-url", ctx.focusedWebUrl ?? "");
-          return false;
-        }
-        case "rename-focused-koma": {
-          const ctx = getPromptContext();
-          if (!ctx.focusedKomaId) {
-            onToast("No focused Koma to rename");
-            return true;
-          }
-          enterPromptMode("rename-koma", ctx.focusedKomaLabel ?? "");
-          return false;
-        }
-        case "rename-current-sheet": {
-          const ctx = getPromptContext();
-          enterPromptMode("rename-sheet", ctx.activeSheetLabel ?? "");
-          return false;
-        }
-        case "open-save-sheet-preset-prompt":
-          enterPromptMode("save-preset");
-          return false;
-        case "close-current-sheet":
-          await dispatch({ op: "request-close-current-sheet" });
-          return true;
-        case "move-sheet-up":
-          await dispatch({ op: "move-current-sheet", delta: -1 });
-          return true;
-        case "move-sheet-down":
-          await dispatch({ op: "move-current-sheet", delta: 1 });
-          return true;
-        case "reload-config":
-        case "close-focused-koma":
-        case "reopen-closed-koma":
-        case "cycle-width-preset":
-        case "toggle-maximize-focused-koma":
-        case "reload-focused-web":
-        case "history-back-focused-web":
-        case "history-forward-focused-web":
-        case "open-devtools":
-        case "toggle-vimium":
-        case "install-koma-skill":
-        case "show-default-browser":
-        case "set-default-browser":
-        case "screenshot-focused-koma":
-        case "copy-focused-koma-screenshot":
-        case "copy-focused-koma-id":
-        case "copy-current-sheet-id":
-          await dispatch({ op: cmdId });
-          return true;
-        case "center-focused-koma":
-          onCenterFocused();
-          return true;
-        case "toggle-shortcuts":
-          onOpenOverlay("shortcuts");
-          return false;
-        case "toggle-drawer":
-          onOpenOverlay("drawer");
-          return false;
-        case "toggle-notifications":
-          onOpenOverlay("notifications");
-          return false;
-        case "toggle-status":
-          onOpenOverlay("status");
-          return false;
-        case "toggle-sheet-menu":
-          onOpenOverlay("sheet-overlay");
-          return false;
-        case "toggle-mode":
-          await dispatch({ op: "toggle-input-mode" });
-          return true;
-        default:
-          onToast(`Command not available in desktop UI yet: ${cmdId}`);
-          return true;
+    async (action: DesktopAction): Promise<boolean> => {
+      if (action === "open-private-workspace") {
+        const seq = querySeqRef.current;
+        const error = await bridge.openPrivateWorkspace();
+        if (error) onToast(error);
+        return !error && seq === querySeqRef.current;
       }
+      if (action === "new-profile" || action === "switch-profile") {
+        enterPromptMode(action);
+        return false;
+      }
+      if (action === "open-new-sheet-prompt") {
+        enterPromptMode("new-sheet");
+        return false;
+      }
+      if (action === "open-save-sheet-preset-prompt") {
+        enterPromptMode("save-preset");
+        return false;
+      }
+      if (action === "edit-focused-url") {
+        const ctx = getPromptContext();
+        if (ctx.focusedKomaKind !== "web") {
+          onToast("Focus a Web Koma to edit its URL");
+          return true;
+        }
+        enterPromptMode("edit-url", ctx.focusedWebUrl ?? "");
+        return false;
+      }
+      if (action === "rename-focused-koma") {
+        const ctx = getPromptContext();
+        if (!ctx.focusedKomaId) {
+          onToast("No focused Koma to rename");
+          return true;
+        }
+        enterPromptMode("rename-koma", ctx.focusedKomaLabel ?? "");
+        return false;
+      }
+      if (action === "rename-current-sheet") {
+        const ctx = getPromptContext();
+        enterPromptMode("rename-sheet", ctx.activeSheetLabel ?? "");
+        return false;
+      }
+
+      const resolved = resolveDesktopAction(action);
+      if (resolved?.kind === "command") {
+        await dispatch(resolved.command);
+        return true;
+      }
+      if (resolved?.kind === "toggle-overlay" && resolved.overlay !== "palette") {
+        onOpenOverlay(resolved.overlay);
+        return false;
+      }
+      if (resolved?.kind === "center-focused-koma") {
+        onCenterFocused();
+        return true;
+      }
+      onToast(`Command not available in desktop UI yet: ${action}`);
+      return true;
     },
     [bridge, dispatch, enterPromptMode, getPromptContext, onCenterFocused, onOpenOverlay, onToast],
   );
@@ -316,7 +271,11 @@ export function Palette({
           switch (activeMode) {
             case "new-profile":
             case "switch-profile": {
-              const id = currentItems[idx]?.payload ?? value;
+              const selectedItem = currentItems[idx];
+              const id =
+                (selectedItem?.actionKind === "switch-profile"
+                  ? selectedItem.payload
+                  : undefined) ?? value;
               if (!id) return;
               const error = await bridge.openProfile(id, activeMode === "new-profile");
               if (error) {
@@ -399,7 +358,7 @@ export function Palette({
             await dispatch({ op: "focus-koma", komaId: KomaId(candidate.payload) });
             break;
           case "run":
-            shouldClose = await executeRunCommand(candidate.payload);
+            shouldClose = await executeRunCommand(candidate.action);
             break;
           case "switch-profile":
             onToast(`Unsupported palette action: ${candidate.actionKind}`);
@@ -524,7 +483,7 @@ export function Palette({
           ) : (
             items.map((item, idx) => (
               <li
-                key={`${item.actionKind}:${item.payload}:${String(idx)}`}
+                key={`${item.actionKind}:${item.actionKind === "run" ? item.action : item.payload}:${String(idx)}`}
                 ref={idx === selected ? selectedItemRef : null}
                 class={idx === selected ? "palette-item is-selected" : "palette-item"}
                 role="option"
