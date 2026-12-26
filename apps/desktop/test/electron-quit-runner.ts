@@ -31,10 +31,11 @@ async function run(): Promise<void> {
   assert.ok(page);
   await page.executeJavaScript(`
     window.checks = 0;
-    window.addEventListener("beforeunload", event => {
+    window.onbeforeunload = () => {
       window.checks++;
-      event.preventDefault();
-    });
+      return "draft";
+    };
+    true;
   `);
   const state = (): Promise<unknown> =>
     ui.executeJavaScript(`(async () => {

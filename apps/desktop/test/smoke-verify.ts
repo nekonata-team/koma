@@ -240,8 +240,20 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   await verifyWebDialogs(win, editor, ui, ctx.tempDir);
   await editor.loadURL("about:blank");
   await editor.executeJavaScript(
-    `document.body.textContent = "draft";
-    window.onbeforeunload = e => { e.preventDefault(); e.returnValue = ""; }; true`,
+    `new Promise(resolve => {
+      document.body.textContent = "draft";
+      const frame = document.createElement("iframe");
+      frame.srcdoc = "<input>";
+      frame.onload = () => {
+        window.childChecks = 0;
+        frame.contentWindow.addEventListener("beforeunload", event => {
+          window.childChecks++;
+          event.preventDefault();
+        });
+        resolve(true);
+      };
+      document.body.append(frame);
+    })`,
     true,
   );
   let osSyncDialogs = 0;
@@ -262,6 +274,27 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
       "cancel close dismissed",
     );
     assert.equal(await editor.executeJavaScript("document.body.textContent"), "draft");
+    assert.equal(await editor.executeJavaScript("window.childChecks"), 1);
+
+    // One Stay keeps the entire Sheet, even when both parent and child object.
+    const guard = `window.checks = 0; window.onbeforeunload = () => { window.checks++; return "draft"; }; true`;
+    await editor.executeJavaScript(guard);
+    await live.webContents.executeJavaScript(guard);
+    const closing = ui.executeJavaScript(
+      'window.komaDesktop.executeCommand({ op: "close-current-sheet" })',
+    );
+    await waitUntil(
+      () => ui.executeJavaScript('!!document.querySelector("[aria-label=beforeunload]")'),
+      4000,
+      "Sheet close modal",
+    );
+    await ui.executeJavaScript(
+      'document.querySelector("[aria-label=beforeunload] button[type=button]").click()',
+    );
+    await closing;
+    assert.equal(await live.webContents.executeJavaScript("window.checks"), 1);
+    assert.deepEqual(await editor.executeJavaScript("[window.checks, window.childChecks]"), [1, 2]);
+    await live.webContents.executeJavaScript("window.onbeforeunload = null");
     executeCommand({ op: "close-koma", komaId: guarded });
     await waitUntil(
       () => ui.executeJavaScript('Boolean(document.querySelector("[aria-label=beforeunload]"))'),

@@ -13,6 +13,7 @@ import {
 } from "electron";
 
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { WebPromptUI } from "../../platform/ipc.js";
 import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../../shared/contract.js";
 import {
@@ -85,6 +86,43 @@ export interface WebKomaRegistryOptions {
     | undefined;
   onDownloadUpdate: (ev: DownloadUpdateEvent, cancel?: () => void) => void;
   attachPrompt: (wc: Electron.WebContents) => void;
+}
+
+// Chromium's close() can destroy a clean page before another page chooses Stay.
+// Probe the whole group first, using BeforeUnloadEvent so Chromium handles legacy returns.
+async function preventsUnload(frame: Electron.WebFrameMain): Promise<boolean> {
+  if (frame.isDestroyed() || frame.detached) return false;
+  try {
+    const prevented = await frame.executeJavaScript(`(() => {
+      const event = document.createEvent("BeforeUnloadEvent");
+      event.initEvent("beforeunload", false, true);
+      window.dispatchEvent(event);
+      return event.defaultPrevented || event.returnValue !== "";
+    })()`);
+    return prevented === true;
+  } catch {
+    // A failed probe on a live frame is not permission to discard it.
+    return !frame.isDestroyed() && !frame.detached;
+  }
+}
+
+async function offerCancel(win: BrowserWindow, signal: AbortSignal): Promise<null> {
+  // Wait extends the same probe. Never redispatch beforeunload or stack prompts.
+  /* oxlint-disable no-await-in-loop */
+  while (!signal.aborted) {
+    await delay(5000, undefined, { signal });
+    const { response } = await dialog.showMessageBox(win, {
+      signal,
+      type: "question",
+      message: "A page is taking a long time to respond.",
+      buttons: ["Wait", "Cancel Close"],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response !== 0) break;
+  }
+  /* oxlint-enable no-await-in-loop */
+  return null;
 }
 
 /**
@@ -416,32 +454,19 @@ export class WebKomaRegistry {
     const checks = komaIds.map(async (komaId) => {
       const wc = this.rawWebViews.get(komaId)?.webContents;
       if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
-      try {
-        const prevented: unknown = await wc.executeJavaScript(
-          `(() => {
-            const ev = new Event("beforeunload", { cancelable: true });
-            window.dispatchEvent(ev);
-            let legacy = false;
-            if (typeof window.onbeforeunload === "function") {
-              try {
-                const res = window.onbeforeunload(ev);
-                legacy = res !== undefined && res !== null && res !== false && res !== "";
-              } catch {}
-            }
-            return ev.defaultPrevented || legacy;
-          })()`,
-          true,
-        );
-        if (prevented !== true) return null;
-        const rawUrl = typeof wc.getURL === "function" ? wc.getURL() : "";
-        const label = rawUrl && URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
-        return { origin: label || "a web page", source: wc };
-      } catch {
-        // Unresponsive or destroyed webContents cannot block closing.
-        return null;
-      }
+      const results = await Promise.all(wc.mainFrame.framesInSubtree.map(preventsUnload));
+      if (wc.isDestroyed() || !results.includes(true)) return null;
+      const rawUrl = wc.getURL();
+      const label = URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
+      return { origin: label || "a web page", source: wc };
     });
-    const dirty = (await Promise.all(checks)).filter((result) => result !== null);
+    const controller = new AbortController();
+    const results = await Promise.race([
+      Promise.all(checks),
+      offerCancel(this.win, controller.signal),
+    ]).finally(() => controller.abort());
+    if (!results) return false;
+    const dirty = results.filter((result) => result !== null);
     const dirtyOrigins = dirty.map(({ origin }) => origin);
     if (dirtyOrigins.length === 0) return true;
     if (this.requestDialog) {
