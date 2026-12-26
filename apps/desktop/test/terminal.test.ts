@@ -5,7 +5,10 @@ import {
   TerminalManager,
   isSafeExternalLink,
 } from "../src/features/terminal/terminal-manager.main.js";
-import { resolveTerminalTypography } from "../src/features/terminal/terminal-surface.ui.js";
+import {
+  resolveTerminalImeRect,
+  resolveTerminalTypography,
+} from "../src/features/terminal/terminal-surface.ui.js";
 import {
   validateIpcRequest,
   type NativeTerminalBridge,
@@ -403,6 +406,24 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     const mods = { shift: false, control: false, alt: false, logo: false };
     assert.equal(native.terminalSendKey("term-1", "Lang2", mods, "press"), false);
     assert.equal(native.terminalSendKey("term-1", "Lang1", mods, "release"), false);
+  });
+
+  void it("places the IME textarea at cursor coordinates and clamps within canvas bounds", () => {
+    const rect = resolveTerminalImeRect(
+      { left: 120, top: 40, width: 400, height: 240 },
+      8,
+      { cellH: 20 },
+      { col: 10, row: 5 },
+    );
+    assert.deepEqual(rect, { left: 204, top: 144, width: 400, height: 20 });
+
+    const clamped = resolveTerminalImeRect(
+      { left: 10, top: 20, width: 100, height: 60 },
+      8,
+      { cellH: 20 },
+      { col: 99, row: 99 },
+    );
+    assert.deepEqual(clamped, { left: 98, top: 56, width: 100, height: 20 });
   });
 
   void it("resolves Ghostty font family, size, and cell height adjustments for Canvas 2D", () => {

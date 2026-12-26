@@ -77,6 +77,7 @@ pub struct JsTerminalCursor {
     pub row: u32,
     pub col: u32,
     pub columns: u32,
+    pub visible: bool,
     pub shape: String,
     pub color: String,
 }
@@ -170,22 +171,20 @@ impl JsTerminalFrame {
                     overline: decoration.overline,
                 })
                 .collect(),
-            cursor: frame
-                .cursor
-                .filter(|cursor| cursor.visible)
-                .map(|cursor| JsTerminalCursor {
-                    row: u32::from(cursor.row),
-                    col: u32::from(cursor.col).saturating_sub(u32::from(cursor.wide_tail)),
-                    columns: if cursor.on_wide { 2 } else { 1 },
-                    shape: match cursor.shape {
-                        CursorShape::Block => "block",
-                        CursorShape::Bar => "bar",
-                        CursorShape::Underline => "underline",
-                        CursorShape::HollowBlock => "hollow",
-                    }
-                    .to_owned(),
-                    color: css(cursor.color),
-                }),
+            cursor: frame.cursor.map(|cursor| JsTerminalCursor {
+                row: u32::from(cursor.row),
+                col: u32::from(cursor.col).saturating_sub(u32::from(cursor.wide_tail)),
+                columns: if cursor.on_wide { 2 } else { 1 },
+                visible: cursor.visible,
+                shape: match cursor.shape {
+                    CursorShape::Block => "block",
+                    CursorShape::Bar => "bar",
+                    CursorShape::Underline => "underline",
+                    CursorShape::HollowBlock => "hollow",
+                }
+                .to_owned(),
+                color: css(cursor.color),
+            }),
             images: frame
                 .images
                 .into_iter()
@@ -225,7 +224,42 @@ impl JsTerminalFrame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use koma_terminal::KittyImagePlacement;
+    use koma_terminal::{CursorSnapshot, KittyImagePlacement};
+
+    #[test]
+    fn preserves_hidden_cursor_position_for_ime() {
+        let snap = RenderSnapshot {
+            cols: 80,
+            rows: 24,
+            dpi_factor: 1.0,
+            default_fg: Rgba::new(255, 255, 255, 255),
+            default_bg: Rgba::new(0, 0, 0, 255),
+            bg_runs: Vec::new(),
+            glyphs: Vec::new(),
+            decorations: Vec::new(),
+            cursor: Some(CursorSnapshot {
+                col: 12,
+                row: 19,
+                shape: CursorShape::Block,
+                visible: false,
+                wide_tail: false,
+                on_wide: false,
+                color: Rgba::new(200, 200, 200, 230),
+            }),
+            images: Vec::new(),
+            image_placements: Vec::new(),
+            active_image_keys: std::collections::HashSet::new(),
+            kitty_report_all: false,
+            exited: false,
+        };
+        let frame = JsTerminalFrame::from_snapshot(snap, 1.0);
+        let cursor = frame
+            .cursor
+            .expect("hidden cursor should keep its coordinates");
+        assert_eq!(cursor.col, 12);
+        assert_eq!(cursor.row, 19);
+        assert!(!cursor.visible);
+    }
 
     #[test]
     fn sorts_image_placements_by_z_ascending() {

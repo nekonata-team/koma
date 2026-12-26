@@ -170,11 +170,15 @@ body {
   position: fixed;
   width: 1px;
   height: 18px;
+  margin: 0;
   padding: 0;
   border: 0;
+  outline: none;
   opacity: 0;
   pointer-events: none;
   resize: none;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .koma-body-detail {

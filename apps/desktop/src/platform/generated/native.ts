@@ -294,6 +294,7 @@ export interface JsTerminalCursor {
   row: number;
   col: number;
   columns: number;
+  visible: boolean;
   shape: string;
   color: string;
 }

@@ -91,6 +91,33 @@ export function resolveTerminalTypography(
   };
 }
 
+export function resolveTerminalImeRect(
+  canvasRect: Pick<DOMRectReadOnly, "left" | "top" | "width" | "height">,
+  cellW: number,
+  typography: Pick<TerminalTypography, "cellH">,
+  cursor?: Pick<NonNullable<TerminalFrame["cursor"]>, "col" | "row">,
+): { left: number; top: number; width: number; height: number } {
+  const rawX = inset + (cursor?.col ?? 0) * cellW;
+  const rawY = inset + (cursor?.row ?? 0) * typography.cellH;
+  const x =
+    canvasRect.width > 0
+      ? Math.max(inset, Math.min(rawX, Math.max(inset, canvasRect.width - inset - cellW)))
+      : rawX;
+  const y =
+    canvasRect.height > 0
+      ? Math.max(
+          inset,
+          Math.min(rawY, Math.max(inset, canvasRect.height - inset - typography.cellH)),
+        )
+      : rawY;
+  return {
+    left: canvasRect.left + x,
+    top: canvasRect.top + y,
+    width: Math.max(cellW, canvasRect.width),
+    height: typography.cellH,
+  };
+}
+
 function modifiers(e: MouseEvent | KeyboardEvent): KeyModifiers {
   return { shift: e.shiftKey, control: e.ctrlKey, alt: e.altKey, logo: e.metaKey };
 }
@@ -189,10 +216,20 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   };
 
   const positionIme = ({ canvas, cellW, typography, frame }: Surface) => {
-    const rect = canvas.getBoundingClientRect();
-    const cursor = frame?.cursor;
-    input.style.left = `${String(rect.left + inset + (cursor?.col ?? 0) * cellW)}px`;
-    input.style.top = `${String(rect.top + inset + (cursor?.row ?? 0) * typography.cellH)}px`;
+    const ime = resolveTerminalImeRect(
+      canvas.getBoundingClientRect(),
+      cellW,
+      typography,
+      frame?.cursor,
+    );
+    input.style.left = `${String(ime.left)}px`;
+    input.style.top = `${String(ime.top)}px`;
+    input.style.width = `${String(ime.width)}px`;
+    input.style.height = `${String(ime.height)}px`;
+    input.style.font = typography.font;
+    input.style.lineHeight = `${String(typography.cellH)}px`;
+    input.scrollTop = 0;
+    input.scrollLeft = 0;
   };
 
   const schedule = (id: string, surface: Surface) => {
@@ -220,6 +257,8 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
 
   input.addEventListener("compositionstart", () => {
     composing = true;
+    const surface = focused ? surfaces.get(focused) : undefined;
+    if (surface) positionIme(surface);
   });
   input.addEventListener("compositionupdate", (e) => {
     preedit = e.data;
@@ -480,7 +519,9 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
         canvas.addEventListener("pointerdown", (e) => {
           e.preventDefault();
           canvas.setPointerCapture(e.pointerId);
-          if (id === focused || document.activeElement !== input) {
+          if (id === focused) {
+            ensureInputFocus(surface);
+          } else if (document.activeElement !== input) {
             input.focus({ preventScroll: true });
           }
           let taps = 1;
@@ -690,7 +731,7 @@ function draw(s: Surface, preedit: string) {
   }
   drawImageLayer(s, "below-text", x, y);
   const c = frame.cursor;
-  const block = c?.shape === "block" ? c : undefined;
+  const block = c?.visible && c.shape === "block" ? c : undefined;
   if (block) {
     ctx.fillStyle = block.color;
     ctx.fillRect(x(block.col), y(block.row), block.columns * cellW, cellH);
@@ -721,12 +762,14 @@ function draw(s: Surface, preedit: string) {
   const cursorWidth = c.columns * cellW;
   const cx = x(c.col);
   const cy = y(c.row);
-  ctx.fillStyle = c.color;
-  if (c.shape === "bar") ctx.fillRect(cx, cy, 2, cellH);
-  else if (c.shape === "underline") ctx.fillRect(cx, cy + cellH - 2, cursorWidth, 2);
-  else if (c.shape === "hollow") {
-    ctx.strokeStyle = c.color;
-    ctx.strokeRect(cx + 0.5, cy + 0.5, cursorWidth - 1, cellH - 1);
+  if (c.visible) {
+    ctx.fillStyle = c.color;
+    if (c.shape === "bar") ctx.fillRect(cx, cy, 2, cellH);
+    else if (c.shape === "underline") ctx.fillRect(cx, cy + cellH - 2, cursorWidth, 2);
+    else if (c.shape === "hollow") {
+      ctx.strokeStyle = c.color;
+      ctx.strokeRect(cx + 0.5, cy + 0.5, cursorWidth - 1, cellH - 1);
+    }
   }
   if (preedit) {
     ctx.font = font;
