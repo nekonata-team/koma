@@ -136,15 +136,16 @@ export class DesktopIpcRuntime {
     if (this.disposed) {
       return;
     }
-    this.disposed = true;
     for (const [komaId, pending] of this.pendingLoads) {
       this.pendingLoads.delete(komaId);
       pending.cancel("Desktop session is shutting down");
     }
+    this.disposed = true;
     this.refFrameMap.clear();
   }
 
   private reply(reply: DesktopIpcReply): void {
+    if (this.disposed) return;
     try {
       this.deps.native.resolveDesktopIpcRequest(this.deps.sessionId, reply);
     } catch {

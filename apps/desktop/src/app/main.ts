@@ -179,24 +179,6 @@ function shutdownApp(): void {
   }
 }
 
-let cookieSession: Electron.Session | undefined;
-let savingCookies = false;
-app.on("before-quit", (event) => {
-  if (!cookieSession) {
-    shutdownApp();
-    return;
-  }
-  event.preventDefault();
-  if (savingCookies) return;
-  savingCookies = true;
-  void saveSessionCookies(cookieSession)
-    .catch(() => console.warn("Could not save session cookies"))
-    .finally(() => {
-      cookieSession = undefined;
-      app.quit();
-    });
-});
-
 app.on("window-all-closed", () => {
   app.quit();
 });
@@ -221,7 +203,6 @@ async function bootstrap(): Promise<void> {
   }
   const browsing = electronSession.fromPartition(session.webPartition);
   if (!session.isPrivate && !parsed.smoke) {
-    cookieSession = browsing;
     await restoreSessionCookies(browsing).catch(() =>
       console.warn("Could not restore session cookies"),
     );
@@ -795,29 +776,31 @@ async function bootstrap(): Promise<void> {
   }
 
   const workspace = () => native.getDesktopWorkspace(session.sessionId);
-  let closeConfirmed = false;
-  let closeCheckInFlight = false;
-  win.on("close", (event) => {
-    if (closeConfirmed || isHeadless || !workspaceIsActive()) return;
-    const ids = Array.from(webRegistry.rawViewsMap.keys());
-    if (ids.length === 0) return;
+  let quitPending = false;
+  function requestQuit(event: Electron.Event): void {
+    if (shuttingDown || parsed.smoke) return;
     event.preventDefault();
-    if (closeCheckInFlight) return;
-    closeCheckInFlight = true;
-    void webRegistry
-      .confirmBeforeUnload(ids)
-      .then((allowed) => {
-        closeCheckInFlight = false;
-        if (allowed && !win.isDestroyed()) {
-          closeConfirmed = true;
-          win.close();
-        }
-        return undefined;
-      })
-      .catch(() => {
-        closeCheckInFlight = false;
+    if (quitPending) return;
+    quitPending = true;
+    void confirmAndQuit()
+      .catch((error: unknown) => console.error("Failed to quit Koma:", error))
+      .finally(() => {
+        quitPending = false;
       });
-  });
+  }
+  async function confirmAndQuit(): Promise<void> {
+    const ids = Array.from(webRegistry.rawViewsMap.keys());
+    if (workspaceIsActive() && !(await webRegistry.confirmBeforeUnload(ids))) return;
+    if (!session.isPrivate) {
+      await saveSessionCookies(browsing).catch(() =>
+        console.warn("Could not save session cookies"),
+      );
+    }
+    shutdownApp();
+    app.quit();
+  }
+  app.on("before-quit", requestQuit);
+  win.on("close", requestQuit);
   const handler = createDesktopIpcHandler({
     mainWebContents: ui,
     expectedUiUrl,
