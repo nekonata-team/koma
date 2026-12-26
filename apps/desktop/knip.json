@@ -11,5 +11,6 @@
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/*.ts"],
   "ignore": ["src/platform/generated/**"],
-  "ignoreBinaries": ["vp"]
+  "ignoreBinaries": ["vp"],
+  "ignoreDependencies": ["oxlint-tsgolint"]
 }

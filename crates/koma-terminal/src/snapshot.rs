@@ -463,12 +463,11 @@ impl GhosttySession {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::{SessionGrid, TerminalColors};
 
-    #[cfg(unix)]
     #[test]
     fn snapshot_captures_japanese_emoji_decorations_and_dpi() {
         let mut session = GhosttySession::spawn(
@@ -514,7 +513,6 @@ mod tests {
             .any(|d| d.underline == UnderlineKind::Curly));
     }
 
-    #[cfg(unix)]
     #[test]
     fn snapshot_captures_kitty_graphics_and_scales_by_dpi() {
         // 1x1 red RGBA pixel: base64("AAAA")? No, red = [255, 0, 0, 255] = "/wAA/w=="

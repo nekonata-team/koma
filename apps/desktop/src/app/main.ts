@@ -1200,6 +1200,7 @@ async function bootstrap(): Promise<void> {
 if (sessionOutcome.kind === "started") {
   void app.whenReady().then(() =>
     bootstrap().catch((err: unknown) => {
+      if (shuttingDown) return;
       console.error("Failed to start Koma Desktop:", err);
       shutdownApp();
       app.exit(1);
