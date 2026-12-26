@@ -68,6 +68,7 @@ export type DesktopConfigSnapshot = {
   workspaceShortcuts: DesktopWorkspaceShortcut[];
   komaShortcuts: DesktopWorkspaceShortcut[];
   overviewShortcuts: DesktopWorkspaceShortcut[];
+  widthShortcuts: DesktopWorkspaceShortcut[];
   terminalShell?: string | undefined;
   terminalCopyOnSelect: boolean;
   terminalFontFamily: string[];

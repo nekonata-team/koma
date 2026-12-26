@@ -36,6 +36,7 @@ function stubConfig() {
     workspaceShortcuts: [],
     komaShortcuts: [],
     overviewShortcuts: [],
+    widthShortcuts: [],
     terminalCopyOnSelect: false,
     terminalFontFamily: [] as string[],
     terminalFontFamilyBold: [] as string[],

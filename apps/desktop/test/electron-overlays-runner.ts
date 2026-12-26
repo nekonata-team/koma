@@ -498,7 +498,7 @@ async function run(): Promise<void> {
       "config reloaded toast",
     );
 
-    // 3. Real PTY + Drawer lifecycle: create terminal via Palette, stow (Alt+W), verify PTY keeps running, place from Drawer UI.
+    // 3. Real PTY + Drawer lifecycle: create terminal via Palette, stow (Koma Mode `a`), verify PTY keeps running, place from Drawer UI.
     step = "pty-drawer-continuity";
     openPalette();
     await waitUntil(
@@ -543,11 +543,15 @@ async function run(): Promise<void> {
     assert.ok(typeof termId === "string");
     assert.ok(terminalManager.getSnapshot(termId)?.visible, "terminal should start visible");
 
+    const pressKey = (key: string) =>
+      ui.executeJavaScript(`window.dispatchEvent(new KeyboardEvent("keydown", {
+        key: ${JSON.stringify(key)}, bubbles: true
+      }))`);
     await waitForUi('!document.querySelector("#palette-overlay.is-open")');
-    // Stow focused terminal via Alt+W (through input-router -> IPC -> syncWebViewsAndTerminals).
-    await ui.executeJavaScript(`(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", altKey: true, bubbles: true }));
-    })()`);
+    // Stow focused terminal via Koma Mode `a` (through Rust-supplied komaShortcuts -> IPC -> syncWebViewsAndTerminals).
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitForUi('document.body.dataset.inputMode === "koma-mode"');
+    await pressKey("a");
     await waitUntil(
       async () =>
         (await ui.executeJavaScript(
@@ -579,11 +583,7 @@ async function run(): Promise<void> {
       "OSC output & notification from stowed PTY",
     );
 
-    const pressKey = (key: string, altKey = false) =>
-      ui.executeJavaScript(`window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: ${JSON.stringify(key)}, altKey: ${altKey}, bubbles: true
-      }))`);
-    await pressKey("d", true);
+    await pressKey("Tab");
     await waitForUi('!!document.querySelector("#drawer-overlay.is-open .is-selected")');
     await pressKey("x");
     await waitForUi('!!document.querySelector("#drawer-overlay .list-overlay-empty")');
@@ -591,7 +591,7 @@ async function run(): Promise<void> {
     await waitForUi('!!document.querySelector("#drawer-overlay .is-selected")');
     await pressKey("Tab");
     await waitForUi('!document.querySelector("#drawer-overlay.is-open")');
-    await pressKey("d", true);
+    await pressKey("Tab");
     await waitForUi('!!document.querySelector("#drawer-overlay.is-open")');
     await ui.executeJavaScript(`(() => {
       document.querySelector('#drawer-overlay .list-overlay-row-main').click();
@@ -636,9 +636,7 @@ async function run(): Promise<void> {
     })()`);
 
     // Open Notifications UI and click the k1 notification -> must focus k1 and mark read.
-    await ui.executeJavaScript(`(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", altKey: true, bubbles: true }));
-    })()`);
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "notifications");
     await waitUntil(
       async () =>
         Boolean(
@@ -663,7 +661,7 @@ async function run(): Promise<void> {
     await waitForUi('!!document.querySelector("#notifications-overlay .is-selected:first-child")');
     await pressKey("m");
     await waitForUi('!document.querySelector("#notifications-overlay.is-open")');
-    await pressKey("n", true);
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "notifications");
     await waitForUi('!!document.querySelector("#notifications-overlay.is-open")');
     await ui.executeJavaScript(`(() => {
       const rows = Array.from(document.querySelectorAll('#notifications-overlay .list-overlay-row-main'));
@@ -679,7 +677,7 @@ async function run(): Promise<void> {
       "notification focused k1",
     );
 
-    await pressKey("u", true);
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "status");
     await waitForUi(`!!document.querySelector('#status-overlay.is-open .status-dot[data-state="working"]') &&
       document.querySelector("#status-overlay .status-state").textContent === "working 65%" &&
       document.querySelector("#status-overlay").textContent.includes("koma-desktop")`);
@@ -690,8 +688,8 @@ async function run(): Promise<void> {
     await ui.executeJavaScript(`(async () => {
       await window.komaDesktop.executeCommand({ op: "close-koma", komaId: ${JSON.stringify(k1Id)} });
       await window.komaDesktop.executeCommand({ op: "focus-koma", komaId: ${JSON.stringify(k2Id)} });
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", altKey: true, bubbles: true }));
     })()`);
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "notifications");
     await waitUntil(
       async () =>
         Boolean(

@@ -1,13 +1,12 @@
-//! Pure keyboard routing decisions for Content Input, Koma Mode, and Prompt input.
+//! Keybinding definitions, config parsing, effective chord resolution, and shortcut help.
 
 use std::collections::HashMap;
-
-use koma_core::model::InputMode;
 
 mod defaults;
 
 use defaults::{
-    default_global_bindings, default_koma_bindings, default_overview_bindings, DefaultBinding,
+    default_global_bindings, default_koma_bindings, default_overview_bindings,
+    default_width_bindings, DefaultBinding,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -193,18 +192,6 @@ impl KeyCode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverlayKind {
-    None,
-    Prompt,
-    Drawer,
-    Notifications,
-    Status,
-    Shortcuts,
-    Width,
-    SheetMenu,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct KeyStroke {
     pub ctrl: bool,
@@ -212,19 +199,6 @@ pub struct KeyStroke {
     pub logo: bool,
     pub shift: bool,
     pub key: KeyCode,
-}
-
-impl KeyStroke {
-    /// Normalizes equivalent numpad keys into their primary key stroke representation.
-    pub fn normalized(self) -> Self {
-        Self {
-            key: match self.key {
-                KeyCode::NumpadSubtract => KeyCode::Minus,
-                key => key,
-            },
-            ..self
-        }
-    }
 }
 
 const DIGIT_KEYS: [KeyCode; 9] = [
@@ -241,13 +215,10 @@ const DIGIT_KEYS: [KeyCode; 9] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteDecision {
-    Forward,
-    Consume,
     ToggleMode,
     EnterContentInput,
     ToggleOverview,
     ExitOverview,
-    ClosePrompt,
     FocusRelativeKoma(isize),
     MoveFocusedKoma(isize),
     MoveFocusedKomaToSheet(isize),
@@ -256,7 +227,6 @@ pub enum RouteDecision {
     CycleWidthPreset,
     ApplyWidthPreset(usize),
     EnterWidthMode,
-    ExitWidthMode,
     ToggleMaximizeFocusedKoma,
     CenterFocusedKoma,
     OverviewZoom(isize),
@@ -295,21 +265,11 @@ pub enum RouteDecision {
     HistoryForwardFocusedWeb,
     ToggleDrawer,
     StowFocusedToDrawer,
+    DrawerRestore,
     ToggleNotifications,
     ToggleStatus,
     ToggleShortcuts,
     ToggleSheetMenu,
-    SheetMenuSelect(isize),
-    SheetMenuMove(isize),
-    DrawerSelect(isize),
-    DrawerPlace,
-    DrawerDiscard,
-    DrawerRestore,
-    NotificationSelect(isize),
-    NotificationFocusSource,
-    NotificationToggleRead,
-    StatusSelect(isize),
-    StatusFocusSource,
 }
 
 /// User-configured keybinding overrides (`None` unbinds a default shortcut).
@@ -319,6 +279,8 @@ pub struct Keybindings {
     pub koma: HashMap<KeyStroke, Option<RouteDecision>>,
     pub overview: HashMap<KeyStroke, Option<RouteDecision>>,
 }
+
+pub const PRIMARY_IS_LOGO: bool = cfg!(target_os = "macos");
 
 pub fn parse_key_stroke(spec: &str) -> Result<KeyStroke, String> {
     parse_key_stroke_with_primary(spec, PRIMARY_IS_LOGO)
@@ -435,193 +397,6 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         other => return Err(format!("Unknown keybinding action '{other}'")),
     };
     Ok(Some(decision))
-}
-
-/// Decides how a key press is handled without UI side effects.
-pub fn route_key(mode: InputMode, prompt_open: bool, stroke: KeyStroke) -> RouteDecision {
-    let overlay = if prompt_open {
-        OverlayKind::Prompt
-    } else {
-        OverlayKind::None
-    };
-    route_key_with_overlay(mode, overlay, stroke)
-}
-
-pub fn route_key_with_overlay(
-    mode: InputMode,
-    overlay: OverlayKind,
-    stroke: KeyStroke,
-) -> RouteDecision {
-    route_key_with_bindings(mode, overlay, stroke, &Keybindings::default())
-}
-
-pub fn route_key_with_bindings(
-    mode: InputMode,
-    overlay: OverlayKind,
-    stroke: KeyStroke,
-    bindings: &Keybindings,
-) -> RouteDecision {
-    match overlay {
-        OverlayKind::Prompt => {
-            return match stroke.key {
-                KeyCode::Escape => RouteDecision::ClosePrompt,
-                _ => RouteDecision::Forward,
-            };
-        }
-        OverlayKind::Drawer => return route_drawer_overlay(stroke),
-        OverlayKind::Notifications => return route_notifications_overlay(stroke),
-        OverlayKind::Status => return route_status_overlay(stroke),
-        OverlayKind::Shortcuts => {
-            return match stroke.key {
-                KeyCode::Escape => RouteDecision::ToggleShortcuts,
-                _ => RouteDecision::Forward,
-            };
-        }
-        OverlayKind::Width => return route_width_mode(stroke),
-        OverlayKind::SheetMenu => return route_sheet_menu_overlay(stroke, bindings),
-        OverlayKind::None => {}
-    }
-
-    match bindings.global.get(&stroke) {
-        Some(Some(decision)) => return *decision,
-        Some(None) => {}
-        None => {
-            if let Some(global) = route_global(stroke).filter(|action| {
-                mode != InputMode::Overview
-                    || !matches!(
-                        action,
-                        RouteDecision::ContentZoom(_) | RouteDecision::ToggleSheetMenu
-                    )
-            }) {
-                return global;
-            }
-        }
-    }
-
-    match mode {
-        InputMode::ContentInput => RouteDecision::Forward,
-        InputMode::KomaMode => match bindings.koma.get(&stroke) {
-            Some(Some(decision)) => *decision,
-            Some(None) => RouteDecision::Consume,
-            None => route_koma_mode(stroke),
-        },
-        InputMode::WidthMode => route_width_mode(stroke),
-        InputMode::Overview => match bindings.overview.get(&stroke) {
-            Some(Some(decision)) => *decision,
-            Some(None) => RouteDecision::Consume,
-            None => route_overview(stroke),
-        },
-    }
-}
-
-fn route_drawer_overlay(stroke: KeyStroke) -> RouteDecision {
-    match stroke.key {
-        KeyCode::Escape | KeyCode::Tab => RouteDecision::ToggleDrawer,
-        KeyCode::KeyJ | KeyCode::ArrowDown => RouteDecision::DrawerSelect(1),
-        KeyCode::KeyK | KeyCode::ArrowUp => RouteDecision::DrawerSelect(-1),
-        KeyCode::ReturnKey => RouteDecision::DrawerPlace,
-        KeyCode::KeyD | KeyCode::KeyX => RouteDecision::DrawerDiscard,
-        KeyCode::KeyU => RouteDecision::DrawerRestore,
-        _ => RouteDecision::Consume,
-    }
-}
-
-fn route_notifications_overlay(stroke: KeyStroke) -> RouteDecision {
-    match stroke.key {
-        KeyCode::Escape | KeyCode::KeyM => RouteDecision::ToggleNotifications,
-        KeyCode::KeyJ | KeyCode::ArrowDown => RouteDecision::NotificationSelect(1),
-        KeyCode::KeyK | KeyCode::ArrowUp => RouteDecision::NotificationSelect(-1),
-        KeyCode::ReturnKey => RouteDecision::NotificationFocusSource,
-        KeyCode::KeyR => RouteDecision::NotificationToggleRead,
-        _ => RouteDecision::Consume,
-    }
-}
-
-fn route_status_overlay(stroke: KeyStroke) -> RouteDecision {
-    match stroke.key {
-        KeyCode::Escape | KeyCode::KeyG => RouteDecision::ToggleStatus,
-        KeyCode::KeyJ | KeyCode::ArrowDown => RouteDecision::StatusSelect(1),
-        KeyCode::KeyK | KeyCode::ArrowUp => RouteDecision::StatusSelect(-1),
-        KeyCode::ReturnKey => RouteDecision::StatusFocusSource,
-        _ => RouteDecision::Consume,
-    }
-}
-
-fn route_width_mode(stroke: KeyStroke) -> RouteDecision {
-    if let Some(index) = DIGIT_KEYS.iter().position(|key| *key == stroke.key) {
-        return RouteDecision::ApplyWidthPreset(index);
-    }
-    if stroke.shift && matches!(stroke.key, KeyCode::Minus | KeyCode::Semicolon) {
-        return RouteDecision::ResizeFocusedKoma(1);
-    }
-    match stroke.key {
-        KeyCode::KeyW | KeyCode::KeyR => RouteDecision::CycleWidthPreset,
-        KeyCode::Equals | KeyCode::NumpadAdd => RouteDecision::ResizeFocusedKoma(1),
-        KeyCode::Minus => RouteDecision::ResizeFocusedKoma(-1),
-        KeyCode::KeyF => RouteDecision::ToggleMaximizeFocusedKoma,
-        KeyCode::KeyC => RouteDecision::CenterFocusedKoma,
-        KeyCode::Escape => RouteDecision::ExitWidthMode,
-        KeyCode::ReturnKey | KeyCode::KeyI => RouteDecision::EnterContentInput,
-        _ => RouteDecision::Consume,
-    }
-}
-
-fn route_sheet_menu_overlay(stroke: KeyStroke, bindings: &Keybindings) -> RouteDecision {
-    if stroke.key == KeyCode::Escape {
-        return RouteDecision::ToggleSheetMenu;
-    }
-    let is_toggle = match bindings.global.get(&stroke) {
-        Some(Some(RouteDecision::ToggleSheetMenu)) => true,
-        Some(_) => false,
-        None => route_global(stroke) == Some(RouteDecision::ToggleSheetMenu),
-    };
-    if is_toggle {
-        return RouteDecision::ToggleSheetMenu;
-    }
-    if !stroke.ctrl && !stroke.alt && !stroke.logo {
-        if stroke.shift {
-            match stroke.key {
-                KeyCode::KeyJ | KeyCode::ArrowDown => return RouteDecision::SheetMenuMove(1),
-                KeyCode::KeyK | KeyCode::ArrowUp => return RouteDecision::SheetMenuMove(-1),
-                _ => {}
-            }
-        } else {
-            match stroke.key {
-                KeyCode::KeyJ | KeyCode::ArrowDown => return RouteDecision::SheetMenuSelect(1),
-                KeyCode::KeyK | KeyCode::ArrowUp => return RouteDecision::SheetMenuSelect(-1),
-                KeyCode::Home => return RouteDecision::SheetMenuSelect(isize::MIN),
-                KeyCode::End => return RouteDecision::SheetMenuSelect(isize::MAX),
-                KeyCode::ReturnKey | KeyCode::Space => return RouteDecision::Forward,
-                _ => {}
-            }
-        }
-    }
-    RouteDecision::Consume
-}
-
-fn lookup_binding(bindings: &[DefaultBinding], stroke: KeyStroke) -> Option<RouteDecision> {
-    bindings
-        .iter()
-        .find(|b| b.stroke == stroke)
-        .map(|b| b.action)
-}
-
-fn route_koma_mode(stroke: KeyStroke) -> RouteDecision {
-    lookup_binding(&default_koma_bindings(), stroke).unwrap_or(RouteDecision::Consume)
-}
-
-fn route_overview(stroke: KeyStroke) -> RouteDecision {
-    lookup_binding(&default_overview_bindings(), stroke).unwrap_or(RouteDecision::Consume)
-}
-
-pub const PRIMARY_IS_LOGO: bool = cfg!(target_os = "macos");
-
-fn route_global(stroke: KeyStroke) -> Option<RouteDecision> {
-    route_global_with_primary(stroke, PRIMARY_IS_LOGO)
-}
-
-fn route_global_with_primary(stroke: KeyStroke, primary_is_logo: bool) -> Option<RouteDecision> {
-    lookup_binding(&default_global_bindings(primary_is_logo), stroke)
 }
 
 fn action_label(decision: RouteDecision) -> Option<&'static str> {
@@ -780,10 +555,17 @@ fn effective_scope_chords(
     chords
 }
 
-/// Effective Workspace-wide bindings for native menus. A configured chord
-/// replaces the default at that chord; `none` removes it.
+/// Effective Workspace-wide bindings for native menus and `before-input-event`.
+/// A configured chord replaces the default at that chord; `none` removes it.
 pub(crate) fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
-    effective_scope_chords(default_global_bindings(PRIMARY_IS_LOGO), &bindings.global)
+    effective_global_chords_with_primary(bindings, PRIMARY_IS_LOGO)
+}
+
+fn effective_global_chords_with_primary(
+    bindings: &Keybindings,
+    primary_is_logo: bool,
+) -> Vec<(String, RouteDecision)> {
+    effective_scope_chords(default_global_bindings(primary_is_logo), &bindings.global)
 }
 
 pub(crate) fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
@@ -792,6 +574,10 @@ pub(crate) fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, Rout
 
 pub(crate) fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
     effective_scope_chords(default_overview_bindings(), &bindings.overview)
+}
+
+pub(crate) fn effective_width_chords() -> Vec<(String, RouteDecision)> {
+    effective_scope_chords(default_width_bindings(), &HashMap::new())
 }
 
 /// Builds `ShortcutHelp` lines (`# Heading` / `Label = chord`) reflecting `bindings`.
@@ -829,495 +615,133 @@ pub fn shortcut_help_entries_with_primary(
 mod tests {
     use super::*;
 
-    fn key(k: KeyCode) -> KeyStroke {
-        KeyStroke {
-            key: k,
-            ..Default::default()
-        }
-    }
-
-    fn primary(k: KeyCode) -> KeyStroke {
-        KeyStroke {
-            logo: PRIMARY_IS_LOGO,
-            ctrl: !PRIMARY_IS_LOGO,
-            key: k,
-            ..Default::default()
-        }
+    fn chord_map(chords: Vec<(String, RouteDecision)>) -> HashMap<String, RouteDecision> {
+        chords.into_iter().collect()
     }
 
     #[test]
-    fn prompt_captures_escape_and_forwards_typing_and_clipboard_shortcuts() {
-        assert_eq!(
-            route_key(InputMode::KomaMode, true, key(KeyCode::Escape)),
-            RouteDecision::ClosePrompt
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, true, key(KeyCode::KeyH)),
-            RouteDecision::Forward
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, true, primary(KeyCode::KeyT)),
-            RouteDecision::Forward
-        );
-    }
+    fn effective_global_chords_mirror_primary_modifier_per_platform() {
+        let mac = chord_map(effective_global_chords_with_primary(
+            &Keybindings::default(),
+            true,
+        ));
+        let linux = chord_map(effective_global_chords_with_primary(
+            &Keybindings::default(),
+            false,
+        ));
 
-    #[test]
-    fn primary_zoom_keys_control_content_except_in_overview() {
-        for mode in [InputMode::ContentInput, InputMode::KomaMode] {
-            for (key, step) in [
-                (KeyCode::Equals, 1),
-                (KeyCode::NumpadAdd, 1),
-                (KeyCode::Minus, -1),
-                (KeyCode::Key0, 0),
-            ] {
-                assert_eq!(
-                    route_key(mode, false, primary(key)),
-                    RouteDecision::ContentZoom(step)
-                );
-            }
-        }
+        assert_eq!(mac.get("ctrl+comma"), Some(&RouteDecision::ToggleMode));
+        assert_eq!(mac.get("cmd+t"), Some(&RouteDecision::OpenKomaPrompt));
+        assert_eq!(mac.get("ctrl+t"), None);
         assert_eq!(
-            route_key(InputMode::Overview, false, primary(KeyCode::Equals)),
-            RouteDecision::OverviewZoom(1)
+            mac.get("alt+cmd+left"),
+            Some(&RouteDecision::FocusRelativeKoma(-1))
         );
         assert_eq!(
-            route_key(InputMode::Overview, false, primary(KeyCode::Key0)),
-            RouteDecision::OverviewZoomReset
+            mac.get("alt+shift+cmd+down"),
+            Some(&RouteDecision::MoveFocusedKomaToSheet(1))
+        );
+        assert_eq!(mac.get("alt+cmd+2"), Some(&RouteDecision::SwitchSheet(1)));
+        assert_eq!(
+            mac.get("shift+cmd+s"),
+            Some(&RouteDecision::ToggleSheetMenu)
+        );
+        assert_eq!(mac.get("alt+cmd+i"), Some(&RouteDecision::OpenDevTools));
+        assert_eq!(mac.get("cmd+equals"), Some(&RouteDecision::ContentZoom(1)));
+        assert_eq!(mac.get("cmd+plus"), Some(&RouteDecision::ContentZoom(1)));
+        assert_eq!(mac.get("cmd+minus"), Some(&RouteDecision::ContentZoom(-1)));
+        assert_eq!(mac.get("cmd+0"), Some(&RouteDecision::ContentZoom(0)));
+
+        assert_eq!(linux.get("ctrl+t"), Some(&RouteDecision::OpenKomaPrompt));
+        assert_eq!(
+            linux.get("ctrl+alt+right"),
+            Some(&RouteDecision::FocusRelativeKoma(1))
+        );
+        assert_eq!(
+            linux.get("ctrl+alt+up"),
+            Some(&RouteDecision::SwitchSheetRelative(-1, false))
         );
     }
 
     #[test]
-    fn numpad_zoom_keys_route_after_normalization() {
-        for (key_code, step) in [(KeyCode::NumpadAdd, 1), (KeyCode::NumpadSubtract, -1)] {
-            let stroke = KeyStroke {
-                logo: PRIMARY_IS_LOGO,
-                ctrl: !PRIMARY_IS_LOGO,
-                key: key_code,
-                ..Default::default()
-            }
-            .normalized();
-            assert_eq!(
-                route_key(InputMode::ContentInput, false, stroke),
-                RouteDecision::ContentZoom(step)
-            );
-        }
-    }
+    fn effective_koma_overview_and_width_chords_cover_defaults_and_jis_plus() {
+        let koma = chord_map(effective_koma_chords(&Keybindings::default()));
+        assert_eq!(koma.get("w"), Some(&RouteDecision::EnterWidthMode));
+        assert_eq!(
+            koma.get("f"),
+            Some(&RouteDecision::ToggleMaximizeFocusedKoma)
+        );
+        assert_eq!(koma.get("c"), Some(&RouteDecision::CenterFocusedKoma));
+        assert_eq!(koma.get("r"), Some(&RouteDecision::RenameFocusedKoma));
+        assert_eq!(
+            koma.get("shift+r"),
+            Some(&RouteDecision::RenameCurrentSheet)
+        );
+        assert_eq!(koma.get("tab"), Some(&RouteDecision::ToggleDrawer));
+        assert_eq!(koma.get("a"), Some(&RouteDecision::StowFocusedToDrawer));
+        assert_eq!(koma.get("m"), Some(&RouteDecision::ToggleNotifications));
+        assert_eq!(koma.get("g"), Some(&RouteDecision::ToggleStatus));
+        assert_eq!(koma.get("s"), Some(&RouteDecision::ScreenshotFocusedKoma));
+        assert_eq!(
+            koma.get("ctrl+s"),
+            Some(&RouteDecision::CopyFocusedKomaScreenshot)
+        );
+        assert_eq!(koma.get("y"), Some(&RouteDecision::CopyFocusedKomaId));
+        assert_eq!(
+            koma.get("shift+y"),
+            Some(&RouteDecision::CopyCurrentSheetId)
+        );
+        assert_eq!(koma.get("shift+i"), Some(&RouteDecision::OpenDevTools));
+        assert_eq!(koma.get("i"), Some(&RouteDecision::EnterContentInput));
+        assert_eq!(koma.get("?"), Some(&RouteDecision::ToggleShortcuts));
+        assert_eq!(koma.get("0"), None);
 
-    #[test]
-    fn unmodified_zero_zooms_only_in_overview() {
-        let zero = key(KeyCode::Key0);
+        let overview = chord_map(effective_overview_chords(&Keybindings::default()));
         assert_eq!(
-            route_key(InputMode::KomaMode, false, zero),
-            RouteDecision::Consume
+            overview.get("j"),
+            Some(&RouteDecision::SwitchSheetRelative(1, false))
         );
         assert_eq!(
-            route_key(InputMode::ContentInput, false, zero),
-            RouteDecision::Forward
+            overview.get("shift+k"),
+            Some(&RouteDecision::MoveFocusedKomaToSheet(-1))
         );
-        assert_eq!(
-            route_key(InputMode::Overview, false, zero),
-            RouteDecision::OverviewZoomReset
-        );
-    }
+        assert_eq!(overview.get("0"), Some(&RouteDecision::OverviewZoomReset));
+        assert_eq!(overview.get("esc"), Some(&RouteDecision::ExitOverview));
 
-    #[test]
-    fn global_shortcuts_bypass_content_input_mode() {
+        let width = chord_map(effective_width_chords());
+        assert_eq!(width.get("1"), Some(&RouteDecision::ApplyWidthPreset(0)));
+        assert_eq!(width.get("9"), Some(&RouteDecision::ApplyWidthPreset(8)));
+        assert_eq!(width.get("w"), Some(&RouteDecision::CycleWidthPreset));
+        assert_eq!(width.get("r"), Some(&RouteDecision::CycleWidthPreset));
         assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    ctrl: true,
-                    key: KeyCode::Comma,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::ToggleMode
+            width.get("f"),
+            Some(&RouteDecision::ToggleMaximizeFocusedKoma)
         );
+        assert_eq!(width.get("c"), Some(&RouteDecision::CenterFocusedKoma));
         assert_eq!(
-            route_key(InputMode::ContentInput, false, primary(KeyCode::KeyT)),
-            RouteDecision::OpenKomaPrompt
+            width.get("minus"),
+            Some(&RouteDecision::ResizeFocusedKoma(-1))
         );
-        assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    alt: true,
-                    ..primary(KeyCode::ArrowLeft)
-                }
-            ),
-            RouteDecision::FocusRelativeKoma(-1)
-        );
-        assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    alt: true,
-                    ..primary(KeyCode::Key2)
-                }
-            ),
-            RouteDecision::SwitchSheet(1)
-        );
-        for (key, expected) in [
-            (KeyCode::ArrowLeft, RouteDecision::MoveFocusedKoma(-1)),
-            (KeyCode::ArrowRight, RouteDecision::MoveFocusedKoma(1)),
-            (KeyCode::ArrowUp, RouteDecision::MoveFocusedKomaToSheet(-1)),
-            (KeyCode::ArrowDown, RouteDecision::MoveFocusedKomaToSheet(1)),
+        assert_eq!(width.get("esc"), Some(&RouteDecision::EnterContentInput));
+        assert_eq!(width.get("enter"), Some(&RouteDecision::EnterContentInput));
+        assert_eq!(width.get("i"), Some(&RouteDecision::EnterContentInput));
+
+        // US and JIS '+' aliases are emitted consistently across Koma, Overview, and Width modes.
+        for chord in [
+            "equals",
+            "shift+equals",
+            "plus",
+            "shift+semicolon",
+            "shift+minus",
         ] {
-            assert_eq!(
-                route_key(
-                    InputMode::ContentInput,
-                    false,
-                    KeyStroke {
-                        alt: true,
-                        shift: true,
-                        ..primary(key)
-                    }
-                ),
-                expected
-            );
+            assert_eq!(koma.get(chord), Some(&RouteDecision::ResizeFocusedKoma(1)));
+            assert_eq!(overview.get(chord), Some(&RouteDecision::OverviewZoom(1)));
+            assert_eq!(width.get(chord), Some(&RouteDecision::ResizeFocusedKoma(1)));
         }
-        assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    ctrl: true,
-                    shift: true,
-                    key: KeyCode::Tab,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::SwitchSheetRelative(-1, true)
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, false, primary(KeyCode::KeyW)),
-            RouteDecision::CloseFocusedKoma
-        );
-        assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    shift: true,
-                    ..primary(KeyCode::KeyW)
-                }
-            ),
-            RouteDecision::CloseCurrentSheet
-        );
     }
 
     #[test]
-    fn koma_mode_routes_koma_sheet_and_prompt_actions() {
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyN)),
-            RouteDecision::OpenKomaPrompt
-        );
-        assert_eq!(
-            route_key(
-                InputMode::KomaMode,
-                false,
-                KeyStroke {
-                    shift: true,
-                    key: KeyCode::KeyN,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::AddSheet
-        );
-        assert_eq!(
-            route_key(
-                InputMode::KomaMode,
-                false,
-                KeyStroke {
-                    shift: true,
-                    key: KeyCode::KeyH,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::MoveFocusedKoma(-1)
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::Minus)),
-            RouteDecision::ResizeFocusedKoma(-1)
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyD)),
-            RouteDecision::DuplicateFocusedKoma
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyX)),
-            RouteDecision::CloseFocusedKoma
-        );
-        assert_eq!(
-            route_key(
-                InputMode::KomaMode,
-                false,
-                KeyStroke {
-                    key: KeyCode::KeyX,
-                    shift: true,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::CloseCurrentSheet
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::Unknown)),
-            RouteDecision::Consume
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, false, key(KeyCode::KeyT)),
-            RouteDecision::Forward
-        );
-    }
-
-    #[test]
-    fn koma_mode_width_center_and_reload_keys() {
-        let shift_r = KeyStroke {
-            shift: true,
-            key: KeyCode::KeyR,
-            ..Default::default()
-        };
-        for (stroke, expected) in [
-            (key(KeyCode::KeyW), RouteDecision::EnterWidthMode),
-            (key(KeyCode::KeyR), RouteDecision::RenameFocusedKoma),
-            (shift_r, RouteDecision::RenameCurrentSheet),
-            (key(KeyCode::KeyF), RouteDecision::ToggleMaximizeFocusedKoma),
-            (key(KeyCode::KeyC), RouteDecision::CenterFocusedKoma),
-            (key(KeyCode::KeyU), RouteDecision::ReopenClosedKoma),
-        ] {
-            assert_eq!(route_key(InputMode::KomaMode, false, stroke), expected);
-        }
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::Width, key(KeyCode::Key2)),
-            RouteDecision::ApplyWidthPreset(1)
-        );
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::Width, key(KeyCode::KeyW)),
-            RouteDecision::CycleWidthPreset
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Width,
-                key(KeyCode::Escape)
-            ),
-            RouteDecision::ExitWidthMode
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Width,
-                key(KeyCode::ReturnKey)
-            ),
-            RouteDecision::EnterContentInput
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, false, key(KeyCode::KeyF)),
-            RouteDecision::Forward
-        );
-    }
-
-    #[test]
-    fn overview_routes_toggle_navigation_cross_sheet_move_zoom_and_exit() {
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyO)),
-            RouteDecision::ToggleOverview
-        );
-        assert_eq!(
-            route_key(
-                InputMode::ContentInput,
-                false,
-                KeyStroke {
-                    shift: true,
-                    ..primary(KeyCode::KeyO)
-                }
-            ),
-            RouteDecision::ToggleOverview
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::KeyJ)),
-            RouteDecision::SwitchSheetRelative(1, false)
-        );
-        assert_eq!(
-            route_key(
-                InputMode::Overview,
-                false,
-                KeyStroke {
-                    shift: true,
-                    key: KeyCode::KeyK,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::MoveFocusedKomaToSheet(-1)
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::Minus)),
-            RouteDecision::OverviewZoom(-1)
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::Equals)),
-            RouteDecision::OverviewZoom(1)
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::Key0)),
-            RouteDecision::OverviewZoomReset
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::ReturnKey)),
-            RouteDecision::ExitOverview
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, key(KeyCode::Escape)),
-            RouteDecision::ExitOverview
-        );
-    }
-
-    #[test]
-    fn drawer_and_notification_overlays_route_selection_and_actions() {
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::None, key(KeyCode::Tab)),
-            RouteDecision::ToggleDrawer
-        );
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::None, key(KeyCode::KeyA)),
-            RouteDecision::StowFocusedToDrawer
-        );
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::None, key(KeyCode::KeyM)),
-            RouteDecision::ToggleNotifications
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Drawer,
-                key(KeyCode::ReturnKey)
-            ),
-            RouteDecision::DrawerPlace
-        );
-        assert_eq!(
-            route_key_with_overlay(InputMode::KomaMode, OverlayKind::Drawer, key(KeyCode::KeyU)),
-            RouteDecision::DrawerRestore
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Notifications,
-                key(KeyCode::ReturnKey)
-            ),
-            RouteDecision::NotificationFocusSource
-        );
-    }
-
-    #[test]
-    fn jis_shift_minus_and_shift_semicolon_widen_and_zoom_in() {
-        let shift_minus = KeyStroke {
-            shift: true,
-            key: KeyCode::Minus,
-            ..Default::default()
-        };
-        let shift_semi = KeyStroke {
-            shift: true,
-            key: KeyCode::Semicolon,
-            ..Default::default()
-        };
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, shift_minus),
-            RouteDecision::ResizeFocusedKoma(1)
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, shift_semi),
-            RouteDecision::ResizeFocusedKoma(1)
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::NumpadAdd)),
-            RouteDecision::ResizeFocusedKoma(1)
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, shift_minus),
-            RouteDecision::OverviewZoom(1)
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, shift_semi),
-            RouteDecision::OverviewZoom(1)
-        );
-    }
-
-    #[test]
-    fn non_macos_primary_ctrl_shortcuts_mirror_macos_cmd() {
-        let ctrl_t = KeyStroke {
-            ctrl: true,
-            key: KeyCode::KeyT,
-            ..Default::default()
-        };
-        let ctrl_alt_right = KeyStroke {
-            ctrl: true,
-            alt: true,
-            key: KeyCode::ArrowRight,
-            ..Default::default()
-        };
-        assert_eq!(
-            route_global_with_primary(ctrl_t, false),
-            Some(RouteDecision::OpenKomaPrompt)
-        );
-        assert_eq!(
-            route_global_with_primary(ctrl_alt_right, false),
-            Some(RouteDecision::FocusRelativeKoma(1))
-        );
-        let ctrl_alt_up = KeyStroke {
-            ctrl: true,
-            alt: true,
-            key: KeyCode::ArrowUp,
-            ..Default::default()
-        };
-        let cmd_opt_down = KeyStroke {
-            logo: true,
-            alt: true,
-            key: KeyCode::ArrowDown,
-            ..Default::default()
-        };
-        assert_eq!(
-            route_global_with_primary(ctrl_alt_up, false),
-            Some(RouteDecision::SwitchSheetRelative(-1, false))
-        );
-        assert_eq!(
-            route_global_with_primary(cmd_opt_down, true),
-            Some(RouteDecision::SwitchSheetRelative(1, false))
-        );
-        assert_eq!(route_global_with_primary(ctrl_t, true), None);
-    }
-
-    #[test]
-    fn devtools_shortcut_routes_without_breaking_content_input_return() {
-        let cmd_opt_i = KeyStroke {
-            logo: true,
-            alt: true,
-            key: KeyCode::KeyI,
-            ..Default::default()
-        };
-        assert_eq!(
-            route_global_with_primary(cmd_opt_i, true),
-            Some(RouteDecision::OpenDevTools)
-        );
-        let shift_i = KeyStroke {
-            shift: true,
-            key: KeyCode::KeyI,
-            ..Default::default()
-        };
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, shift_i),
-            RouteDecision::OpenDevTools
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key(KeyCode::KeyI)),
-            RouteDecision::EnterContentInput
-        );
-    }
-
-    #[test]
-    fn parses_cross_platform_key_strokes_and_routes_overrides() {
+    fn parses_cross_platform_key_strokes_and_applies_overrides_and_unbinds() {
         assert_eq!(
             parse_key_stroke_with_primary("mod+shift+t", true).unwrap(),
             KeyStroke {
@@ -1348,20 +772,37 @@ mod tests {
                 ..Default::default()
             }
         );
+        assert_eq!(
+            parse_key_stroke("?").unwrap(),
+            KeyStroke {
+                shift: true,
+                key: KeyCode::Slash,
+                ..Default::default()
+            }
+        );
         assert!(parse_key_stroke("").is_err());
         assert!(parse_key_stroke("ctrl++").is_err());
         assert!(parse_key_stroke("hyper+a").is_err());
 
+        assert_eq!(
+            parse_action("copy_koma_id"),
+            Ok(Some(RouteDecision::CopyFocusedKomaId))
+        );
+        assert_eq!(
+            parse_action("copy_sheet_id"),
+            Ok(Some(RouteDecision::CopyCurrentSheetId))
+        );
+        assert_eq!(
+            parse_action("toggle_sheet_menu"),
+            Ok(Some(RouteDecision::ToggleSheetMenu))
+        );
+        assert_eq!(parse_action("none"), Ok(None));
+
         let mut bindings = Keybindings::default();
         let alt_left = parse_key_stroke("alt+left").unwrap();
+        let cmd_w = parse_key_stroke_with_primary("mod+w", true).unwrap();
         let key_y = parse_key_stroke("y").unwrap();
         let key_x = parse_key_stroke("x").unwrap();
-        let cmd_w = KeyStroke {
-            logo: PRIMARY_IS_LOGO,
-            ctrl: !PRIMARY_IS_LOGO,
-            key: KeyCode::KeyW,
-            ..Default::default()
-        };
         bindings
             .global
             .insert(alt_left, Some(RouteDecision::FocusRelativeKoma(-1)));
@@ -1371,246 +812,20 @@ mod tests {
             .insert(key_y, Some(RouteDecision::DuplicateFocusedKoma));
         bindings.koma.insert(key_x, None);
 
+        let global = chord_map(effective_global_chords_with_primary(&bindings, true));
         assert_eq!(
-            route_key_with_bindings(
-                InputMode::ContentInput,
-                OverlayKind::None,
-                alt_left,
-                &bindings
-            ),
-            RouteDecision::FocusRelativeKoma(-1)
+            global.get("alt+left"),
+            Some(&RouteDecision::FocusRelativeKoma(-1))
         );
-        // Unbound global shortcut forwards in ContentInput instead of closing.
-        assert_eq!(
-            route_key_with_bindings(InputMode::ContentInput, OverlayKind::None, cmd_w, &bindings),
-            RouteDecision::Forward
-        );
-        assert_eq!(
-            route_key_with_bindings(InputMode::KomaMode, OverlayKind::None, key_y, &bindings),
-            RouteDecision::DuplicateFocusedKoma
-        );
-        // Unbound Koma Mode shortcut is consumed rather than closing.
-        assert_eq!(
-            route_key_with_bindings(InputMode::KomaMode, OverlayKind::None, key_x, &bindings),
-            RouteDecision::Consume
-        );
+        assert_eq!(global.get("cmd+w"), None);
+
+        let koma = chord_map(effective_koma_chords(&bindings));
+        assert_eq!(koma.get("y"), Some(&RouteDecision::DuplicateFocusedKoma));
+        assert_eq!(koma.get("x"), None);
     }
 
     #[test]
-    fn koma_mode_routes_screenshot_and_copy_screenshot() {
-        let key_s = key(KeyCode::KeyS);
-        let ctrl_s = KeyStroke {
-            ctrl: true,
-            ..key(KeyCode::KeyS)
-        };
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key_s),
-            RouteDecision::ScreenshotFocusedKoma
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, ctrl_s),
-            RouteDecision::CopyFocusedKomaScreenshot
-        );
-    }
-
-    #[test]
-    fn koma_mode_routes_copy_koma_and_sheet_id() {
-        let key_y = key(KeyCode::KeyY);
-        let shift_y = KeyStroke {
-            shift: true,
-            ..key(KeyCode::KeyY)
-        };
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, key_y),
-            RouteDecision::CopyFocusedKomaId
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, shift_y),
-            RouteDecision::CopyCurrentSheetId
-        );
-        assert_eq!(
-            parse_action("copy_koma_id"),
-            Ok(Some(RouteDecision::CopyFocusedKomaId))
-        );
-        assert_eq!(
-            parse_action("copy_sheet_id"),
-            Ok(Some(RouteDecision::CopyCurrentSheetId))
-        );
-    }
-
-    #[test]
-    fn sheet_menu_toggle_and_overlay_routing() {
-        let primary_shift_s = KeyStroke {
-            shift: true,
-            ..primary(KeyCode::KeyS)
-        };
-        assert_eq!(
-            parse_action("toggle_sheet_menu"),
-            Ok(Some(RouteDecision::ToggleSheetMenu))
-        );
-        assert_eq!(
-            parse_action("move_sheet_up"),
-            Ok(Some(RouteDecision::MoveCurrentSheet(-1)))
-        );
-        assert_eq!(
-            parse_action("move_sheet_down"),
-            Ok(Some(RouteDecision::MoveCurrentSheet(1)))
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, false, primary(KeyCode::KeyS)),
-            RouteDecision::Forward
-        );
-        assert_eq!(
-            route_key(InputMode::ContentInput, false, primary_shift_s),
-            RouteDecision::ToggleSheetMenu
-        );
-        assert_eq!(
-            route_key(InputMode::KomaMode, false, primary_shift_s),
-            RouteDecision::ToggleSheetMenu
-        );
-        assert_eq!(
-            route_key(InputMode::Overview, false, primary_shift_s),
-            RouteDecision::Consume
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                primary_shift_s
-            ),
-            RouteDecision::ToggleSheetMenu
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::Escape)
-            ),
-            RouteDecision::ToggleSheetMenu
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::ArrowDown)
-            ),
-            RouteDecision::SheetMenuSelect(1)
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::ArrowUp)
-            ),
-            RouteDecision::SheetMenuSelect(-1)
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::Home)
-            ),
-            RouteDecision::SheetMenuSelect(isize::MIN)
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::End)
-            ),
-            RouteDecision::SheetMenuSelect(isize::MAX)
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::ReturnKey)
-            ),
-            RouteDecision::Forward
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::KeyJ)
-            ),
-            RouteDecision::SheetMenuSelect(1)
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::KeyK)
-            ),
-            RouteDecision::SheetMenuSelect(-1)
-        );
-        for (k, expected) in [
-            (KeyCode::KeyJ, RouteDecision::SheetMenuMove(1)),
-            (KeyCode::ArrowDown, RouteDecision::SheetMenuMove(1)),
-            (KeyCode::KeyK, RouteDecision::SheetMenuMove(-1)),
-            (KeyCode::ArrowUp, RouteDecision::SheetMenuMove(-1)),
-        ] {
-            assert_eq!(
-                route_key_with_overlay(
-                    InputMode::ContentInput,
-                    OverlayKind::SheetMenu,
-                    KeyStroke {
-                        shift: true,
-                        ..key(k)
-                    }
-                ),
-                expected
-            );
-        }
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::ContentInput,
-                OverlayKind::SheetMenu,
-                key(KeyCode::KeyA)
-            ),
-            RouteDecision::Consume
-        );
-    }
-
-    #[test]
-    fn shortcuts_overlay_routes_question_mark_and_reflects_overrides() {
-        assert_eq!(
-            route_key(
-                InputMode::KomaMode,
-                false,
-                KeyStroke {
-                    shift: true,
-                    key: KeyCode::Slash,
-                    ..Default::default()
-                }
-            ),
-            RouteDecision::ToggleShortcuts
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Shortcuts,
-                key(KeyCode::Escape)
-            ),
-            RouteDecision::ToggleShortcuts
-        );
-        assert_eq!(
-            route_key_with_overlay(
-                InputMode::KomaMode,
-                OverlayKind::Shortcuts,
-                key(KeyCode::KeyA)
-            ),
-            RouteDecision::Forward
-        );
-        assert_eq!(
-            parse_key_stroke("?").unwrap(),
-            KeyStroke {
-                shift: true,
-                key: KeyCode::Slash,
-                ..Default::default()
-            }
-        );
-
+    fn shortcut_help_reflects_platform_and_overrides() {
         let mut bindings = Keybindings::default();
         bindings.koma.insert(parse_key_stroke("?").unwrap(), None);
         bindings.koma.insert(

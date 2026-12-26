@@ -474,6 +474,18 @@ const SWITCH_SHEET_ACTIONS: [&str; 9] = [
     "switch-sheet-9",
 ];
 
+const APPLY_WIDTH_PRESET_ACTIONS: [&str; 9] = [
+    "apply-width-preset-1",
+    "apply-width-preset-2",
+    "apply-width-preset-3",
+    "apply-width-preset-4",
+    "apply-width-preset-5",
+    "apply-width-preset-6",
+    "apply-width-preset-7",
+    "apply-width-preset-8",
+    "apply-width-preset-9",
+];
+
 fn mode_shortcut_action(action: crate::input::RouteDecision) -> Option<&'static str> {
     use crate::input::RouteDecision::*;
     Some(match action {
@@ -488,6 +500,7 @@ fn mode_shortcut_action(action: crate::input::RouteDecision) -> Option<&'static 
         MoveFocusedKomaToSheet(d) if d < 0 => "move-koma-sheet-prev",
         MoveFocusedKomaToSheet(d) if d > 0 => "move-koma-sheet-next",
         SwitchSheet(i) => *SWITCH_SHEET_ACTIONS.get(i)?,
+        ApplyWidthPreset(i) => *APPLY_WIDTH_PRESET_ACTIONS.get(i)?,
         OpenKomaPrompt => "palette",
         AddSheet => "add-sheet",
         DuplicateFocusedKoma => "duplicate-focused-koma",
@@ -619,22 +632,11 @@ impl DesktopConfigSnapshot {
             workspace_shortcuts: crate::input::effective_global_chords(&cfg.keybindings)
                 .into_iter()
                 .filter_map(|(chord, action)| {
-                    use crate::input::RouteDecision::*;
+                    use crate::input::RouteDecision::ContentZoom;
                     let action = match action {
-                        ToggleOverview => "toggle-overview",
-                        OpenKomaPrompt => "palette",
-                        ToggleMode => "toggle-input-mode",
-                        ToggleSheetMenu => "sheet-overlay",
-                        CreateTerminal => "create-terminal",
-                        CloseFocusedKoma => "close-focused-koma",
-                        CloseCurrentSheet => "request-close-current-sheet",
-                        ReloadFocusedWeb => "reload-focused-web",
-                        HistoryBackFocusedWeb => "history-back-focused-web",
-                        HistoryForwardFocusedWeb => "history-forward-focused-web",
                         ContentZoom(d) if d > 0 => "content-zoom-in",
                         ContentZoom(d) if d < 0 => "content-zoom-out",
                         ContentZoom(_) => "content-zoom-reset",
-                        OpenDevTools => "open-devtools",
                         other => mode_shortcut_action(other)?,
                     };
                     Some(DesktopWorkspaceShortcut {
@@ -649,6 +651,7 @@ impl DesktopConfigSnapshot {
             overview_shortcuts: collect_mode_shortcuts(crate::input::effective_overview_chords(
                 &cfg.keybindings,
             )),
+            width_shortcuts: collect_mode_shortcuts(crate::input::effective_width_chords()),
             terminal_shell: cfg.terminal.shell.clone(),
             terminal_copy_on_select: terminal.copy_on_select,
             terminal_font_family: terminal.font_family.clone(),

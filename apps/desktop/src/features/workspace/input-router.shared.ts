@@ -17,9 +17,17 @@ export interface KeyEventLike {
   keyCode?: number | undefined;
 }
 
+export interface KeyChordModifiers {
+  ctrl?: boolean | undefined;
+  alt?: boolean | undefined;
+  shift?: boolean | undefined;
+  meta?: boolean | undefined;
+}
+
 export interface ModeShortcutConfig {
   komaShortcuts?: readonly { chord: string; action: string }[] | undefined;
   overviewShortcuts?: readonly { chord: string; action: string }[] | undefined;
+  widthShortcuts?: readonly { chord: string; action: string }[] | undefined;
 }
 
 export type RoutedInputAction =
@@ -104,6 +112,8 @@ const codeToKeyName = new Map<string, string>([
   ["NumpadSubtract", "minus"],
   ["Equal", "equals"],
   ["NumpadAdd", "plus"],
+  ["NumpadMultiply", "multiply"],
+  ["NumpadDivide", "divide"],
   ["Semicolon", "semicolon"],
   ["Quote", "quote"],
   ["Slash", "slash"],
@@ -167,18 +177,35 @@ const keyToKeyName = new Map<string, string>([
   ["f12", "f12"],
 ]);
 
+export function normalizeCodeName(code: string): string | null {
+  if (code.startsWith("Key") && code.length === 4) {
+    return code.slice(3).toLowerCase();
+  }
+  if (code.startsWith("Digit") && code.length === 6) {
+    return code.slice(5);
+  }
+  if (code.startsWith("Numpad") && code.length === 7 && /[0-9]/.test(code[6] ?? "")) {
+    return code.slice(6);
+  }
+  return codeToKeyName.get(code) ?? null;
+}
+
+export function buildChord(key: string, mods: KeyChordModifiers): string {
+  if (!mods.ctrl && !mods.alt && !mods.meta && mods.shift && key === "slash") {
+    return "?";
+  }
+  const parts: string[] = [];
+  if (mods.ctrl) parts.push("ctrl");
+  if (mods.alt) parts.push("alt");
+  if (mods.shift) parts.push("shift");
+  if (mods.meta) parts.push("cmd");
+  parts.push(key);
+  return parts.join("+");
+}
+
 function normalizeKeyName(ev: KeyEventLike): string | null {
   if (ev.code) {
-    if (ev.code.startsWith("Key") && ev.code.length === 4) {
-      return ev.code.slice(3).toLowerCase();
-    }
-    if (ev.code.startsWith("Digit") && ev.code.length === 6) {
-      return ev.code.slice(5);
-    }
-    if (ev.code.startsWith("Numpad") && ev.code.length === 7 && /[0-9]/.test(ev.code[6] ?? "")) {
-      return ev.code.slice(6);
-    }
-    const mapped = codeToKeyName.get(ev.code);
+    const mapped = normalizeCodeName(ev.code);
     if (mapped) return mapped;
   }
   const lower = ev.key.toLowerCase();
@@ -189,16 +216,12 @@ function normalizeKeyName(ev: KeyEventLike): string | null {
 export function keyEventToChord(ev: KeyEventLike): string | null {
   const key = normalizeKeyName(ev);
   if (!key) return null;
-  if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.shiftKey && key === "slash") {
-    return "?";
-  }
-  const parts: string[] = [];
-  if (ev.ctrlKey) parts.push("ctrl");
-  if (ev.altKey) parts.push("alt");
-  if (ev.shiftKey) parts.push("shift");
-  if (ev.metaKey) parts.push("cmd");
-  parts.push(key);
-  return parts.join("+");
+  return buildChord(key, {
+    ctrl: ev.ctrlKey,
+    alt: ev.altKey,
+    shift: ev.shiftKey,
+    meta: ev.metaKey,
+  });
 }
 
 function routeModeAction(action: string): RoutedInputAction | null {
@@ -235,6 +258,19 @@ function routeModeAction(action: string): RoutedInputAction | null {
       return {
         kind: "command",
         command: { op: "switch-sheet", index: Number(action.slice(-1)) - 1 },
+      };
+    case "apply-width-preset-1":
+    case "apply-width-preset-2":
+    case "apply-width-preset-3":
+    case "apply-width-preset-4":
+    case "apply-width-preset-5":
+    case "apply-width-preset-6":
+    case "apply-width-preset-7":
+    case "apply-width-preset-8":
+    case "apply-width-preset-9":
+      return {
+        kind: "command",
+        command: { op: "apply-width-preset", index: Number(action.slice(-1)) - 1 },
       };
     case "palette":
     case "drawer":
@@ -298,8 +334,9 @@ function routeModeAction(action: string): RoutedInputAction | null {
 
 function matchModeBinding(
   ev: KeyEventLike,
-  bindings: readonly { chord: string; action: string }[],
+  bindings: readonly { chord: string; action: string }[] | undefined,
 ): RoutedInputAction | null {
+  if (!bindings) return null;
   const chord = keyEventToChord(ev);
   if (!chord) return null;
   const matched = bindings.find((binding) => binding.chord === chord);
@@ -315,8 +352,6 @@ export function routeKeyInput(
     return { kind: "ignore-ime" };
   }
 
-  const keyLower = ev.key.toLowerCase();
-
   if (state.activeOverlay !== "none") {
     if (ev.key === "Escape") {
       const restoreMode = closeOverlayState(state, "escape");
@@ -326,132 +361,13 @@ export function routeKeyInput(
   }
 
   if (state.mode === "width-mode") {
-    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      if (ev.key >= "1" && ev.key <= "9") {
-        return {
-          kind: "command",
-          command: { op: "apply-width-preset", index: Number(ev.key) - 1 },
-        };
-      }
-      switch (keyLower) {
-        case "w":
-        case "r":
-          return { kind: "command", command: { op: "cycle-width-preset" } };
-        case "+":
-        case "=":
-          return { kind: "command", command: { op: "resize-focused-koma", step: 1 } };
-        case "-":
-          return { kind: "command", command: { op: "resize-focused-koma", step: -1 } };
-        case "f":
-          return { kind: "command", command: { op: "toggle-maximize-focused-koma" } };
-        case "c":
-          return { kind: "center-focused-koma" };
-        case "escape":
-        case "enter":
-        case "i":
-          return { kind: "command", command: { op: "set-input-mode", mode: "content-input" } };
-      }
-    }
-    return { kind: "overlay-handled" };
+    return matchModeBinding(ev, shortcuts?.widthShortcuts) ?? { kind: "overlay-handled" };
   }
-
-  if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-    switch (keyLower) {
-      case "d":
-        return { kind: "toggle-overlay", overlay: "drawer" };
-      case "n":
-        return { kind: "toggle-overlay", overlay: "notifications" };
-      case "u":
-        return { kind: "toggle-overlay", overlay: "status" };
-      case "w":
-        return { kind: "command", command: { op: "stow-focused-to-drawer" } };
-      case "m":
-        return { kind: "command", command: { op: "toggle-maximize-focused-koma" } };
-      case "r":
-        return { kind: "command", command: { op: "cycle-width-preset" } };
-      case "arrowleft":
-        return { kind: "command", command: { op: "focus-relative-koma", delta: -1 } };
-      case "arrowright":
-        return { kind: "command", command: { op: "focus-relative-koma", delta: 1 } };
-    }
-  }
-
   if (state.mode === "overview") {
-    if (shortcuts?.overviewShortcuts) {
-      return matchModeBinding(ev, shortcuts.overviewShortcuts) ?? { kind: "overlay-handled" };
-    }
-    switch (ev.key) {
-      case "Escape":
-      case "Enter":
-      case "o":
-      case "O":
-        return { kind: "command", command: { op: "exit-overview" } };
-      case "ArrowLeft":
-        return { kind: "command", command: { op: "focus-relative-koma", delta: -1 } };
-      case "ArrowRight":
-        return { kind: "command", command: { op: "focus-relative-koma", delta: 1 } };
-      case "ArrowUp":
-        return {
-          kind: "command",
-          command: { op: "switch-sheet-relative", delta: -1, wrap: false },
-        };
-      case "ArrowDown":
-        return {
-          kind: "command",
-          command: { op: "switch-sheet-relative", delta: 1, wrap: false },
-        };
-      case "+":
-      case "=":
-        return { kind: "overview-zoom", delta: 1 };
-      case "-":
-        return { kind: "overview-zoom", delta: -1 };
-      case "0":
-        return { kind: "overview-zoom", delta: 0 };
-      default:
-        return { kind: "overlay-handled" };
-    }
+    return matchModeBinding(ev, shortcuts?.overviewShortcuts) ?? { kind: "overlay-handled" };
   }
-
   if (state.mode === "koma-mode") {
-    if (shortcuts?.komaShortcuts) {
-      return matchModeBinding(ev, shortcuts.komaShortcuts) ?? { kind: "overlay-handled" };
-    }
-    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      switch (keyLower) {
-        case "arrowleft":
-        case "h":
-          return { kind: "command", command: { op: "focus-relative-koma", delta: -1 } };
-        case "arrowright":
-        case "l":
-          return { kind: "command", command: { op: "focus-relative-koma", delta: 1 } };
-        case "p":
-        case "/":
-          return { kind: "toggle-overlay", overlay: "palette" };
-        case "d":
-          return { kind: "toggle-overlay", overlay: "drawer" };
-        case "n":
-          return { kind: "toggle-overlay", overlay: "notifications" };
-        case "u":
-          return { kind: "toggle-overlay", overlay: "status" };
-        case "s":
-          return { kind: "toggle-overlay", overlay: "sheet-overlay" };
-        case "o":
-          return { kind: "command", command: { op: "toggle-overview" } };
-        case "w":
-          return { kind: "command", command: { op: "stow-focused-to-drawer" } };
-        case "m":
-          return { kind: "command", command: { op: "toggle-maximize-focused-koma" } };
-        case "r":
-          return { kind: "command", command: { op: "cycle-width-preset" } };
-        case "x":
-          return { kind: "command", command: { op: "close-focused-koma" } };
-        case "enter":
-        case "i":
-        case "escape":
-          return { kind: "command", command: { op: "set-input-mode", mode: "content-input" } };
-      }
-    }
-    return { kind: "overlay-handled" };
+    return matchModeBinding(ev, shortcuts?.komaShortcuts) ?? { kind: "overlay-handled" };
   }
 
   return { kind: "forward-to-content" };

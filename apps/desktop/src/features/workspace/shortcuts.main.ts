@@ -1,5 +1,6 @@
 import type { MenuItemConstructorOptions } from "electron";
 import type { WorkspaceShortcut } from "../../shared/contract.js";
+import { buildChord, normalizeCodeName } from "./input-router.shared.js";
 
 const coreLabels = {
   "toggle-overview": "Overview",
@@ -135,80 +136,19 @@ export function menuAccelerator(chord: string): string | undefined {
   return [...names, keyNames.get(key) ?? key.charAt(0).toUpperCase() + key.slice(1)].join("+");
 }
 
-const inputCodeNames = new Map([
-  ["Comma", "comma"],
-  ["Period", "period"],
-  ["NumpadDecimal", "period"],
-  ["Minus", "minus"],
-  ["NumpadSubtract", "minus"],
-  ["Equal", "equals"],
-  ["NumpadAdd", "plus"],
-  ["NumpadMultiply", "multiply"],
-  ["NumpadDivide", "divide"],
-  ["Semicolon", "semicolon"],
-  ["Quote", "quote"],
-  ["Slash", "slash"],
-  ["Backslash", "backslash"],
-  ["Backquote", "backtick"],
-  ["BracketLeft", "lbracket"],
-  ["BracketRight", "rbracket"],
-  ["Escape", "esc"],
-  ["Tab", "tab"],
-  ["Enter", "enter"],
-  ["NumpadEnter", "enter"],
-  ["Space", "space"],
-  ["Backspace", "backspace"],
-  ["Delete", "delete"],
-  ["Insert", "insert"],
-  ["ArrowLeft", "left"],
-  ["ArrowRight", "right"],
-  ["ArrowUp", "up"],
-  ["ArrowDown", "down"],
-  ["Home", "home"],
-  ["End", "end"],
-  ["PageUp", "pageup"],
-  ["PageDown", "pagedown"],
-  ["F1", "f1"],
-  ["F2", "f2"],
-  ["F3", "f3"],
-  ["F4", "f4"],
-  ["F5", "f5"],
-  ["F6", "f6"],
-  ["F7", "f7"],
-  ["F8", "f8"],
-  ["F9", "f9"],
-  ["F10", "f10"],
-  ["F11", "f11"],
-  ["F12", "f12"],
-]);
-
 function inputToChord(
   input: Pick<Electron.Input, "code" | "control" | "shift" | "alt" | "meta" | "isComposing">,
 ): string | undefined {
   if (input.isComposing) return undefined;
   if (!input.control && !input.alt && !input.meta) return undefined;
-  let key: string | undefined;
-  if (input.code.startsWith("Key") && input.code.length === 4) {
-    key = input.code.slice(3).toLowerCase();
-  } else if (input.code.startsWith("Digit") && input.code.length === 6) {
-    key = input.code.slice(5);
-  } else if (
-    input.code.startsWith("Numpad") &&
-    input.code.length === 7 &&
-    /[0-9]/.test(input.code[6] ?? "")
-  ) {
-    key = input.code.slice(6);
-  } else {
-    key = inputCodeNames.get(input.code);
-  }
+  const key = normalizeCodeName(input.code);
   if (!key) return undefined;
-  const parts: string[] = [];
-  if (input.control) parts.push("ctrl");
-  if (input.alt) parts.push("alt");
-  if (input.shift) parts.push("shift");
-  if (input.meta) parts.push("cmd");
-  parts.push(key);
-  return parts.join("+");
+  return buildChord(key, {
+    ctrl: input.control,
+    alt: input.alt,
+    shift: input.shift,
+    meta: input.meta,
+  });
 }
 
 export interface ShortcutBindingLike {
@@ -225,16 +165,6 @@ export function matchWorkspaceShortcut(
   if (!chord) return undefined;
   const action = bindings.find((binding) => binding.chord === chord)?.action;
   return action && (isCoreAction(action) || isExtraAction(action)) ? action : undefined;
-}
-
-export function controlCommaShortcut(
-  bindings: readonly ShortcutBindingLike[],
-  input: Pick<Electron.Input, "code" | "control" | "shift" | "alt" | "meta" | "isComposing">,
-): WorkspaceShortcut | undefined {
-  if (input.code !== "Comma" || !input.control || input.shift || input.alt || input.meta) {
-    return undefined;
-  }
-  return matchWorkspaceShortcut(bindings, input);
 }
 
 type MenuItem = Omit<MenuItemConstructorOptions, "click"> & { click?: () => void };

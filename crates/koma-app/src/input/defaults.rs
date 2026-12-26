@@ -249,3 +249,22 @@ pub(super) fn default_overview_bindings() -> Vec<DefaultBinding> {
     ]);
     out
 }
+
+pub(super) fn default_width_bindings() -> Vec<DefaultBinding> {
+    let mut out = Vec::new();
+    for (index, key) in DIGIT_KEYS.into_iter().enumerate() {
+        out.push(shown(stroke_plain(key), ApplyWidthPreset(index)));
+    }
+    push_plus_bindings(&mut out, KeyStroke::default(), ResizeFocusedKoma(1));
+    out.extend([
+        shown(stroke_plain(KeyCode::Minus), ResizeFocusedKoma(-1)),
+        shown(stroke_plain(KeyCode::KeyW), CycleWidthPreset),
+        alias(stroke_plain(KeyCode::KeyR), CycleWidthPreset),
+        shown(stroke_plain(KeyCode::KeyF), ToggleMaximizeFocusedKoma),
+        shown(stroke_plain(KeyCode::KeyC), CenterFocusedKoma),
+        shown(stroke_plain(KeyCode::Escape), EnterContentInput),
+        alias(stroke_plain(KeyCode::ReturnKey), EnterContentInput),
+        alias(stroke_plain(KeyCode::KeyI), EnterContentInput),
+    ]);
+    out
+}

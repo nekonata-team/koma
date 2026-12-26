@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
   buildApplicationMenuTemplate,
-  controlCommaShortcut,
   matchWorkspaceShortcut,
   workspaceMenuItems,
 } from "../src/features/workspace/shortcuts.main.js";
@@ -13,7 +12,7 @@ import {
 } from "../src/features/workspace/input-router.shared.js";
 import type { ModeShortcutBinding, WorkspaceShortcutBinding } from "../src/shared/contract.js";
 
-void it("routes Ctrl+, through the current Profile binding outside IME on macOS", () => {
+void it("routes Ctrl+, through matchWorkspaceShortcut outside IME", () => {
   const input = {
     code: "Comma",
     control: true,
@@ -23,11 +22,11 @@ void it("routes Ctrl+, through the current Profile binding outside IME on macOS"
     isComposing: false,
   };
   const remapped: WorkspaceShortcutBinding[] = [{ action: "palette", chord: "ctrl+comma" }];
-  assert.equal(controlCommaShortcut(remapped, input), "palette");
-  assert.equal(controlCommaShortcut([], input), undefined);
-  assert.equal(controlCommaShortcut(remapped, { ...input, isComposing: true }), undefined);
-  assert.equal(controlCommaShortcut(remapped, { ...input, shift: true }), undefined);
-  assert.equal(controlCommaShortcut(remapped, { ...input, code: "KeyC" }), undefined);
+  assert.equal(matchWorkspaceShortcut(remapped, input), "palette");
+  assert.equal(matchWorkspaceShortcut([], input), undefined);
+  assert.equal(matchWorkspaceShortcut(remapped, { ...input, isComposing: true }), undefined);
+  assert.equal(matchWorkspaceShortcut(remapped, { ...input, shift: true }), undefined);
+  assert.equal(matchWorkspaceShortcut(remapped, { ...input, code: "KeyC" }), undefined);
 });
 
 void it("binds only configured Workspace chords without removing unbound menu commands", () => {
@@ -256,36 +255,70 @@ void it("maps extended punctuation, function, navigation, and numpad keys and me
   assert.ok(labels.has("Reopen Closed Koma"));
 });
 
-void it("routes width-mode keys without mutating router mode on exit", () => {
+void it("routes width-mode keys from widthShortcuts without mutating router mode on exit", () => {
+  const widthShortcuts = [
+    { chord: "f", action: "toggle-maximize-focused-koma" },
+    { chord: "c", action: "center-focused-koma" },
+    { chord: "2", action: "apply-width-preset-2" },
+    { chord: "shift+equals", action: "resize-koma-wider" },
+    { chord: "shift+semicolon", action: "resize-koma-wider" },
+    { chord: "minus", action: "resize-koma-narrower" },
+    { chord: "w", action: "cycle-width-preset" },
+    { chord: "esc", action: "enter-content-input" },
+    { chord: "enter", action: "enter-content-input" },
+    { chord: "i", action: "enter-content-input" },
+  ];
   const state = createInputRouterState("width-mode");
-  assert.deepEqual(routeKeyInput(state, { key: "f", code: "KeyF" }), {
+  assert.deepEqual(routeKeyInput(state, { key: "f", code: "KeyF" }, { widthShortcuts }), {
     kind: "command",
     command: { op: "toggle-maximize-focused-koma" },
   });
-  assert.deepEqual(routeKeyInput(state, { key: "c", code: "KeyC" }), {
+  assert.deepEqual(routeKeyInput(state, { key: "c", code: "KeyC" }, { widthShortcuts }), {
     kind: "center-focused-koma",
   });
-  assert.deepEqual(routeKeyInput(state, { key: "2", code: "Digit2" }), {
+  assert.deepEqual(routeKeyInput(state, { key: "2", code: "Digit2" }, { widthShortcuts }), {
     kind: "command",
     command: { op: "apply-width-preset", index: 1 },
   });
-  assert.deepEqual(routeKeyInput(state, { key: "+", code: "Equal", shiftKey: true }), {
-    kind: "command",
-    command: { op: "resize-focused-koma", step: 1 },
-  });
-  assert.deepEqual(routeKeyInput(state, { key: "-", code: "Minus" }), {
+  assert.deepEqual(
+    routeKeyInput(state, { key: "+", code: "Equal", shiftKey: true }, { widthShortcuts }),
+    {
+      kind: "command",
+      command: { op: "resize-focused-koma", step: 1 },
+    },
+  );
+  assert.deepEqual(
+    routeKeyInput(state, { key: "+", code: "Semicolon", shiftKey: true }, { widthShortcuts }),
+    {
+      kind: "command",
+      command: { op: "resize-focused-koma", step: 1 },
+    },
+  );
+  assert.deepEqual(routeKeyInput(state, { key: "-", code: "Minus" }, { widthShortcuts }), {
     kind: "command",
     command: { op: "resize-focused-koma", step: -1 },
   });
-  assert.deepEqual(routeKeyInput(state, { key: "w", code: "KeyW" }), {
+  assert.deepEqual(routeKeyInput(state, { key: "w", code: "KeyW" }, { widthShortcuts }), {
     kind: "command",
     command: { op: "cycle-width-preset" },
   });
+  assert.deepEqual(routeKeyInput(state, { key: "z", code: "KeyZ" }, { widthShortcuts }), {
+    kind: "overlay-handled",
+  });
   for (const key of ["Escape", "Enter", "i"]) {
-    assert.deepEqual(routeKeyInput(state, { key }), {
+    assert.deepEqual(routeKeyInput(state, { key }, { widthShortcuts }), {
       kind: "command",
       command: { op: "set-input-mode", mode: "content-input" },
     });
     assert.equal(state.mode, "width-mode");
   }
+
+  // Unbound legacy Alt+* shortcuts forward to content instead of hijacking Content Input.
+  const contentState = createInputRouterState("content-input");
+  assert.deepEqual(routeKeyInput(contentState, { key: "d", code: "KeyD", altKey: true }), {
+    kind: "forward-to-content",
+  });
+  assert.deepEqual(routeKeyInput(contentState, { key: "w", code: "KeyW", altKey: true }), {
+    kind: "forward-to-content",
+  });
 });

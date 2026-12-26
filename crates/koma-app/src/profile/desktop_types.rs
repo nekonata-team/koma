@@ -194,6 +194,7 @@ pub struct DesktopConfigSnapshot {
     pub workspace_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub koma_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub overview_shortcuts: Vec<DesktopWorkspaceShortcut>,
+    pub width_shortcuts: Vec<DesktopWorkspaceShortcut>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub terminal_shell: Option<String>,

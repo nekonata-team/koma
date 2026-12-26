@@ -88,6 +88,7 @@ function makeReconcilerFixture(options?: {
       workspaceShortcuts: [],
       komaShortcuts: [],
       overviewShortcuts: [],
+      widthShortcuts: [],
       terminalCopyOnSelect: false,
       terminalFontFamily: [],
       terminalFontFamilyBold: [],
@@ -279,10 +280,7 @@ void describe("UI layout and strip calculation", () => {
     assert.equal(formatProfileLabel("work", true), "Private");
     assert.equal(formatProfileLabel(undefined, false), "Private");
 
-    assert.equal(
-      formatWindowTitle("Default", "content-input"),
-      "Koma [Default] — CONTENT INPUT",
-    );
+    assert.equal(formatWindowTitle("Default", "content-input"), "Koma [Default] — CONTENT INPUT");
     assert.equal(formatWindowTitle("work", "koma-mode"), "Koma [work] — KOMA MODE");
     assert.equal(formatWindowTitle("Private", "width-mode"), "Koma [Private] — WIDTH MODE");
     assert.equal(formatWindowTitle("Default", "overview"), "Koma [Default] — OVERVIEW");
