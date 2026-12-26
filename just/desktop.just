@@ -1,3 +1,5 @@
+set shell := ["nu", "--no-config-file", "-c"]
+
 # レシピ一覧を表示する
 default:
     @just --list desktop

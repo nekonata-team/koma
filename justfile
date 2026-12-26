@@ -1,4 +1,5 @@
-set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+set shell := ["nu", "--no-config-file", "-c"]
+set script-interpreter := ["nu", "--no-config-file"]
 
 mod desktop 'just/desktop.just'
 mod release 'just/release.just'
@@ -16,19 +17,28 @@ build:
 
 # Electron 版 Koma を起動する（--private で Private Workspace）
 [positional-arguments]
+[script]
 [working-directory("apps/desktop")]
 run *args: desktop::build
-    vp exec electron . --log-level=3 "$@"
+    def --wrapped main [...args] {
+        vp exec electron . --log-level=3 ...$args
+    }
 
 # koma CLI を実行する
 [positional-arguments]
+[script]
 koma *args:
-    @cargo run --quiet -p koma-cli -- "$@"
+    def --wrapped main [...args] {
+        cargo run --quiet -p koma-cli -- ...$args
+    }
 
 # Koma のコードを整形する
 [positional-arguments]
+[script]
 fmt *args:
-    cargo fmt {{ _koma_packages }} "$@"
+    def --wrapped main [...args] {
+        cargo fmt {{ _koma_packages }} ...$args
+    }
 
 # Koma のコード整形を検査する
 fmt-check:

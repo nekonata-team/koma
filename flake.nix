@@ -111,6 +111,7 @@
           just
           lychee
           nodejs
+          nushell
           pkg-config
           rustc
           rustfmt

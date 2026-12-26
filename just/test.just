@@ -1,3 +1,6 @@
+set shell := ["nu", "--no-config-file", "-c"]
+set script-interpreter := ["nu", "--no-config-file"]
+
 # ワークスペースの単体テストを実行する
 [no-cd]
 default:
@@ -49,5 +52,8 @@ all:
 # 任意の引数で nextest を実行する
 [no-cd]
 [positional-arguments]
+[script]
 filter *args:
-    cargo nextest run --workspace --locked "$@"
+    def --wrapped main [...args] {
+        cargo nextest run --workspace --locked ...$args
+    }
