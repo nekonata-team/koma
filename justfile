@@ -5,8 +5,6 @@ mod desktop 'just/desktop.just'
 mod release 'just/release.just'
 mod test 'just/test.just'
 
-_koma_packages := "-p koma-app -p koma-cli -p koma-core -p koma-desktop -p koma-ipc -p koma-terminal -p xtask"
-
 # レシピ一覧を表示する
 default:
     @just --list --list-submodules
@@ -32,22 +30,6 @@ koma *args:
         cargo run --quiet -p koma-cli -- ...$args
     }
 
-# Koma のコードを整形する
-[positional-arguments]
-[script]
-fmt *args:
-    def --wrapped main [...args] {
-        cargo fmt {{ _koma_packages }} ...$args
-    }
-
-# Koma のコード整形を検査する
-fmt-check:
-    cargo fmt {{ _koma_packages }} -- --check
-
-# Koma の clippy を実行する
-clippy *args:
-    cargo clippy {{ _koma_packages }} --locked --all-targets --no-deps {{ args }} -- -D warnings
-
 # 依存境界・脆弱性・ソースを検査する
 deny:
     # proptest 用の dev-dependencies のみ除外し、koma-core の本番非依存は維持する
@@ -72,13 +54,6 @@ architecture:
     ast-grep scan --rule checks/rules/renderer-no-main.yml apps/desktop/src
     ast-grep scan --rule checks/rules/electron-security.yml apps/desktop/src
 
-# Koma の静的チェックを並列実行する
-check *args:
-    hk check --all --no-fail-fast -q {{ args }}
-
-# 自動修正可能な整形・衛生チェックを適用し、残りを検査する
-fix *args:
-    hk fix --all --no-fail-fast -q {{ args }}
-
-# 検査とテストを一括実行する
-ci: check test::ci
+# 全件の静的検査に成功してからテストを実行する
+ci: && test::ci
+    hk check --all --no-fail-fast -q

@@ -2,6 +2,20 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 local desktopLockfile = "apps/desktop/pnpm-lock.yaml"
+local nativeTypeRustInputs = List(
+  "crates/koma-app/**/*.rs",
+  "crates/koma-desktop/**/*.rs",
+  "xtask/**/*.rs",
+  "**/Cargo.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+)
+local nativeTypeInputs = nativeTypeRustInputs + List(
+  "apps/desktop/scripts/gen-native-types.mjs",
+  "apps/desktop/package.json",
+  desktopLockfile,
+  "apps/desktop/src/platform/generated/native.ts",
+)
 
 local linters = new Mapping<String, Step> {
   ["trailing-whitespace"] = Builtins.trailing_whitespace
@@ -37,15 +51,15 @@ local linters = new Mapping<String, Step> {
     }
   }
 
-  // Builtins は default-members のみ対象になるため、全パッケージ指定の just レシピを使う
+  // default-members に含まれない xtask も検査する
   ["rustfmt"] = new Step {
-    glob = List("**/*.rs", "**/rustfmt.toml", "**/.rustfmt.toml")
-    check = "just fmt-check"
-    fix = "just fmt"
+    glob = List("**/*.rs", "**/rustfmt.toml", "**/.rustfmt.toml", "**/Cargo.toml", "rust-toolchain.toml")
+    check = "cargo fmt --all -- --check"
+    fix = "cargo fmt --all"
   }
   ["clippy"] = new Step {
-    glob = List("**/*.rs", "**/Cargo.toml", "**/Cargo.lock")
-    check = "just clippy"
+    glob = List("**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "rust-toolchain.toml")
+    check = "cargo clippy --workspace --locked --all-targets --no-deps -- -D warnings"
   }
   ["deny"] = new Step {
     glob = List("**/Cargo.toml", "**/Cargo.lock", "deny.toml", "checks/deny-*.toml")
@@ -68,30 +82,34 @@ local linters = new Mapping<String, Step> {
     check = "cargo run --locked -p xtask -- sync-check"
   }
   ["desktop-install"] = new Step {
-    glob = List("apps/desktop/**", "crates/koma-desktop/**/*.rs")
+    glob = List("apps/desktop/**") + nativeTypeRustInputs
     check = "just desktop::install"
   }
   ["desktop-fmt"] = new Step {
-    depends = List("desktop-install")
+    depends = List("desktop-install", "desktop-types-gen")
     glob = List(desktopLockfile, "apps/desktop/**/*.{ts,tsx,mts,js,mjs,json,html,css}")
     check = "cd apps/desktop && vp fmt --check"
     fix = "cd apps/desktop && vp fmt"
   }
   ["desktop-lint"] = new Step {
-    depends = List("desktop-install")
-    glob = List(desktopLockfile, "apps/desktop/**/*.{ts,tsx,mts,js,mjs}", "apps/desktop/.oxlintrc.json")
+    depends = List("desktop-install", "desktop-types-gen")
+    glob = List(
+      desktopLockfile,
+      "apps/desktop/**/*.{ts,tsx,mts,js,mjs}",
+      "apps/desktop/.oxlintrc.json",
+      "apps/desktop/package.json",
+      "apps/desktop/tsconfig.json",
+    )
     check = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --deny-warnings"
     fix = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --fix"
   }
   ["desktop-tsc"] = new Step {
-    depends = List("desktop-install")
-    glob = List(
+    depends = List("desktop-install", "desktop-types-gen")
+    glob = nativeTypeInputs + List(
       "apps/desktop/src/**/*.{ts,tsx}",
       "apps/desktop/test/**/*.ts",
       "apps/desktop/scripts/**/*.mjs",
       "apps/desktop/vite.config.mjs",
-      "apps/desktop/package.json",
-      desktopLockfile,
       "apps/desktop/tsconfig.json",
       "apps/desktop/tsconfig.renderer.json",
     )
@@ -99,12 +117,7 @@ local linters = new Mapping<String, Step> {
   }
   ["desktop-types-gen"] = new Step {
     depends = List("desktop-install")
-    glob = List(
-      "crates/koma-desktop/**/*.rs",
-      "apps/desktop/scripts/gen-native-types.mjs",
-      desktopLockfile,
-      "apps/desktop/src/platform/generated/native.ts",
-    )
+    glob = nativeTypeInputs
     check = "cd apps/desktop && vp run check:types-gen"
     fix = "cd apps/desktop && vp run gen:types"
   }

@@ -1,26 +1,21 @@
 # 開発環境
 
-`just run` は Electron 版 Koma をビルドして起動します。Desktop の依存関係は、ビルドやテスト、静的検査の前に自動でインストールされます。
-Rust のバージョンは `rust-toolchain.toml`、Zig・Node.js・`vp` のバージョンは `mise.toml` を参照してください。
+リポジトリのルートで実行します。
 
-```sh
-just run
-```
-
-一時 Workspace を起動するには `just run --private` を使います。Terminal Koma から新しい Workspace を起動する場合は、既存のソケットを指定しないよう `KOMA_SOCKET` を解除してください。実行中のアプリを操作するには `just koma --help` を参照してください。
-
-## よく使うコマンド
-
-| 用途 | コマンド |
+| コマンド | 用途 |
 | :--- | :--- |
-| Electron の依存関係だけをインストール | `just desktop::install` |
-| Electron ビルド（TS + N-API） | `just desktop::build` |
-| Electron 静的検査 | `just desktop::check` |
-| Electron 単体・境界テスト | `just test::desktop` |
-| Electron スモークテスト | `just test::smoke` |
-| Rust 単体テスト | `just test::unit` |
-| Rust 全テスト（統合含む） | `just test::all` |
-| Rust 静的検査・整形 | `just fmt-check` / `just clippy` / `just architecture` / `just deny` |
+| `hk fix` | 変更ファイルに応じて整形と自動修正を行う |
+| `hk check` | 変更ファイルに応じて静的検査を行う |
+| `just run` | Electron 版 Koma をビルドして起動する |
+| `just ci` | 全ファイルを対象に静的検査を行い、成功後にテストを実行する |
+
+Desktop の依存関係は、対象のビルド、テスト、静的検査の前に自動でインストールされます。
+Rust のバージョンは `rust-toolchain.toml`、Zig、Node.js、`vp` のバージョンは `mise.toml` を参照してください。
+個別のテストは [テスト方針](testing.md)、レシピ一覧は `just --list --list-submodules` を参照してください。
+
+一時 Workspace を起動するには `just run --private` を使います。
+Terminal Koma から新しい Workspace を起動する場合は、既存のソケットを指定しないよう `KOMA_SOCKET` を解除してください。
+実行中のアプリを操作するには `just koma --help` を参照してください。
 
 ## Desktop の依存関係の更新
 

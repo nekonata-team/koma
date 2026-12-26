@@ -13,8 +13,3 @@ install:
 [working-directory("../apps/desktop")]
 build: install
     vp run build
-
-# Electron デスクトップの静的検査を実行する
-[working-directory("../apps/desktop")]
-check: install
-    vp run check

@@ -11,7 +11,6 @@
     "build:ts": "tsc && vp run build:validators && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && vp run build:ts && vp run build:native",
-    "check": "vp check && vp lint -c .oxlintrc.json --type-aware --deny-warnings && tsc --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "test": "node -e \"require('electron')\" && node --test dist/test/*.test.js",
     "start": "electron .",
     "smoke": "electron . --smoke"

@@ -7,7 +7,7 @@
 | **Unit** | 各クレートの `#[test]` | 個別関数・パーサ・境界値 | `just test::unit` |
 | **Property** | `koma-core/tests/workspace_proptest.rs` | 任意操作列に対する状態機械の不変条件 | `just test::core` |
 | **CLI 統合** | `koma-cli/tests/` | IPC・Workspace 解決・MCP 境界 | `just test::all` |
-| **Desktop 境界・Smoke** | `apps/desktop/test/`、`apps/desktop/src/app/main.ts --smoke` | N-API 契約・IPC・Sandbox 隔離・Chromium と非表示ビューの結合 | `just desktop::check` / `just test::desktop` / `just test::smoke` |
+| **Desktop 境界・Smoke** | `apps/desktop/test/`、`apps/desktop/src/app/main.ts --smoke` | N-API 契約・IPC・Sandbox 隔離・Chromium と非表示ビューの結合 | `just test::desktop` / `just test::smoke` |
 | **Desktop 前面入力** | `apps/desktop/test/electron-web-permissions-runner.ts` | フォーカスされたページで、信頼済みのキーから Vimium が動くこと | `just test::desktop-gui`（前面ウィンドウを使う） |
 
 ## 変更後の検証
