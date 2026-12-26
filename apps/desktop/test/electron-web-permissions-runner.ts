@@ -9,6 +9,7 @@ import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { getNativeBridge } from "../src/platform/native.js";
 import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
 import {
   type KomaApiEvent,
@@ -112,7 +113,10 @@ async function run(): Promise<void> {
     const uploadFilePath = join(tempRoot, "upload.txt");
     writeFileSync(uploadFilePath, "koma-upload-payload", "utf8");
 
-    const permittedHtmlPath = join(tempRoot, "permitted.html");
+    const permittedHtmlPath = join(
+      tempRoot,
+      process.platform === "win32" ? "資料 #1%.html" : "資料 #1?%.html",
+    );
     const otherHtmlPath = join(tempRoot, "other.html");
     const unpermittedHtmlPath = join(tempRoot, "unpermitted.html");
     const subframeHtmlPath = join(tempRoot, "subframe.html");
@@ -514,8 +518,20 @@ window.addEventListener("beforeunload", (e) => {
       true,
     );
 
-    const permittedUrl = pathToFileURL(permittedHtmlPath).toString();
-    await viewA.webContents.loadURL(permittedUrl);
+    const native = getNativeBridge();
+    const resolve = (input: string) => native.resolveDesktopWebUrl(input, "brave");
+    const textUrl = resolve(uploadFilePath);
+    assert.equal(await webManager.navigate("koma-a", textUrl), true);
+    assert.equal(
+      await viewA.webContents.executeJavaScript("document.body.innerText"),
+      "koma-upload-payload",
+    );
+    assert.throws(() => bridgeA.enableKomaApi("koma-a", textUrl));
+
+    const permittedUrl = resolve(permittedHtmlPath);
+    await webManager.navigate("koma-a", permittedUrl);
+    assert.equal(viewA.webContents.getTitle(), "Permitted API");
+    assert.equal(await viewA.webContents.executeJavaScript("location.hash"), "");
     bridgeA.enableKomaApi("koma-a", permittedUrl);
     await waitUntil(
       async () =>
@@ -549,8 +565,9 @@ window.addEventListener("beforeunload", (e) => {
     assert.equal(subframeHasKoma, false);
 
     // Post-navigation revocation: navigating to other.html revokes Koma API
-    const otherUrl = pathToFileURL(otherHtmlPath).toString();
-    await viewA.webContents.loadURL(otherUrl);
+    const otherUrl = resolve(pathToFileURL(otherHtmlPath).href + "#section");
+    await webManager.navigate("koma-a", otherUrl);
+    assert.equal(await viewA.webContents.executeJavaScript("location.hash"), "#section");
     assert.equal(bridgeA.isKomaApiPermitted("koma-a", otherUrl, true), false);
     assert.equal(
       await viewA.webContents.executeJavaScript(`typeof window.koma === "undefined"`),

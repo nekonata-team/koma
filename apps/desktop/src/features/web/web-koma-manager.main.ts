@@ -237,6 +237,15 @@ export function isSupportedNavigationScheme(rawUrl: string): boolean {
   return getNativeBridge().isSupportedNavigationScheme(rawUrl);
 }
 
+// A page-supplied link is not an explicit request to open a local file.
+export function canFollowPageLink(target: string, source: string): boolean {
+  if (!isSupportedNavigationScheme(target)) return false;
+  const url = URL.parse(target);
+  if (!url) return target === "";
+  if (url.protocol === "view-source:") return false;
+  return url.protocol !== "file:" || URL.parse(source)?.protocol === "file:";
+}
+
 // Electron injects "<App>/<ver>" before Chrome/ and "Electron/<ver>" after it.
 export function stripElectronUserAgent(userAgent: string): string {
   return userAgent
@@ -559,21 +568,21 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
       if (entry.isDevTools && url.startsWith("devtools:")) {
         return;
       }
-      if (!isSupportedNavigationScheme(url)) {
+      if (!canFollowPageLink(url, wc.getURL())) {
         event.preventDefault();
         this.onExternalUrl?.(entry.state.komaId, url);
       }
     });
 
     wc.on("will-redirect", (event: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => {
-      if (event.isMainFrame && isExternalAppUrl(event.url)) {
+      if (event.isMainFrame && !canFollowPageLink(event.url, wc.getURL())) {
         event.preventDefault();
         this.onExternalUrl?.(entry.state.komaId, event.url);
       }
     });
 
     wc.setWindowOpenHandler((details: WindowOpenDetailsLike): WindowOpenResultLike<Contents> => {
-      if (!isSupportedNavigationScheme(details.url)) {
+      if (!canFollowPageLink(details.url, wc.getURL())) {
         this.onExternalUrl?.(entry.state.komaId, details.url);
         return { action: "deny" };
       }

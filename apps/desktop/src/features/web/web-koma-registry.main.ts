@@ -44,6 +44,7 @@ import {
   DevToolsKomaController,
   WebKomaManager,
   formatAcceptLanguage,
+  canFollowPageLink,
   isExternalAppUrl,
   stripElectronUserAgent,
   type WebContextMenuEvent,
@@ -228,9 +229,13 @@ export class WebKomaRegistry {
       onNotification: (note) => options.onNotification(note.komaId, note.title, note.body),
       onAltScroll: (delta) => options.onScrollStrip?.(delta),
       onWebNav: (ev) => {
+        const source = this.rawWebViews.get(ev.komaId)?.webContents;
+        if (!source || source.isDestroyed()) return;
+        const canOpen = (url: string) => canFollowPageLink(url, source.getURL());
         routeWebNavEvent(ev, {
           resolveWebUrl: options.resolveWebUrl,
           createWebKoma: (openerKomaId, url, foreground) => {
+            if (!canOpen(url)) return;
             try {
               options.onCreateChildKoma(openerKomaId, url, foreground);
             } catch (err: unknown) {
@@ -238,6 +243,7 @@ export class WebKomaRegistry {
             }
           },
           navigateWebKoma: (komaId, url) => {
+            if (!canOpen(url) && !isExternalAppUrl(url)) return;
             void this.webManager.navigate(komaId, url).catch((err: unknown) => {
               options.onToast?.(err instanceof Error ? err.message : String(err));
             });

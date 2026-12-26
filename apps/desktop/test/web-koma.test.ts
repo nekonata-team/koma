@@ -262,6 +262,29 @@ void describe("WebKomaManager", () => {
     assert.equal(denied.action, "deny");
     assert.deepEqual(external, [{ komaId: "web-1", url: "mailto:user@example.com" }]);
 
+    wc.navigateCommit("https://example.test/");
+    for (const url of [
+      "file:///tmp/local.html",
+      "file:///tmp/manual.pdf",
+      "view-source:file:///tmp/local.txt",
+    ]) {
+      assert.equal(
+        wc.triggerWindowOpen({ url, frameName: "", features: "", disposition: "new-window" })
+          .action,
+        "deny",
+      );
+      let blocked = false;
+      wc.emit(
+        "will-navigate",
+        {
+          preventDefault: () => {
+            blocked = true;
+          },
+        },
+        url,
+      );
+      assert.ok(blocked);
+    }
     // Middle-click -> background-tab preserves foreground=false.
     const bg = wc.triggerWindowOpen({
       url: "http://127.0.0.1:8080/next",
@@ -348,10 +371,11 @@ void describe("WebKomaManager", () => {
     assert.ok(states.length > 0);
   });
 
-  void it("allows local HTML file URLs, rejects arbitrary file URLs, keeps committed URL on abort, and formats Accept-Language", async () => {
+  void it("allows explicit local files, keeps committed URL on abort, and formats Accept-Language", async () => {
     assert.equal(isSupportedNavigationScheme("file:///tmp/index.html"), true);
     assert.equal(isSupportedNavigationScheme("file:///tmp/index.HTM?tab=1"), true);
-    assert.equal(isSupportedNavigationScheme("file:///etc/passwd"), false);
+    assert.equal(isSupportedNavigationScheme("file:///tmp/manual.pdf"), true);
+    assert.equal(isSupportedNavigationScheme("file://remote/share/index.html"), false);
     assert.equal(isSupportedNavigationScheme("javascript:alert(1)"), false);
 
     assert.equal(

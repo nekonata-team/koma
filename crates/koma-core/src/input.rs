@@ -34,11 +34,23 @@ pub fn search_engine_url(engine: SearchEngine, query: &str) -> String {
     engine.search_url(&encoded)
 }
 
-/// Returns `true` when `url` is a `file://` URL pointing to an `.html` or `.htm` file.
+fn is_local_file_url(url: &str) -> bool {
+    let Some((scheme, path)) = url.split_once("://") else {
+        return false;
+    };
+    let Some((host, path)) = path.split_once('/') else {
+        return false;
+    };
+    scheme.eq_ignore_ascii_case("file")
+        && (host.is_empty() || host.eq_ignore_ascii_case("localhost"))
+        && !path.starts_with(['/', '\\'])
+}
+
+/// Only local HTML documents are eligible for the opt-in Koma API.
 pub fn is_local_html_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     let path_part = lower.split(['?', '#']).next().unwrap_or("");
-    lower.starts_with("file://") && (path_part.ends_with(".html") || path_part.ends_with(".htm"))
+    is_local_file_url(url) && (path_part.ends_with(".html") || path_part.ends_with(".htm"))
 }
 
 const SUPPORTED_NAVIGATION_SCHEMES: &[&str] =
@@ -81,7 +93,7 @@ pub fn is_supported_navigation_scheme(raw_url: &str) -> bool {
     if trimmed.is_empty() || trimmed == "about:blank" || trimmed == "about:srcdoc" {
         return true;
     }
-    if is_local_html_url(trimmed) {
+    if is_local_file_url(trimmed) {
         return true;
     }
     let Some((scheme, rest)) = extract_rfc3986_scheme(trimmed) else {
@@ -209,7 +221,7 @@ pub fn resolve_web_url_with_engine(
         trimmed.as_bytes(),
         [b'A'..=b'Z' | b'a'..=b'z', b':', b'/' | b'\\', ..]
     ) {
-        let path = percent_encode(&trimmed[2..], true);
+        let path = percent_encode(&trimmed[2..].replace('\\', "/"), true);
         let url = format!("file:///{}:{path}", &trimmed[..1]);
         let label = derive_url_label(&url);
         return Ok((url, label));
@@ -217,7 +229,7 @@ pub fn resolve_web_url_with_engine(
 
     if trimmed == "~" || trimmed.starts_with("~/") || trimmed.starts_with('/') {
         let expanded = expand_tilde(trimmed, home_dir);
-        let encoded_path = expanded.replace(' ', "%20");
+        let encoded_path = percent_encode(&expanded, true);
         let url = format!("file://{encoded_path}");
         let label = derive_url_label(&url);
         return Ok((url, label));
@@ -407,7 +419,7 @@ fn percent_encode(s: &str, file_path: bool) -> String {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 out.push(byte as char);
             }
-            b'/' | b'\\' if file_path => out.push('/'),
+            b'/' if file_path => out.push('/'),
             b' ' if !file_path => out.push('+'),
             _ => {
                 out.push('%');
@@ -516,6 +528,24 @@ mod tests {
                 url: "https://duckduckgo.com/?q=rust+example".into(),
                 label: "rust example".into(),
             }
+        );
+    }
+
+    #[test]
+    fn escapes_file_paths_but_keeps_explicit_url_fragments() {
+        for path in ["/tmp/日本語 a#?%.html", "~/日本語 a#?%.html"] {
+            let (url, _) = resolve_web_url(path, Some("/tmp")).unwrap();
+            assert_eq!(
+                url,
+                "file:///tmp/%e6%97%a5%e6%9c%ac%e8%aa%9e%20a%23%3f%25.html"
+            );
+            assert!(is_local_html_url(&url));
+        }
+        let explicit = "file:///tmp/a%23b.html#section";
+        assert_eq!(resolve_web_url(explicit, None).unwrap().0, explicit);
+        assert_eq!(
+            resolve_web_url(r"/tmp/a\b.txt", None).unwrap().0,
+            "file:///tmp/a%5cb.txt"
         );
     }
 
@@ -649,7 +679,14 @@ mod tests {
         assert!(is_supported_navigation_scheme(
             "file:///tmp/index.HTM?tab=1"
         ));
-        assert!(!is_supported_navigation_scheme("file:///etc/passwd"));
+        assert!(is_supported_navigation_scheme("file:///tmp/manual.pdf"));
+        for url in [
+            "file://other-host/share/index.html",
+            "file:////other-host/share/index.html",
+        ] {
+            assert!(!is_supported_navigation_scheme(url));
+            assert!(!is_local_html_url(url));
+        }
         assert!(!is_supported_navigation_scheme("javascript:alert(1)"));
         assert!(!is_supported_navigation_scheme("mailto:test@example.com"));
         assert!(!is_supported_navigation_scheme("custom-app://open"));

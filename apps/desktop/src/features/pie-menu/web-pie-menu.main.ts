@@ -8,7 +8,7 @@ import {
 } from "../../shared/contract.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
 import {
-  isSupportedNavigationScheme,
+  canFollowPageLink,
   type WebContentsLike,
   type WebContextMenuEvent,
   type WebContextMenuParamsLike,
@@ -257,7 +257,7 @@ export class WebPieMenuController {
         if (
           target.length > 0 &&
           !target.startsWith("view-source:") &&
-          isSupportedNavigationScheme(target)
+          canFollowPageLink(target, webContents.getURL())
         ) {
           this.actions.openWebKoma(`view-source:${target}`, `Source: ${target}`);
         }
@@ -274,7 +274,7 @@ export class WebPieMenuController {
       case "link:new_koma": {
         const url = params.linkURL.trim();
         if (url.length > 0) {
-          if (isSupportedNavigationScheme(url)) {
+          if (canFollowPageLink(url, webContents.getURL())) {
             this.actions.openWebKoma(url);
           } else {
             const lower = url.toLowerCase();
@@ -292,7 +292,7 @@ export class WebPieMenuController {
         return true;
       case "image:new_koma": {
         const url = params.srcURL.trim();
-        if (url.length > 0 && isSupportedNavigationScheme(url)) {
+        if (url.length > 0 && canFollowPageLink(url, webContents.getURL())) {
           this.actions.openWebKoma(url);
         }
         return true;

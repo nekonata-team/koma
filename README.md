@@ -56,6 +56,8 @@ Home Manager で `programs.koma.settings` を指定すると、Koma の設定を
 macOS 以外では `Cmd` を `Ctrl`、`Opt` を `Alt` に読み替えてください。
 
 Palette から URL を開いたり、既存の Koma を探したりできます。
+PDF、画像、テキストなどのローカルファイルは、Palette または Web の URL 編集欄に絶対パスを入力して開けます。
+ファイル名に `#` や `%` を含む場合も、パスはそのまま入力してください。
 `>` を入力すると、複製や Sheet プリセットの保存などのコマンドに絞り込めます。
 
 Koma Mode では `h` / `l` で隣の Koma にフォーカスを移し、`j` / `k` で Sheet を切り替えます。
