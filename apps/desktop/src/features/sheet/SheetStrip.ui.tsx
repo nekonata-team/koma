@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { StripSnapshot } from "../../platform/ipc.js";
-import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import type {
+  DesktopCommandRequest,
+  DesktopWorkspaceSnapshot,
+  KomaId,
+} from "../../shared/contract.js";
 import {
   KOMA_BORDER_WIDTH,
   DRAG_THRESHOLD_PX,
@@ -16,7 +20,7 @@ import {
 } from "./layout.shared.js";
 
 interface ActiveResizeDrag {
-  komaId: string;
+  komaId: KomaId;
   pointerId: number;
   startClientX: number;
   startWidth: number;
@@ -24,7 +28,7 @@ interface ActiveResizeDrag {
 }
 
 interface ActiveReorderDrag {
-  komaId: string;
+  komaId: KomaId;
   pointerId: number;
   startClientX: number;
   startClientY: number;

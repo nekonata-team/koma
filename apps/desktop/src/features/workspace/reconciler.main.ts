@@ -1,6 +1,7 @@
 import type { BrowserWindow, View, WebContents } from "electron";
 import {
   DESKTOP_IPC_CHANNEL,
+  KomaId,
   type DesktopCommandRequest,
   type DesktopWorkspaceSnapshot,
   type NativeDesktopBridge,
@@ -62,7 +63,7 @@ export class WorkspaceReconciler<Group = View> {
       const sheet = snapshot.sheets[snapshot.activeSheetIndex];
       if (snapshot.mode === "overview" || !sheet?.komas.some((koma) => koma.id === komaId)) return;
       if (snapshot.mode === "content-input" && sheet.focusedKomaId === komaId) return;
-      this.deps.executeCommand({ op: "focus-koma", komaId, reveal: false });
+      this.deps.executeCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
     } catch {
       // The Web Koma may have closed before its focus event was processed.
     }

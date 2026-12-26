@@ -10,9 +10,11 @@ import { View, WebContentsView, type BrowserWindow } from "electron";
 import { localPreloadPath, overlayUiPath, stripUiPath } from "../../platform/paths.js";
 import {
   DESKTOP_IPC_CHANNEL,
+  KomaId,
   WEB_CONTENT_PREFERENCES,
   type DesktopWorkspaceSnapshot,
   type OverlayStateUI,
+  type SheetId,
   type SurfaceBounds,
 } from "../../shared/contract.js";
 
@@ -29,7 +31,17 @@ function localView() {
   return view;
 }
 
-function sheetLayer() {
+interface Layer {
+  group: View;
+  strip: WebContentsView;
+  id: SheetId | undefined;
+  index: number;
+  scrollX: number;
+  y: number;
+  contentBoundsByKomaId: Map<string, SurfaceBounds>;
+}
+
+function sheetLayer(): Layer {
   const group = new View();
   const strip = localView();
   group.addChildView(strip);
@@ -37,15 +49,13 @@ function sheetLayer() {
   return {
     group,
     strip,
-    id: "",
+    id: undefined,
     index: 0,
     scrollX: 0,
     y: 0,
     contentBoundsByKomaId: new Map<string, SurfaceBounds>(),
   };
 }
-
-type Layer = ReturnType<typeof sheetLayer>;
 
 // Keep at most the incoming and outgoing strips, regardless of workspace size.
 export class SheetStack {
@@ -71,8 +81,11 @@ export class SheetStack {
   private height = 0;
   private layout?: StripLayout;
   private currentStrip?: StripSnapshot;
-  private readonly positions = new Map<string, { scrollX: number; focusedKomaId: string | null }>();
-  private focusedKomaId: string | null = null;
+  private readonly positions = new Map<
+    SheetId,
+    { scrollX: number; focusedKomaId: KomaId | null }
+  >();
+  private focusedKomaId: KomaId | null = null;
   private overview = false;
   private startupReveal = true;
   private maxScrollX = 0;
@@ -109,7 +122,7 @@ export class SheetStack {
     if (!this.currentStrip || !this.bounds) return;
     const sheet = this.currentStrip.sheets[this.currentStrip.activeSheetIndex];
     if (!sheet) return;
-    const preview = width === null ? null : { komaId, width };
+    const preview = width === null ? null : { komaId: KomaId(komaId), width };
     const layout = computeStripLayout(sheet.komas, this.bounds.width, this.gap, preview);
     const stripWidth = Math.max(this.bounds.width, Math.ceil(layout.totalWidth));
     const layer = this.active;

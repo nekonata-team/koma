@@ -5,8 +5,8 @@ use std::sync::{Mutex, OnceLock};
 
 use koma_app::palette::DesktopPaletteCandidate;
 use koma_app::profile::{
-    DesktopCommandRequest, DesktopCommandResult, DesktopConfigSnapshot, DesktopEventBatch,
-    DesktopSession, DesktopStartOptions, DesktopStartOutcome, DesktopTerminalLaunch,
+    DesktopCommand, DesktopCommandResult, DesktopConfigSnapshot, DesktopEventBatch, DesktopSession,
+    DesktopStartOptions, DesktopStartOutcome, DesktopStartResult, DesktopStartStatus,
     DesktopWorkspaceSnapshot,
 };
 
@@ -16,63 +16,46 @@ fn sessions() -> &'static Mutex<HashMap<String, DesktopSession>> {
     SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct StartSessionResult {
-    pub status: String,
-    pub session_id: String,
-    pub is_private: bool,
-    pub profile_id: Option<String>,
-    pub state_dir: Option<String>,
-    pub user_data_dir: String,
-    pub web_partition: String,
-    pub socket_path: String,
-    pub warnings: Vec<String>,
-    pub config: DesktopConfigSnapshot,
-    pub restored_terminals: Vec<DesktopTerminalLaunch>,
-}
-
-impl StartSessionResult {
-    fn from_started(session: &DesktopSession) -> Self {
-        let info = session.info().clone();
-        Self {
-            status: "started".to_owned(),
-            session_id: info.session_id,
-            is_private: info.is_private,
-            profile_id: info.profile_id,
-            state_dir: info.state_dir,
-            user_data_dir: info.user_data_dir,
-            web_partition: info.web_partition,
-            socket_path: info.socket_path,
-            warnings: info.warnings,
-            config: info.config,
-            restored_terminals: session.restored_terminals(),
-        }
-    }
-
-    fn from_delegated(profile_id: String, socket: String) -> Self {
-        Self {
-            status: "delegated".to_owned(),
-            session_id: profile_id.clone(),
-            is_private: false,
-            profile_id: Some(profile_id),
-            state_dir: None,
-            user_data_dir: String::new(),
-            web_partition: String::new(),
-            socket_path: socket,
-            warnings: Vec::new(),
-            restored_terminals: Vec::new(),
-            config: DesktopConfigSnapshot::from_config(&koma_app::data::config::Config::default()),
-        }
+fn start_result_from_started(session: &DesktopSession) -> DesktopStartResult {
+    let info = session.info().clone();
+    DesktopStartResult {
+        status: DesktopStartStatus::Started,
+        session_id: info.session_id,
+        is_private: info.is_private,
+        profile_id: info.profile_id,
+        state_dir: info.state_dir,
+        user_data_dir: info.user_data_dir,
+        web_partition: info.web_partition,
+        socket_path: info.socket_path,
+        warnings: info.warnings,
+        config: info.config,
+        restored_terminals: session.restored_terminals(),
     }
 }
 
-pub fn start_session(options: DesktopStartOptions) -> Result<StartSessionResult, String> {
+fn start_result_from_delegated(profile_id: String, socket: String) -> DesktopStartResult {
+    DesktopStartResult {
+        status: DesktopStartStatus::Delegated,
+        session_id: profile_id.clone(),
+        is_private: false,
+        profile_id: Some(profile_id),
+        state_dir: None,
+        user_data_dir: String::new(),
+        web_partition: String::new(),
+        socket_path: socket,
+        warnings: Vec::new(),
+        restored_terminals: Vec::new(),
+        config: DesktopConfigSnapshot::from_config(&koma_app::data::config::Config::default()),
+    }
+}
+
+pub fn start_session(options: DesktopStartOptions) -> Result<DesktopStartResult, String> {
     match DesktopSession::start(options)? {
         DesktopStartOutcome::DelegatedToExisting { profile_id, socket } => {
-            Ok(StartSessionResult::from_delegated(profile_id, socket))
+            Ok(start_result_from_delegated(profile_id, socket))
         }
         DesktopStartOutcome::Started(session) => {
-            let result = StartSessionResult::from_started(&session);
+            let result = start_result_from_started(&session);
             let mut guard = sessions()
                 .lock()
                 .map_err(|_| "Desktop session registry poisoned".to_owned())?;
@@ -163,7 +146,7 @@ pub fn open_workspace(
 
 pub fn execute_command(
     session_id: &str,
-    req: DesktopCommandRequest,
+    cmd: DesktopCommand,
 ) -> Result<DesktopCommandResult, String> {
     let mut guard = sessions()
         .lock()
@@ -171,7 +154,7 @@ pub fn execute_command(
     let session = guard
         .get_mut(session_id)
         .ok_or_else(|| format!("Unknown desktop session: {session_id}"))?;
-    session.execute_workspace_command(req)
+    session.execute_workspace_command(cmd)
 }
 
 pub fn update_web_url(session_id: &str, koma_id: &str, url: &str) -> Result<bool, String> {
@@ -230,12 +213,12 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
 
         let started = start_session(DesktopStartOptions {
-            private: true,
+            private: Some(true),
             state_dir: Some(root.display().to_string()),
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(started.status, "started");
+        assert_eq!(started.status, DesktopStartStatus::Started);
         assert!(started.is_private);
 
         assert!(shutdown_session(&started.session_id));
@@ -266,26 +249,12 @@ mod tests {
         // Create two komas, resize first, reorder first after second, and save preset.
         let r1 = execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "create-koma".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: Some("alpha".to_owned()),
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: None,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: Some("terminal".to_owned()),
+            DesktopCommand::CreateKoma {
+                kind: Some(koma_app::profile::DesktopKomaKind::Terminal),
                 target: Some("/tmp".to_owned()),
-                ..Default::default()
+                label: Some("alpha".to_owned()),
+                koma_id: None,
+                focus: None,
             },
         )
         .unwrap();
@@ -293,58 +262,24 @@ mod tests {
 
         let r2 = execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "create-koma".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: Some("beta".to_owned()),
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: None,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: Some("web".to_owned()),
+            DesktopCommand::CreateKoma {
+                kind: Some(koma_app::profile::DesktopKomaKind::Web),
                 target: Some("https://example.com".to_owned()),
-                ..Default::default()
+                label: Some("beta".to_owned()),
+                koma_id: None,
+                focus: None,
             },
         )
         .unwrap();
         let k2 = r2.snapshot.sheets[0].komas[1].id.clone();
-        assert_eq!(
-            r2.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(k2.as_str())
-        );
+        assert_eq!(r2.snapshot.sheets[0].focused_koma_id.as_ref(), Some(&k2));
 
         // Resize k1 and move k1 to end (index 2).
         execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "set-koma-width".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: None,
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: Some(k1.clone()),
-                target_sheet_id: None,
-                target_index: None,
-                width: Some(720.0),
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: None,
-                target: None,
-                ..Default::default()
+            DesktopCommand::SetKomaWidth {
+                koma_id: k1.clone(),
+                width: 720.0,
             },
         )
         .unwrap();
@@ -352,26 +287,10 @@ mod tests {
         let sheet_id = r2.snapshot.sheets[0].id.clone();
         let moved = execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "move-koma".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: None,
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: Some(k1.clone()),
+            DesktopCommand::MoveKoma {
+                koma_id: k1.clone(),
                 target_sheet_id: Some(sheet_id),
-                target_index: Some(2),
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: None,
-                target: None,
-                ..Default::default()
+                target_index: 2,
             },
         )
         .unwrap();
@@ -382,81 +301,23 @@ mod tests {
         // Save preset, add & move sheet, then restart.
         execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "save-sheet-preset".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: None,
-                focus: None,
-                sheet_id: None,
-                name: Some("dev-layout".to_owned()),
-                force: None,
-                koma_id: None,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: None,
-                target: None,
-                ..Default::default()
+            DesktopCommand::SaveSheetPreset {
+                name: "dev-layout".to_owned(),
             },
         )
         .unwrap();
 
         execute_command(
             &sid,
-            DesktopCommandRequest {
-                op: "add-named-sheet".to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: Some("Second".to_owned()),
+            DesktopCommand::AddNamedSheet {
+                label: "Second".to_owned(),
                 focus: Some(true),
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: None,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: None,
-                target: None,
-                ..Default::default()
             },
         )
         .unwrap();
 
-        let moved_sheet = execute_command(
-            &sid,
-            DesktopCommandRequest {
-                op: "move-current-sheet".to_owned(),
-                index: None,
-                delta: Some(-1),
-                wrap: None,
-                label: None,
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id: None,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: None,
-                target: None,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let moved_sheet =
+            execute_command(&sid, DesktopCommand::MoveCurrentSheet { delta: -1 }).unwrap();
         assert_eq!(moved_sheet.snapshot.active_sheet_index, 0);
         assert_eq!(moved_sheet.snapshot.sheets[0].label, "Second");
 

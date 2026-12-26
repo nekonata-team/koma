@@ -3,6 +3,7 @@ import {
   type SurfaceBounds,
   type CenterFocusedMode,
   type DesktopKomaSnapshot,
+  type KomaId,
 } from "../../shared/contract.js";
 
 const DEFAULT_KOMA_WIDTH = 640;
@@ -34,7 +35,7 @@ export function computeVisibleContentBounds(
 }
 
 export interface KomaLayoutItem {
-  id: string;
+  id: KomaId;
   x: number;
   width: number;
   endX: number;
@@ -49,7 +50,7 @@ export interface StripLayout {
 }
 
 export interface ResizePreview {
-  komaId: string;
+  komaId: KomaId;
   width: number;
 }
 

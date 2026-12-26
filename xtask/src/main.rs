@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     {
         ["icns", src, dst] => build_icns(Path::new(src), Path::new(dst)),
         ["sync-check"] => sync_check::run(),
+        ["export-ts-types"] => export_ts_types(),
         ["macos"] => release::Config::from_env().and_then(|cfg| release::cmd_macos(&cfg)),
         ["prepare", ver] => {
             release::Config::from_env().and_then(|cfg| release::cmd_prepare(&cfg, ver))
@@ -31,7 +32,8 @@ fn main() -> ExitCode {
             release::Config::from_env().and_then(|cfg| release::cmd_publish(&cfg, ver))
         }
         _ => Err(
-            "Usage: xtask <icns <src> <dst>|sync-check|macos|prepare <ver>|publish <ver>>".into(),
+            "Usage: xtask <icns <src> <dst>|sync-check|export-ts-types|macos|prepare <ver>|publish <ver>>"
+                .into(),
         ),
     };
     match res {
@@ -41,6 +43,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn export_ts_types() -> Res {
+    use std::io::Write;
+    let out = koma_app::profile::export_desktop_ts_declarations();
+    std::io::stdout().write_all(out.as_bytes())?;
+    Ok(())
 }
 
 fn run(prog: &str, args: &[&str]) -> Res {

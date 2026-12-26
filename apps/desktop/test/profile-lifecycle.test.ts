@@ -13,7 +13,9 @@ import {
   startProfileSession,
 } from "../src/features/profile/profile.main.js";
 import {
+  KomaId,
   PROTOCOL_VERSION,
+  SheetId,
   type DesktopStartOptions,
   type NativeDesktopBridge,
 } from "../src/shared/contract.js";
@@ -388,11 +390,11 @@ void describe("Profile isolation and view lifecycle", () => {
     });
     const snapshot = fake.bridge.getDesktopWorkspace(started.sessionId);
     snapshot.sheets.push({
-      id: "first",
+      id: SheetId("first"),
       label: "First",
       komas: [
         {
-          id: "web",
+          id: KomaId("web"),
           kind: "web",
           label: "",
           detail: "",
@@ -410,7 +412,7 @@ void describe("Profile isolation and view lifecycle", () => {
       confirm = resolve;
     });
     const close = executeSheetClose(
-      { op: "close-sheet", sheetId: "first", force: true },
+      { op: "close-sheet", sheetId: SheetId("first"), force: true },
       {
         snapshot,
         confirmBeforeUnload: (ids) => {

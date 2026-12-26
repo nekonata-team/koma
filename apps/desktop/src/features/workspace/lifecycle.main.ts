@@ -404,7 +404,7 @@ export function syncWebViewsAndTerminals(
       onSheetKomaIds.add(koma.id);
     }
   }
-  const stowedKomaIds = new Set(snapshot.drawer.map((item) => item.id));
+  const stowedKomaIds = new Set<string>(snapshot.drawer.map((item) => item.id));
 
   for (const snap of views.listSnapshots()) {
     if (stowedKomaIds.has(snap.komaId)) {

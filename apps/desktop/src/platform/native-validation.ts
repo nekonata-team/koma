@@ -9,7 +9,7 @@ type DenseArray = tags.TagBase<{
   validate: "!$input.includes(undefined)";
 }>;
 
-export type NativeValue<T> = T extends Uint8Array
+export type NativeValue<T> = T extends string | Uint8Array
   ? T
   : T extends (infer E)[]
     ? NativeValue<E>[] & DenseArray

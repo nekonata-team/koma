@@ -38,6 +38,7 @@ import type {
   DesktopConfirmCloseSheet,
   DesktopWorkspaceSnapshot,
   KomaDesktopApi,
+  SheetId,
 } from "../shared/contract.js";
 
 declare global {
@@ -456,7 +457,7 @@ function OverlayApp() {
   }, []);
 
   const handleConfirmCloseSheet = useCallback(
-    (sheetId: string) => {
+    (sheetId: SheetId) => {
       setPendingConfirm(null);
       void dispatch({ op: "close-sheet", sheetId, force: true });
     },

@@ -4,8 +4,9 @@ use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    derive_cwd_label, expand_tilde, status_kind_str, status_state_str, DesktopSession,
-    DesktopTerminalLaunch, Profile,
+    derive_cwd_label, expand_tilde, status_kind_str, status_state_str, DesktopEventBatch,
+    DesktopSession, DesktopTerminalIpcRequest, DesktopTerminalLaunch, DesktopWebIpcRequest,
+    Profile,
 };
 use crate::koma_header::home_dir;
 use crate::runtime::ipc_server::PendingIpc;
@@ -31,44 +32,6 @@ use koma_ipc::protocol::{
     WebCommand, WebEvalArgs, WebFillArgs, WebKomaData, WebNavigateArgs, WebNewArgs, WebReadArgs,
     WebReloadArgs, WebScriptTargetData, WebSnapshotArgs, WorkspaceCommand, WorkspaceEndpoint,
 };
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopTerminalIpcRequest {
-    pub request_id: u64,
-    pub op: String,
-    pub koma_id: String,
-    pub cwd: Option<String>,
-    pub text: Option<String>,
-    pub lines: Option<u32>,
-    pub path: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopWebIpcRequest {
-    pub request_id: u64,
-    pub op: String,
-    pub koma_id: String,
-    pub url: Option<String>,
-    pub script: Option<String>,
-    pub target: Option<String>,
-    pub text: Option<String>,
-    pub within: Option<String>,
-    pub full: bool,
-    pub wait: bool,
-    pub koma_api: Option<bool>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DesktopEventBatch {
-    pub focus_window: bool,
-    pub state_changed: bool,
-    pub config_reloaded: bool,
-    pub toast: Option<String>,
-    pub handled_requests: usize,
-    pub terminal_launches: Vec<DesktopTerminalLaunch>,
-    pub terminal_requests: Vec<DesktopTerminalIpcRequest>,
-    pub web_requests: Vec<DesktopWebIpcRequest>,
-}
-
 #[derive(Clone, Debug)]
 enum RuntimeReplyKind {
     KomaId,
@@ -287,7 +250,7 @@ impl DesktopSession {
                         for koma in outcome.created_komas {
                             if let KomaContent::Terminal { cwd, command } = koma.content {
                                 batch.terminal_launches.push(DesktopTerminalLaunch {
-                                    koma_id: koma.id.to_string(),
+                                    koma_id: koma.id,
                                     cwd,
                                     command,
                                 });
@@ -321,7 +284,7 @@ impl DesktopSession {
                         for koma in outcome.created_komas {
                             if let KomaContent::Terminal { cwd, command } = koma.content {
                                 batch.terminal_launches.push(DesktopTerminalLaunch {
-                                    koma_id: koma.id.to_string(),
+                                    koma_id: koma.id,
                                     cwd,
                                     command,
                                 });
@@ -731,7 +694,7 @@ impl DesktopSession {
                         batch.terminal_requests.push(DesktopTerminalIpcRequest {
                             request_id,
                             op: "new".to_owned(),
-                            koma_id: koma_id.into_string(),
+                            koma_id,
                             cwd: expanded_cwd,
                             text: run,
                             lines: None,
@@ -762,7 +725,7 @@ impl DesktopSession {
                         batch.terminal_requests.push(DesktopTerminalIpcRequest {
                             request_id,
                             op: "text".to_owned(),
-                            koma_id: id.into_string(),
+                            koma_id: id,
                             cwd: None,
                             text: None,
                             lines: lines.and_then(|n| u32::try_from(n).ok()),
@@ -803,7 +766,7 @@ impl DesktopSession {
                         batch.terminal_requests.push(DesktopTerminalIpcRequest {
                             request_id,
                             op: "screenshot".to_owned(),
-                            koma_id: id.into_string(),
+                            koma_id: id,
                             cwd: None,
                             text: None,
                             lines: None,
@@ -834,7 +797,7 @@ impl DesktopSession {
                         batch.terminal_requests.push(DesktopTerminalIpcRequest {
                             request_id,
                             op: "screenshot-png".to_owned(),
-                            koma_id: id.into_string(),
+                            koma_id: id,
                             cwd: None,
                             text: None,
                             lines: None,
@@ -887,7 +850,7 @@ impl DesktopSession {
                 batch.terminal_requests.push(DesktopTerminalIpcRequest {
                     request_id,
                     op: op.to_owned(),
-                    koma_id: id.into_string(),
+                    koma_id: id,
                     cwd: None,
                     text: Some(args.text),
                     lines: None,
@@ -971,7 +934,7 @@ impl DesktopSession {
                         batch.web_requests.push(DesktopWebIpcRequest {
                             request_id,
                             op: "new".to_owned(),
-                            koma_id: koma_id.into_string(),
+                            koma_id,
                             url: Some(url),
                             script: None,
                             target: None,
@@ -1019,7 +982,7 @@ impl DesktopSession {
                         batch.web_requests.push(DesktopWebIpcRequest {
                             request_id,
                             op: "navigate".to_owned(),
-                            koma_id: id.into_string(),
+                            koma_id: id,
                             url: Some(url),
                             script: None,
                             target: None,
@@ -1112,7 +1075,7 @@ impl DesktopSession {
                         batch.web_requests.push(DesktopWebIpcRequest {
                             request_id,
                             op: "reload".to_owned(),
-                            koma_id: id.into_string(),
+                            koma_id: id,
                             url: None,
                             script: None,
                             target: None,
@@ -1330,7 +1293,7 @@ impl DesktopSession {
                 let req = DesktopWebIpcRequest {
                     request_id,
                     op: op.to_owned(),
-                    koma_id: id.into_string(),
+                    koma_id: id,
                     url: None,
                     script: None,
                     target: None,

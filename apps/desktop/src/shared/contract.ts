@@ -1,18 +1,19 @@
 // Compatibility barrel while migrating modules to Feature-First paths.
 // All native types are auto-generated in platform/generated/native.ts.
 export type {
-  JsDesktopCommandResult as DesktopCommandResult,
-  JsDesktopConfigSnapshot as DesktopConfigSnapshot,
-  JsDesktopConfirmCloseSheet as DesktopConfirmCloseSheet,
-  JsDesktopIpcReply as DesktopIpcReply,
-  JsDesktopKomaSnapshot as DesktopKomaSnapshot,
-  JsDesktopPaletteCandidate as DesktopPaletteCandidate,
-  JsDesktopSheetSnapshot as DesktopSheetSnapshot,
-  JsDesktopStartOptions as DesktopStartOptions,
-  JsDesktopStartResult as DesktopStartResult,
-  JsDesktopTerminalIpcRequest as DesktopTerminalIpcRequest,
-  JsDesktopTerminalLaunch as DesktopTerminalLaunch,
-  JsDesktopWebIpcRequest as DesktopWebIpcRequest,
+  DesktopCommandResult,
+  DesktopConfigSnapshot,
+  DesktopConfirmCloseSheet,
+  DesktopIpcReply,
+  DesktopKomaSnapshot,
+  DesktopPaletteCandidate,
+  DesktopSheetSnapshot,
+  DesktopStartOptions,
+  DesktopStartResult,
+  DesktopTerminalIpcRequest,
+  DesktopTerminalLaunch,
+  DesktopWebIpcRequest,
+  DesktopWorkspaceSnapshot,
   JsKeyModifiers as KeyModifiers,
   JsMouseInput as TerminalMouseInput,
   JsOverlayState as OverlayState,
@@ -22,10 +23,11 @@ export type {
   JsTerminalPollResult as TerminalPollResult,
   JsTerminalProgramStatus as TerminalProgramStatus,
   JsTerminalSpawnOptions as TerminalSpawnOptions,
-  JsDesktopWorkspaceSnapshot as DesktopWorkspaceSnapshot,
   NativeDesktopBridge,
   NativeTerminalBridge,
 } from "../platform/generated/native.js";
+
+export { KomaId, SheetId } from "./ids.js";
 
 export type CenterFocusedMode = "never" | "on-overflow" | "always";
 

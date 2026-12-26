@@ -1,9 +1,11 @@
-import type {
-  DesktopCommandRequest,
-  DesktopSheetSnapshot,
-  DesktopWorkspaceSnapshot,
-  OverviewPrepareResult,
-  OverviewVisibilityResult,
+import {
+  KomaId,
+  SheetId,
+  type DesktopCommandRequest,
+  type DesktopSheetSnapshot,
+  type DesktopWorkspaceSnapshot,
+  type OverviewPrepareResult,
+  type OverviewVisibilityResult,
 } from "../../shared/contract.js";
 import {
   DRAG_THRESHOLD_PX,
@@ -38,7 +40,7 @@ export interface OverviewWorldTransform {
 
 export interface OverviewDropTarget {
   sheetIndex: number;
-  sheetId: string;
+  sheetId: SheetId;
   insertIndex: number;
 }
 
@@ -381,13 +383,13 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
   let lastFrameMs = 0;
 
   const snapshotImages = new Map<string, string>();
-  const rowLayouts = new Map<string, StripLayout>();
+  const rowLayouts = new Map<SheetId, StripLayout>();
 
   let drag: {
     pointerId: number;
     button: number;
-    komaId: string | undefined;
-    sheetId: string | undefined;
+    komaId: KomaId | undefined;
+    sheetId: SheetId | undefined;
     startX: number;
     startY: number;
     startPan: { x: number; y: number };
@@ -652,11 +654,13 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
     if (!inOverview || drag || (e.button !== 0 && e.button !== 2)) return;
     e.preventDefault();
     const hit = e.button === 0 && e.target instanceof Element ? e.target : null;
+    const rawKomaId = hit?.closest<HTMLElement>(".overview-koma-card")?.dataset.komaId;
+    const rawSheetId = hit?.closest<HTMLElement>(".overview-sheet-row")?.dataset.sheetId;
     drag = {
       pointerId: e.pointerId,
       button: e.button,
-      komaId: hit?.closest<HTMLElement>(".overview-koma-card")?.dataset.komaId,
-      sheetId: hit?.closest<HTMLElement>(".overview-sheet-row")?.dataset.sheetId,
+      komaId: rawKomaId !== undefined ? KomaId(rawKomaId) : undefined,
+      sheetId: rawSheetId !== undefined ? SheetId(rawSheetId) : undefined,
       startX: e.clientX,
       startY: e.clientY,
       startPan: panOffset,

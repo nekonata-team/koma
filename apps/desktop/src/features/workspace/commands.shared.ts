@@ -1,89 +1,20 @@
 import { isObjectRecord } from "../../shared/record.js";
-import type { JsDesktopCommandRequest } from "../../platform/generated/native.js";
-
-type InputMode = "content-input" | "koma-mode" | "overview";
-type KomaKind = "terminal" | "web";
-type ProgramStatusStateInput = "idle" | "working" | "blocked" | "done" | "error" | "clear";
-type ProgramStatusKindInput = "none" | "permission" | "question" | "auth";
+import { KomaId, SheetId } from "../../shared/ids.js";
+import type {
+  DesktopCommand as NativeWorkspaceCommand,
+  DesktopInputMode as InputMode,
+  DesktopKomaKind as KomaKind,
+  DesktopProgramStatusKind as ProgramStatusKindInput,
+  DesktopProgramStatusStateInput as ProgramStatusStateInput,
+} from "../../platform/generated/native.js";
 
 /**
- * Commands executed by Rust (`koma-app` via `executeDesktopCommand`).
+ * Commands executed by Rust (`koma-app` via `executeDesktopCommand`),
+ * generated directly from `koma_app::profile::DesktopCommand` plus the client-only `reveal` flag on `focus-koma`.
  */
 export type WorkspaceCommand =
-  | { op: "update-terminal-cwd"; komaId: string; target: string }
-  | { op: "update-terminal-title"; komaId: string; label: string }
-  | { op: "move-koma"; komaId: string; targetSheetId?: string | undefined; targetIndex: number }
-  | {
-      op: "exit-overview";
-      sheetId?: string | undefined;
-      index?: number | undefined;
-      komaId?: string | undefined;
-    }
-  | { op: "palette-open"; target: string }
-  | { op: "reload-config" }
-  | { op: "set-input-mode"; mode: InputMode }
-  | { op: "toggle-input-mode" }
-  | { op: "stow-focused-to-drawer" }
-  | { op: "move-focused-koma"; delta: number }
-  | { op: "move-focused-koma-to-sheet"; delta: number }
-  | { op: "duplicate-focused-koma" }
-  | { op: "place-drawer-item"; komaId?: string | undefined }
-  | { op: "discard-drawer-item"; komaId?: string | undefined }
-  | { op: "restore-drawer-item" }
-  | {
-      op: "push-notification";
-      komaId?: string | undefined;
-      label?: string | undefined;
-      target?: string | undefined;
-    }
-  | { op: "mark-notification-read"; notificationId: string; unread?: boolean | undefined }
-  | { op: "focus-notification-source"; notificationId?: string | undefined }
-  | {
-      op: "apply-program-status";
-      komaId: string;
-      statusId?: string | undefined;
-      statusState: ProgramStatusStateInput;
-      statusKind?: ProgramStatusKindInput | undefined;
-      statusProgress?: number | undefined;
-      statusApp?: string | undefined;
-      statusTitle?: string | undefined;
-      statusMessage?: string | undefined;
-    }
-  | { op: "clear-completed-status"; komaId?: string | undefined }
-  | { op: "clear-active-status"; komaId?: string | undefined }
-  | { op: "focus-status-source"; komaId?: string | undefined; index?: number | undefined }
-  | { op: "switch-sheet"; index: number }
-  | { op: "switch-sheet-relative"; delta: number; wrap?: boolean | undefined }
-  | { op: "add-sheet" }
-  | { op: "add-named-sheet"; label: string; focus?: boolean | undefined }
-  | { op: "move-current-sheet"; delta: number }
-  | { op: "rename-sheet"; sheetId: string; name: string }
-  | { op: "request-close-current-sheet" }
-  | { op: "close-current-sheet" }
-  | { op: "close-sheet"; sheetId: string; force?: boolean | undefined }
-  | { op: "save-sheet-preset"; name: string }
-  | { op: "apply-sheet-preset"; name: string }
-  | { op: "focus-koma"; komaId: string; reveal?: boolean | undefined }
-  | { op: "focus-relative-koma"; delta: number }
-  | { op: "set-koma-width"; komaId: string; width: number }
-  | { op: "resize-focused-koma"; step: number; usableWidth: number }
-  | { op: "toggle-maximize-focused-koma" }
-  | { op: "apply-width-preset"; index: number }
-  | { op: "cycle-width-preset" }
-  | {
-      op: "create-koma";
-      kind?: KomaKind | undefined;
-      target?: string | undefined;
-      label?: string | undefined;
-      komaId?: string | undefined;
-      focus?: boolean | undefined;
-    }
-  | { op: "close-koma"; komaId: string; preferLeft?: boolean | undefined }
-  | { op: "rename-koma"; komaId: string; name: string }
-  | { op: "set-web-vimium-override"; komaId: string; vimiumOverride?: boolean | undefined }
-  | { op: "close-focused-koma"; preferLeft?: boolean | undefined }
-  | { op: "reopen-closed-koma" }
-  | { op: "toggle-overview" };
+  | Exclude<NativeWorkspaceCommand, { op: "focus-koma" }>
+  | { op: "focus-koma"; komaId: KomaId; reveal?: boolean | undefined };
 
 /**
  * Commands executed by the Electron Main host (WebContents, Clipboard, OS integrations).
@@ -128,7 +59,7 @@ export function isHostAction(cmd: DesktopCommand): cmd is HostAction {
   return HOST_ACTION_OPS.has(cmd.op);
 }
 
-export function toNativeCommandRequest(cmd: WorkspaceCommand): JsDesktopCommandRequest {
+export function toNativeCommandRequest(cmd: WorkspaceCommand): NativeWorkspaceCommand {
   if (cmd.op === "focus-koma" && "reveal" in cmd) {
     return { op: cmd.op, komaId: cmd.komaId };
   }
@@ -279,6 +210,20 @@ const reqStr = (v: unknown, name: string): string => {
   return v;
 };
 
+const optKomaId = (v: unknown, name: string): KomaId | undefined => {
+  const s = optStr(v, name);
+  return s === undefined ? undefined : KomaId(s);
+};
+
+const reqKomaId = (v: unknown, name: string): KomaId => KomaId(reqStr(v, name));
+
+const optSheetId = (v: unknown, name: string): SheetId | undefined => {
+  const s = optStr(v, name);
+  return s === undefined ? undefined : SheetId(s);
+};
+
+const reqSheetId = (v: unknown, name: string): SheetId => SheetId(reqStr(v, name));
+
 const optNum = (v: unknown, name: string): number | undefined => {
   if (v === undefined) return undefined;
   if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`${name} must be a number`);
@@ -355,22 +300,26 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
 
     // Parameterized workspace commands
     case "update-terminal-cwd":
-      return { op: r.op, komaId: reqStr(r.komaId, "komaId"), target: reqStr(r.target, "target") };
+      return {
+        op: r.op,
+        komaId: reqKomaId(r.komaId, "komaId"),
+        target: reqStr(r.target, "target"),
+      };
     case "update-terminal-title":
-      return { op: r.op, komaId: reqStr(r.komaId, "komaId"), label: reqStr(r.label, "label") };
+      return { op: r.op, komaId: reqKomaId(r.komaId, "komaId"), label: reqStr(r.label, "label") };
     case "move-koma":
       return {
         op: r.op,
-        komaId: reqStr(r.komaId, "komaId"),
-        targetSheetId: optStr(r.targetSheetId, "targetSheetId"),
+        komaId: reqKomaId(r.komaId, "komaId"),
+        targetSheetId: optSheetId(r.targetSheetId, "targetSheetId"),
         targetIndex: reqNum(r.targetIndex, "targetIndex"),
       };
     case "exit-overview":
       return {
         op: r.op,
-        sheetId: optStr(r.sheetId, "sheetId"),
+        sheetId: optSheetId(r.sheetId, "sheetId"),
         index: optNum(r.index, "index"),
-        komaId: optStr(r.komaId, "komaId"),
+        komaId: optKomaId(r.komaId, "komaId"),
       };
     case "palette-open":
       return { op: r.op, target: reqStr(r.target, "target") };
@@ -387,11 +336,11 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
     case "discard-drawer-item":
     case "clear-completed-status":
     case "clear-active-status":
-      return { op: r.op, komaId: optStr(r.komaId, "komaId") };
+      return { op: r.op, komaId: optKomaId(r.komaId, "komaId") };
     case "push-notification":
       return {
         op: r.op,
-        komaId: optStr(r.komaId, "komaId"),
+        komaId: optKomaId(r.komaId, "komaId"),
         label: optStr(r.label, "label"),
         target: optStr(r.target, "target"),
       };
@@ -412,7 +361,7 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
       }
       return {
         op: r.op,
-        komaId: reqStr(r.komaId, "komaId"),
+        komaId: reqKomaId(r.komaId, "komaId"),
         statusId: optStr(r.statusId, "statusId"),
         statusState: r.statusState,
         statusKind: r.statusKind,
@@ -425,7 +374,7 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
     case "focus-status-source":
       return {
         op: r.op,
-        komaId: optStr(r.komaId, "komaId"),
+        komaId: optKomaId(r.komaId, "komaId"),
         index: optNum(r.index, "index"),
       };
     case "switch-sheet":
@@ -436,20 +385,24 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
     case "add-named-sheet":
       return { op: r.op, label: reqStr(r.label, "label"), focus: optBool(r.focus, "focus") };
     case "rename-sheet":
-      return { op: r.op, sheetId: reqStr(r.sheetId, "sheetId"), name: reqStr(r.name, "name") };
+      return { op: r.op, sheetId: reqSheetId(r.sheetId, "sheetId"), name: reqStr(r.name, "name") };
     case "close-sheet":
-      return { op: r.op, sheetId: reqStr(r.sheetId, "sheetId"), force: optBool(r.force, "force") };
+      return {
+        op: r.op,
+        sheetId: reqSheetId(r.sheetId, "sheetId"),
+        force: optBool(r.force, "force"),
+      };
     case "save-sheet-preset":
     case "apply-sheet-preset":
       return { op: r.op, name: reqStr(r.name, "name") };
     case "focus-koma":
       return {
         op: r.op,
-        komaId: reqStr(r.komaId, "komaId"),
+        komaId: reqKomaId(r.komaId, "komaId"),
         ...(r.reveal !== undefined ? { reveal: optBool(r.reveal, "reveal") } : {}),
       };
     case "set-koma-width":
-      return { op: r.op, komaId: reqStr(r.komaId, "komaId"), width: reqNum(r.width, "width") };
+      return { op: r.op, komaId: reqKomaId(r.komaId, "komaId"), width: reqNum(r.width, "width") };
     case "resize-focused-koma":
       return {
         op: r.op,
@@ -465,22 +418,22 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
         kind: r.kind,
         target: optStr(r.target, "target"),
         label: optStr(r.label, "label"),
-        komaId: optStr(r.komaId, "komaId"),
+        komaId: optKomaId(r.komaId, "komaId"),
         focus: optBool(r.focus, "focus"),
       };
     }
     case "close-koma":
       return {
         op: r.op,
-        komaId: reqStr(r.komaId, "komaId"),
+        komaId: reqKomaId(r.komaId, "komaId"),
         preferLeft: optBool(r.preferLeft, "preferLeft"),
       };
     case "rename-koma":
-      return { op: r.op, komaId: reqStr(r.komaId, "komaId"), name: reqStr(r.name, "name") };
+      return { op: r.op, komaId: reqKomaId(r.komaId, "komaId"), name: reqStr(r.name, "name") };
     case "set-web-vimium-override":
       return {
         op: r.op,
-        komaId: reqStr(r.komaId, "komaId"),
+        komaId: reqKomaId(r.komaId, "komaId"),
         vimiumOverride: optBool(r.vimiumOverride, "vimiumOverride"),
       };
     case "close-focused-koma":

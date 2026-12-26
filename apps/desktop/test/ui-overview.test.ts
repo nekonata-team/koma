@@ -19,6 +19,8 @@ import {
 } from "../src/features/overview/overview.ui.js";
 import { computeStripLayout } from "../src/features/sheet/layout.shared.js";
 import {
+  KomaId,
+  SheetId,
   validateIpcRequest,
   type DesktopKomaSnapshot,
   type DesktopSheetSnapshot,
@@ -31,7 +33,7 @@ function makeKoma(
   widthValue = 600,
 ): DesktopKomaSnapshot {
   return {
-    id,
+    id: KomaId(id),
     label: id,
     kind,
     detail: kind === "web" ? `https://example.com/${id}` : "~/projects",
@@ -50,9 +52,9 @@ function makeSheet(
   focusedKomaId: string | null = komas[0]?.id ?? null,
 ): DesktopSheetSnapshot {
   return {
-    id,
+    id: SheetId(id),
     label: id,
-    focusedKomaId,
+    focusedKomaId: focusedKomaId === null ? null : KomaId(focusedKomaId),
     komas,
   };
 }
@@ -338,7 +340,7 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     const sameFocus = { sheets, activeSheetIndex: 0 };
     assert.ok(sheets[0]);
     const nextKoma = {
-      sheets: [{ ...sheets[0], focusedKomaId: "k5" }, ...sheets.slice(1)],
+      sheets: [{ ...sheets[0], focusedKomaId: KomaId("k5") }, ...sheets.slice(1)],
       activeSheetIndex: 0,
     };
     const nextSheet = { sheets, activeSheetIndex: 4 };

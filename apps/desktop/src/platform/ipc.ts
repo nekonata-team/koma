@@ -1,9 +1,9 @@
 import { isObjectRecord } from "../shared/record.js";
 import type {
+  DesktopCommandResult,
   DesktopInfo,
-  JsDesktopCommandResult,
-  JsDesktopPaletteCandidate,
-  JsDesktopWorkspaceSnapshot,
+  DesktopPaletteCandidate,
+  DesktopWorkspaceSnapshot,
   JsKeyModifiers,
   JsMouseInput,
   JsTerminalFrame,
@@ -16,7 +16,7 @@ import {
   type OverlayShortcut,
 } from "../features/workspace/commands.shared.js";
 
-export interface StripSnapshot extends JsDesktopWorkspaceSnapshot {
+export interface StripSnapshot extends DesktopWorkspaceSnapshot {
   webHeaders: Record<string, { loading: boolean; vimiumOff: boolean }>;
 }
 
@@ -128,13 +128,13 @@ interface DesktopInvokeMap {
   ping: { args: [message: string]; result: PingResult };
   "validate-profile-id": { args: [raw: string]; result: ValidateIdResult };
   "validate-koma-id": { args: [raw: string]; result: ValidateIdResult };
-  "get-workspace": { args: []; result: JsDesktopWorkspaceSnapshot };
+  "get-workspace": { args: []; result: DesktopWorkspaceSnapshot };
   "open-private-workspace": { args: []; result: string | undefined };
   "new-profile": { args: [raw: string]; result: string | undefined };
   "switch-profile": { args: [raw: string]; result: string | undefined };
-  "palette-candidates": { args: [query: string]; result: JsDesktopPaletteCandidate[] };
-  "profile-candidates": { args: [query: string]; result: JsDesktopPaletteCandidate[] };
-  "execute-command": { args: [req: DesktopCommand]; result: JsDesktopCommandResult };
+  "palette-candidates": { args: [query: string]; result: DesktopPaletteCandidate[] };
+  "profile-candidates": { args: [query: string]; result: DesktopPaletteCandidate[] };
+  "execute-command": { args: [req: DesktopCommand]; result: DesktopCommandResult };
   "set-overlay": { args: [state: OverlayStateUI]; result: void };
   "terminal-surface": {
     args: [komaId: string, action: TerminalSurfaceAction];
@@ -217,7 +217,7 @@ export interface KomaDesktopApi {
   onOverviewScroll: VoidEventListenerFn<"overview-scroll">;
   terminalSurface: InvokeFn<"terminal-surface">;
   onTerminalFrame: EventListenerFn<"terminal-frame">;
-  paletteCandidates(query: string, profiles?: boolean): Promise<JsDesktopPaletteCandidate[]>;
+  paletteCandidates(query: string, profiles?: boolean): Promise<DesktopPaletteCandidate[]>;
   openPrivateWorkspace: InvokeFn<"open-private-workspace">;
   openProfile(raw: string, create: boolean): Promise<string | undefined>;
   executeCommand: InvokeFn<"execute-command">;

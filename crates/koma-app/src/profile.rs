@@ -1,9 +1,10 @@
 //! UI-independent Profile / Private Workspace lifecycle, isolation, and IPC session handling.
 
+mod desktop_types;
 mod ipc_dispatch;
 
+pub use desktop_types::*;
 use ipc_dispatch::PendingRuntimeReply;
-pub use ipc_dispatch::{DesktopEventBatch, DesktopTerminalIpcRequest, DesktopWebIpcRequest};
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File};
@@ -19,8 +20,8 @@ use koma_core::input::{parse_open_koma_input_with_engine, parse_run_command, Kom
 use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaInsertFocus, KomaSizing,
     KomaWidth, NotificationId, ProfileId, ProgramStatusKind, ProgramStatusRecord,
-    ProgramStatusState, ProgramStatusUpdate, SheetId, TerminalLaunch, VimiumOverride,
-    WorkspaceKind, WorkspaceState,
+    ProgramStatusState, ProgramStatusUpdate, TerminalLaunch, VimiumOverride, WorkspaceKind,
+    WorkspaceState,
 };
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
 use koma_ipc::transport::{resolve_socket_path, send_request, send_request_with_timeout};
@@ -461,53 +462,6 @@ pub fn process_socket(kind: &str) -> String {
 // Electron Desktop Session Lifecycle (ADR 0008 / 0010)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Default)]
-pub struct DesktopStartOptions {
-    pub app_path: Option<String>,
-    pub profile: Option<String>,
-    pub private: bool,
-    pub create_profile: bool,
-    pub state_dir: Option<String>,
-    pub config_path: Option<String>,
-    pub socket_path: Option<String>,
-    pub host_dark: Option<bool>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopWorkspaceShortcut {
-    pub chord: String,
-    pub action: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopConfigSnapshot {
-    pub default_gap: f64,
-    pub default_radius: f64,
-    pub center_focused: String,
-    pub width_step: f64,
-    pub width_presets: Vec<f64>,
-    pub web_zoom: f64,
-    pub web_search_engine: String,
-    pub theme_appearance: String,
-    pub theme_accent: Option<String>,
-    pub vimium_enabled: bool,
-    pub vimium_ignored_hosts: Vec<String>,
-    pub vimium_hint_characters: String,
-    pub workspace_shortcuts: Vec<DesktopWorkspaceShortcut>,
-    pub koma_shortcuts: Vec<DesktopWorkspaceShortcut>,
-    pub overview_shortcuts: Vec<DesktopWorkspaceShortcut>,
-    pub terminal_shell: Option<String>,
-    pub terminal_copy_on_select: bool,
-    pub terminal_font_family: Vec<String>,
-    pub terminal_font_family_bold: Vec<String>,
-    pub terminal_bold_weight: Option<f64>,
-    pub terminal_font_size: f64,
-    pub terminal_cell_height_scale: f64,
-    pub terminal_cell_height_pixels: f64,
-    pub terminal_ligatures: bool,
-    pub shortcut_help: Vec<String>,
-}
-
 const SWITCH_SHEET_ACTIONS: [&str; 9] = [
     "switch-sheet-1",
     "switch-sheet-2",
@@ -586,25 +540,33 @@ fn collect_mode_shortcuts(
         .filter_map(|(chord, action)| {
             Some(DesktopWorkspaceShortcut {
                 chord,
-                action: mode_shortcut_action(action)?,
+                action: mode_shortcut_action(action)?.to_owned(),
             })
         })
         .collect()
 }
 
-fn search_engine_str(engine: koma_core::input::SearchEngine) -> &'static str {
-    match engine {
-        koma_core::input::SearchEngine::DuckDuckGo => "duckduckgo",
-        koma_core::input::SearchEngine::Google => "google",
-        koma_core::input::SearchEngine::Brave => "brave",
+fn center_focused_dto(mode: config::CenterFocused) -> DesktopCenterFocused {
+    match mode {
+        config::CenterFocused::Never => DesktopCenterFocused::Never,
+        config::CenterFocused::OnOverflow => DesktopCenterFocused::OnOverflow,
+        config::CenterFocused::Always => DesktopCenterFocused::Always,
     }
 }
 
-fn theme_appearance_str(appearance: config::ThemeAppearance) -> &'static str {
+fn search_engine_dto(engine: koma_core::input::SearchEngine) -> DesktopSearchEngine {
+    match engine {
+        koma_core::input::SearchEngine::DuckDuckGo => DesktopSearchEngine::Duckduckgo,
+        koma_core::input::SearchEngine::Google => DesktopSearchEngine::Google,
+        koma_core::input::SearchEngine::Brave => DesktopSearchEngine::Brave,
+    }
+}
+
+fn theme_appearance_dto(appearance: config::ThemeAppearance) -> DesktopThemeAppearance {
     match appearance {
-        config::ThemeAppearance::Dark => "dark",
-        config::ThemeAppearance::Light => "light",
-        config::ThemeAppearance::System => "system",
+        config::ThemeAppearance::Dark => DesktopThemeAppearance::Dark,
+        config::ThemeAppearance::Light => DesktopThemeAppearance::Light,
+        config::ThemeAppearance::System => DesktopThemeAppearance::System,
     }
 }
 
@@ -644,12 +606,12 @@ impl DesktopConfigSnapshot {
         Self {
             default_gap: cfg.koma_gap,
             default_radius: cfg.koma_radius,
-            center_focused: cfg.center_focused.as_str().to_owned(),
+            center_focused: center_focused_dto(cfg.center_focused),
             width_step: cfg.width_step,
             width_presets: cfg.width_presets.iter().map(|r| r.value()).collect(),
             web_zoom: cfg.scale.web,
-            web_search_engine: search_engine_str(cfg.search_engine).to_owned(),
-            theme_appearance: theme_appearance_str(cfg.theme.appearance).to_owned(),
+            web_search_engine: search_engine_dto(cfg.search_engine),
+            theme_appearance: theme_appearance_dto(cfg.theme.appearance),
             theme_accent: cfg.theme.accent.map(format_accent_hex),
             vimium_enabled: cfg.vimium_enabled,
             vimium_ignored_hosts: cfg.vimium_ignored_hosts.clone(),
@@ -675,7 +637,10 @@ impl DesktopConfigSnapshot {
                         OpenDevTools => "open-devtools",
                         other => mode_shortcut_action(other)?,
                     };
-                    Some(DesktopWorkspaceShortcut { chord, action })
+                    Some(DesktopWorkspaceShortcut {
+                        chord,
+                        action: action.to_owned(),
+                    })
                 })
                 .collect(),
             koma_shortcuts: collect_mode_shortcuts(crate::input::effective_koma_chords(
@@ -699,133 +664,6 @@ impl DesktopConfigSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct DesktopKomaSnapshot {
-    pub id: String,
-    pub label: String,
-    pub kind: String,
-    pub detail: String,
-    pub header_primary: String,
-    pub header_secondary: String,
-    pub width_kind: String,
-    pub width_value: f64,
-    pub maximized: bool,
-    pub vimium_override: Option<bool>,
-    pub koma_api_enabled: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopSheetSnapshot {
-    pub id: String,
-    pub label: String,
-    pub focused_koma_id: Option<String>,
-    pub komas: Vec<DesktopKomaSnapshot>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopSheetPresetSnapshot {
-    pub name: String,
-    pub komas: Vec<String>,
-    pub personal: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopDrawerItemSnapshot {
-    pub id: String,
-    pub label: String,
-    pub kind: String,
-    pub detail: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopNotificationSnapshot {
-    pub id: String,
-    pub koma_id: String,
-    pub title: String,
-    pub body: String,
-    pub unread: bool,
-    pub source_exists: bool,
-    pub source_context: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopStatusSnapshot {
-    pub koma_id: String,
-    pub sheet_id: String,
-    pub sheet_label: String,
-    pub koma_label: String,
-    pub detail: String,
-    pub id: String,
-    pub state: String,
-    pub kind: String,
-    pub progress: Option<u8>,
-    pub app: String,
-    pub title: String,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopWorkspaceSnapshot {
-    pub mode: String,
-    pub active_sheet_index: usize,
-    pub sheets: Vec<DesktopSheetSnapshot>,
-    pub presets: Vec<DesktopSheetPresetSnapshot>,
-    pub drawer: Vec<DesktopDrawerItemSnapshot>,
-    pub notifications: Vec<DesktopNotificationSnapshot>,
-    pub unread_notification_count: usize,
-    pub statuses: Vec<DesktopStatusSnapshot>,
-    pub config: DesktopConfigSnapshot,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopConfirmCloseSheet {
-    pub sheet_id: String,
-    pub label: String,
-    pub koma_count: usize,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DesktopCommandRequest {
-    pub op: String,
-    pub index: Option<usize>,
-    pub delta: Option<isize>,
-    pub wrap: Option<bool>,
-    pub label: Option<String>,
-    pub focus: Option<bool>,
-    pub sheet_id: Option<String>,
-    pub name: Option<String>,
-    pub force: Option<bool>,
-    pub koma_id: Option<String>,
-    pub target_sheet_id: Option<String>,
-    pub target_index: Option<usize>,
-    pub width: Option<f64>,
-    pub step: Option<isize>,
-    pub usable_width: Option<f64>,
-    pub prefer_left: Option<bool>,
-    pub kind: Option<String>,
-    pub target: Option<String>,
-    pub notification_id: Option<String>,
-    pub unread: Option<bool>,
-    pub mode: Option<String>,
-    pub status_id: Option<String>,
-    pub status_state: Option<String>,
-    pub status_kind: Option<String>,
-    pub status_progress: Option<u8>,
-    pub status_app: Option<String>,
-    pub vimium_override: Option<bool>,
-    pub status_title: Option<String>,
-    pub status_message: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopCommandResult {
-    pub created_koma_id: Option<String>,
-    pub snapshot: DesktopWorkspaceSnapshot,
-    pub toast: Option<String>,
-    pub confirm_close_sheet: Option<DesktopConfirmCloseSheet>,
-    pub terminal_launches: Vec<DesktopTerminalLaunch>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct DesktopSessionInfo {
     pub session_id: String,
     pub is_private: bool,
@@ -836,13 +674,6 @@ pub struct DesktopSessionInfo {
     pub socket_path: String,
     pub warnings: Vec<String>,
     pub config: DesktopConfigSnapshot,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DesktopTerminalLaunch {
-    pub koma_id: String,
-    pub cwd: Option<String>,
-    pub command: Option<String>,
 }
 
 #[expect(
@@ -875,7 +706,7 @@ pub struct DesktopSession {
 
 impl DesktopSession {
     pub fn start(options: DesktopStartOptions) -> Result<DesktopStartOutcome, String> {
-        if options.private && options.profile.is_some() {
+        if options.private.unwrap_or(false) && options.profile.is_some() {
             return Err("--private and --profile cannot be combined".into());
         }
 
@@ -912,7 +743,7 @@ impl DesktopSession {
             None => Config::default(),
         };
 
-        if options.private {
+        if options.private.unwrap_or(false) {
             let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
             let session_id = private_id(std::process::id());
             let temp_root = std::env::var_os("KOMA_PRIVATE_TEMP_ROOT")
@@ -985,7 +816,7 @@ impl DesktopSession {
             .map(ProfileId::parse)
             .transpose()?
             .unwrap_or_default();
-        let profile = if options.create_profile {
+        let profile = if options.create_profile.unwrap_or(false) {
             Profile::create(&state_root, profile_id)?
         } else {
             Profile::find(&state_root, profile_id)?
@@ -1111,7 +942,7 @@ impl DesktopSession {
             )
         });
         Some(DesktopTerminalLaunch {
-            koma_id: koma.id.to_string(),
+            koma_id: koma.id.clone(),
             cwd: cwd.as_ref().filter(|dir| Path::new(dir).is_dir()).cloned(),
             command: command.map(str::to_owned),
         })
@@ -1166,7 +997,7 @@ impl DesktopSession {
             .take(crate::palette::MAX_CANDIDATES)
             .map(|id| DesktopPaletteCandidate {
                 label: id.label().to_owned(),
-                action_kind: "switch-profile".to_owned(),
+                action_kind: DesktopPaletteActionKind::SwitchProfile,
                 payload: id.to_string(),
             })
             .collect())
@@ -1211,11 +1042,10 @@ impl DesktopSession {
     pub fn workspace_snapshot(&self) -> DesktopWorkspaceSnapshot {
         let home = home_dir();
         let mode = match self.state.mode {
-            InputMode::ContentInput => "content-input",
-            InputMode::KomaMode => "koma-mode",
-            InputMode::Overview => "overview",
-        }
-        .to_owned();
+            InputMode::ContentInput => DesktopInputMode::ContentInput,
+            InputMode::KomaMode => DesktopInputMode::KomaMode,
+            InputMode::Overview => DesktopInputMode::Overview,
+        };
 
         let sheets = self
             .state
@@ -1226,11 +1056,29 @@ impl DesktopSession {
                     .komas()
                     .iter()
                     .map(|koma| {
-                        let detail = match &koma.content {
-                            KomaContent::Terminal { cwd, .. } => {
-                                cwd.as_deref().unwrap_or("").to_owned()
-                            }
-                            KomaContent::Web { url, .. } => url.clone(),
+                        let (kind, detail, vimium_override, koma_api_enabled) = match &koma.content
+                        {
+                            KomaContent::Terminal { cwd, .. } => (
+                                DesktopKomaKind::Terminal,
+                                cwd.as_deref().unwrap_or("").to_owned(),
+                                None,
+                                false,
+                            ),
+                            KomaContent::Web {
+                                url,
+                                vimium_override,
+                                koma_api_enabled,
+                                ..
+                            } => (
+                                DesktopKomaKind::Web,
+                                url.clone(),
+                                match vimium_override {
+                                    VimiumOverride::Inherit => None,
+                                    VimiumOverride::Enabled => Some(true),
+                                    VimiumOverride::Disabled => Some(false),
+                                },
+                                *koma_api_enabled,
+                            ),
                         };
                         let (header_primary, header_secondary) = format_koma_header(
                             &koma.content,
@@ -1240,28 +1088,15 @@ impl DesktopSession {
                             home,
                         );
                         let (width_kind, width_value) = match koma.sizing.display_width() {
-                            KomaWidth::Fixed(w) => ("fixed".to_owned(), w.pixels()),
-                            KomaWidth::Proportional(r) => ("proportional".to_owned(), r.value()),
-                        };
-                        let (vimium_override, koma_api_enabled) = match &koma.content {
-                            KomaContent::Web {
-                                vimium_override,
-                                koma_api_enabled,
-                                ..
-                            } => (
-                                match vimium_override {
-                                    VimiumOverride::Inherit => None,
-                                    VimiumOverride::Enabled => Some(true),
-                                    VimiumOverride::Disabled => Some(false),
-                                },
-                                *koma_api_enabled,
-                            ),
-                            KomaContent::Terminal { .. } => (None, false),
+                            KomaWidth::Fixed(w) => (DesktopWidthKind::Fixed, w.pixels()),
+                            KomaWidth::Proportional(r) => {
+                                (DesktopWidthKind::Proportional, r.value())
+                            }
                         };
                         DesktopKomaSnapshot {
-                            id: koma.id.to_string(),
+                            id: koma.id.clone(),
                             label: koma.label.clone(),
-                            kind: koma.kind_str().to_owned(),
+                            kind,
                             detail,
                             header_primary,
                             header_secondary,
@@ -1274,9 +1109,9 @@ impl DesktopSession {
                     })
                     .collect();
                 DesktopSheetSnapshot {
-                    id: sheet.id.to_string(),
+                    id: sheet.id.clone(),
                     label: sheet.label.clone(),
-                    focused_koma_id: sheet.focused_koma_id().map(ToString::to_string),
+                    focused_koma_id: sheet.focused_koma_id().cloned(),
                     komas,
                 }
             })
@@ -1297,9 +1132,12 @@ impl DesktopSession {
             .items()
             .iter()
             .map(|item| DesktopDrawerItemSnapshot {
-                id: item.id.to_string(),
+                id: item.id.clone(),
                 label: item.label.clone(),
-                kind: item.kind_str().to_owned(),
+                kind: match item.content {
+                    KomaContent::Terminal { .. } => DesktopKomaKind::Terminal,
+                    KomaContent::Web { .. } => DesktopKomaKind::Web,
+                },
                 detail: item.url().or(item.cwd()).unwrap_or("").to_owned(),
             })
             .collect();
@@ -1311,7 +1149,7 @@ impl DesktopSession {
             .iter()
             .map(|entry| DesktopNotificationSnapshot {
                 id: entry.id.to_string(),
-                koma_id: entry.koma_id.to_string(),
+                koma_id: entry.koma_id.clone(),
                 title: entry.title.clone(),
                 body: entry.body.clone(),
                 unread: entry.unread,
@@ -1333,23 +1171,21 @@ impl DesktopSession {
                         .map(|k| (sheet, k))
                 })?;
                 let state = match rec.state {
-                    ProgramStatusState::Idle => "idle",
-                    ProgramStatusState::Working => "working",
-                    ProgramStatusState::Blocked => "blocked",
-                    ProgramStatusState::Done => "done",
-                    ProgramStatusState::Error => "error",
-                }
-                .to_owned();
+                    ProgramStatusState::Idle => DesktopProgramStatusState::Idle,
+                    ProgramStatusState::Working => DesktopProgramStatusState::Working,
+                    ProgramStatusState::Blocked => DesktopProgramStatusState::Blocked,
+                    ProgramStatusState::Done => DesktopProgramStatusState::Done,
+                    ProgramStatusState::Error => DesktopProgramStatusState::Error,
+                };
                 let kind = match rec.kind {
-                    ProgramStatusKind::None => "none",
-                    ProgramStatusKind::Permission => "permission",
-                    ProgramStatusKind::Question => "question",
-                    ProgramStatusKind::Auth => "auth",
-                }
-                .to_owned();
+                    ProgramStatusKind::None => DesktopProgramStatusKind::None,
+                    ProgramStatusKind::Permission => DesktopProgramStatusKind::Permission,
+                    ProgramStatusKind::Question => DesktopProgramStatusKind::Question,
+                    ProgramStatusKind::Auth => DesktopProgramStatusKind::Auth,
+                };
                 Some(DesktopStatusSnapshot {
-                    koma_id: koma.id.to_string(),
-                    sheet_id: sheet.id.to_string(),
+                    koma_id: koma.id.clone(),
+                    sheet_id: sheet.id.clone(),
                     sheet_label: sheet.label.clone(),
                     koma_label: koma.label.clone(),
                     detail: koma.url().or(koma.cwd()).unwrap_or("").to_owned(),
@@ -1379,71 +1215,64 @@ impl DesktopSession {
 
     pub fn execute_workspace_command(
         &mut self,
-        req: DesktopCommandRequest,
+        cmd: DesktopCommand,
     ) -> Result<DesktopCommandResult, String> {
+        let is_place_drawer = matches!(cmd, DesktopCommand::PlaceDrawerItem { .. });
         let mut toast = None;
         let mut confirm_close_sheet = None;
         let mut launched_komas = Vec::new();
         let state_dirty;
 
-        match req.op.as_str() {
-            "update-terminal-cwd" => {
-                let id = req
-                    .koma_id
-                    .as_deref()
-                    .ok_or("Terminal Koma ID is required")?;
-                let cwd = req.target.ok_or("Terminal cwd is required")?;
-                let path = Path::new(&cwd);
+        match cmd {
+            DesktopCommand::UpdateTerminalCwd { koma_id, target } => {
+                let path = Path::new(&target);
                 state_dirty = path.is_absolute()
                     && path.is_dir()
                     && self
                         .state
-                        .update_terminal_metadata(&KomaId::from(id), None, Some(cwd));
+                        .update_terminal_metadata(&koma_id, None, Some(target));
             }
-            "update-terminal-title" => {
-                let id = req
-                    .koma_id
-                    .as_deref()
-                    .ok_or("Terminal Koma ID is required")?;
-                let title = req.label.ok_or("Terminal title is required")?;
-                state_dirty =
-                    self.state
-                        .update_terminal_metadata(&KomaId::from(id), Some(title), None);
+            DesktopCommand::UpdateTerminalTitle { koma_id, label } => {
+                state_dirty = self
+                    .state
+                    .update_terminal_metadata(&koma_id, Some(label), None);
             }
-            "move-koma" => {
-                let raw_koma = req.koma_id.as_deref().ok_or("move-koma requires komaId")?;
-                let koma_id = KomaId::from(raw_koma);
-                let target_sheet_idx = if let Some(sheet_id) = req.target_sheet_id.as_deref() {
-                    let parsed = SheetId::from(sheet_id);
+            DesktopCommand::MoveKoma {
+                koma_id,
+                target_sheet_id,
+                target_index,
+            } => {
+                let target_sheet_idx = if let Some(sheet_id) = target_sheet_id {
                     self.state
                         .sheets()
                         .iter()
-                        .position(|s| s.id == parsed)
+                        .position(|s| s.id == sheet_id)
                         .ok_or_else(|| format!("Sheet not found: {sheet_id}"))?
                 } else {
                     self.state.active_sheet_index()
                 };
-                let target_index = req.target_index.ok_or("move-koma requires targetIndex")?;
                 state_dirty =
                     self.state
                         .move_koma_to_position(&koma_id, target_sheet_idx, target_index);
             }
-            "exit-overview" => {
+            DesktopCommand::ExitOverview {
+                sheet_id,
+                index,
+                koma_id,
+            } => {
                 let mut dirty = false;
-                if let Some(sheet_id) = req.sheet_id.as_deref() {
-                    let parsed = SheetId::from(sheet_id);
+                if let Some(sheet_id) = sheet_id {
                     let idx = self
                         .state
                         .sheets()
                         .iter()
-                        .position(|s| s.id == parsed)
+                        .position(|s| s.id == sheet_id)
                         .ok_or_else(|| format!("Sheet not found: {sheet_id}"))?;
                     dirty |= self.state.switch_sheet(idx);
-                } else if let Some(idx) = req.index {
+                } else if let Some(idx) = index {
                     dirty |= self.state.switch_sheet(idx);
                 }
-                if let Some(raw_koma) = req.koma_id.as_deref() {
-                    let koma_id = KomaId::from(raw_koma);
+                if let Some(koma_id) = koma_id {
                     dirty |= self.state.focus_koma_by_id(&koma_id);
                 }
                 if self.state.mode == InputMode::Overview {
@@ -1451,13 +1280,11 @@ impl DesktopSession {
                 }
                 state_dirty = dirty;
             }
-            "palette-open" => {
-                let raw = req
-                    .target
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .ok_or("palette-open requires target")?;
+            DesktopCommand::PaletteOpen { target } => {
+                let raw = target.trim();
+                if raw.is_empty() {
+                    return Err("palette-open requires target".to_owned());
+                }
                 let expanded = self
                     .config
                     .expand_alias(raw)?
@@ -1510,44 +1337,38 @@ impl DesktopSession {
                     launched_komas.extend(outcome.created_koma);
                 }
             }
-            "reload-config" => {
+            DesktopCommand::ReloadConfig => {
                 self.reload_config()?;
                 state_dirty = false;
                 toast = Some("Config reloaded".to_owned());
             }
-            "set-input-mode" => {
-                let mode_str = req.mode.as_deref().ok_or("set-input-mode requires mode")?;
-                self.state.mode = match mode_str {
-                    "content-input" => InputMode::ContentInput,
-                    "koma-mode" => InputMode::KomaMode,
-                    "overview" => InputMode::Overview,
-                    other => return Err(format!("Unknown input mode: {other}")),
+            DesktopCommand::SetInputMode { mode } => {
+                self.state.mode = match mode {
+                    DesktopInputMode::ContentInput => InputMode::ContentInput,
+                    DesktopInputMode::KomaMode => InputMode::KomaMode,
+                    DesktopInputMode::Overview => InputMode::Overview,
                 };
                 state_dirty = false;
             }
-            "toggle-input-mode" => {
+            DesktopCommand::ToggleInputMode => {
                 self.state.mode = match self.state.mode {
                     InputMode::ContentInput => InputMode::KomaMode,
                     InputMode::KomaMode | InputMode::Overview => InputMode::ContentInput,
                 };
                 state_dirty = false;
             }
-            "stow-focused-to-drawer" => {
+            DesktopCommand::StowFocusedToDrawer => {
                 let koma = self.state.stow_focused_koma_to_drawer()?;
                 toast = Some(format!("Stowed {} to Drawer", koma.label));
                 state_dirty = true;
             }
-            "move-focused-koma" => {
-                let delta = req.delta.ok_or("move-focused-koma requires delta")?;
+            DesktopCommand::MoveFocusedKoma { delta } => {
                 state_dirty = self.state.move_focused_koma(delta);
             }
-            "move-focused-koma-to-sheet" => {
-                let delta = req
-                    .delta
-                    .ok_or("move-focused-koma-to-sheet requires delta")?;
+            DesktopCommand::MoveFocusedKomaToSheet { delta } => {
                 state_dirty = self.state.move_focused_koma_to_sheet(delta);
             }
-            "duplicate-focused-koma" => {
+            DesktopCommand::DuplicateFocusedKoma => {
                 let (session_list_command, shell_notice) =
                     duplicate_session_query(&self.state, &self.config);
                 let extra_sessions = if let Some(cmd) = session_list_command {
@@ -1576,229 +1397,225 @@ impl DesktopSession {
                     state_dirty = false;
                 }
             }
-            "place-drawer-item" => {
-                let koma_id = req.koma_id.as_deref().map(KomaId::from);
+            DesktopCommand::PlaceDrawerItem { koma_id } => {
                 launched_komas.push(self.state.place_drawer_item(koma_id.as_ref())?);
                 self.state.mode = InputMode::ContentInput;
                 state_dirty = true;
             }
-            "discard-drawer-item" => {
-                let koma_id = req.koma_id.as_deref().map(KomaId::from);
+            DesktopCommand::DiscardDrawerItem { koma_id } => {
                 let item = self.state.discard_drawer_item(koma_id.as_ref())?;
                 toast = Some(format!("Discarded {}", item.label));
                 state_dirty = true;
             }
-            "restore-drawer-item" => {
+            DesktopCommand::RestoreDrawerItem => {
                 let item = self.state.restore_discarded_drawer_item()?;
                 toast = Some(format!("Restored {} to Drawer", item.label));
                 state_dirty = true;
             }
-            "push-notification" => {
-                let source = req
-                    .koma_id
-                    .as_deref()
-                    .filter(|s| !s.is_empty())
-                    .map(KomaId::from)
+            DesktopCommand::PushNotification {
+                koma_id,
+                label,
+                target,
+            } => {
+                let source = koma_id
+                    .filter(|id| !id.as_str().is_empty())
                     .or_else(|| self.state.focused_koma().map(|k| k.id.clone()))
                     .unwrap_or_else(|| KomaId::from("system"));
-                let title = req
-                    .label
-                    .as_deref()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("Koma");
-                let body = req.target.as_deref().unwrap_or("");
+                let title = label.as_deref().filter(|s| !s.is_empty()).unwrap_or("Koma");
+                let body = target.as_deref().unwrap_or("");
                 self.state.push_notification(source, title, body);
                 state_dirty = true;
             }
-            "mark-notification-read" => {
-                let id = req
-                    .notification_id
-                    .as_deref()
-                    .ok_or("mark-notification-read requires notificationId")?;
-                let unread = req.unread.unwrap_or(false);
-                self.state
-                    .mark_notification_read(&NotificationId::from(id), unread)?;
+            DesktopCommand::MarkNotificationRead {
+                notification_id,
+                unread,
+            } => {
+                self.state.mark_notification_read(
+                    &NotificationId::from(notification_id),
+                    unread.unwrap_or(false),
+                )?;
                 state_dirty = true;
             }
-            "focus-notification-source" => {
-                let id = req.notification_id.as_deref().map(NotificationId::from);
+            DesktopCommand::FocusNotificationSource { notification_id } => {
+                let id = notification_id.map(NotificationId::from);
                 self.state.focus_notification_source(id.as_ref())?;
                 self.state.mode = InputMode::ContentInput;
                 state_dirty = true;
             }
-            "apply-program-status" => {
-                let raw_koma = req
-                    .koma_id
-                    .as_deref()
-                    .ok_or("apply-program-status requires komaId")?;
-                let koma_id = KomaId::from(raw_koma);
+            DesktopCommand::ApplyProgramStatus {
+                koma_id,
+                status_id,
+                status_state,
+                status_kind,
+                status_progress,
+                status_app,
+                status_title,
+                status_message,
+            } => {
                 if self.state.koma_by_id(&koma_id).is_some() {
-                    let raw_state = req
-                        .status_state
-                        .as_deref()
-                        .ok_or("apply-program-status requires statusState")?;
-                    let update = if raw_state == "clear" {
-                        let id = req.status_id.unwrap_or_default();
-                        if id.is_empty() {
-                            ProgramStatusUpdate::ClearAll
-                        } else {
-                            ProgramStatusUpdate::ClearTree { id }
+                    let update = match status_state {
+                        DesktopProgramStatusStateInput::Clear => {
+                            let id = status_id.unwrap_or_default();
+                            if id.is_empty() {
+                                ProgramStatusUpdate::ClearAll
+                            } else {
+                                ProgramStatusUpdate::ClearTree { id }
+                            }
                         }
-                    } else {
-                        let parsed_state = match raw_state {
-                            "idle" => ProgramStatusState::Idle,
-                            "working" => ProgramStatusState::Working,
-                            "blocked" => ProgramStatusState::Blocked,
-                            "done" => ProgramStatusState::Done,
-                            "error" => ProgramStatusState::Error,
-                            other => return Err(format!("Unknown status state: {other}")),
-                        };
-                        let parsed_kind = match req.status_kind.as_deref().unwrap_or("none") {
-                            "permission" => ProgramStatusKind::Permission,
-                            "question" => ProgramStatusKind::Question,
-                            "auth" => ProgramStatusKind::Auth,
-                            _ => ProgramStatusKind::None,
-                        };
-                        ProgramStatusUpdate::Report(ProgramStatusRecord {
-                            id: req.status_id.unwrap_or_default(),
-                            state: parsed_state,
-                            kind: parsed_kind,
-                            progress: req.status_progress,
-                            app: req.status_app.unwrap_or_default(),
-                            title: req.status_title.unwrap_or_default(),
-                            message: req.status_message.unwrap_or_default(),
-                        })
+                        other => {
+                            let parsed_state = match other {
+                                DesktopProgramStatusStateInput::Idle => ProgramStatusState::Idle,
+                                DesktopProgramStatusStateInput::Working => {
+                                    ProgramStatusState::Working
+                                }
+                                DesktopProgramStatusStateInput::Blocked => {
+                                    ProgramStatusState::Blocked
+                                }
+                                DesktopProgramStatusStateInput::Done => ProgramStatusState::Done,
+                                DesktopProgramStatusStateInput::Error => ProgramStatusState::Error,
+                                DesktopProgramStatusStateInput::Clear => unreachable!(),
+                            };
+                            let parsed_kind = match status_kind
+                                .unwrap_or(DesktopProgramStatusKind::None)
+                            {
+                                DesktopProgramStatusKind::None => ProgramStatusKind::None,
+                                DesktopProgramStatusKind::Permission => {
+                                    ProgramStatusKind::Permission
+                                }
+                                DesktopProgramStatusKind::Question => ProgramStatusKind::Question,
+                                DesktopProgramStatusKind::Auth => ProgramStatusKind::Auth,
+                            };
+                            ProgramStatusUpdate::Report(ProgramStatusRecord {
+                                id: status_id.unwrap_or_default(),
+                                state: parsed_state,
+                                kind: parsed_kind,
+                                progress: status_progress,
+                                app: status_app.unwrap_or_default(),
+                                title: status_title.unwrap_or_default(),
+                                message: status_message.unwrap_or_default(),
+                            })
+                        }
                     };
                     self.state.apply_program_status(&koma_id, update);
                 }
                 state_dirty = false;
             }
-            "clear-completed-status" => {
-                if let Some(raw_koma) = req.koma_id.as_deref() {
-                    self.state
-                        .clear_completed_program_statuses(&KomaId::from(raw_koma));
+            DesktopCommand::ClearCompletedStatus { koma_id } => {
+                if let Some(koma_id) = koma_id {
+                    self.state.clear_completed_program_statuses(&koma_id);
                 }
                 state_dirty = false;
             }
-            "clear-active-status" => {
-                if let Some(raw_koma) = req.koma_id.as_deref() {
-                    self.state
-                        .clear_active_program_statuses(&KomaId::from(raw_koma));
+            DesktopCommand::ClearActiveStatus { koma_id } => {
+                if let Some(koma_id) = koma_id {
+                    self.state.clear_active_program_statuses(&koma_id);
                 }
                 state_dirty = false;
             }
-            "focus-status-source" => {
-                if let Some(raw_koma) = req.koma_id.as_deref() {
-                    let koma_id = KomaId::from(raw_koma);
+            DesktopCommand::FocusStatusSource { koma_id, index } => {
+                if let Some(koma_id) = koma_id {
                     let active = self
                         .state
                         .status_entries()
                         .into_iter()
                         .any(|(id, _)| id == koma_id);
                     if !active || self.state.koma_by_id(&koma_id).is_none() {
-                        return Err(format!("Status source koma no longer exists: {raw_koma}"));
+                        return Err(format!("Status source koma no longer exists: {koma_id}"));
                     }
                     self.state.focus_koma_by_id(&koma_id);
                 } else {
-                    self.state.focus_status_source(req.index)?;
+                    self.state.focus_status_source(index)?;
                 }
                 self.state.mode = InputMode::ContentInput;
                 state_dirty = true;
             }
-            _ => {
-                let cmd = match req.op.as_str() {
-                    "switch-sheet" => AppWorkspaceCommand::SwitchSheet {
-                        index: req.index.ok_or("switch-sheet requires index")?,
-                    },
-                    "switch-sheet-relative" => AppWorkspaceCommand::SwitchSheetRelative {
-                        delta: req.delta.ok_or("switch-sheet-relative requires delta")?,
-                        wrap: req.wrap.unwrap_or(false),
-                    },
-                    "add-sheet" => AppWorkspaceCommand::AddSheet,
-                    "add-named-sheet" => AppWorkspaceCommand::AddNamedSheet {
-                        label: req.label.ok_or("add-named-sheet requires label")?,
-                        focus: req.focus.unwrap_or(true),
-                    },
-                    "move-current-sheet" => AppWorkspaceCommand::MoveCurrentSheet {
-                        delta: req.delta.ok_or("move-current-sheet requires delta")?,
-                    },
-                    "rename-sheet" => AppWorkspaceCommand::RenameSheet {
-                        sheet_id: SheetId::from(
-                            req.sheet_id
-                                .as_deref()
-                                .ok_or("rename-sheet requires sheetId")?,
-                        ),
-                        name: req.name.ok_or("rename-sheet requires name")?,
-                    },
-                    "request-close-current-sheet" => AppWorkspaceCommand::RequestCloseCurrentSheet,
-                    "close-current-sheet" => AppWorkspaceCommand::CloseCurrentSheet,
-                    "close-sheet" => AppWorkspaceCommand::CloseSheetById {
-                        sheet_id: SheetId::from(
-                            req.sheet_id
-                                .as_deref()
-                                .ok_or("close-sheet requires sheetId")?,
-                        ),
-                        force: req.force.unwrap_or(false),
-                    },
-                    "save-sheet-preset" => AppWorkspaceCommand::SaveSheetPreset {
-                        name: req.name.ok_or("save-sheet-preset requires name")?,
-                    },
-                    "apply-sheet-preset" => AppWorkspaceCommand::ApplySheetPreset {
-                        name: req.name.ok_or("apply-sheet-preset requires name")?,
-                        home_dir: home_dir().map(ToOwned::to_owned),
-                    },
-                    "focus-koma" => AppWorkspaceCommand::FocusKoma {
-                        koma_id: KomaId::from(
-                            req.koma_id.as_deref().ok_or("focus-koma requires komaId")?,
-                        ),
-                    },
-                    "focus-relative-koma" => AppWorkspaceCommand::FocusRelativeKoma {
-                        delta: req.delta.ok_or("focus-relative-koma requires delta")?,
-                    },
-                    "set-koma-width" => AppWorkspaceCommand::SetKomaWidth {
-                        koma_id: KomaId::from(
-                            req.koma_id
-                                .as_deref()
-                                .ok_or("set-koma-width requires komaId")?,
-                        ),
-                        width: req.width.ok_or("set-koma-width requires width")?,
-                    },
-                    "resize-focused-koma" => AppWorkspaceCommand::ResizeFocusedKoma {
-                        step: req.step.ok_or("resize-focused-koma requires step")?,
-                        usable_width: req
-                            .usable_width
-                            .ok_or("resize-focused-koma requires usableWidth")?,
-                    },
-                    "toggle-maximize-focused-koma" => {
+            other => {
+                let app_cmd = match other {
+                    DesktopCommand::SwitchSheet { index } => {
+                        AppWorkspaceCommand::SwitchSheet { index }
+                    }
+                    DesktopCommand::SwitchSheetRelative { delta, wrap } => {
+                        AppWorkspaceCommand::SwitchSheetRelative {
+                            delta,
+                            wrap: wrap.unwrap_or(false),
+                        }
+                    }
+                    DesktopCommand::AddSheet => AppWorkspaceCommand::AddSheet,
+                    DesktopCommand::AddNamedSheet { label, focus } => {
+                        AppWorkspaceCommand::AddNamedSheet {
+                            label,
+                            focus: focus.unwrap_or(true),
+                        }
+                    }
+                    DesktopCommand::MoveCurrentSheet { delta } => {
+                        AppWorkspaceCommand::MoveCurrentSheet { delta }
+                    }
+                    DesktopCommand::RenameSheet { sheet_id, name } => {
+                        AppWorkspaceCommand::RenameSheet { sheet_id, name }
+                    }
+                    DesktopCommand::RequestCloseCurrentSheet => {
+                        AppWorkspaceCommand::RequestCloseCurrentSheet
+                    }
+                    DesktopCommand::CloseCurrentSheet => AppWorkspaceCommand::CloseCurrentSheet,
+                    DesktopCommand::CloseSheet { sheet_id, force } => {
+                        AppWorkspaceCommand::CloseSheetById {
+                            sheet_id,
+                            force: force.unwrap_or(false),
+                        }
+                    }
+                    DesktopCommand::SaveSheetPreset { name } => {
+                        AppWorkspaceCommand::SaveSheetPreset { name }
+                    }
+                    DesktopCommand::ApplySheetPreset { name } => {
+                        AppWorkspaceCommand::ApplySheetPreset {
+                            name,
+                            home_dir: home_dir().map(ToOwned::to_owned),
+                        }
+                    }
+                    DesktopCommand::FocusKoma { koma_id } => {
+                        AppWorkspaceCommand::FocusKoma { koma_id }
+                    }
+                    DesktopCommand::FocusRelativeKoma { delta } => {
+                        AppWorkspaceCommand::FocusRelativeKoma { delta }
+                    }
+                    DesktopCommand::SetKomaWidth { koma_id, width } => {
+                        AppWorkspaceCommand::SetKomaWidth { koma_id, width }
+                    }
+                    DesktopCommand::ResizeFocusedKoma { step, usable_width } => {
+                        AppWorkspaceCommand::ResizeFocusedKoma { step, usable_width }
+                    }
+                    DesktopCommand::ToggleMaximizeFocusedKoma => {
                         AppWorkspaceCommand::ToggleMaximizeFocusedKoma
                     }
-                    "apply-width-preset" => AppWorkspaceCommand::ApplyWidthPreset {
-                        index: req.index.ok_or("apply-width-preset requires index")?,
-                    },
-                    "cycle-width-preset" => AppWorkspaceCommand::CycleWidthPreset,
-                    "create-koma" => {
-                        let kind = req.kind.as_deref().unwrap_or("terminal");
-                        let input = match kind {
-                            "web" => {
-                                let url = req
-                                    .target
-                                    .clone()
-                                    .unwrap_or_else(|| "about:blank".to_owned());
+                    DesktopCommand::ApplyWidthPreset { index } => {
+                        AppWorkspaceCommand::ApplyWidthPreset { index }
+                    }
+                    DesktopCommand::CycleWidthPreset => AppWorkspaceCommand::CycleWidthPreset,
+                    DesktopCommand::CreateKoma {
+                        kind,
+                        target,
+                        label,
+                        koma_id,
+                        focus,
+                    } => {
+                        let input = match kind.unwrap_or(DesktopKomaKind::Terminal) {
+                            DesktopKomaKind::Web => {
+                                let url = target.unwrap_or_else(|| "about:blank".to_owned());
                                 KomaInput::Web {
-                                    label: req.label.clone().unwrap_or_else(|| url.clone()),
+                                    label: label.unwrap_or_else(|| url.clone()),
                                     url,
                                 }
                             }
-                            _ => KomaInput::Terminal {
-                                cwd: req.target.clone(),
+                            DesktopKomaKind::Terminal => KomaInput::Terminal {
+                                cwd: target,
                                 command: None,
                             },
                         };
                         AppWorkspaceCommand::CreateKoma {
                             input,
                             recent: None,
-                            caller: req.koma_id.as_deref().map(KomaId::from),
-                            options: req.focus.map(|focus| InsertKomaOptions {
+                            caller: koma_id,
+                            options: focus.map(|focus| InsertKomaOptions {
                                 focus: if focus {
                                     KomaInsertFocus::Focus
                                 } else {
@@ -1809,40 +1626,34 @@ impl DesktopSession {
                             }),
                         }
                     }
-                    "close-koma" => AppWorkspaceCommand::CloseKoma {
-                        koma_id: KomaId::from(
-                            req.koma_id.as_deref().ok_or("close-koma requires komaId")?,
-                        ),
-                        prefer_left: req.prefer_left.unwrap_or(false),
+                    DesktopCommand::CloseKoma {
+                        koma_id,
+                        prefer_left,
+                    } => AppWorkspaceCommand::CloseKoma {
+                        koma_id,
+                        prefer_left: prefer_left.unwrap_or(false),
                     },
-                    "rename-koma" => AppWorkspaceCommand::RenameKoma {
-                        koma_id: KomaId::from(
-                            req.koma_id
-                                .as_deref()
-                                .ok_or("rename-koma requires komaId")?,
-                        ),
-                        name: req.name.ok_or("rename-koma requires name")?,
-                    },
-                    "set-web-vimium-override" => AppWorkspaceCommand::SetWebVimiumOverride {
-                        koma_id: KomaId::from(
-                            req.koma_id
-                                .as_deref()
-                                .ok_or("set-web-vimium-override requires komaId")?,
-                        ),
-                        value: req.vimium_override,
-                    },
-                    "close-focused-koma" => AppWorkspaceCommand::CloseFocusedKoma {
-                        prefer_left: req.prefer_left.unwrap_or(false),
-                    },
-                    "close-focused-koma-focus-left" => {
-                        AppWorkspaceCommand::CloseFocusedKoma { prefer_left: true }
+                    DesktopCommand::RenameKoma { koma_id, name } => {
+                        AppWorkspaceCommand::RenameKoma { koma_id, name }
                     }
-                    "reopen-closed-koma" => AppWorkspaceCommand::ReopenClosedKoma,
-                    "toggle-overview" => AppWorkspaceCommand::ToggleOverview,
-                    other => return Err(format!("Unknown workspace command: {other}")),
+                    DesktopCommand::SetWebVimiumOverride {
+                        koma_id,
+                        vimium_override,
+                    } => AppWorkspaceCommand::SetWebVimiumOverride {
+                        koma_id,
+                        value: vimium_override,
+                    },
+                    DesktopCommand::CloseFocusedKoma { prefer_left } => {
+                        AppWorkspaceCommand::CloseFocusedKoma {
+                            prefer_left: prefer_left.unwrap_or(false),
+                        }
+                    }
+                    DesktopCommand::ReopenClosedKoma => AppWorkspaceCommand::ReopenClosedKoma,
+                    DesktopCommand::ToggleOverview => AppWorkspaceCommand::ToggleOverview,
+                    _ => unreachable!(),
                 };
 
-                let outcome = execute_workspace_command(&mut self.state, &self.config, cmd)?;
+                let outcome = execute_workspace_command(&mut self.state, &self.config, app_cmd)?;
                 state_dirty = outcome.state_dirty;
                 toast = outcome.toast;
                 launched_komas.extend(outcome.created_koma);
@@ -1855,7 +1666,7 @@ impl DesktopSession {
                     } = effect
                     {
                         confirm_close_sheet = Some(DesktopConfirmCloseSheet {
-                            sheet_id: sheet_id.to_string(),
+                            sheet_id,
                             label,
                             koma_count,
                         });
@@ -1869,7 +1680,7 @@ impl DesktopSession {
         }
 
         Ok(DesktopCommandResult {
-            created_koma_id: launched_komas.first().map(|koma| koma.id.to_string()),
+            created_koma_id: launched_komas.first().map(|koma| koma.id.clone()),
             snapshot: self.workspace_snapshot(),
             toast,
             confirm_close_sheet,
@@ -1877,9 +1688,9 @@ impl DesktopSession {
                 .into_iter()
                 .filter_map(|koma| match koma.content {
                     // A discarded terminal has lost its PTY. Never replay a one-shot command on undo.
-                    _ if req.op == "place-drawer-item" => self.restored_terminal(&koma),
+                    _ if is_place_drawer => self.restored_terminal(&koma),
                     KomaContent::Terminal { cwd, command } => Some(DesktopTerminalLaunch {
-                        koma_id: koma.id.to_string(),
+                        koma_id: koma.id,
                         cwd,
                         command,
                     }),
@@ -2217,11 +2028,9 @@ mod tests {
             .insert_koma_after_focused("Web".into(), KomaContent::web("about:blank"));
         for path in [saved_cwd.clone(), "relative-dir".into()] {
             session
-                .execute_workspace_command(DesktopCommandRequest {
-                    op: "update-terminal-cwd".into(),
-                    koma_id: Some(one_shot.id.to_string()),
-                    target: Some(path),
-                    ..Default::default()
+                .execute_workspace_command(DesktopCommand::UpdateTerminalCwd {
+                    koma_id: one_shot.id.clone(),
+                    target: path,
                 })
                 .unwrap();
         }
@@ -2233,10 +2042,8 @@ mod tests {
             .unwrap();
         session.state.restore_discarded_drawer_item().unwrap();
         let placed = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "place-drawer-item".into(),
-                koma_id: Some(one_shot.id.to_string()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::PlaceDrawerItem {
+                koma_id: Some(one_shot.id.clone()),
             })
             .unwrap();
         assert_eq!(placed.terminal_launches[0].command, None);
@@ -2248,12 +2055,12 @@ mod tests {
             session.restored_terminals(),
             [
                 DesktopTerminalLaunch {
-                    koma_id: one_shot.id.to_string(),
+                    koma_id: one_shot.id,
                     cwd: Some(saved_cwd),
                     command: None,
                 },
                 DesktopTerminalLaunch {
-                    koma_id: attach.id.to_string(),
+                    koma_id: attach.id,
                     cwd: None,
                     command: Some("tmux attach -t work".into()),
                 },
@@ -2407,7 +2214,7 @@ mod tests {
 
         let DesktopStartOutcome::Started(mut work) = DesktopSession::start(DesktopStartOptions {
             profile: Some("work".into()),
-            create_profile: true,
+            create_profile: Some(true),
             state_dir: Some(root.display().to_string()),
             config_path: Some(cfg_path.display().to_string()),
             ..Default::default()
@@ -2419,7 +2226,7 @@ mod tests {
         let DesktopStartOutcome::Started(mut personal) =
             DesktopSession::start(DesktopStartOptions {
                 profile: Some("personal".into()),
-                create_profile: true,
+                create_profile: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(cfg_path.display().to_string()),
                 ..Default::default()
@@ -2431,7 +2238,7 @@ mod tests {
 
         let DesktopStartOutcome::Started(mut priv_session) =
             DesktopSession::start(DesktopStartOptions {
-                private: true,
+                private: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(cfg_path.display().to_string()),
                 ..Default::default()
@@ -2579,7 +2386,7 @@ mod tests {
 
         let DesktopStartOutcome::Started(mut session) =
             DesktopSession::start(DesktopStartOptions {
-                private: true,
+                private: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(cfg_path.display().to_string()),
                 ..Default::default()
@@ -2593,16 +2400,15 @@ mod tests {
         let alias_candidates = session.palette_candidates("gh");
         assert!(alias_candidates
             .iter()
-            .any(|c| c.action_kind == "open-input" && c.payload == "https://github.com"));
+            .any(|c| c.action_kind == DesktopPaletteActionKind::OpenInput
+                && c.payload == "https://github.com"));
 
         let res_web = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "palette-open".into(),
-                target: Some(":gh".into()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::PaletteOpen {
+                target: ":gh".into(),
             })
             .unwrap();
-        assert_eq!(res_web.snapshot.mode, "content-input");
+        assert_eq!(res_web.snapshot.mode, DesktopInputMode::ContentInput);
         let k_web = res_web.snapshot.sheets[0].komas[0].id.clone();
         assert_eq!(
             res_web.snapshot.sheets[0].komas[0].detail,
@@ -2610,10 +2416,8 @@ mod tests {
         );
 
         let res_search = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "palette-open".into(),
-                target: Some("rust lang".into()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::PaletteOpen {
+                target: "rust lang".into(),
             })
             .unwrap();
         let k_search = res_search.snapshot.sheets[0]
@@ -2623,19 +2427,16 @@ mod tests {
         assert_ne!(k_search, k_web);
 
         // Closing the middle Koma in Koma Mode should select its right neighbor.
-        session.state.focus_koma_by_id(&KomaId::from(k_web.clone()));
+        session.state.focus_koma_by_id(&k_web);
         session
             .state
             .insert_koma_after_focused("Middle".into(), KomaContent::web("about:blank"));
         let closed = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "close-focused-koma".into(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::CloseFocusedKoma { prefer_left: None })
             .unwrap();
         assert_eq!(
-            closed.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(k_search.as_str())
+            closed.snapshot.sheets[0].focused_koma_id.as_ref(),
+            Some(&k_search)
         );
 
         // Reload config picks up new gap.
@@ -2645,120 +2446,95 @@ mod tests {
         )
         .unwrap();
         let res_reload = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "reload-config".into(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::ReloadConfig)
             .unwrap();
         assert_eq!(res_reload.snapshot.config.default_gap, 24.0);
         assert_eq!(res_reload.toast.as_deref(), Some("Config reloaded"));
 
         // Mode toggle: ContentInput -> KomaMode -> ContentInput.
         let res_mode = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "toggle-input-mode".into(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::ToggleInputMode)
             .unwrap();
-        assert_eq!(res_mode.snapshot.mode, "koma-mode");
+        assert_eq!(res_mode.snapshot.mode, DesktopInputMode::KomaMode);
         let res_mode2 = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "set-input-mode".into(),
-                mode: Some("content-input".into()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::SetInputMode {
+                mode: DesktopInputMode::ContentInput,
             })
             .unwrap();
-        assert_eq!(res_mode2.snapshot.mode, "content-input");
+        assert_eq!(res_mode2.snapshot.mode, DesktopInputMode::ContentInput);
 
         // 2. Drawer stow, discard, restore, and place.
         let res_stow = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "stow-focused-to-drawer".into(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::StowFocusedToDrawer)
             .unwrap();
         assert_eq!(res_stow.snapshot.drawer.len(), 1);
         assert_eq!(res_stow.snapshot.drawer[0].id, k_search);
 
         let res_discard = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "discard-drawer-item".into(),
+            .execute_workspace_command(DesktopCommand::DiscardDrawerItem {
                 koma_id: Some(k_search.clone()),
-                ..Default::default()
             })
             .unwrap();
         assert!(res_discard.snapshot.drawer.is_empty());
 
         let res_restore = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "restore-drawer-item".into(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::RestoreDrawerItem)
             .unwrap();
         assert_eq!(res_restore.snapshot.drawer.len(), 1);
         assert_eq!(res_restore.snapshot.drawer[0].id, k_search);
 
         let res_place = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "place-drawer-item".into(),
+            .execute_workspace_command(DesktopCommand::PlaceDrawerItem {
                 koma_id: Some(k_search.clone()),
-                ..Default::default()
             })
             .unwrap();
         assert!(res_place.snapshot.drawer.is_empty());
         assert_eq!(
-            res_place.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(k_search.as_str())
+            res_place.snapshot.sheets[0].focused_koma_id.as_ref(),
+            Some(&k_search)
         );
 
         // 3. Notifications: unread/read, focus source, and closed-Koma non-misdirection.
         let res_notif = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "push-notification".into(),
+            .execute_workspace_command(DesktopCommand::PushNotification {
                 koma_id: Some(k_web.clone()),
                 label: Some("Build".into()),
                 target: Some("Ready".into()),
-                ..Default::default()
             })
             .unwrap();
         assert_eq!(res_notif.snapshot.unread_notification_count, 1);
         let nid = res_notif.snapshot.notifications[0].id.clone();
 
         let res_focus_n = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "focus-notification-source".into(),
+            .execute_workspace_command(DesktopCommand::FocusNotificationSource {
                 notification_id: Some(nid.clone()),
-                ..Default::default()
             })
             .unwrap();
         assert_eq!(res_focus_n.snapshot.unread_notification_count, 0);
         assert_eq!(
-            res_focus_n.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(k_web.as_str())
+            res_focus_n.snapshot.sheets[0].focused_koma_id.as_ref(),
+            Some(&k_web)
         );
 
         let res_unread = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "mark-notification-read".into(),
-                notification_id: Some(nid.clone()),
+            .execute_workspace_command(DesktopCommand::MarkNotificationRead {
+                notification_id: nid.clone(),
                 unread: Some(true),
-                ..Default::default()
             })
             .unwrap();
         assert_eq!(res_unread.snapshot.unread_notification_count, 1);
 
         // 4. Status: progress, done, focus source, and closed-Koma guard.
         let res_status = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "apply-program-status".into(),
-                koma_id: Some(k_web.clone()),
+            .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+                koma_id: k_web.clone(),
                 status_id: Some("cargo".into()),
-                status_state: Some("working".into()),
+                status_state: DesktopProgramStatusStateInput::Working,
+                status_kind: None,
                 status_progress: Some(60),
                 status_app: Some("cargo".into()),
                 status_title: Some("Building".into()),
                 status_message: Some("compiling".into()),
-                ..Default::default()
             })
             .unwrap();
         assert_eq!(res_status.snapshot.statuses.len(), 1);
@@ -2766,17 +2542,12 @@ mod tests {
 
         // Focus k_search, then close k_web.
         session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "focus-koma".into(),
-                koma_id: Some(k_search),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: k_search })
             .unwrap();
         let res_closed = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "close-koma".into(),
-                koma_id: Some(k_web.clone()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::CloseKoma {
+                koma_id: k_web.clone(),
+                prefer_left: None,
             })
             .unwrap();
         assert!(res_closed.snapshot.statuses.is_empty());
@@ -2784,28 +2555,28 @@ mod tests {
 
         // Focusing notification or status for closed k_web must fail and NOT focus k_search or any new koma.
         assert!(session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "focus-notification-source".into(),
+            .execute_workspace_command(DesktopCommand::FocusNotificationSource {
                 notification_id: Some(nid),
-                ..Default::default()
             })
             .is_err());
         assert!(session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "focus-status-source".into(),
+            .execute_workspace_command(DesktopCommand::FocusStatusSource {
                 koma_id: Some(k_web.clone()),
-                ..Default::default()
+                index: None,
             })
             .is_err());
 
         // Late status update for closed k_web is ignored.
         let res_late = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "apply-program-status".into(),
-                koma_id: Some(k_web),
+            .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+                koma_id: k_web,
                 status_id: Some("cargo".into()),
-                status_state: Some("done".into()),
-                ..Default::default()
+                status_state: DesktopProgramStatusStateInput::Done,
+                status_kind: None,
+                status_progress: None,
+                status_app: None,
+                status_title: None,
+                status_message: None,
             })
             .unwrap();
         assert!(res_late.snapshot.statuses.is_empty());
@@ -2828,7 +2599,7 @@ mod tests {
         let DesktopStartOutcome::Started(mut session) =
             DesktopSession::start(DesktopStartOptions {
                 profile: Some("alpha".into()),
-                create_profile: true,
+                create_profile: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(cfg_path.display().to_string()),
                 ..Default::default()
@@ -2864,7 +2635,7 @@ mod tests {
             .unwrap_err();
         assert!(err.contains("different Profile"), "unexpected error: {err}");
 
-        for expected in ["overview", "content-input"] {
+        for expected in [DesktopInputMode::Overview, DesktopInputMode::ContentInput] {
             let (response, batch) = round_trip_with_batch(
                 &mut session,
                 IpcRequest::new(IpcCommand::Sheet(SheetCommand::OverviewToggle)),
@@ -3067,8 +2838,8 @@ shell = "pwsh"
             ..Default::default()
         };
         let snapshot = DesktopConfigSnapshot::from_config_and_terminal(&cfg, &ghostty);
-        assert_eq!(snapshot.web_search_engine, "brave");
-        assert_eq!(snapshot.theme_appearance, "system");
+        assert_eq!(snapshot.web_search_engine, DesktopSearchEngine::Brave);
+        assert_eq!(snapshot.theme_appearance, DesktopThemeAppearance::System);
         assert_eq!(snapshot.theme_accent.as_deref(), Some("#3b82f6cc"));
         assert_eq!(snapshot.terminal_shell.as_deref(), Some("pwsh"));
         assert_eq!(snapshot.terminal_font_family_bold, ["JetBrains Mono Bold"]);
@@ -3102,7 +2873,7 @@ shell = "pwsh"
         fs::write(&config_path, "").unwrap();
         let DesktopStartOutcome::Started(mut session) =
             DesktopSession::start(DesktopStartOptions {
-                private: true,
+                private: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(config_path.display().to_string()),
                 socket_path: Some(root.join("k.sock").display().to_string()),
@@ -3112,61 +2883,64 @@ shell = "pwsh"
         else {
             panic!("expected started session");
         };
-        let make_req =
-            |op: &str, kind: Option<&str>, koma_id: Option<String>| DesktopCommandRequest {
-                op: op.to_owned(),
-                index: None,
-                delta: None,
-                wrap: None,
-                label: None,
-                focus: None,
-                sheet_id: None,
-                name: None,
-                force: None,
-                koma_id,
-                target_sheet_id: None,
-                target_index: None,
-                width: None,
-                step: None,
-                usable_width: None,
-                prefer_left: None,
-                kind: kind.map(str::to_owned),
-                target: None,
-                ..Default::default()
-            };
         let a = session
-            .execute_workspace_command(make_req("create-koma", Some("web"), None))
+            .execute_workspace_command(DesktopCommand::CreateKoma {
+                kind: Some(DesktopKomaKind::Web),
+                target: None,
+                label: None,
+                koma_id: None,
+                focus: None,
+            })
             .unwrap();
         let a_id = a.created_koma_id.unwrap();
         assert_eq!(a.snapshot.sheets[0].komas[0].detail, "about:blank");
         let b_id = session
-            .execute_workspace_command(make_req("create-koma", Some("terminal"), None))
+            .execute_workspace_command(DesktopCommand::CreateKoma {
+                kind: Some(DesktopKomaKind::Terminal),
+                target: None,
+                label: None,
+                koma_id: None,
+                focus: None,
+            })
             .unwrap()
             .created_koma_id
             .unwrap();
         let c_id = session
-            .execute_workspace_command(make_req("create-koma", Some("terminal"), None))
+            .execute_workspace_command(DesktopCommand::CreateKoma {
+                kind: Some(DesktopKomaKind::Terminal),
+                target: None,
+                label: None,
+                koma_id: None,
+                focus: None,
+            })
             .unwrap()
             .created_koma_id
             .unwrap();
         // Focus middle koma B, then close it -> should focus right (C).
         session
-            .execute_workspace_command(make_req("focus-koma", None, Some(b_id.clone())))
+            .execute_workspace_command(DesktopCommand::FocusKoma {
+                koma_id: b_id.clone(),
+            })
             .unwrap();
         let after_close = session
-            .execute_workspace_command(make_req("close-koma", None, Some(b_id)))
+            .execute_workspace_command(DesktopCommand::CloseKoma {
+                koma_id: b_id,
+                prefer_left: None,
+            })
             .unwrap();
         assert_eq!(
-            after_close.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(c_id.as_str())
+            after_close.snapshot.sheets[0].focused_koma_id.as_ref(),
+            Some(&c_id)
         );
-        // Close focused right koma C with close-focused-koma-focus-left -> focuses A.
+        // Close focused right koma C with prefer_left: true -> focuses A.
         let after_left = session
-            .execute_workspace_command(make_req("close-focused-koma-focus-left", None, None))
+            .execute_workspace_command(DesktopCommand::CloseFocusedKoma {
+                prefer_left: Some(true),
+            })
             .unwrap();
         assert_eq!(
-            after_left.snapshot.sheets[0].focused_koma_id.as_deref(),
-            Some(a_id.as_str())
+            after_left.snapshot.sheets[0].focused_koma_id.as_ref(),
+            Some(&a_id)
         );
         assert!(session.shutdown());
         let _ = fs::remove_dir_all(root);
@@ -3185,7 +2959,7 @@ shell = "pwsh"
         .unwrap();
         let DesktopStartOutcome::Started(mut session) =
             DesktopSession::start(DesktopStartOptions {
-                private: true,
+                private: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(config_path.display().to_string()),
                 socket_path: Some(root.join("k.sock").display().to_string()),
@@ -3196,17 +2970,12 @@ shell = "pwsh"
             panic!("expected started session");
         };
         session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "palette-open".to_owned(),
-                target: Some(":terminal ~ zmx attach work".to_owned()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::PaletteOpen {
+                target: ":terminal ~ zmx attach work".to_owned(),
             })
             .unwrap();
         let dup = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "duplicate-focused-koma".to_owned(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
             .unwrap();
         assert_eq!(
             dup.terminal_launches
@@ -3229,7 +2998,7 @@ shell = "pwsh"
         .unwrap();
         let DesktopStartOutcome::Started(mut session) =
             DesktopSession::start(DesktopStartOptions {
-                private: true,
+                private: Some(true),
                 state_dir: Some(root.display().to_string()),
                 config_path: Some(config_path.display().to_string()),
                 socket_path: Some(root.join("k.sock").display().to_string()),
@@ -3241,56 +3010,49 @@ shell = "pwsh"
         };
 
         let applied = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "apply-sheet-preset".to_owned(),
-                name: Some("Dev".to_owned()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::ApplySheetPreset {
+                name: "Dev".to_owned(),
             })
             .unwrap();
         assert_eq!(applied.terminal_launches.len(), 2);
 
         let first_id = applied.terminal_launches[0].koma_id.clone();
         let titled = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "update-terminal-title".to_owned(),
-                koma_id: Some(first_id.clone()),
-                label: Some("nvim".to_owned()),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::UpdateTerminalTitle {
+                koma_id: first_id.clone(),
+                label: "nvim".to_owned(),
             })
             .unwrap();
         let active_sheet = &titled.snapshot.sheets[titled.snapshot.active_sheet_index];
         assert_eq!(active_sheet.komas[0].label, "nvim");
 
         session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "apply-program-status".to_owned(),
-                koma_id: Some(first_id.clone()),
-                status_state: Some("working".to_owned()),
+            .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+                koma_id: first_id.clone(),
+                status_state: DesktopProgramStatusStateInput::Working,
                 status_id: Some("build".to_owned()),
-                ..Default::default()
+                status_kind: None,
+                status_progress: None,
+                status_app: None,
+                status_title: None,
+                status_message: None,
             })
             .unwrap();
         let cleared = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "clear-active-status".to_owned(),
+            .execute_workspace_command(DesktopCommand::ClearActiveStatus {
                 koma_id: Some(first_id.clone()),
-                ..Default::default()
             })
             .unwrap();
         assert!(cleared.snapshot.statuses.is_empty());
 
         session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "close-koma".to_owned(),
-                koma_id: Some(first_id),
-                ..Default::default()
+            .execute_workspace_command(DesktopCommand::CloseKoma {
+                koma_id: first_id,
+                prefer_left: None,
             })
             .unwrap();
         let reopened = session
-            .execute_workspace_command(DesktopCommandRequest {
-                op: "reopen-closed-koma".to_owned(),
-                ..Default::default()
-            })
+            .execute_workspace_command(DesktopCommand::ReopenClosedKoma)
             .unwrap();
         assert_eq!(reopened.terminal_launches.len(), 1);
         assert!(session.shutdown());

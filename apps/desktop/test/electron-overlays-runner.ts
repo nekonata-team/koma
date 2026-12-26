@@ -29,6 +29,7 @@ import {
 import {
   DESKTOP_IPC_CHANNEL,
   INSTALL_KOMA_SKILL_COMMAND,
+  KomaId,
   isHostAction,
   toNativeCommandRequest,
   type DesktopCommandRequest,
@@ -100,7 +101,7 @@ async function run(): Promise<void> {
           try {
             native.executeDesktopCommand(sid, {
               op: "push-notification",
-              komaId,
+              komaId: KomaId(komaId),
               label: title || "Terminal",
               target: body,
             });
@@ -112,7 +113,7 @@ async function run(): Promise<void> {
           try {
             native.executeDesktopCommand(sid, {
               op: "apply-program-status",
-              komaId,
+              komaId: KomaId(komaId),
               statusId: st.id,
               statusState: st.state,
               statusKind: st.kind,
@@ -927,12 +928,12 @@ async function run(): Promise<void> {
       return frame.x + stack.active.group.getBounds().x;
     };
     const before = screenX();
-    const inserted = { ...original, id: "inserted" };
+    const inserted = { ...original, id: KomaId("inserted") };
     update([inserted, original]);
     assert.equal(screenX(), before);
     update([inserted, original]);
     assert.equal(screenX(), before);
-    update([inserted, { ...original, id: "second", widthValue: 420 }, original]);
+    update([inserted, { ...original, id: KomaId("second"), widthValue: 420 }, original]);
     assert.equal(screenX(), before);
 
     win.close();

@@ -15,7 +15,11 @@ import {
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { WebPromptUI } from "../../platform/ipc.js";
-import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../../shared/contract.js";
+import {
+  KomaId,
+  type DesktopCommandRequest,
+  type DesktopConfigSnapshot,
+} from "../../shared/contract.js";
 import {
   createIsolatedWebView,
   sheetContainer,
@@ -237,7 +241,11 @@ export class WebKomaRegistry {
             });
           },
           closeKoma: (komaId) => {
-            options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: false });
+            options.onExecuteCommand?.({
+              op: "close-koma",
+              komaId: KomaId(komaId),
+              preferLeft: false,
+            });
           },
           reopenClosedKoma: () => {
             options.onExecuteCommand?.({ op: "reopen-closed-koma" });
@@ -339,7 +347,11 @@ export class WebKomaRegistry {
       markDevToolsView: (komaId) => this.webManager.markDevToolsView(komaId),
       focusKoma: (komaId) => options.onFocusKoma(komaId),
       closeKoma: (komaId) => {
-        options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: false });
+        options.onExecuteCommand?.({
+          op: "close-koma",
+          komaId: KomaId(komaId),
+          preferLeft: false,
+        });
       },
     });
 
@@ -365,7 +377,11 @@ export class WebKomaRegistry {
           const preferLeft = this.closingViews.get(komaId);
           if (preferLeft === undefined && !pending) return;
           this.views.closeView(komaId);
-          options.onExecuteCommand?.({ op: "close-koma", komaId, preferLeft: preferLeft ?? true });
+          options.onExecuteCommand?.({
+            op: "close-koma",
+            komaId: KomaId(komaId),
+            preferLeft: preferLeft ?? true,
+          });
         });
         if (!pending) this.webManager.registerView(komaId, raw, { initialUrl: url });
         raw.webContents.on("did-start-loading", () => stack.setWebLoading(komaId, true));

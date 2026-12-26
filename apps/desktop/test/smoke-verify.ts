@@ -15,6 +15,7 @@ import type { WebKomaRegistry } from "../src/features/web/web-koma-registry.main
 import type { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
 import {
   DESKTOP_IPC_CHANNEL,
+  KomaId,
   type DesktopCommandRequest,
   type DesktopCommandResult,
 } from "../src/shared/contract.js";
@@ -203,7 +204,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   assert.ok(await painted(100), "one Enter must submit committed terminal text");
   executeCommand({
     op: "set-koma-width",
-    komaId: terminalId,
+    komaId: KomaId(terminalId),
     width: win.getContentBounds().width - 100,
   });
   const web = executeCommand({ op: "create-koma", kind: "web", target: "about:blank" });
@@ -466,7 +467,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   // Reopening a closed terminal must spawn a fresh PTY session.
   const closedSheet2Id = stack.active.contentBoundsByKomaId.keys().next().value;
   assert.ok(closedSheet2Id);
-  executeCommand({ op: "close-koma", komaId: closedSheet2Id });
+  executeCommand({ op: "close-koma", komaId: KomaId(closedSheet2Id) });
   await waitFor(() => !terminals.getSnapshot(closedSheet2Id), "close terminal before reopen");
   const reopened = executeCommand({ op: "reopen-closed-koma" });
   const reopenedId = reopened.snapshot.sheets[reopened.snapshot.activeSheetIndex]?.focusedKomaId;

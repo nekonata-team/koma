@@ -3,8 +3,11 @@
 use crate::data::config::Config;
 use crate::data::sheet_presets::available_sheet_presets;
 use crate::input::RouteDecision;
+use crate::profile::DesktopPaletteActionKind;
 use koma_core::input::parse_run_command;
 use koma_core::model::{KomaId, ProfileId, WorkspaceState};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 pub const MAX_CANDIDATES: usize = 10;
 
@@ -26,10 +29,11 @@ pub struct PaletteItem {
     pub action: PaletteAction,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopPaletteCandidate {
     pub label: String,
-    pub action_kind: String,
+    pub action_kind: DesktopPaletteActionKind,
     pub payload: String,
 }
 
@@ -233,37 +237,37 @@ pub fn desktop_candidates(
         .map(|item| match item.action {
             PaletteAction::Open => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "open".to_owned(),
+                action_kind: DesktopPaletteActionKind::Open,
                 payload: trimmed.clone(),
             },
             PaletteAction::OpenInput(input) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "open-input".to_owned(),
+                action_kind: DesktopPaletteActionKind::OpenInput,
                 payload: input,
             },
             PaletteAction::Prefill(text) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "prefill".to_owned(),
+                action_kind: DesktopPaletteActionKind::Prefill,
                 payload: text,
             },
             PaletteAction::ApplyPreset(name) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "apply-preset".to_owned(),
+                action_kind: DesktopPaletteActionKind::ApplyPreset,
                 payload: name,
             },
             PaletteAction::FocusKoma(koma_id) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "focus-koma".to_owned(),
+                action_kind: DesktopPaletteActionKind::FocusKoma,
                 payload: koma_id.into_string(),
             },
             PaletteAction::SwitchProfile(profile_id) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "switch-profile".to_owned(),
+                action_kind: DesktopPaletteActionKind::SwitchProfile,
                 payload: profile_id.to_string(),
             },
             PaletteAction::Run(route) => DesktopPaletteCandidate {
                 label: item.label,
-                action_kind: "run".to_owned(),
+                action_kind: DesktopPaletteActionKind::Run,
                 payload: route_decision_id(route).to_owned(),
             },
         })
@@ -459,13 +463,15 @@ komas = [":terminal", ":terminal /tmp"]
         let term =
             state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
         let items = desktop_candidates("term", &state, &Config::default());
-        assert_eq!(items[0].action_kind, "open");
+        assert_eq!(items[0].action_kind, DesktopPaletteActionKind::Open);
         assert_eq!(items[0].payload, "term");
         assert!(items
             .iter()
-            .any(|i| i.action_kind == "focus-koma" && i.payload == term.id.as_str()));
+            .any(|i| i.action_kind == DesktopPaletteActionKind::FocusKoma
+                && i.payload == term.id.as_str()));
         assert!(items
             .iter()
-            .any(|i| i.action_kind == "run" && i.payload == "create-terminal"));
+            .any(|i| i.action_kind == DesktopPaletteActionKind::Run
+                && i.payload == "create-terminal"));
     }
 }

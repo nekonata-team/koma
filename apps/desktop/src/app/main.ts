@@ -67,6 +67,7 @@ import {
 import { createMainWindow } from "../platform/window.js";
 import {
   DESKTOP_IPC_CHANNEL,
+  KomaId,
   isHostAction,
   isTrustedIpcSender,
   toNativeCommandRequest,
@@ -360,21 +361,29 @@ async function bootstrap(): Promise<void> {
     events: {
       onTitleChanged: (komaId, title) => {
         try {
-          executeWorkspaceCommand({ op: "update-terminal-title", komaId, label: title });
+          executeWorkspaceCommand({
+            op: "update-terminal-title",
+            komaId: KomaId(komaId),
+            label: title,
+          });
         } catch {
           // Ignore if already closed or shutting down.
         }
       },
       onPwdChanged: (komaId, cwd) => {
         try {
-          executeWorkspaceCommand({ op: "update-terminal-cwd", komaId, target: cwd });
+          executeWorkspaceCommand({
+            op: "update-terminal-cwd",
+            komaId: KomaId(komaId),
+            target: cwd,
+          });
         } catch {
           // Ignore if already closed or shutting down.
         }
       },
       onExited: (komaId) => {
         try {
-          executeWorkspaceCommand({ op: "close-koma", komaId });
+          executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
         } catch {
           // Ignore if already closed or shutting down.
         }
@@ -383,7 +392,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "push-notification",
-            komaId,
+            komaId: KomaId(komaId),
             label: "Terminal Bell",
             target: "Attention requested",
           });
@@ -395,7 +404,7 @@ async function bootstrap(): Promise<void> {
       onPromptStarted: (komaId) => {
         try {
           if (workspace().statuses.some((s) => s.komaId === komaId)) {
-            executeWorkspaceCommand({ op: "clear-active-status", komaId });
+            executeWorkspaceCommand({ op: "clear-active-status", komaId: KomaId(komaId) });
           }
         } catch {
           // Ignore if session is shutting down.
@@ -412,7 +421,7 @@ async function bootstrap(): Promise<void> {
               (s) => s.komaId === komaId && (s.state === "done" || s.state === "error"),
             )
           ) {
-            executeWorkspaceCommand({ op: "clear-completed-status", komaId });
+            executeWorkspaceCommand({ op: "clear-completed-status", komaId: KomaId(komaId) });
           }
         } catch {
           // Ignore if session is shutting down.
@@ -420,7 +429,12 @@ async function bootstrap(): Promise<void> {
       },
       onNotification: (komaId, title, body) => {
         try {
-          executeWorkspaceCommand({ op: "push-notification", komaId, label: title, target: body });
+          executeWorkspaceCommand({
+            op: "push-notification",
+            komaId: KomaId(komaId),
+            label: title,
+            target: body,
+          });
           const summary = title && body ? `${title} — ${body}` : title || body;
           if (summary) sendToast(summary);
         } catch {
@@ -431,7 +445,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "apply-program-status",
-            komaId,
+            komaId: KomaId(komaId),
             statusId: status.id,
             statusState: status.state,
             statusKind: status.kind,
@@ -507,7 +521,7 @@ async function bootstrap(): Promise<void> {
         op: "create-koma",
         kind: "web",
         target: url,
-        komaId: openerKomaId,
+        komaId: KomaId(openerKomaId),
         focus: foreground,
       });
       if (!result.createdKomaId) throw new Error("Missing child Koma ID");
@@ -519,7 +533,7 @@ async function bootstrap(): Promise<void> {
         kind: "web",
         target: "about:blank",
         label,
-        komaId: targetKomaId,
+        komaId: KomaId(targetKomaId),
         focus: true,
       });
       if (!result.createdKomaId) throw new Error("Missing DevTools Koma ID");
@@ -550,7 +564,7 @@ async function bootstrap(): Promise<void> {
       try {
         const { snapshot } = executeWorkspaceCommand({
           op: "push-notification",
-          komaId,
+          komaId: KomaId(komaId),
           label: title,
           target: body,
         });
@@ -623,7 +637,7 @@ async function bootstrap(): Promise<void> {
               op: "create-koma",
               kind: "web",
               target: event.url,
-              komaId: event.komaId,
+              komaId: KomaId(event.komaId),
               focus: true,
             });
             if (created.createdKomaId) {
@@ -1018,14 +1032,14 @@ async function bootstrap(): Promise<void> {
     },
     focusKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
     },
     closeKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "close-koma", komaId });
+        executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
@@ -1069,7 +1083,7 @@ async function bootstrap(): Promise<void> {
     },
     searchSelection: (komaId, text) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
         const trimmed = text.trim();
         if (trimmed.length === 0) return;
         const url = searchEngineUrl(workspace().config.webSearchEngine, trimmed);
@@ -1087,7 +1101,7 @@ async function bootstrap(): Promise<void> {
     },
     focusKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
@@ -1097,14 +1111,14 @@ async function bootstrap(): Promise<void> {
     },
     closeKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "close-koma", komaId });
+        executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
     },
     duplicateKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
         executeWorkspaceCommand({ op: "duplicate-focused-koma" });
       } catch {
         // Ignore if session is shutting down.

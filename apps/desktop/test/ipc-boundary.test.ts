@@ -3,10 +3,22 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
 import {
+  KomaId,
   PROTOCOL_VERSION,
+  SheetId,
   WEB_CONTENT_PREFERENCES,
+  toNativeCommandRequest,
+  type DesktopCommandRequest,
   type NativeDesktopBridge,
 } from "../src/shared/contract.js";
+
+function buildMoveCommand(
+  komaId: KomaId,
+  targetSheetId: SheetId,
+  targetIndex: number,
+): DesktopCommandRequest {
+  return { op: "move-koma", komaId, targetSheetId, targetIndex };
+}
 
 function stubConfig() {
   return {
@@ -390,5 +402,44 @@ void describe("Desktop IPC trust boundary", () => {
       checked.openDesktopWorkspace("s", "new"),
       /result from openDesktopWorkspace/,
     );
+  });
+
+  void it("distinguishes KomaId and SheetId at compile time while validating strings at runtime", () => {
+    const komaId: KomaId = KomaId("koma-1");
+    const sheetId: SheetId = SheetId("sheet-1");
+
+    const validMove = buildMoveCommand(komaId, sheetId, 0);
+    assert.deepEqual(validMove, {
+      op: "move-koma",
+      komaId: "koma-1",
+      targetSheetId: "sheet-1",
+      targetIndex: 0,
+    });
+
+    const verifyRejectedAssignments = () => {
+      // @ts-expect-error SheetId and KomaId must not be swapped
+      buildMoveCommand(sheetId, komaId, 0);
+      // @ts-expect-error plain strings must not be accepted as branded IDs
+      buildMoveCommand("koma-1", "sheet-1", 0);
+      const swappedExit: DesktopCommandRequest = {
+        op: "exit-overview",
+        // @ts-expect-error KomaId must not be assignable to sheetId
+        sheetId: komaId,
+        // @ts-expect-error SheetId must not be assignable to komaId
+        komaId: sheetId,
+      };
+      return swappedExit;
+    };
+    assert.equal(typeof verifyRejectedAssignments, "function");
+
+    const { bridge } = createSpyBridge();
+    const checked = assertNativeContract(bridge);
+    const nativeReq = toNativeCommandRequest({
+      op: "move-koma",
+      komaId,
+      targetSheetId: sheetId,
+      targetIndex: 1,
+    });
+    assert.equal(checked.executeDesktopCommand("s", nativeReq).snapshot.activeSheetIndex, 0);
   });
 });

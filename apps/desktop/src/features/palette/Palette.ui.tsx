@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type {
-  DesktopCommandRequest,
-  DesktopPaletteCandidate,
-  KomaDesktopApi,
+import {
+  KomaId,
+  type DesktopCommandRequest,
+  type DesktopPaletteCandidate,
+  type KomaDesktopApi,
+  type SheetId,
 } from "../../shared/contract.js";
 import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
 import type { OverlayKind } from "../workspace/input-router.shared.js";
@@ -20,11 +22,11 @@ export type PalettePromptMode =
   | "save-preset";
 
 export interface PalettePromptContext {
-  focusedKomaId?: string | undefined;
+  focusedKomaId?: KomaId | undefined;
   focusedKomaKind?: "terminal" | "web" | undefined;
   focusedKomaLabel?: string | undefined;
   focusedWebUrl?: string | undefined;
-  activeSheetId?: string | undefined;
+  activeSheetId?: SheetId | undefined;
   activeSheetLabel?: string | undefined;
 }
 
@@ -394,7 +396,7 @@ export function Palette({
             await dispatch({ op: "apply-sheet-preset", name: candidate.payload });
             break;
           case "focus-koma":
-            await dispatch({ op: "focus-koma", komaId: candidate.payload });
+            await dispatch({ op: "focus-koma", komaId: KomaId(candidate.payload) });
             break;
           case "run":
             shouldClose = await executeRunCommand(candidate.payload);

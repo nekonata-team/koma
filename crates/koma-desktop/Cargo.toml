@@ -10,7 +10,10 @@ crate-type = ["cdylib", "rlib"]
 koma-app = { path = "../koma-app" }
 koma-core = { path = "../koma-core" }
 koma-terminal = { path = "../koma-terminal" }
-napi = { version = "2", default-features = false, features = ["napi8"] }
+napi = { version = "2", default-features = false, features = [
+  "napi8",
+  "serde-json",
+] }
 napi-derive = "2"
 
 [build-dependencies]

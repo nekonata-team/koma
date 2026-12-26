@@ -15,7 +15,9 @@ import {
   computeVisibleContentBounds,
 } from "../src/features/sheet/layout.shared.js";
 import {
+  KomaId,
   MAX_KOMA_WIDTH,
+  SheetId,
   toNativeCommandRequest,
   type DesktopKomaSnapshot,
 } from "../src/shared/contract.js";
@@ -30,7 +32,7 @@ function makeKoma(
   maximized = false,
 ): DesktopKomaSnapshot {
   return {
-    id,
+    id: KomaId(id),
     label: id,
     kind: "terminal",
     detail: "~/projects",
@@ -151,9 +153,9 @@ void describe("UI layout and strip calculation", () => {
       activeSheetIndex: 0,
       sheets: [
         {
-          id: "s1",
+          id: SheetId("s1"),
           label: "Main",
-          focusedKomaId: "k1",
+          focusedKomaId: KomaId("k1"),
           komas: [makeKoma("k1", "fixed", 600), makeKoma("k2", "fixed", 600)],
         },
       ],

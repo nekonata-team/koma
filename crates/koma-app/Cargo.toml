@@ -10,6 +10,7 @@ koma-ipc = { path = "../koma-ipc" }
 koma-terminal = { path = "../koma-terminal" }
 serde.workspace = true
 serde_json.workspace = true
+ts-rs.workspace = true
 mio = { version = "1", default-features = false, features = ["net", "os-poll"] }
 tempfile = "3"
 toml = "1.2.1"
