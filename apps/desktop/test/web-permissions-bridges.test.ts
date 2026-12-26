@@ -400,6 +400,17 @@ void describe("WebBridgeManager (Vimium, Profile Notifications, Koma API)", () =
       "close:k1",
     ]);
     assert.deepEqual(uiActions, ["open-palette", "copy-sheet-id"]);
+    calls.length = 0;
+    routeWebNavEvent(
+      { komaId: "k1", action: "pasteURLInNewKoma" },
+      {
+        ...deps,
+        resolveWebUrl: () => {
+          throw new Error("Invalid URL");
+        },
+      },
+    );
+    assert.deepEqual(calls, ["toast:Invalid URL"]);
 
     const scrolls: number[] = [];
     type FakeIpcEvent = {

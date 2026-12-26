@@ -36,11 +36,22 @@ const waitFor = (condition: () => boolean, what: string) =>
 export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): Promise<void> {
   const native = loadNativeBridge();
   const resolve = (input: string) => resolveWebUrl(input, native, "brave");
-  assert.equal(resolve("localhost:3000/app"), "http://localhost:3000/app");
-  assert.equal(resolve("127.0.0.1:5173"), "http://127.0.0.1:5173");
-  assert.equal(resolve("example.test:8080"), "http://example.test:8080");
-  assert.equal(resolve("slack://open"), "slack://open");
-  assert.equal(new URL(resolve("two words")).hostname, "search.brave.com");
+  for (const [input, expected] of [
+    ["localhost:3000/app", "http://localhost:3000/app"],
+    ["127.0.0.1:5173", "http://127.0.0.1:5173"],
+    ["example.test:8080", "http://example.test:8080"],
+    ["[::1]:8080/path", "http://[::1]:8080/path"],
+    [String.raw`C:\Temp\a.html`, "file:///C:/Temp/a.html"],
+    ["app://callback?code=test", "app://callback?code=test"],
+    ["org.example.app:/callback?code=test", "org.example.app:/callback?code=test"],
+  ] as const) {
+    assert.equal(resolve(input), expected, input);
+  }
+  for (const query of ["two words", "site:example.org test", "site:example.org"]) {
+    const search = new URL(resolve(query));
+    assert.equal(search.hostname, "search.brave.com", query);
+    assert.equal(search.searchParams.get("q"), query);
+  }
   const { views, webManager } = webRegistry;
   views.createView("smoke-web-1", "about:blank", { x: 0, y: 0, width: 320, height: 240 });
   const rawView = webRegistry.getRawView("smoke-web-1");

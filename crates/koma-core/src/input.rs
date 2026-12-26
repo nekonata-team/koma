@@ -197,6 +197,9 @@ pub fn resolve_web_url_with_engine(
     }
 
     if has_explicit_scheme(trimmed) {
+        if !is_supported_navigation_scheme(trimmed) && !is_external_app_url(trimmed) {
+            return Err("Invalid URL or unsupported protocol".into());
+        }
         let url = trimmed.to_string();
         let label = derive_url_label(&url);
         return Ok((url, label));
@@ -312,30 +315,29 @@ fn parse_terminal_command(
 }
 
 fn has_explicit_scheme(s: &str) -> bool {
-    let lower = s.to_ascii_lowercase();
-    if [
-        "http://",
-        "https://",
-        "file://",
-        "about:",
-        "data:",
-        "devtools://",
-        "mailto:",
-    ]
-    .iter()
-    .any(|prefix| lower.starts_with(prefix))
-    {
-        return true;
-    }
-    // Keep custom app callbacks with `://` (e.g. slack://open) out of search queries,
-    // without misclassifying search operators (site:example.com, std::vec) or host:port.
-    if s.chars().any(char::is_whitespace) {
-        return false;
-    }
     let Some((scheme, rest)) = extract_rfc3986_scheme(s) else {
         return false;
     };
-    scheme.len() >= 2 && rest.starts_with("//")
+    let lower = scheme.to_ascii_lowercase();
+    if BLOCKED_EXTERNAL_SCHEMES.contains(&lower.as_str())
+        || matches!(lower.as_str(), "mailto" | "tel")
+    {
+        return true;
+    }
+    // App callbacks can use scheme:/path or scheme:?code=… without an authority.
+    // Never send their query or fragment to search, even for malformed URLs.
+    if rest.starts_with('/') {
+        return scheme.len() > 1 || rest.starts_with("//"); // C:/path is a drive path.
+    }
+    if rest.starts_with('\\') {
+        return false;
+    }
+    let Some((path, _)) = rest.split_once(['?', '#']) else {
+        return false;
+    };
+    let port = path.split('/').next().unwrap_or("");
+    let host_port = !port.is_empty() && port.bytes().all(|c| c.is_ascii_digit());
+    !host_port && !path.chars().any(char::is_whitespace)
 }
 
 fn extract_host_and_port(s: &str) -> Option<(String, bool)> {
@@ -566,6 +568,32 @@ mod tests {
         assert!(parse_run_command(":run   ").is_err());
         assert!(parse_open_koma_input(":run echo hi", None).is_err());
         assert!(parse_open_koma_input(":run", None).is_err());
+    }
+
+    #[test]
+    fn keeps_app_redirects_out_of_search_and_rejects_unsupported_urls() {
+        for input in [
+            "org.example.app:/callback?code=test",
+            "x://callback?code=test",
+            "app:callback#token=test",
+            "app:?code=test",
+        ] {
+            let KomaInput::Web { url, .. } = parse_open_koma_input(input, None).unwrap() else {
+                panic!("expected Web input for {input}");
+            };
+            assert_eq!(url, input);
+        }
+        assert_eq!(
+            resolve_web_url("localhost:8080/path?q=x", None).unwrap().0,
+            "http://localhost:8080/path?q=x"
+        );
+        for input in [
+            "http://",
+            "javascript:alert(1)",
+            "app://callback?code=bad value",
+        ] {
+            assert!(parse_open_koma_input(input, None).is_err(), "{input}");
+        }
     }
 
     #[test]

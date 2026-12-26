@@ -269,7 +269,13 @@ export function routeWebNavEvent(ev: WebNavEvent, deps: WebNavRouteDeps): boolea
           deps.toast("Clipboard is empty");
           return false;
         }
-        const url = deps.resolveWebUrl(raw);
+        let url: string;
+        try {
+          url = deps.resolveWebUrl(raw);
+        } catch (err: unknown) {
+          deps.toast(err instanceof Error ? err.message : String(err));
+          return false;
+        }
         if (ev.action === "pasteURL") {
           deps.navigateWebKoma(ev.komaId, url);
         } else {

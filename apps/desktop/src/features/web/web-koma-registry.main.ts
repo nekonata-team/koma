@@ -304,7 +304,9 @@ export class WebKomaRegistry {
       onExternalUrl: (komaId, url) => {
         const lower = url.toLowerCase();
         if (lower.startsWith("mailto:") || lower.startsWith("tel:")) {
-          void shell.openExternal(url).catch(() => {});
+          void shell
+            .openExternal(url)
+            .catch(() => options.onToast?.("Could not open external app"));
         } else if (isExternalAppUrl(url)) {
           const source = this.rawWebViews.get(komaId)?.webContents;
           if (!source || source.isDestroyed()) return;
@@ -337,6 +339,8 @@ export class WebKomaRegistry {
           void confirm
             .then((allowed) => (allowed ? shell.openExternal(url) : undefined))
             .catch(() => options.onToast?.("Could not open external app"));
+        } else {
+          options.onToast?.("Invalid URL or unsupported protocol");
         }
       },
     });
