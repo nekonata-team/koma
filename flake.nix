@@ -113,6 +113,7 @@
           nodejs
           nushell
           pkg-config
+          pnpm
           rustc
           rustfmt
           taplo
