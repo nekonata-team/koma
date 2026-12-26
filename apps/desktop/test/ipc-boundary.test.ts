@@ -298,7 +298,6 @@ void describe("Desktop IPC trust boundary", () => {
     const state = {
       modal: false,
       overview: false,
-      widthMode: false,
       toastWidth: 50,
       toastHeight: 16,
     };

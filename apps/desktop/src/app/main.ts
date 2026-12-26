@@ -31,6 +31,7 @@ import {
   type ProfileSessionOutcome,
 } from "../features/profile/profile.main.js";
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
+import { usableWidth } from "../features/sheet/layout.shared.js";
 import { TerminalManager } from "../features/terminal/terminal-manager.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
 import { attachToastStack } from "../features/overlays/toast-stack.main.js";
@@ -216,7 +217,7 @@ async function bootstrap(): Promise<void> {
   const profileLabel = formatProfileLabel(session.profileId, session.isPrivate);
   const win = createMainWindow({
     show: !isHeadless,
-    title: formatWindowTitle(profileLabel, "content-input", false),
+    title: formatWindowTitle(profileLabel, "content-input"),
   });
   const expectedUiUrl = overlayUiUrl();
   const expectedStripUrl = stripUiUrl();
@@ -484,7 +485,8 @@ async function bootstrap(): Promise<void> {
         reconciler,
         getPieMenu: () => activePieMenu,
         executeCommand: (req) => {
-          executeWorkspaceCommand(req);
+          const result = executeWorkspaceCommand(req);
+          if (result.toast) sendToast(result.toast);
         },
       },
       action,
@@ -783,7 +785,14 @@ async function bootstrap(): Promise<void> {
         return { snapshot, terminalLaunches: [] };
       }
     }
-    const result = native.executeDesktopCommand(session.sessionId, toNativeCommandRequest(req));
+    const nativeReq =
+      req.op === "resize-focused-koma"
+        ? toNativeCommandRequest(
+            req,
+            usableWidth(getDefaultBounds().width, workspace().config.defaultGap),
+          )
+        : toNativeCommandRequest(req);
+    const result = native.executeDesktopCommand(session.sessionId, nativeReq);
     if (req.op === "reload-config") applyDesktopConfig(result.snapshot.config);
     for (const launch of result.terminalLaunches) ipcRuntime.launchTerminal(launch);
     const revealFocused =
@@ -864,11 +873,10 @@ async function bootstrap(): Promise<void> {
       return result;
     },
     onOverlay: (state) => {
-      const widthModeChanged = stack.widthMode !== state.widthMode;
       const wasModal = stack.modal;
       stack.setOverlay(state);
-      if (widthModeChanged || wasModal !== stack.modal) {
-        reconciler.sync(undefined, widthModeChanged);
+      if (wasModal !== stack.modal) {
+        reconciler.sync(undefined, false);
       }
     },
   });

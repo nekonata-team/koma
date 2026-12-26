@@ -295,7 +295,7 @@ export function SheetStrip({
                     capturePointer(e.pointerId);
                     if (!isFocused) {
                       void dispatch({ op: "focus-koma", komaId: item.id, reveal: false });
-                    } else if (snapshot?.mode === "koma-mode") {
+                    } else if (snapshot?.mode === "koma-mode" || snapshot?.mode === "width-mode") {
                       void dispatch({ op: "set-input-mode", mode: "content-input" });
                     }
                   }}
@@ -333,7 +333,7 @@ export function SheetStrip({
                   onPointerDown={() => {
                     if (!isFocused) {
                       void dispatch({ op: "focus-koma", komaId: item.id, reveal: false });
-                    } else if (snapshot?.mode === "koma-mode") {
+                    } else if (snapshot?.mode === "koma-mode" || snapshot?.mode === "width-mode") {
                       void dispatch({ op: "set-input-mode", mode: "content-input" });
                     }
                   }}

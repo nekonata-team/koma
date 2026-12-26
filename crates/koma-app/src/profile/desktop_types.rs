@@ -47,6 +47,7 @@ id_serde_mods!(sheet_id_serde, opt_sheet_id_serde, SheetId);
 pub enum DesktopInputMode {
     ContentInput,
     KomaMode,
+    WidthMode,
     Overview,
 }
 

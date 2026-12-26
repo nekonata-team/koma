@@ -144,6 +144,7 @@ impl KomaContent {
 pub enum InputMode {
     ContentInput,
     KomaMode,
+    WidthMode,
     Overview,
 }
 

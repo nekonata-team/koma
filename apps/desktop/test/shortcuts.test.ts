@@ -255,3 +255,37 @@ void it("maps extended punctuation, function, navigation, and numpad keys and me
   assert.ok(labels.has("Cycle Width Preset"));
   assert.ok(labels.has("Reopen Closed Koma"));
 });
+
+void it("routes width-mode keys without mutating router mode on exit", () => {
+  const state = createInputRouterState("width-mode");
+  assert.deepEqual(routeKeyInput(state, { key: "f", code: "KeyF" }), {
+    kind: "command",
+    command: { op: "toggle-maximize-focused-koma" },
+  });
+  assert.deepEqual(routeKeyInput(state, { key: "c", code: "KeyC" }), {
+    kind: "center-focused-koma",
+  });
+  assert.deepEqual(routeKeyInput(state, { key: "2", code: "Digit2" }), {
+    kind: "command",
+    command: { op: "apply-width-preset", index: 1 },
+  });
+  assert.deepEqual(routeKeyInput(state, { key: "+", code: "Equal", shiftKey: true }), {
+    kind: "command",
+    command: { op: "resize-focused-koma", step: 1 },
+  });
+  assert.deepEqual(routeKeyInput(state, { key: "-", code: "Minus" }), {
+    kind: "command",
+    command: { op: "resize-focused-koma", step: -1 },
+  });
+  assert.deepEqual(routeKeyInput(state, { key: "w", code: "KeyW" }), {
+    kind: "command",
+    command: { op: "cycle-width-preset" },
+  });
+  for (const key of ["Escape", "Enter", "i"]) {
+    assert.deepEqual(routeKeyInput(state, { key }), {
+      kind: "command",
+      command: { op: "set-input-mode", mode: "content-input" },
+    });
+    assert.equal(state.mode, "width-mode");
+  }
+});

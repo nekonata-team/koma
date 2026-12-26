@@ -110,13 +110,8 @@ function OverlayApp() {
     setPendingConfirm((confirm) =>
       confirm && next.sheets.some((sheet) => sheet.id === confirm.sheetId) ? confirm : null,
     );
-    if (
-      (routerRef.current.mode !== "width-mode" || next.mode === "overview") &&
-      (next.mode === "content-input" || next.mode === "koma-mode" || next.mode === "overview")
-    ) {
-      routerRef.current.mode = next.mode;
-      setMode(next.mode);
-    }
+    routerRef.current.mode = next.mode;
+    setMode(next.mode);
     overviewRef.current?.sync(next);
   }, []);
 
@@ -142,7 +137,6 @@ function OverlayApp() {
     void window.komaDesktop.setOverlay({
       modal: activeOverlay !== "none" || dialogOpen,
       overview: overviewVisible || mode === "overview",
-      widthMode: mode === "width-mode",
       toastWidth: toastSize.width,
       toastHeight: toastSize.height,
     });
@@ -201,13 +195,12 @@ function OverlayApp() {
     (reason: "escape" | "execute") => {
       openOverlaySeqRef.current += 1;
       const snap = snapshotRef.current;
-      const executeMode: InputModeKind =
-        snap?.mode === "overview" || snap?.mode === "koma-mode" ? snap.mode : "content-input";
+      const executeMode: InputModeKind = snap?.mode ?? "content-input";
       const nextMode = closeOverlayState(routerRef.current, reason, executeMode);
       setPromptRequest(null);
       setActiveOverlay("none");
       setMode(nextMode);
-      if (reason === "escape" && nextMode !== "width-mode") {
+      if (reason === "escape") {
         void dispatch({ op: "set-input-mode", mode: nextMode });
       }
     },
@@ -222,9 +215,7 @@ function OverlayApp() {
         setPromptRequest(null);
         setActiveOverlay("none");
         setMode(restored);
-        if (restored !== "width-mode") {
-          void dispatch({ op: "set-input-mode", mode: restored });
-        }
+        void dispatch({ op: "set-input-mode", mode: restored });
         return;
       }
       openOverlayState(routerRef.current, target);
@@ -294,11 +285,6 @@ function OverlayApp() {
           return;
         case "rename-current-sheet":
           openPalettePrompt("rename-sheet");
-          return;
-        case "width-mode":
-          router.mode = "width-mode";
-          setMode("width-mode");
-          showToast("Width Mode: 1-9 preset, +/- resize, f max, c center, Esc exit");
           return;
         case "center-focused-koma":
           window.komaDesktop.centerFocused();
@@ -405,12 +391,6 @@ function OverlayApp() {
           e.preventDefault();
           openPalettePrompt(action.prompt);
           return;
-        case "enter-width-mode":
-          e.preventDefault();
-          routerRef.current.mode = "width-mode";
-          setMode("width-mode");
-          showToast("Width Mode: 1-9 preset, +/- resize, f max, c center, Esc exit");
-          return;
         case "center-focused-koma":
           e.preventDefault();
           window.komaDesktop.centerFocused();
@@ -422,14 +402,6 @@ function OverlayApp() {
             else overviewRef.current.adjustZoom(action.delta);
           }
           return;
-        case "resize-koma":
-          e.preventDefault();
-          void dispatch({
-            op: "resize-focused-koma",
-            step: action.direction,
-            usableWidth: viewportRef.current?.clientWidth ?? 1200,
-          });
-          return;
         case "toggle-overlay":
           e.preventDefault();
           void openOverlay(action.overlay);
@@ -440,10 +412,6 @@ function OverlayApp() {
           return;
         case "command":
           e.preventDefault();
-          if (action.command.op === "set-input-mode" && routerRef.current.mode === "width-mode") {
-            routerRef.current.mode = action.command.mode;
-            setMode(action.command.mode);
-          }
           void dispatch(action.command);
           return;
       }

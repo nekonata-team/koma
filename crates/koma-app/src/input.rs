@@ -505,6 +505,7 @@ pub fn route_key_with_bindings(
             Some(None) => RouteDecision::Consume,
             None => route_koma_mode(stroke),
         },
+        InputMode::WidthMode => route_width_mode(stroke),
         InputMode::Overview => match bindings.overview.get(&stroke) {
             Some(Some(decision)) => *decision,
             Some(None) => RouteDecision::Consume,

@@ -10,11 +10,13 @@ import type {
 
 /**
  * Commands executed by Rust (`koma-app` via `executeDesktopCommand`),
- * generated directly from `koma_app::profile::DesktopCommand` plus the client-only `reveal` flag on `focus-koma`.
+ * generated directly from `koma_app::profile::DesktopCommand`, with client-only `reveal`
+ * on `focus-koma` and Main-resolved `usableWidth` on `resize-focused-koma`.
  */
 export type WorkspaceCommand =
-  | Exclude<NativeWorkspaceCommand, { op: "focus-koma" }>
-  | { op: "focus-koma"; komaId: KomaId; reveal?: boolean | undefined };
+  | Exclude<NativeWorkspaceCommand, { op: "focus-koma" } | { op: "resize-focused-koma" }>
+  | { op: "focus-koma"; komaId: KomaId; reveal?: boolean | undefined }
+  | { op: "resize-focused-koma"; step: number };
 
 /**
  * Commands executed by the Electron Main host (WebContents, Clipboard, OS integrations).
@@ -62,9 +64,15 @@ export function isHostAction(cmd: DesktopCommand): cmd is HostAction {
   return HOST_ACTION_OPS.has(cmd.op);
 }
 
-export function toNativeCommandRequest(cmd: WorkspaceCommand): NativeWorkspaceCommand {
+export function toNativeCommandRequest(
+  cmd: WorkspaceCommand,
+  usableWidth = 1200,
+): NativeWorkspaceCommand {
   if (cmd.op === "focus-koma" && "reveal" in cmd) {
     return { op: cmd.op, komaId: cmd.komaId };
+  }
+  if (cmd.op === "resize-focused-koma") {
+    return { op: cmd.op, step: cmd.step, usableWidth };
   }
   return cmd;
 }
@@ -86,10 +94,8 @@ type PromptKind = "edit-url" | "rename-koma" | "rename-sheet";
 export type UiAction =
   | { kind: "toggle-overlay"; overlay: Exclude<OverlayKind, "none"> }
   | { kind: "open-prompt"; prompt: PromptKind }
-  | { kind: "enter-width-mode" }
   | { kind: "center-focused-koma" }
-  | { kind: "overview-zoom"; delta: 1 | -1 | 0 }
-  | { kind: "resize-koma"; direction: 1 | -1 };
+  | { kind: "overview-zoom"; delta: 1 | -1 | 0 };
 
 type ModeShortcutAction =
   | "focus-prev-koma"
@@ -184,7 +190,6 @@ export type OverlayShortcut =
   | "open-url-in-new-koma"
   | "rename-focused-koma"
   | "rename-current-sheet"
-  | "width-mode"
   | "center-focused-koma"
   | "overview-zoom-in"
   | "overview-zoom-out"
@@ -245,7 +250,7 @@ const optBool = (v: unknown, name: string): boolean | undefined => {
 };
 
 const isInputMode = (v: unknown): v is InputMode =>
-  v === "content-input" || v === "koma-mode" || v === "overview";
+  v === "content-input" || v === "koma-mode" || v === "width-mode" || v === "overview";
 
 const isKomaKind = (v: unknown): v is KomaKind => v === "terminal" || v === "web";
 
@@ -413,7 +418,6 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
       return {
         op: r.op,
         step: reqNum(r.step, "step"),
-        usableWidth: reqNum(r.usableWidth, "usableWidth"),
       };
     case "create-koma": {
       if (r.kind !== undefined && !isKomaKind(r.kind)) {

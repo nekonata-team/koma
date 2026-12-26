@@ -23,12 +23,11 @@ export function formatProfileLabel(profileId: string | undefined, isPrivate: boo
 export function formatWindowTitle(
   profileLabel: string,
   mode: DesktopWorkspaceSnapshot["mode"],
-  widthMode: boolean,
 ): string {
   const modeLabel =
     mode === "overview"
       ? "OVERVIEW"
-      : widthMode
+      : mode === "width-mode"
         ? "WIDTH MODE"
         : mode === "koma-mode"
           ? "KOMA MODE"
@@ -42,10 +41,7 @@ interface WorkspaceReconcilerDeps<Group> {
   profileLabel: string;
   sessionId: string;
   native: Pick<NativeDesktopBridge, "getDesktopWorkspace">;
-  stack: Pick<
-    SheetStack,
-    "update" | "contentBoundsByKomaId" | "previousId" | "modal" | "widthMode"
-  > & {
+  stack: Pick<SheetStack, "update" | "contentBoundsByKomaId" | "previousId" | "modal"> & {
     active: {
       group: Group;
       contentBoundsByKomaId: SheetStack["active"]["contentBoundsByKomaId"];
@@ -98,7 +94,7 @@ export class WorkspaceReconciler<Group = View> {
         this.deps;
       const ui = stack.overlay.webContents;
       const snap = snapshot ?? native.getDesktopWorkspace(sessionId);
-      const title = formatWindowTitle(profileLabel, snap.mode, stack.widthMode);
+      const title = formatWindowTitle(profileLabel, snap.mode);
       if (title !== this.lastTitle && !win.isDestroyed()) {
         this.lastTitle = title;
         win.setTitle(title);
@@ -186,7 +182,7 @@ export class WorkspaceReconciler<Group = View> {
       this.focusedWebIdState = stack.modal ? undefined : next;
 
       const target =
-        stack.modal || stack.widthMode || snap.mode !== "content-input" || !selected
+        stack.modal || snap.mode !== "content-input" || !selected
           ? ui
           : ((next ? webRegistry.getRawView(next)?.webContents : stack.active.strip.webContents) ??
             ui);

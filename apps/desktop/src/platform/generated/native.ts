@@ -10,7 +10,7 @@ export type DesktopSearchEngine = "duckduckgo" | "google" | "brave";
 
 export type DesktopThemeAppearance = "dark" | "light" | "system";
 
-export type DesktopInputMode = "content-input" | "koma-mode" | "overview";
+export type DesktopInputMode = "content-input" | "koma-mode" | "width-mode" | "overview";
 
 export type DesktopKomaKind = "terminal" | "web";
 

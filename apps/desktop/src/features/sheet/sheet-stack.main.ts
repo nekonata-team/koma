@@ -70,13 +70,9 @@ export class SheetStack {
   private overlayState: OverlayStateUI = {
     modal: false,
     overview: false,
-    widthMode: false,
     toastWidth: 0,
     toastHeight: 0,
   };
-  get widthMode() {
-    return this.overlayState.widthMode;
-  }
   private width = 0;
   private height = 0;
   private layout?: StripLayout;
@@ -361,7 +357,7 @@ export class SheetStack {
       DESKTOP_IPC_CHANNEL + ":strip",
       this.currentStrip,
       this.bounds.width,
-      this.widthMode ? "width-mode" : this.currentStrip.mode,
+      this.currentStrip.mode,
     );
   }
 
@@ -376,9 +372,13 @@ export class SheetStack {
     this.overlay.setBounds({ x, y, width: this.width - x, height: this.height - y });
     if (this.raised !== raised) {
       this.raised = raised;
-      this.win.contentView.removeChildView(this.overlay);
+      // Reordering via addChildView without removeChildView preserves overlay focus.
+      const wasFocused = this.overlay.webContents.isFocused();
       if (raised) this.win.contentView.addChildView(this.overlay);
       else this.win.contentView.addChildView(this.overlay, 0);
+      if (wasFocused && !this.overlay.webContents.isFocused()) {
+        this.overlay.webContents.focus();
+      }
     }
   }
 

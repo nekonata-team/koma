@@ -187,6 +187,11 @@ async function run(): Promise<void> {
       },
     });
 
+    let centerCalls = 0;
+    ipcMain.on(DESKTOP_IPC_CHANNEL + ":center", () => {
+      centerCalls += 1;
+      stack.centerFocused();
+    });
     let deferSheetConfirmation: (() => Promise<void>) | undefined;
     ipcMain.handle(
       DESKTOP_IPC_CHANNEL,
@@ -915,6 +920,55 @@ async function run(): Promise<void> {
     await chooseCloseSheet("click");
     await waitForSheetClosed();
     ui.debugger.detach();
+
+    step = "width-mode-actions";
+    const focusedKoma = () => {
+      const current = snapshot();
+      const activeSheet = current.sheets[current.activeSheetIndex];
+      return activeSheet?.komas.find((k) => k.id === activeSheet.focusedKomaId);
+    };
+    // Enter Width Mode via Koma Mode `w`, verifying single Rust SoT + toast z-order + keys.
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitForUi('document.body.dataset.inputMode === "koma-mode"');
+    await pressKey("w");
+    await waitForUi(
+      'document.body.dataset.inputMode === "width-mode" && document.getElementById("toaster").textContent.includes("Width Mode")',
+    );
+    assert.equal(snapshot().mode, "width-mode");
+    assert.equal(
+      win.contentView.children.at(-1),
+      stack.overlay,
+      "toast should raise overlay without detaching it",
+    );
+    await pressKey("f");
+    await waitUntil(() => focusedKoma()?.maximized === true, 3000, "width-mode f maximizes");
+    await pressKey("f");
+    await waitUntil(() => focusedKoma()?.maximized === false, 3000, "width-mode f restores");
+    const centersBefore = centerCalls;
+    await pressKey("c");
+    await waitUntil(() => centerCalls === centersBefore + 1, 3000, "width-mode c centers");
+    await pressKey("1");
+    await waitForUi('document.body.dataset.inputMode === "content-input"');
+    assert.equal(snapshot().mode, "content-input");
+    assert.equal(focusedKoma()?.widthKind, "proportional");
+
+    // Esc exits Width Mode back to content-input.
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitForUi('document.body.dataset.inputMode === "koma-mode"');
+    await pressKey("w");
+    await waitForUi('document.body.dataset.inputMode === "width-mode"');
+    await pressKey("Escape");
+    await waitForUi('document.body.dataset.inputMode === "content-input"');
+    assert.equal(snapshot().mode, "content-input");
+
+    // toggle-input-mode (Ctrl+,) exits Width Mode back to content-input.
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitForUi('document.body.dataset.inputMode === "koma-mode"');
+    await pressKey("w");
+    await waitForUi('document.body.dataset.inputMode === "width-mode"');
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-input-mode");
+    await waitForUi('document.body.dataset.inputMode === "content-input"');
+    assert.equal(snapshot().mode, "content-input");
 
     step = "background-insert";
     const sheet = afterInstall.sheets[afterInstall.activeSheetIndex];

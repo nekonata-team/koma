@@ -51,8 +51,7 @@ function makeKoma(
 
 function makeReconcilerFixture(options?: {
   profileLabel?: string;
-  getMode?: () => "content-input" | "koma-mode" | "overview";
-  getWidthMode?: () => boolean;
+  getMode?: () => "content-input" | "koma-mode" | "width-mode" | "overview";
   onUpdate?: (revealFocused?: boolean) => void;
   onCommand?: (req: unknown) => void;
   onTitle?: (title: string) => void;
@@ -113,9 +112,6 @@ function makeReconcilerFixture(options?: {
       active: { group: {}, contentBoundsByKomaId: new Map(), strip: { webContents: uiWc } },
       overlay: { webContents: uiWc },
       modal: false,
-      get widthMode() {
-        return options?.getWidthMode?.() ?? false;
-      },
       previousId: undefined,
       contentBoundsByKomaId: () => new Map(),
       update: (_s: unknown, _b: unknown, _h: unknown, revealFocused?: boolean) => {
@@ -236,7 +232,7 @@ void describe("UI layout and strip calculation", () => {
     assert.equal(resolveSheetScrollDelta(2, 0, false, 1, 1000), 64);
   });
 
-  void it("preserves client-only reveal: false on focus-koma and strips it before N-API", () => {
+  void it("preserves client-only reveal: false on focus-koma and resolves resize usableWidth on N-API conversion", () => {
     const parsed = parseDesktopCommand({ op: "focus-koma", komaId: "k2", reveal: false });
     assert.deepEqual(parsed, { op: "focus-koma", komaId: "k2", reveal: false });
     if (parsed.op === "focus-koma") {
@@ -244,6 +240,15 @@ void describe("UI layout and strip calculation", () => {
     }
     const keyboardParsed = parseDesktopCommand({ op: "focus-koma", komaId: "k2" });
     assert.deepEqual(keyboardParsed, { op: "focus-koma", komaId: "k2" });
+    const resizeParsed = parseDesktopCommand({ op: "resize-focused-koma", step: 1 });
+    assert.deepEqual(resizeParsed, { op: "resize-focused-koma", step: 1 });
+    if (resizeParsed.op === "resize-focused-koma") {
+      assert.deepEqual(toNativeCommandRequest(resizeParsed, 980), {
+        op: "resize-focused-koma",
+        step: 1,
+        usableWidth: 980,
+      });
+    }
   });
 
   void it("suppresses horizontal reveal on pointer-driven focusWorkspaceKoma and queued changes", async () => {
@@ -275,20 +280,18 @@ void describe("UI layout and strip calculation", () => {
     assert.equal(formatProfileLabel(undefined, false), "Private");
 
     assert.equal(
-      formatWindowTitle("Default", "content-input", false),
+      formatWindowTitle("Default", "content-input"),
       "Koma [Default] — CONTENT INPUT",
     );
-    assert.equal(formatWindowTitle("work", "koma-mode", false), "Koma [work] — KOMA MODE");
-    assert.equal(formatWindowTitle("Private", "koma-mode", true), "Koma [Private] — WIDTH MODE");
-    assert.equal(formatWindowTitle("Default", "overview", true), "Koma [Default] — OVERVIEW");
+    assert.equal(formatWindowTitle("work", "koma-mode"), "Koma [work] — KOMA MODE");
+    assert.equal(formatWindowTitle("Private", "width-mode"), "Koma [Private] — WIDTH MODE");
+    assert.equal(formatWindowTitle("Default", "overview"), "Koma [Default] — OVERVIEW");
 
     const titles: string[] = [];
-    let mode: "content-input" | "koma-mode" | "overview" = "content-input";
-    let widthMode = false;
+    let mode: "content-input" | "koma-mode" | "width-mode" | "overview" = "content-input";
     const reconciler = makeReconcilerFixture({
       profileLabel: "work",
       getMode: () => mode,
-      getWidthMode: () => widthMode,
       onTitle: (title) => titles.push(title),
     });
 
@@ -296,11 +299,10 @@ void describe("UI layout and strip calculation", () => {
     reconciler.sync(); // duplicate title must not re-invoke setTitle
     mode = "koma-mode";
     reconciler.sync();
-    widthMode = true;
+    mode = "width-mode";
     reconciler.sync();
     mode = "overview";
     reconciler.sync();
-    widthMode = false;
     mode = "content-input";
     reconciler.sync();
 

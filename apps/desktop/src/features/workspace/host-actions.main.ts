@@ -278,7 +278,6 @@ export function dispatchWorkspaceShortcut(
     case "edit-focused-url":
     case "rename-focused-koma":
     case "rename-current-sheet":
-    case "width-mode":
     case "center-focused-koma":
     case "overview-zoom-in":
     case "overview-zoom-out":
@@ -340,19 +339,14 @@ export function dispatchWorkspaceShortcut(
     case "enter-content-input":
       ctx.executeCommand({ op: "set-input-mode", mode: "content-input" });
       return;
+    case "width-mode":
+      ctx.executeCommand({ op: "set-input-mode", mode: "width-mode" });
+      return;
     case "resize-koma-wider":
-      ctx.executeCommand({
-        op: "resize-focused-koma",
-        step: 1,
-        usableWidth: ctx.win.getContentSize()[0] ?? 1200,
-      });
+      ctx.executeCommand({ op: "resize-focused-koma", step: 1 });
       return;
     case "resize-koma-narrower":
-      ctx.executeCommand({
-        op: "resize-focused-koma",
-        step: -1,
-        usableWidth: ctx.win.getContentSize()[0] ?? 1200,
-      });
+      ctx.executeCommand({ op: "resize-focused-koma", step: -1 });
       return;
     case "focus-prev-koma":
       ctx.executeCommand({ op: "focus-relative-koma", delta: -1 });

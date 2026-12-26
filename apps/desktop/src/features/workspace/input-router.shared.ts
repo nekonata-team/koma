@@ -1,8 +1,9 @@
+import type { DesktopInputMode } from "../../platform/generated/native.js";
 import type { DesktopCommand, OverlayKind, UiAction } from "./commands.shared.js";
 
 export type { OverlayKind };
 
-export type InputModeKind = "content-input" | "koma-mode" | "overview" | "width-mode";
+export type InputModeKind = DesktopInputMode;
 export type InputTargetKind = "overlay" | "koma-mode" | "koma-content";
 
 export interface KeyEventLike {
@@ -76,7 +77,7 @@ export function currentInputTarget(state: InputRouterState): InputTargetKind {
   if (state.activeOverlay !== "none") {
     return "overlay";
   }
-  return state.mode === "koma-mode" ? "koma-mode" : "koma-content";
+  return state.mode === "koma-mode" || state.mode === "width-mode" ? "koma-mode" : "koma-content";
 }
 
 const codeToKeyName = new Map<string, string>([
@@ -249,7 +250,7 @@ function routeModeAction(action: string): RoutedInputAction | null {
     case "rename-current-sheet":
       return { kind: "open-prompt", prompt: "rename-sheet" };
     case "width-mode":
-      return { kind: "enter-width-mode" };
+      return { kind: "command", command: { op: "set-input-mode", mode: "width-mode" } };
     case "center-focused-koma":
       return { kind: "center-focused-koma" };
     case "create-terminal":
@@ -281,9 +282,9 @@ function routeModeAction(action: string): RoutedInputAction | null {
     case "enter-content-input":
       return { kind: "command", command: { op: "set-input-mode", mode: "content-input" } };
     case "resize-koma-wider":
-      return { kind: "resize-koma", direction: 1 };
+      return { kind: "command", command: { op: "resize-focused-koma", step: 1 } };
     case "resize-koma-narrower":
-      return { kind: "resize-koma", direction: -1 };
+      return { kind: "command", command: { op: "resize-focused-koma", step: -1 } };
     case "overview-zoom-in":
       return { kind: "overview-zoom", delta: 1 };
     case "overview-zoom-out":
@@ -338,9 +339,9 @@ export function routeKeyInput(
           return { kind: "command", command: { op: "cycle-width-preset" } };
         case "+":
         case "=":
-          return { kind: "resize-koma", direction: 1 };
+          return { kind: "command", command: { op: "resize-focused-koma", step: 1 } };
         case "-":
-          return { kind: "resize-koma", direction: -1 };
+          return { kind: "command", command: { op: "resize-focused-koma", step: -1 } };
         case "f":
           return { kind: "command", command: { op: "toggle-maximize-focused-koma" } };
         case "c":
@@ -348,7 +349,6 @@ export function routeKeyInput(
         case "escape":
         case "enter":
         case "i":
-          state.mode = "content-input";
           return { kind: "command", command: { op: "set-input-mode", mode: "content-input" } };
       }
     }

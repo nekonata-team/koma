@@ -1044,6 +1044,7 @@ impl DesktopSession {
         let mode = match self.state.mode {
             InputMode::ContentInput => DesktopInputMode::ContentInput,
             InputMode::KomaMode => DesktopInputMode::KomaMode,
+            InputMode::WidthMode => DesktopInputMode::WidthMode,
             InputMode::Overview => DesktopInputMode::Overview,
         };
 
@@ -1343,17 +1344,26 @@ impl DesktopSession {
                 toast = Some("Config reloaded".to_owned());
             }
             DesktopCommand::SetInputMode { mode } => {
-                self.state.mode = match mode {
+                let next = match mode {
                     DesktopInputMode::ContentInput => InputMode::ContentInput,
                     DesktopInputMode::KomaMode => InputMode::KomaMode,
+                    DesktopInputMode::WidthMode => InputMode::WidthMode,
                     DesktopInputMode::Overview => InputMode::Overview,
                 };
+                if next == InputMode::WidthMode && self.state.mode != InputMode::WidthMode {
+                    toast = Some(
+                        "Width Mode: 1-9 preset, +/- resize, f max, c center, Esc exit".to_owned(),
+                    );
+                }
+                self.state.mode = next;
                 state_dirty = false;
             }
             DesktopCommand::ToggleInputMode => {
                 self.state.mode = match self.state.mode {
                     InputMode::ContentInput => InputMode::KomaMode,
-                    InputMode::KomaMode | InputMode::Overview => InputMode::ContentInput,
+                    InputMode::KomaMode | InputMode::WidthMode | InputMode::Overview => {
+                        InputMode::ContentInput
+                    }
                 };
                 state_dirty = false;
             }
@@ -3056,6 +3066,69 @@ shell = "pwsh"
             .execute_workspace_command(DesktopCommand::ReopenClosedKoma)
             .unwrap();
         assert_eq!(reopened.terminal_launches.len(), 1);
+        assert!(session.shutdown());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn width_mode_transitions_through_desktop_session_sot() {
+        let root = temp_root("width-mode-sot");
+        let DesktopStartOutcome::Started(mut session) =
+            DesktopSession::start(DesktopStartOptions {
+                private: Some(true),
+                state_dir: Some(root.display().to_string()),
+                socket_path: Some(root.join("k.sock").display().to_string()),
+                ..Default::default()
+            })
+            .unwrap()
+        else {
+            panic!("expected started session");
+        };
+        session
+            .execute_workspace_command(DesktopCommand::CreateKoma {
+                kind: Some(DesktopKomaKind::Terminal),
+                target: None,
+                label: None,
+                koma_id: None,
+                focus: Some(true),
+            })
+            .unwrap();
+
+        let entered = session
+            .execute_workspace_command(DesktopCommand::SetInputMode {
+                mode: DesktopInputMode::WidthMode,
+            })
+            .unwrap();
+        assert_eq!(entered.snapshot.mode, DesktopInputMode::WidthMode);
+        assert!(entered
+            .toast
+            .as_deref()
+            .is_some_and(|t| t.contains("Width Mode")));
+
+        // Re-setting WidthMode (e.g. restoring after overlay Esc) does not repeat the help toast.
+        let restored = session
+            .execute_workspace_command(DesktopCommand::SetInputMode {
+                mode: DesktopInputMode::WidthMode,
+            })
+            .unwrap();
+        assert_eq!(restored.snapshot.mode, DesktopInputMode::WidthMode);
+        assert_eq!(restored.toast, None);
+
+        let applied = session
+            .execute_workspace_command(DesktopCommand::ApplyWidthPreset { index: 0 })
+            .unwrap();
+        assert_eq!(applied.snapshot.mode, DesktopInputMode::ContentInput);
+
+        session
+            .execute_workspace_command(DesktopCommand::SetInputMode {
+                mode: DesktopInputMode::WidthMode,
+            })
+            .unwrap();
+        let toggled = session
+            .execute_workspace_command(DesktopCommand::ToggleInputMode)
+            .unwrap();
+        assert_eq!(toggled.snapshot.mode, DesktopInputMode::ContentInput);
+
         assert!(session.shutdown());
         let _ = fs::remove_dir_all(root);
     }

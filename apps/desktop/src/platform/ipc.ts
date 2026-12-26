@@ -129,7 +129,6 @@ export interface DisplayMediaPromptUI {
 export interface OverlayStateUI {
   modal: boolean;
   overview: boolean;
-  widthMode: boolean;
   toastWidth: number;
   toastHeight: number;
 }
@@ -553,7 +552,6 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
         !isObjectRecord(state) ||
         typeof state.modal !== "boolean" ||
         typeof state.overview !== "boolean" ||
-        typeof state.widthMode !== "boolean" ||
         !isIntInRange(state.toastWidth, 0, 16384) ||
         !isIntInRange(state.toastHeight, 0, 16384)
       ) {
@@ -564,7 +562,6 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
         state: {
           modal: state.modal,
           overview: state.overview,
-          widthMode: state.widthMode,
           toastWidth: state.toastWidth,
           toastHeight: state.toastHeight,
         },
