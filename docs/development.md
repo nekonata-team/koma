@@ -44,6 +44,8 @@ apps/desktop で `vp run check:types-gen` を実行すると、ファイルを�
 
 Nix 向けの macOS リリースは `just release::ship <X.Y.Z>`（または `just release::prepare <X.Y.Z>` → `just release::publish <X.Y.Z>`）で実行します。`prepare` は `Cargo.toml` / `Cargo.lock` のバージョン更新、`just ci`、`@electron/packager` + `@electron/osx-sign` による `Koma.app` 作成と署名、`notarytool` 公証・`staple`・`ditto` による `.zip` 化、`flake.nix` の `version` / `hash` 更新を行います。
 
+`publish` の途中で `git push`（タグ push を含む）や GitHub Releases への公開が失敗した場合は、別のコミットを積まずに作業ツリーをクリーンな状態のまま `just release::publish <X.Y.Z>` を再実行してください。ローカルタグ `v<X.Y.Z>` が `HEAD` のリリースコミットを指している場合、push から途中再開します。
+
 署名なしのローカル確認は `CODESIGN_IDENTITY=- just release::macos` で実行できます。
 
 ## 依存ライブラリの出典
