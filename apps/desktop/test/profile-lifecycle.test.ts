@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   DesktopLifecycleCoordinator,
+  executeSheetClose,
   ViewLifecycleManager,
   type ViewContainerLike,
   type WebViewHandleLike,
@@ -365,6 +366,66 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.equal(closeCounts.get("koma-2"), 1);
     assert.deepEqual(released, ["koma-1", "koma-2"]);
     assert.deepEqual(fake.shutdownCalls, ["work"]);
+  });
+
+  void it("drops a confirmed Sheet close when shutdown happens during the page check", async () => {
+    const fake = createFakeNativeBridge();
+    const started = fake.bridge.startDesktopSession({});
+    const views = new ViewLifecycleManager({
+      partition: started.webPartition,
+      createView: () => ({ setBounds() {}, setVisible() {}, close() {} }),
+    });
+    let active = true;
+    const coordinator = new DesktopLifecycleCoordinator({
+      sessionId: started.sessionId,
+      native: fake.bridge,
+      views,
+      initialConfig: started.config,
+      onFocusWindow: () => {},
+      onShutdown: () => {
+        active = false;
+      },
+    });
+    const snapshot = fake.bridge.getDesktopWorkspace(started.sessionId);
+    snapshot.sheets.push({
+      id: "first",
+      label: "First",
+      komas: [
+        {
+          id: "web",
+          kind: "web",
+          label: "",
+          detail: "",
+          headerPrimary: "",
+          headerSecondary: "",
+          widthKind: "proportional",
+          widthValue: 1,
+          maximized: false,
+          komaApiEnabled: false,
+        },
+      ],
+    });
+    let confirm!: (allowed: boolean) => void;
+    const confirmation = new Promise<boolean>((resolve) => {
+      confirm = resolve;
+    });
+    const close = executeSheetClose(
+      { op: "close-sheet", sheetId: "first", force: true },
+      {
+        snapshot,
+        confirmBeforeUnload: (ids) => {
+          assert.deepEqual(ids, ["web"]);
+          return confirmation;
+        },
+        isActive: () => active,
+        execute: () => assert.fail("a command reached the closed session"),
+      },
+    );
+
+    coordinator.shutdown();
+    confirm(true);
+    assert.deepEqual(await close, { snapshot, terminalLaunches: [] });
+    assert.deepEqual(fake.shutdownCalls, [started.sessionId]);
   });
 
   void it("parses --profile=name and treats falsey KOMA_PRIVATE values as non-private", () => {

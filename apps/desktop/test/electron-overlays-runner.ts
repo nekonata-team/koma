@@ -1,6 +1,6 @@
 import { waitUntil } from "./wait-until.js";
 import assert from "node:assert/strict";
-import { app, ipcMain, session, type IpcMainInvokeEvent } from "electron";
+import { app, ipcMain, session, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,10 @@ import {
 } from "../src/features/workspace/lifecycle.main.js";
 import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
 import { TerminalManager } from "../src/features/terminal/terminal-manager.main.js";
+import { attachWebDialogs } from "../src/features/web/dialogs.main.js";
+import { WebBridgeManager } from "../src/features/web/web-bridges.main.js";
 import { WebPermissionManager } from "../src/features/web/web-permissions.main.js";
+import { isObjectRecord } from "../src/shared/record.js";
 import {
   createIsolatedWebView,
   createMainWindow,
@@ -55,22 +58,27 @@ async function run(): Promise<void> {
       stateDir: tempRoot,
       configPath: cfgPath,
     });
-    new WebPermissionManager({ stateDir: tempRoot, isPrivate: true }).attachToSession(
-      session.fromPartition(started.webPartition),
-    );
+    const browsing = session.fromPartition(started.webPartition);
+    new WebPermissionManager({ stateDir: tempRoot, isPrivate: true }).attachToSession(browsing);
+    new WebBridgeManager().attachDocumentStart(browsing, ipcMain);
     const sid = started.sessionId;
     const win = createMainWindow({ show: false });
     win.hide();
     const stack = new SheetStack(win, () => {});
     const ui = stack.overlay.webContents;
     attachToastStack(win, ui, overlayUiUrl());
+    const dialogs = attachWebDialogs(win, ui, overlayUiUrl());
+    const webContents = new Map<string, WebContents>();
 
     const defaultBounds: SurfaceBounds = { ...win.getContentBounds(), x: 0, y: 0, dpiScale: 1 };
     const views = new ViewLifecycleManager({
       partition: started.webPartition,
       container: sheetContainer(stack),
-      createView: (_komaId, partition, url) => {
+      createView: (komaId, partition, url) => {
         const raw = createIsolatedWebView(partition);
+        webContents.set(komaId, raw.webContents);
+        raw.webContents.once("destroyed", () => webContents.delete(komaId));
+        dialogs.attachPrompt(raw.webContents);
         void raw.webContents.loadURL(url);
         return wrapWebContentsView(raw);
       },
@@ -178,9 +186,20 @@ async function run(): Promise<void> {
       },
     });
 
+    let deferSheetConfirmation: (() => Promise<void>) | undefined;
     ipcMain.handle(
       DESKTOP_IPC_CHANNEL,
-      (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) => handler(event, op, ...args),
+      async (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) => {
+        const result = handler(event, op, ...args);
+        if (
+          op === "execute-command" &&
+          isObjectRecord(args[0]) &&
+          args[0].op === "request-close-current-sheet"
+        ) {
+          await deferSheetConfirmation?.();
+        }
+        return result;
+      },
     );
 
     pollTimer = setInterval(() => {
@@ -714,6 +733,184 @@ async function run(): Promise<void> {
         command: "npx --yes skills@latest add nekonata-team/koma --skill koma --global",
       },
     ]);
+
+    step = "sheet-close-confirmation";
+    const command = (request: DesktopCommandRequest) =>
+      ui.executeJavaScript(`window.komaDesktop.executeCommand(${JSON.stringify(request)})`);
+    const snapshot = () => native.getDesktopWorkspace(sid);
+    const existingSheetIds = snapshot().sheets.map((s) => s.id);
+    async function openWebSheet() {
+      await command({ op: "add-named-sheet", label: "Modal regression", focus: true });
+      await command({ op: "create-koma", kind: "web", target: "about:blank", focus: true });
+      const { sheets, activeSheetIndex } = snapshot();
+      const sheet = sheets[activeSheetIndex];
+      const komaId = sheet?.focusedKomaId;
+      assert.ok(sheet && komaId);
+      views.createView(komaId, "about:blank", defaultBounds);
+      const page = webContents.get(komaId);
+      assert.ok(page);
+      return { sheetId: sheet.id, komaId, page };
+    }
+    const verifyIntact = ({ sheetId, komaId }: Awaited<ReturnType<typeof openWebSheet>>) => {
+      const { sheets } = snapshot();
+      assert.deepEqual(
+        sheets.map((s) => s.id),
+        [...existingSheetIds, sheetId],
+      );
+      assert.deepEqual(
+        sheets.at(-1)?.komas.map((k) => k.id),
+        [komaId],
+      );
+    };
+    const waitForSheetClosed = () =>
+      waitUntil(
+        () => snapshot().sheets.length === existingSheetIds.length,
+        3000,
+        "confirmed Sheet closed",
+      );
+    const requestCloseSheet = () =>
+      ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "request-close-current-sheet");
+    const activeDialogs = `Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
+      .filter((dialog) => dialog.checkVisibility({ visibilityProperty: true }) && !dialog.closest("[inert]"))`;
+    const waitForDialog = (title: string, focusedButton?: string) =>
+      waitForUi(`(() => {
+        const dialogs = ${activeDialogs};
+        return dialogs.length === 1 && dialogs[0].contains(document.activeElement) &&
+          dialogs[0].textContent.includes(${JSON.stringify(title)}) &&
+          (${focusedButton === undefined} ||
+            document.activeElement.textContent.trim() === ${JSON.stringify(focusedButton)});
+      })()`);
+    const waitForNoDialog = () => waitForUi(`(${activeDialogs}).length === 0`);
+    const chooseCloseSheet = (action: "focus" | "click") =>
+      ui.executeJavaScript(`Array.from(document.querySelectorAll(".koma-confirm-actions button"))
+        .find((button) => button.textContent.trim() === "Close Sheet").${action}()`);
+    const sendDialogKey = async (key: "Enter" | " " | "Escape") => {
+      const code = key === " " ? "Space" : key;
+      const windowsVirtualKeyCode = key === "Enter" ? 13 : key === "Escape" ? 27 : 32;
+      const params = { key, code, windowsVirtualKeyCode };
+      await ui.debugger.sendCommand("Input.dispatchKeyEvent", { ...params, type: "rawKeyDown" });
+      if (key !== "Escape") {
+        await ui.debugger.sendCommand("Input.dispatchKeyEvent", {
+          ...params,
+          type: "char",
+          text: key === "Enter" ? "\r" : " ",
+        });
+      }
+      await ui.debugger.sendCommand("Input.dispatchKeyEvent", { ...params, type: "keyUp" });
+    };
+
+    ui.debugger.attach("1.3");
+    const first = await openWebSheet();
+    /* oxlint-disable no-await-in-loop */
+    for (const key of ["Enter", " ", "Escape"] as const) {
+      requestCloseSheet();
+      await waitForDialog("Close sheet", "Cancel");
+      await sendDialogKey(key);
+      await waitForNoDialog();
+      verifyIntact(first);
+    }
+    /* oxlint-enable no-await-in-loop */
+
+    requestCloseSheet();
+    await waitForDialog("Close sheet", "Cancel");
+    await chooseCloseSheet("focus");
+    await ui.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", isComposing: true, bubbles: true, cancelable: true
+    }))`);
+    await waitForDialog("Close sheet", "Close Sheet");
+    verifyIntact(first);
+
+    step = "web-confirm-preempts-sheet";
+    const accepted = first.page.executeJavaScript('confirm("Web confirmation")');
+    await waitForDialog("Web confirmation", "OK");
+    await sendDialogKey("Enter");
+    assert.equal(await accepted, true);
+    await waitForDialog("Close sheet", "Close Sheet");
+    verifyIntact(first);
+    await sendDialogKey("Enter");
+    await waitForSheetClosed();
+
+    step = "web-confirm-before-sheet-result";
+    const second = await openWebSheet();
+    let releaseSheetConfirmation: (() => void) | undefined;
+    const delayed = new Promise<void>((resolve) => {
+      releaseSheetConfirmation = resolve;
+    });
+    let confirmationReceived = false;
+    deferSheetConfirmation = () => {
+      confirmationReceived = true;
+      return delayed;
+    };
+    requestCloseSheet();
+    await waitUntil(() => confirmationReceived, 3000, "Sheet confirmation IPC held");
+    const declined = second.page.executeJavaScript('confirm("Web confirmation first")');
+    await waitForDialog("Web confirmation first", "OK");
+    deferSheetConfirmation = undefined;
+    assert.ok(releaseSheetConfirmation);
+    releaseSheetConfirmation();
+    await waitForDialog("Web confirmation first", "OK");
+    await sendDialogKey("Escape");
+    assert.equal(await declined, false);
+    await waitForDialog("Close sheet", "Cancel");
+    verifyIntact(second);
+
+    step = "discard-destroyed-web-dialog-only";
+    const detached = createIsolatedWebView(started.webPartition).webContents;
+    dialogs.attachPrompt(detached);
+    await detached.loadURL("about:blank");
+    const detachedConfirm = detached.executeJavaScript('confirm("Detached page")').catch(() => {});
+    await waitForDialog("Detached page", "OK");
+    const permission = dialogs.requestDialog(
+      { kind: "permission", origin: "https://example.test", message: "Site permission" },
+      [second.page],
+    );
+    detached.close();
+    await waitForDialog("Site permission", "Deny");
+    await sendDialogKey("Escape");
+    assert.equal(await permission, false);
+    await detachedConfirm;
+    await waitForDialog("Close sheet", "Cancel");
+    verifyIntact(second);
+
+    step = "auth-and-screen-share-overlap";
+    const responses: number[] = [];
+    for (const channel of ["auth-response", "display-media-response"]) {
+      ipcMain.handle(`${DESKTOP_IPC_CHANNEL}:${channel}`, (_event, id: number, result: unknown) => {
+        assert.equal(result, null);
+        responses.push(id);
+      });
+    }
+    ui.send(`${DESKTOP_IPC_CHANNEL}:display-media-prompt`, {
+      requestId: 3,
+      origin: "https://example.test",
+      audioRequested: false,
+      sources: [{ id: "screen:0", name: "Screen", kind: "screen" }],
+    });
+    await waitForDialog("Share your screen");
+    for (const requestId of [1, 2]) {
+      ui.send(`${DESKTOP_IPC_CHANNEL}:auth-prompt`, {
+        requestId,
+        host: `user-${requestId}.example.test`,
+        port: 443,
+        realm: "",
+        isProxy: false,
+      });
+    }
+    await waitForDialog("user-1.example.test");
+    ui.send(`${DESKTOP_IPC_CHANNEL}:auth-prompt-cancelled`, 1);
+    await waitForDialog("user-2.example.test");
+    await sendDialogKey("Escape");
+    await waitForDialog("Share your screen");
+    await sendDialogKey("Escape");
+    await waitForDialog("Close sheet", "Cancel");
+    await waitUntil(() => responses.length >= 2, 3000, "screen share and remaining auth cancelled");
+    assert.deepEqual(responses, [2, 3]);
+    verifyIntact(second);
+
+    step = "sheet-close-by-click";
+    await chooseCloseSheet("click");
+    await waitForSheetClosed();
+    ui.debugger.detach();
 
     step = "background-insert";
     const sheet = afterInstall.sheets[afterInstall.activeSheetIndex];

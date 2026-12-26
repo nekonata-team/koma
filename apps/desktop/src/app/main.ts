@@ -11,6 +11,7 @@ import {
   shell,
   WebContentsView,
   type IpcMainInvokeEvent,
+  type WebContents,
 } from "electron";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,7 +44,10 @@ import {
   searchEngineUrl,
   resolveWebUrl,
 } from "../features/workspace/host-actions.main.js";
-import { DesktopLifecycleCoordinator } from "../features/workspace/lifecycle.main.js";
+import {
+  DesktopLifecycleCoordinator,
+  executeSheetClose,
+} from "../features/workspace/lifecycle.main.js";
 import { screenshotFocusedKoma } from "../features/workspace/screenshot.main.js";
 import { WorkspaceReconciler } from "../features/workspace/reconciler.main.js";
 import {
@@ -155,8 +159,11 @@ let activeCoordinator: DesktopLifecycleCoordinator | null = null;
 let activePieMenu: WebPieMenuController | null = null;
 let activeTerminalPieMenu: TerminalPieMenuController | null = null;
 let terminalPollTimer: ReturnType<typeof setInterval> | null = null;
+let shuttingDown = false;
 
 function shutdownApp(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
   if (terminalPollTimer !== null) {
     clearInterval(terminalPollTimer);
     terminalPollTimer = null;
@@ -225,6 +232,7 @@ async function bootstrap(): Promise<void> {
   let reconciler!: WorkspaceReconciler;
   const stack = new SheetStack(win, () => reconciler.sync(undefined, false));
   const ui = stack.overlay.webContents;
+  const workspaceIsActive = () => !shuttingDown && !win.isDestroyed() && !ui.isDestroyed();
   const { showToast: sendToast, onDownloadUpdate } = attachToastStack(win, ui, expectedUiUrl);
   let nextPromptRequestId = 1;
   const pendingAuthPrompts = new Map<
@@ -235,11 +243,35 @@ async function bootstrap(): Promise<void> {
     number,
     (sel: { sourceId: string; audio: boolean } | null) => void
   >();
+  function requestSourcePrompt<T>(
+    kind: "auth" | "display-media",
+    pending: Map<number, (result: T | null) => void>,
+    source: WebContents,
+    prompt: object,
+  ): Promise<T | null> {
+    if (!workspaceIsActive() || source.isDestroyed()) return Promise.resolve(null);
+    const requestId = nextPromptRequestId++;
+    return new Promise((resolve) => {
+      function finish(result: T | null) {
+        if (!pending.delete(requestId)) return;
+        source.removeListener("destroyed", cancel);
+        resolve(result);
+      }
+      function cancel() {
+        finish(null);
+        if (workspaceIsActive()) {
+          ui.send(`${DESKTOP_IPC_CHANNEL}:${kind}-prompt-cancelled`, requestId);
+        }
+      }
+      pending.set(requestId, finish);
+      source.once("destroyed", cancel);
+      ui.send(`${DESKTOP_IPC_CHANNEL}:${kind}-prompt`, { ...prompt, requestId });
+    });
+  }
+
   const clearPendingPrompts = () => {
-    for (const resolve of pendingAuthPrompts.values()) resolve(null);
-    pendingAuthPrompts.clear();
-    for (const resolve of pendingMediaPrompts.values()) resolve(null);
-    pendingMediaPrompts.clear();
+    for (const finish of pendingAuthPrompts.values()) finish(null);
+    for (const finish of pendingMediaPrompts.values()) finish(null);
   };
   win.on("closed", clearPendingPrompts);
 
@@ -252,7 +284,6 @@ async function bootstrap(): Promise<void> {
       if (typeof requestId !== "number") return;
       const resolve = pendingAuthPrompts.get(requestId);
       if (!resolve) return;
-      pendingAuthPrompts.delete(requestId);
       if (
         creds &&
         typeof creds === "object" &&
@@ -280,7 +311,6 @@ async function bootstrap(): Promise<void> {
       if (typeof requestId !== "number") return;
       const resolve = pendingMediaPrompts.get(requestId);
       if (!resolve) return;
-      pendingMediaPrompts.delete(requestId);
       if (sel && typeof sel === "object" && "sourceId" in sel && typeof sel.sourceId === "string") {
         resolve({
           sourceId: sel.sourceId,
@@ -457,7 +487,7 @@ async function bootstrap(): Promise<void> {
     );
 
   const routeWorkspaceInput = (event: Electron.Event, input: Electron.Input) => {
-    if (!win.isFocused()) return;
+    if (!workspaceIsActive() || !win.isFocused()) return;
     const action = matchWorkspaceShortcut(workspaceShortcuts, input);
     if (!action) return;
     event.preventDefault();
@@ -561,6 +591,7 @@ async function bootstrap(): Promise<void> {
     onScrollStrip: (delta) => stack.scroll(delta),
     onToast: sendToast,
     onExecuteCommand: (req) => {
+      if (!workspaceIsActive()) return;
       try {
         executeWorkspaceCommand(req);
       } catch (err: unknown) {
@@ -632,41 +663,33 @@ async function bootstrap(): Promise<void> {
           return;
       }
     },
-    onAuthRequest: async (req) => {
-      if (ui.isDestroyed()) return null;
-      const requestId = nextPromptRequestId++;
-      return new Promise((resolve) => {
-        pendingAuthPrompts.set(requestId, resolve);
-        ui.send(`${DESKTOP_IPC_CHANNEL}:auth-prompt`, {
-          requestId,
-          host: req.host,
-          port: req.port,
-          realm: req.realm,
-          isProxy: req.isProxy,
-        });
+    onAuthRequest: (req) => {
+      const source = webRegistry.getRawView(req.komaId)?.webContents;
+      if (!source) return null;
+      return requestSourcePrompt("auth", pendingAuthPrompts, source, {
+        host: req.host,
+        port: req.port,
+        realm: req.realm,
+        isProxy: req.isProxy,
       });
     },
     onDisplayMediaSelect: async (req) => {
-      if (ui.isDestroyed()) return null;
+      const source = req.source;
+      if (!source || source.isDestroyed() || !workspaceIsActive()) return null;
       const sources = await desktopCapturer.getSources({
         types: ["screen", "window"],
         thumbnailSize: { width: 320, height: 180 },
       });
-      if (sources.length === 0 || ui.isDestroyed()) return null;
-      const requestId = nextPromptRequestId++;
-      const choice = await new Promise<{ sourceId: string; audio: boolean } | null>((resolve) => {
-        pendingMediaPrompts.set(requestId, resolve);
-        ui.send(`${DESKTOP_IPC_CHANNEL}:display-media-prompt`, {
-          requestId,
-          origin: req.origin,
-          audioRequested: req.audioRequested,
-          sources: sources.map((s) => ({
-            id: s.id,
-            name: s.name,
-            kind: s.id.startsWith("screen:") ? "screen" : "window",
-            thumbnailDataUrl: s.thumbnail.isEmpty() ? undefined : s.thumbnail.toDataURL(),
-          })),
-        });
+      if (sources.length === 0 || source.isDestroyed() || !workspaceIsActive()) return null;
+      const choice = await requestSourcePrompt("display-media", pendingMediaPrompts, source, {
+        origin: req.origin,
+        audioRequested: req.audioRequested,
+        sources: sources.map((s) => ({
+          id: s.id,
+          name: s.name,
+          kind: s.id.startsWith("screen:") ? "screen" : "window",
+          thumbnailDataUrl: s.thumbnail.isEmpty() ? undefined : s.thumbnail.toDataURL(),
+        })),
       });
       if (!choice) return null;
       const picked = sources.find((s) => s.id === choice.sourceId);
@@ -775,7 +798,7 @@ async function bootstrap(): Promise<void> {
   let closeConfirmed = false;
   let closeCheckInFlight = false;
   win.on("close", (event) => {
-    if (closeConfirmed || isHeadless) return;
+    if (closeConfirmed || isHeadless || !workspaceIsActive()) return;
     const ids = Array.from(webRegistry.rawViewsMap.keys());
     if (ids.length === 0) return;
     event.preventDefault();
@@ -804,28 +827,23 @@ async function bootstrap(): Promise<void> {
     overview,
     executeCommand: async (req) => {
       if (req.op === "close-sheet" || req.op === "close-current-sheet") {
-        const snapshot = workspace();
-        const sheet =
-          req.op === "close-sheet"
-            ? snapshot.sheets.find((s) => s.id === req.sheetId)
-            : snapshot.sheets[snapshot.activeSheetIndex];
-        const needsCheck =
-          sheet && (req.op === "close-current-sheet" || req.force || sheet.komas.length <= 1);
-        if (needsCheck) {
-          const webIds = sheet.komas.filter((k) => k.kind === "web").map((k) => k.id);
-          if (webIds.length > 0 && !(await webRegistry.confirmBeforeUnload(webIds))) {
-            return { snapshot, terminalLaunches: [] };
-          }
-        }
+        return executeSheetClose(req, {
+          snapshot: workspace(),
+          confirmBeforeUnload: (ids) => webRegistry.confirmBeforeUnload(ids),
+          isActive: workspaceIsActive,
+          execute: () => executeWorkspaceCommand(req, "renderer"),
+        });
       }
       if (req.op !== "screenshot-focused-koma" && req.op !== "copy-focused-koma-screenshot")
         return executeWorkspaceCommand(req, "renderer");
+      const snapshot = workspace();
       const toast = await screenshotFocusedKoma(
         win,
-        workspace(),
+        snapshot,
         captureView,
         req.op === "copy-focused-koma-screenshot",
       );
+      if (!workspaceIsActive()) return { snapshot, terminalLaunches: [] };
       return { snapshot: workspace(), terminalLaunches: [], ...(toast && { toast }) };
     },
     onTerminalSurface: (komaId, action) => terminals.surfaceAction(komaId, action),
@@ -847,14 +865,20 @@ async function bootstrap(): Promise<void> {
   });
 
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":center", (event) => {
-    if (isTrustedIpcSender(event, ui, expectedUiUrl)) stack.centerFocused();
+    if (workspaceIsActive() && isTrustedIpcSender(event, ui, expectedUiUrl)) stack.centerFocused();
   });
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":scroll", (event, delta: unknown) => {
-    if (stripSender(event) && typeof delta === "number" && Number.isFinite(delta))
+    if (
+      workspaceIsActive() &&
+      stripSender(event) &&
+      typeof delta === "number" &&
+      Number.isFinite(delta)
+    )
       stack.scroll(delta);
   });
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":resize-preview", (event, komaId: unknown, width: unknown) => {
     if (
+      workspaceIsActive() &&
       stripSender(event) &&
       typeof komaId === "string" &&
       (width === null || (typeof width === "number" && Number.isFinite(width)))
@@ -864,7 +888,8 @@ async function bootstrap(): Promise<void> {
   });
   ipcMain.handle(
     DESKTOP_IPC_CHANNEL,
-    (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) => handler(event, op, ...args),
+    (event: IpcMainInvokeEvent, op: unknown, ...args: unknown[]) =>
+      workspaceIsActive() ? handler(event, op, ...args) : undefined,
   );
 
   win.on("resize", () => {
@@ -932,6 +957,8 @@ async function bootstrap(): Promise<void> {
     onTerminalRequests: (reqs) => ipcRuntime.handleTerminalRequests(reqs),
     onWebRequests: (reqs) => ipcRuntime.handleWebRequests(reqs),
     onShutdown: () => {
+      dialogs.dispose();
+      clearPendingPrompts();
       ipcRuntime.dispose();
       terminals.disposeAll();
     },

@@ -136,6 +136,23 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(reloadedLocalNetworkA.getStoredPermission(origin, "local-network"), null);
   });
 
+  void it("leaves a permission undecided when its requester disappears", async () => {
+    let resolvePrompt!: (answer: boolean | null) => void;
+    const confirmation = new Promise<boolean | null>((resolve) => {
+      resolvePrompt = resolve;
+    });
+    const manager = new WebPermissionManager({
+      isPrivate: true,
+      onPrompt: () => confirmation,
+    });
+    const origin = "https://example.test";
+    const permission = manager.requestPermission(origin, "geolocation");
+
+    resolvePrompt(null);
+    assert.equal(await permission, false);
+    assert.equal(manager.getStoredPermission(origin, "geolocation"), null);
+  });
+
   void it("answers Electron once when the authentication prompt throws", async () => {
     const wc = new EventEmitter();
     const manager = new WebPermissionManager({

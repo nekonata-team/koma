@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
 
 type CommandDispatcher = (req: DesktopCommandRequest) => Promise<void>;
 
@@ -29,6 +30,7 @@ export function SheetOverlay({ open, snapshot, dispatch, onClose }: SheetOverlay
   useLayoutEffect(() => {
     if (!open || !snapshot) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasActiveDialog()) return;
       const count = snapshot.sheets.length;
       if (e.key === "Escape") {
         e.preventDefault();

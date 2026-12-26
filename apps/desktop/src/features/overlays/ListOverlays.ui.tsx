@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { hasActiveDialog } from "./Dialogs.ui.js";
 import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
 import { keyEventToChord } from "../workspace/input-router.shared.js";
 
@@ -76,7 +77,7 @@ function useListOverlayKeys(
       return undefined;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || hasActiveDialog()) return;
       const chord = keyEventToChord(e);
       if (e.key === "Escape" || (chord !== null && toggleChords.has(chord))) {
         e.preventDefault();

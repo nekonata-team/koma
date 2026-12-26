@@ -24,10 +24,12 @@ export interface PermissionPromptRequest {
   origin: string;
   permission: string;
   kinds: SitePermissionKind[];
+  source?: Electron.WebContents | undefined;
 }
 
 export interface DisplayMediaPromptRequest {
   origin: string;
+  source?: Electron.WebContents | undefined;
   videoRequested: boolean;
   audioRequested: boolean;
 }
@@ -69,7 +71,10 @@ export interface DownloadUpdateEvent {
 export interface WebPermissionManagerOptions {
   stateDir?: string | undefined;
   isPrivate?: boolean | undefined;
-  onPrompt?: ((req: PermissionPromptRequest) => Promise<boolean> | boolean) | undefined;
+  onPrompt?:
+    | ((req: PermissionPromptRequest) => Promise<boolean | null> | boolean | null)
+    | undefined;
+  sourceForFrame?: ((frame: Electron.WebFrameMain) => Electron.WebContents | undefined) | undefined;
   onDisplayMediaSelect?:
     | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
@@ -214,8 +219,9 @@ export class WebPermissionManager {
   private readonly attachedSessions = new WeakSet<object>();
   private readonly webContentsToKoma = new WeakMap<object, string>();
   private readonly onPrompt:
-    | ((req: PermissionPromptRequest) => Promise<boolean> | boolean)
+    | ((req: PermissionPromptRequest) => Promise<boolean | null> | boolean | null)
     | undefined;
+  private readonly sourceForFrame: WebPermissionManagerOptions["sourceForFrame"];
   private readonly onDisplayMediaSelect:
     | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
@@ -233,6 +239,7 @@ export class WebPermissionManager {
     this.stateDir = options.stateDir;
     this.isPrivate = Boolean(options.isPrivate);
     this.onPrompt = options.onPrompt;
+    this.sourceForFrame = options.sourceForFrame;
     this.onDisplayMediaSelect = options.onDisplayMediaSelect;
     this.onDownloadRequest = options.onDownloadRequest;
     this.onDownloadUpdate = options.onDownloadUpdate;
@@ -351,6 +358,7 @@ export class WebPermissionManager {
     originOrUrl: string,
     permission: string,
     details?: { mediaTypes?: string[] },
+    source?: Electron.WebContents,
   ): Promise<boolean> {
     const origin = normalizeOrigin(originOrUrl);
     const kinds = resolvePermissionKinds(permission, details);
@@ -362,9 +370,10 @@ export class WebPermissionManager {
     if (kinds.includes("other")) {
       // Prompt once for known device features without persisting; deny unknown permissions.
       if (!TEMPORARY_PROMPT_PERMISSIONS.has(permission)) return false;
-      return this.onPrompt({ origin, permission, kinds });
+      return (await this.onPrompt({ origin, permission, kinds, source })) === true;
     }
-    const granted = await this.onPrompt({ origin, permission, kinds });
+    const granted = await this.onPrompt({ origin, permission, kinds, source });
+    if (granted === null) return false;
     this.setStoredPermission(origin, kinds, granted);
     return granted;
   }
@@ -412,15 +421,18 @@ export class WebPermissionManager {
 
     electronSession.setPermissionRequestHandler?.(
       async (
-        wc: { getURL?: () => string } | null,
+        wc: Electron.WebContents | null,
         permission: string,
         callback: (granted: boolean) => void,
         details?: { requestingUrl?: string; mediaTypes?: string[] },
       ) => {
         const origin = details?.requestingUrl || wc?.getURL?.() || "";
-        const granted = await this.requestPermission(origin, permission, details).catch(
-          () => false,
-        );
+        const granted = await this.requestPermission(
+          origin,
+          permission,
+          details,
+          wc ?? undefined,
+        ).catch(() => false);
         callback(granted);
       },
     );
@@ -428,27 +440,24 @@ export class WebPermissionManager {
     const selectDisplay = this.onDisplayMediaSelect;
     electronSession.setDisplayMediaRequestHandler?.(
       async (
-        request: {
-          securityOrigin?: string;
-          frame?: { url?: string } | null;
-          videoRequested?: boolean;
-          audioRequested?: boolean;
-        },
+        request: Electron.DisplayMediaRequestHandlerHandlerRequest,
         callback: (streams: Electron.Streams) => void,
       ) => {
         // Never pick a screen on behalf of the user.
-        if (!selectDisplay) {
+        if (!selectDisplay || !request.frame) {
           callback({});
           return;
         }
-        const origin = request.securityOrigin || request.frame?.url || "";
+        const origin = request.securityOrigin || request.frame.url || "";
         let selection: Electron.Streams | null = null;
         try {
-          if (await this.requestPermission(origin, "display-capture")) {
+          const source = this.sourceForFrame?.(request.frame);
+          if (await this.requestPermission(origin, "display-capture", undefined, source)) {
             selection = await selectDisplay({
               origin: normalizeOrigin(origin),
-              videoRequested: Boolean(request.videoRequested),
-              audioRequested: Boolean(request.audioRequested),
+              source,
+              videoRequested: request.videoRequested,
+              audioRequested: request.audioRequested,
             });
           }
         } catch {

@@ -56,6 +56,9 @@ function OverlayApp() {
   const [displayMediaQueue, setDisplayMediaQueue] = useState<DisplayMediaPromptUI[]>([]);
   const authPrompt = authQueue[0] ?? null;
   const displayMediaPrompt = displayMediaQueue[0] ?? null;
+  // A synchronous Web prompt must resolve before a Sheet can check that page for unsaved changes.
+  const frontDialog = webPrompt ?? authPrompt ?? displayMediaPrompt ?? pendingConfirm;
+  const dialogOpen = frontDialog !== null;
   const [toastSize, setToastSize] = useState({ width: 0, height: 0 });
   const [overviewVisible, setOverviewVisible] = useState(false);
   const [promptRequest, setPromptRequest] = useState<PalettePromptRequest | null>(null);
@@ -68,7 +71,10 @@ function OverlayApp() {
   const openOverlaySeqRef = useRef(0);
   const routerRef = useRef(createInputRouterState("content-input"));
   const snapshotRef = useRef<DesktopWorkspaceSnapshot | null>(null);
+  const dialogOpenRef = useRef(false);
+  const workspaceFocus = useRef<HTMLElement>(null);
   snapshotRef.current = snapshot;
+  dialogOpenRef.current = dialogOpen;
 
   // Keep routerRef synchronized with React state so routeKeyInput sees authoritative values.
   routerRef.current.activeOverlay = activeOverlay;
@@ -93,6 +99,9 @@ function OverlayApp() {
       document.documentElement.style.removeProperty("--border-focused");
     }
     setSnapshot(next);
+    setPendingConfirm((confirm) =>
+      confirm && next.sheets.some((sheet) => sheet.id === confirm.sheetId) ? confirm : null,
+    );
     if (
       (routerRef.current.mode !== "width-mode" || next.mode === "overview") &&
       (next.mode === "content-input" || next.mode === "koma-mode" || next.mode === "overview")
@@ -123,27 +132,17 @@ function OverlayApp() {
     document.body.dataset.inputTarget = target;
     document.body.dataset.inputMode = mode;
     void window.komaDesktop.setOverlay({
-      modal:
-        activeOverlay !== "none" ||
-        pendingConfirm !== null ||
-        webPrompt !== null ||
-        authPrompt !== null ||
-        displayMediaPrompt !== null,
+      modal: activeOverlay !== "none" || dialogOpen,
       overview: overviewVisible || mode === "overview",
       widthMode: mode === "width-mode",
       toastWidth: toastSize.width,
       toastHeight: toastSize.height,
     });
-  }, [
-    activeOverlay,
-    mode,
-    pendingConfirm,
-    webPrompt,
-    authPrompt,
-    displayMediaPrompt,
-    overviewVisible,
-    toastSize,
-  ]);
+  }, [activeOverlay, mode, dialogOpen, overviewVisible, toastSize]);
+
+  useLayoutEffect(() => {
+    if (!dialogOpen) workspaceFocus.current?.focus({ preventScroll: true });
+  }, [dialogOpen]);
 
   const getPromptContext = useCallback((): PalettePromptContext => {
     const snap = snapshotRef.current;
@@ -269,7 +268,7 @@ function OverlayApp() {
 
     const offShortcut = window.komaDesktop.onWorkspaceShortcut((action) => {
       const router = routerRef.current;
-      if (router.composing) return;
+      if (router.composing || dialogOpenRef.current) return;
       switch (action) {
         case "edit-focused-url":
           openPalettePrompt("edit-url");
@@ -338,6 +337,12 @@ function OverlayApp() {
         q.some((p) => p.requestId === prompt.requestId) ? q : [...q, prompt],
       );
     });
+    const offAuthCancelled = window.komaDesktop.onAuthPromptCancelled((id) => {
+      setAuthQueue((q) => q.filter((p) => p.requestId !== id));
+    });
+    const offMediaCancelled = window.komaDesktop.onDisplayMediaPromptCancelled((id) => {
+      setDisplayMediaQueue((q) => q.filter((p) => p.requestId !== id));
+    });
 
     const offChanged = window.komaDesktop.onWorkspaceChanged(() => {
       void window.komaDesktop
@@ -367,23 +372,18 @@ function OverlayApp() {
       offWebPrompt();
       offAuth();
       offMedia();
+      offAuthCancelled();
+      offMediaCancelled();
       offChanged();
       overviewRef.current?.destroy();
       overviewRef.current = null;
     };
   }, [applySnapshot, dispatch, openOverlay, openPalettePrompt, showToast]);
 
-  // Global mode key router (runs in bubble phase after active modal capture handlers).
+  // Global mode key router runs only while no overlay owns keyboard input.
   useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        webPrompt ||
-        authPrompt ||
-        displayMediaPrompt ||
-        pendingConfirm !== null ||
-        activeOverlay !== "none"
-      )
-        return;
+      if (dialogOpen || activeOverlay !== "none") return;
       const action = routeKeyInput(routerRef.current, e, snapshotRef.current?.config);
       switch (action.kind) {
         case "ignore-ime":
@@ -441,10 +441,7 @@ function OverlayApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeOverlay,
-    pendingConfirm,
-    webPrompt,
-    authPrompt,
-    displayMediaPrompt,
+    dialogOpen,
     dispatch,
     handleOverlayClosed,
     openOverlay,
@@ -498,72 +495,93 @@ function OverlayApp() {
 
   return (
     <>
-      <div id="sheet-strip-viewport" ref={viewportRef} aria-label="Sheet strip" />
-      <div id="overview-layer" ref={overviewElRef} aria-label="Overview" hidden />
-      <SheetOverlay
-        open={activeOverlay === "sheet-overlay"}
-        snapshot={snapshot}
-        dispatch={dispatch}
-        onClose={handleOverlayClosed}
-      />
-      <Palette
-        open={activeOverlay === "palette"}
-        promptRequest={promptRequest}
-        bridge={window.komaDesktop}
-        dispatch={dispatch}
-        onClose={handleOverlayClosed}
-        onOpenOverlay={(target) => void openOverlay(target)}
-        onCenterFocused={() => window.komaDesktop.centerFocused()}
-        getPromptContext={getPromptContext}
-        onToast={showToast}
-      />
-      <DrawerOverlay
-        open={activeOverlay === "drawer"}
-        snapshot={snapshot}
-        dispatch={dispatch}
-        onClose={handleOverlayClosed}
-      />
-      <NotificationsOverlay
-        open={activeOverlay === "notifications"}
-        snapshot={snapshot}
-        dispatch={dispatch}
-        onClose={handleOverlayClosed}
-      />
-      <StatusOverlay
-        open={activeOverlay === "status"}
-        snapshot={snapshot}
-        dispatch={dispatch}
-        onClose={handleOverlayClosed}
-      />
-      <ConfirmCloseSheetDialog
-        confirm={pendingConfirm}
-        onCancel={handleCancelConfirm}
-        onConfirm={handleConfirmCloseSheet}
-      />
-      <AuthPromptModal
-        key={authPrompt?.requestId ?? "none"}
-        prompt={authPrompt}
-        onSubmit={handleAuthSubmit}
-        onCancel={handleAuthCancel}
-      />
-      <DisplayMediaPromptModal
-        key={displayMediaPrompt?.requestId ?? "none"}
-        prompt={displayMediaPrompt}
-        onSelect={handleMediaSelect}
-        onCancel={handleMediaCancel}
-      />
-      <ShortcutsHelpModal
-        open={activeOverlay === "shortcuts"}
-        lines={snapshot?.config.shortcutHelp ?? []}
-        onClose={handleCloseShortcuts}
-      />
-      {webPrompt && <WebPromptModal key={webPrompt.requestId} prompt={webPrompt} />}
-      <Toaster
-        onSizeChange={handleToastSize}
-        onOpen={(notificationId) => {
-          void dispatch({ op: "focus-notification-source", notificationId });
+      <div
+        id="workspace-background"
+        inert={dialogOpen}
+        onFocusIn={(e) => {
+          if (e.target instanceof HTMLElement) workspaceFocus.current = e.target;
         }}
-      />
+        onFocusOut={() => {
+          if (!dialogOpenRef.current) workspaceFocus.current = null;
+        }}
+      >
+        <div id="sheet-strip-viewport" ref={viewportRef} aria-label="Sheet strip" />
+        <div id="overview-layer" ref={overviewElRef} aria-label="Overview" hidden />
+        <SheetOverlay
+          open={activeOverlay === "sheet-overlay"}
+          snapshot={snapshot}
+          dispatch={dispatch}
+          onClose={handleOverlayClosed}
+        />
+        <Palette
+          open={activeOverlay === "palette"}
+          promptRequest={promptRequest}
+          bridge={window.komaDesktop}
+          dispatch={dispatch}
+          onClose={handleOverlayClosed}
+          onOpenOverlay={(target) => void openOverlay(target)}
+          onCenterFocused={() => window.komaDesktop.centerFocused()}
+          getPromptContext={getPromptContext}
+          onToast={showToast}
+        />
+        <DrawerOverlay
+          open={activeOverlay === "drawer"}
+          snapshot={snapshot}
+          dispatch={dispatch}
+          onClose={handleOverlayClosed}
+        />
+        <NotificationsOverlay
+          open={activeOverlay === "notifications"}
+          snapshot={snapshot}
+          dispatch={dispatch}
+          onClose={handleOverlayClosed}
+        />
+        <StatusOverlay
+          open={activeOverlay === "status"}
+          snapshot={snapshot}
+          dispatch={dispatch}
+          onClose={handleOverlayClosed}
+        />
+        <ShortcutsHelpModal
+          open={activeOverlay === "shortcuts"}
+          lines={snapshot?.config.shortcutHelp ?? []}
+          onClose={handleCloseShortcuts}
+        />
+        <Toaster
+          onSizeChange={handleToastSize}
+          onOpen={(notificationId) => {
+            void dispatch({ op: "focus-notification-source", notificationId });
+          }}
+        />
+      </div>
+      {pendingConfirm && (
+        <ConfirmCloseSheetDialog
+          key={pendingConfirm.sheetId}
+          active={frontDialog === pendingConfirm}
+          confirm={pendingConfirm}
+          onCancel={handleCancelConfirm}
+          onConfirm={handleConfirmCloseSheet}
+        />
+      )}
+      {authPrompt && (
+        <AuthPromptModal
+          key={authPrompt.requestId}
+          active={frontDialog === authPrompt}
+          prompt={authPrompt}
+          onSubmit={handleAuthSubmit}
+          onCancel={handleAuthCancel}
+        />
+      )}
+      {displayMediaPrompt && (
+        <DisplayMediaPromptModal
+          key={displayMediaPrompt.requestId}
+          active={frontDialog === displayMediaPrompt}
+          prompt={displayMediaPrompt}
+          onSelect={handleMediaSelect}
+          onCancel={handleMediaCancel}
+        />
+      )}
+      {webPrompt && <WebPromptModal key={webPrompt.requestId} prompt={webPrompt} />}
     </>
   );
 }

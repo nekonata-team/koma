@@ -53,11 +53,23 @@ const api: KomaDesktopApi = {
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);
   },
+  onAuthPromptCancelled: (listener) => {
+    const event = `${CHANNEL}:auth-prompt-cancelled`;
+    const wrapped = (_event: unknown, requestId: number) => listener(requestId);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
   resolveAuthPrompt: (requestId, credentials) =>
     ipcRenderer.invoke(`${CHANNEL}:auth-response`, requestId, credentials),
   onDisplayMediaPrompt: (listener) => {
     const event = `${CHANNEL}:display-media-prompt`;
     const wrapped = (_event: unknown, prompt: Parameters<typeof listener>[0]) => listener(prompt);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  onDisplayMediaPromptCancelled: (listener) => {
+    const event = `${CHANNEL}:display-media-prompt-cancelled`;
+    const wrapped = (_event: unknown, requestId: number) => listener(requestId);
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);
   },

@@ -3,35 +3,46 @@ import { DESKTOP_IPC_CHANNEL, isTrustedIpcSender, type WebPromptUI } from "../..
 
 export function attachWebDialogs(win: BrowserWindow, ui: WebContents, uiUrl: string) {
   let nextId = 1;
-  const prompts = new Map<number, { prompt: WebPromptUI; finish(value: string | null): void }>();
+  let disposed = false;
+  const prompts = new Map<
+    number,
+    { prompt: WebPromptUI; finish(value: string | null | undefined): void }
+  >();
   const showNext = () => {
-    if (!ui.isDestroyed())
+    if (!disposed && !ui.isDestroyed())
       ui.send(`${DESKTOP_IPC_CHANNEL}:web-prompt`, prompts.values().next().value?.prompt ?? null);
   };
 
   function enqueue(
     promptBody: Omit<WebPromptUI, "requestId">,
-    onFinish: (value: string | null) => void,
-    wc?: WebContents,
+    onFinish: (value: string | null | undefined) => void,
+    sources: readonly WebContents[],
   ) {
+    if (disposed || ui.isDestroyed() || sources.some((source) => source.isDestroyed())) {
+      onFinish(undefined);
+      return;
+    }
     const requestId = nextId++;
     const prompt: WebPromptUI = { requestId, ...promptBody };
-    const abort = () => finish(null);
-    function finish(value: string | null) {
+    const abort = () => finish(undefined);
+    function finish(value: string | null | undefined) {
+      const isActive = prompts.keys().next().value === requestId;
       if (!prompts.delete(requestId)) return;
-      wc?.removeListener("destroyed", abort);
+      for (const source of sources) source.removeListener("destroyed", abort);
       onFinish(value);
-      showNext();
+      if (isActive) showNext();
     }
     prompts.set(requestId, { prompt, finish });
-    wc?.once("destroyed", abort);
+    for (const source of sources) source.once("destroyed", abort);
     if (prompts.size === 1) showNext();
   }
 
-  function requestDialog(promptBody: Omit<WebPromptUI, "requestId">): Promise<boolean> {
-    if (ui.isDestroyed()) return Promise.resolve(false);
+  function requestDialog(
+    promptBody: Omit<WebPromptUI, "requestId">,
+    sources: readonly WebContents[],
+  ): Promise<boolean | null> {
     return new Promise((resolve) => {
-      enqueue(promptBody, (value) => resolve(value !== null));
+      enqueue(promptBody, (value) => resolve(value === undefined ? null : value !== null), sources);
     });
   }
 
@@ -64,9 +75,16 @@ export function attachWebDialogs(win: BrowserWindow, ui: WebContents, uiUrl: str
           ...(kind === "prompt" && typeof initial === "string" ? { initial } : {}),
         },
         (value) => {
-          event.returnValue = kind === "confirm" ? value !== null : kind === "alert" ? null : value;
+          if (!wc.isDestroyed()) {
+            event.returnValue =
+              kind === "confirm"
+                ? typeof value === "string"
+                : kind === "alert"
+                  ? null
+                  : (value ?? null);
+          }
         },
-        wc,
+        [wc],
       );
     };
     wc.ipc.on("koma:web-alert", (event, message: unknown) => {
@@ -79,13 +97,19 @@ export function attachWebDialogs(win: BrowserWindow, ui: WebContents, uiUrl: str
       handleSync(event, "prompt", message, initial, null);
     });
   }
-  ipcMain.on(`${DESKTOP_IPC_CHANNEL}:web-prompt-response`, (event, id: unknown, value: unknown) => {
-    if (!isTrustedIpcSender(event, ui, uiUrl) || typeof id !== "number") return;
-    prompts.get(id)?.finish(typeof value === "string" ? value : null);
-  });
-  win.once("closed", () => {
-    for (const request of prompts.values()) request.finish(null);
-  });
+  const responseChannel = `${DESKTOP_IPC_CHANNEL}:web-prompt-response`;
+  const onResponse = (event: Electron.IpcMainEvent, id: unknown, value: unknown) => {
+    if (!isTrustedIpcSender(event, ui, uiUrl) || id !== prompts.keys().next().value) return;
+    if (typeof id === "number") prompts.get(id)?.finish(typeof value === "string" ? value : null);
+  };
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    ipcMain.off(responseChannel, onResponse);
+    for (const request of prompts.values()) request.finish(undefined);
+  }
+  ipcMain.on(responseChannel, onResponse);
+  win.once("closed", dispose);
 
-  return { attachPrompt, requestDialog };
+  return { attachPrompt, requestDialog, dispose };
 }

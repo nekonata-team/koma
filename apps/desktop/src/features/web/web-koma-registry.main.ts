@@ -7,7 +7,9 @@ import {
   type IpcMain,
   type Session,
   type View,
+  type WebContents,
   WebContentsView,
+  webContents,
 } from "electron";
 
 import { join } from "node:path";
@@ -75,7 +77,12 @@ export interface WebKomaRegistryOptions {
   onDisplayMediaSelect?:
     | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
-  requestDialog?: ((prompt: Omit<WebPromptUI, "requestId">) => Promise<boolean>) | undefined;
+  requestDialog?:
+    | ((
+        prompt: Omit<WebPromptUI, "requestId">,
+        sources: readonly WebContents[],
+      ) => Promise<boolean | null>)
+    | undefined;
   onDownloadUpdate: (ev: DownloadUpdateEvent, cancel?: () => void) => void;
   attachPrompt: (wc: Electron.WebContents) => void;
 }
@@ -94,9 +101,7 @@ export class WebKomaRegistry {
   private readonly devTools: DevToolsKomaController;
   private readonly hasDevToolsKomaFactory: boolean;
   private readonly win: BrowserWindow;
-  private readonly requestDialog:
-    | ((prompt: Omit<WebPromptUI, "requestId">) => Promise<boolean>)
-    | undefined;
+  private readonly requestDialog: WebKomaRegistryOptions["requestDialog"];
 
   constructor(options: WebKomaRegistryOptions) {
     const { win, stack, partition, config } = options;
@@ -107,7 +112,8 @@ export class WebKomaRegistry {
     this.permissions = new WebPermissionManager({
       stateDir: options.stateDir,
       isPrivate: options.isPrivate,
-      onPrompt: async ({ origin, permission, kinds }) => {
+      sourceForFrame: (frame) => webContents.fromFrame(frame),
+      onPrompt: async ({ origin, permission, kinds, source }) => {
         const labels: Record<string, string> = {
           camera: "camera",
           microphone: "microphone",
@@ -120,11 +126,15 @@ export class WebKomaRegistry {
           ? permission
           : kinds.map((kind) => labels[kind] ?? kind).join(", ");
         if (this.requestDialog) {
-          return this.requestDialog({
-            kind: "permission",
-            origin: origin || "This site",
-            message: `Requests access to ${label}.`,
-          });
+          if (!source) return null;
+          return this.requestDialog(
+            {
+              kind: "permission",
+              origin: origin || "This site",
+              message: `Requests access to ${label}.`,
+            },
+            [source],
+          );
         }
         const result = await dialog.showMessageBox(win, {
           type: "question",
@@ -223,16 +233,21 @@ export class WebKomaRegistry {
         if (lower.startsWith("mailto:") || lower.startsWith("tel:")) {
           void shell.openExternal(url).catch(() => {});
         } else if (isExternalAppUrl(url)) {
-          const source = this.rawWebViews.get(komaId)?.webContents.getURL();
-          const origin = source && URL.canParse(source) ? new URL(source).origin : "";
+          const source = this.rawWebViews.get(komaId)?.webContents;
+          if (!source || source.isDestroyed()) return;
+          const sourceUrl = source.getURL();
+          const origin = URL.canParse(sourceUrl) ? new URL(sourceUrl).origin : "";
           const protocol = new URL(url).protocol;
           const reqOrigin = origin && origin !== "null" ? origin : "Web page";
           const confirm = this.requestDialog
-            ? this.requestDialog({
-                kind: "external-url",
-                origin: reqOrigin,
-                message: `Open the external app for ${protocol}?`,
-              })
+            ? this.requestDialog(
+                {
+                  kind: "external-url",
+                  origin: reqOrigin,
+                  message: `Open the external app for ${protocol}?`,
+                },
+                [source],
+              )
             : dialog
                 .showMessageBox(win, {
                   type: "question",
@@ -398,7 +413,7 @@ export class WebKomaRegistry {
   }
 
   async confirmBeforeUnload(komaIds: readonly string[]): Promise<boolean> {
-    const checks = komaIds.map(async (komaId): Promise<string | null> => {
+    const checks = komaIds.map(async (komaId) => {
       const wc = this.rawWebViews.get(komaId)?.webContents;
       if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
       try {
@@ -420,22 +435,26 @@ export class WebKomaRegistry {
         if (prevented !== true) return null;
         const rawUrl = typeof wc.getURL === "function" ? wc.getURL() : "";
         const label = rawUrl && URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
-        return label || "a web page";
+        return { origin: label || "a web page", source: wc };
       } catch {
         // Unresponsive or destroyed webContents cannot block closing.
         return null;
       }
     });
-    const dirtyOrigins = (await Promise.all(checks)).filter(
-      (origin): origin is string => origin !== null,
-    );
+    const dirty = (await Promise.all(checks)).filter((result) => result !== null);
+    const dirtyOrigins = dirty.map(({ origin }) => origin);
     if (dirtyOrigins.length === 0) return true;
     if (this.requestDialog) {
-      return this.requestDialog({
-        kind: "beforeunload",
-        origin: dirtyOrigins.join(", "),
-        message: "Changes you made may not be saved.",
-      });
+      return (
+        (await this.requestDialog(
+          {
+            kind: "beforeunload",
+            origin: dirtyOrigins.join(", "),
+            message: "Changes you made may not be saved.",
+          },
+          dirty.map(({ source }) => source),
+        )) === true
+      );
     }
     const res = await dialog.showMessageBox(this.win, {
       type: "question",

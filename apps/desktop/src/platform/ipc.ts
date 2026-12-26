@@ -156,7 +156,9 @@ interface DesktopEventMap {
   "toast-stack": [stack: ToastStackUI];
   "web-prompt": [prompt: WebPromptUI | null];
   "auth-prompt": [prompt: AuthPromptUI | null];
+  "auth-prompt-cancelled": [requestId: number];
   "display-media-prompt": [prompt: DisplayMediaPromptUI | null];
+  "display-media-prompt-cancelled": [requestId: number];
   strip: [snapshot: StripSnapshot, width: number, mode: string];
   "overview-scroll": [x: number];
   "terminal-frame": [komaId: string, frame: JsTerminalFrame];
@@ -196,11 +198,13 @@ export interface KomaDesktopApi {
   toastAction(id: string, action: "dismiss" | "cancel" | "reveal"): void;
   showToast(message: string): void;
   onAuthPrompt: EventListenerFn<"auth-prompt">;
+  onAuthPromptCancelled: EventListenerFn<"auth-prompt-cancelled">;
   resolveAuthPrompt(
     requestId: number,
     credentials: { username: string; password: string } | null,
   ): Promise<void>;
   onDisplayMediaPrompt: EventListenerFn<"display-media-prompt">;
+  onDisplayMediaPromptCancelled: EventListenerFn<"display-media-prompt-cancelled">;
   resolveDisplayMediaPrompt(
     requestId: number,
     selection: { sourceId: string; audio: boolean } | null,

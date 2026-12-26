@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type {
   AuthPromptUI,
   DisplayMediaPromptUI,
@@ -8,50 +9,117 @@ import type {
 } from "../../platform/ipc.js";
 import type { DesktopConfirmCloseSheet } from "../../shared/contract.js";
 
+export function hasActiveDialog(): boolean {
+  return document.querySelector('.koma-confirm-backdrop[aria-modal="true"]') !== null;
+}
+
+function DialogBackdrop({
+  active,
+  label,
+  onCancel,
+  selectInitial = false,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  onCancel: () => void;
+  selectInitial?: boolean;
+  children: ComponentChildren;
+}) {
+  const backdrop = useRef<HTMLDivElement>(null);
+  const lastFocused = useRef<HTMLElement>(null);
+  const composing = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!active) {
+      composing.current = false;
+      return;
+    }
+    const previous = lastFocused.current;
+    const initial = backdrop.current?.querySelector<HTMLElement>("[data-initial-focus]");
+    if (previous && backdrop.current?.contains(previous)) {
+      previous.focus({ preventScroll: true });
+    } else {
+      initial?.focus();
+      if (selectInitial && initial instanceof HTMLInputElement) initial.select();
+    }
+  }, [active, selectInitial]);
+
+  return (
+    <div
+      ref={backdrop}
+      class="koma-confirm-backdrop"
+      role="dialog"
+      aria-label={label}
+      aria-modal={active}
+      hidden={!active}
+      inert={!active}
+      onFocusIn={(e) => {
+        if (e.target instanceof HTMLElement) lastFocused.current = e.target;
+      }}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
+      onKeyDown={(e) => {
+        if (!active) return;
+        if (composing.current || e.isComposing || e.keyCode === 229) {
+          if (e.key === "Enter" && e.target instanceof HTMLButtonElement) e.preventDefault();
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (!e.repeat) onCancel();
+        } else if (e.key === "Enter" && e.repeat) {
+          e.preventDefault();
+        } else if (e.key === "Tab") {
+          const controls = e.currentTarget.querySelectorAll<HTMLElement>(
+            "button:enabled, input:enabled",
+          );
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (e.target === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first)?.focus();
+          }
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ConfirmCloseSheetDialog({
+  active,
   confirm,
   onCancel,
   onConfirm,
 }: {
-  confirm: DesktopConfirmCloseSheet | null;
+  active: boolean;
+  confirm: DesktopConfirmCloseSheet;
   onCancel: () => void;
   onConfirm: (sheetId: string) => void;
 }) {
-  const confirmBtnRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!confirm) return undefined;
-    confirmBtnRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        e.stopPropagation();
-        onConfirm(confirm.sheetId);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [confirm, onCancel, onConfirm]);
-
-  if (!confirm) return null;
+  const title = `Close sheet "${confirm.label}"?`;
 
   return (
-    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true">
+    <DialogBackdrop active={active} label={title} onCancel={onCancel}>
       <div class="koma-confirm-dialog">
-        <div class="koma-confirm-title">{`Close sheet "${confirm.label}"?`}</div>
+        <div class="koma-confirm-title">{title}</div>
         <div class="koma-confirm-body">
           {`This sheet has ${String(confirm.komaCount)} open Koma${confirm.komaCount === 1 ? "" : "s"}.`}
         </div>
         <div class="koma-confirm-actions">
-          <button type="button" class="koma-btn" onClick={onCancel}>
+          <button type="button" class="koma-btn" data-initial-focus onClick={onCancel}>
             Cancel
           </button>
           <button
-            ref={confirmBtnRef}
             type="button"
             class="koma-btn koma-btn-danger"
             onClick={() => onConfirm(confirm.sheetId)}
@@ -60,7 +128,7 @@ export function ConfirmCloseSheetDialog({
           </button>
         </div>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }
 
@@ -76,6 +144,7 @@ export function ShortcutsHelpModal({
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (hasActiveDialog()) return;
       if (e.key === "Escape" || e.key === "?") {
         e.preventDefault();
         e.stopPropagation();
@@ -119,8 +188,6 @@ export function ShortcutsHelpModal({
 
 export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
   const input = useRef<HTMLInputElement>(null);
-  const cancelBtn = useRef<HTMLButtonElement>(null);
-  const okBtn = useRef<HTMLButtonElement>(null);
   const finish = (value: string | null) =>
     window.komaDesktop.resolveWebPrompt(prompt.requestId, value);
   const isPrompt = prompt.kind === "prompt";
@@ -131,29 +198,19 @@ export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
   const cancelLabel = isBeforeUnload ? "Stay" : isPermission ? "Deny" : "Cancel";
   const okLabel = isBeforeUnload ? "Leave" : isPermission ? "Allow" : isExternalUrl ? "Open" : "OK";
   const okClass = isBeforeUnload ? "koma-btn koma-btn-danger" : "koma-btn koma-btn-primary";
-  useEffect(() => {
-    if (isPrompt) {
-      input.current?.focus();
-      input.current?.select();
-    } else if (isBeforeUnload || isPermission || isExternalUrl) {
-      cancelBtn.current?.focus();
-    } else {
-      okBtn.current?.focus();
-    }
-  }, [isPrompt, isBeforeUnload, isPermission, isExternalUrl]);
+  const focusCancel = isBeforeUnload || isPermission || isExternalUrl;
   return (
-    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label={prompt.kind}>
+    <DialogBackdrop
+      active
+      label={prompt.kind}
+      onCancel={() => finish(null)}
+      selectInitial={isPrompt}
+    >
       <form
         class="koma-confirm-dialog"
         onSubmit={(e) => {
           e.preventDefault();
           finish(isPrompt ? (input.current?.value ?? "") : "ok");
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.isComposing) {
-            e.preventDefault();
-            finish(null);
-          }
         }}
       >
         <div class="koma-confirm-title">
@@ -167,21 +224,31 @@ export function WebPromptModal({ prompt }: { prompt: WebPromptUI }) {
             id="web-prompt"
             class="koma-auth-input"
             ref={input}
+            data-initial-focus
             defaultValue={prompt.initial}
           />
         ) : null}
         <div class="koma-confirm-actions">
           {!isAlert ? (
-            <button ref={cancelBtn} type="button" class="koma-btn" onClick={() => finish(null)}>
+            <button
+              type="button"
+              class="koma-btn"
+              data-initial-focus={focusCancel || undefined}
+              onClick={() => finish(null)}
+            >
               {cancelLabel}
             </button>
           ) : null}
-          <button ref={okBtn} type="submit" class={okClass}>
+          <button
+            type="submit"
+            class={okClass}
+            data-initial-focus={(!isPrompt && !focusCancel) || undefined}
+          >
             {okLabel}
           </button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   );
 }
 
@@ -290,41 +357,23 @@ export function Toaster({
 }
 
 export function AuthPromptModal({
+  active,
   prompt,
   onSubmit,
   onCancel,
 }: {
-  prompt: AuthPromptUI | null;
+  active: boolean;
+  prompt: AuthPromptUI;
   onSubmit: (requestId: number, username: string, password: string) => void;
   onCancel: (requestId: number) => void;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const userRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!prompt) return undefined;
-    setUsername("");
-    setPassword("");
-    queueMicrotask(() => userRef.current?.focus());
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel(prompt.requestId);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [prompt, onCancel]);
-
-  if (!prompt) return null;
-
   const target = prompt.port > 0 ? `${prompt.host}:${String(prompt.port)}` : prompt.host;
   const kindLabel = prompt.isProxy ? "Proxy Authentication" : "Authentication Required";
 
   return (
-    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label={kindLabel}>
+    <DialogBackdrop active={active} label={kindLabel} onCancel={() => onCancel(prompt.requestId)}>
       <form
         class="koma-confirm-dialog"
         onSubmit={(e) => {
@@ -335,7 +384,7 @@ export function AuthPromptModal({
         <div class="koma-confirm-title">{kindLabel}</div>
         <div class="koma-confirm-body">{prompt.realm ? `${target} (${prompt.realm})` : target}</div>
         <input
-          ref={userRef}
+          data-initial-focus
           type="text"
           class="koma-auth-input"
           placeholder="Username"
@@ -358,41 +407,30 @@ export function AuthPromptModal({
           </button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   );
 }
 
 export function DisplayMediaPromptModal({
+  active,
   prompt,
   onSelect,
   onCancel,
 }: {
-  prompt: DisplayMediaPromptUI | null;
+  active: boolean;
+  prompt: DisplayMediaPromptUI;
   onSelect: (requestId: number, sourceId: string, shareAudio: boolean) => void;
   onCancel: (requestId: number) => void;
 }) {
-  const [selectedId, setSelectedId] = useState("");
-  const [shareAudio, setShareAudio] = useState(false);
-
-  useEffect(() => {
-    if (!prompt) return undefined;
-    setSelectedId(prompt.sources[0]?.id ?? "");
-    setShareAudio(prompt.audioRequested);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel(prompt.requestId);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [prompt, onCancel]);
-
-  if (!prompt) return null;
+  const [selectedId, setSelectedId] = useState(prompt.sources[0]?.id ?? "");
+  const [shareAudio, setShareAudio] = useState(prompt.audioRequested);
 
   return (
-    <div class="koma-confirm-backdrop" role="dialog" aria-modal="true" aria-label="Share screen">
+    <DialogBackdrop
+      active={active}
+      label="Share screen"
+      onCancel={() => onCancel(prompt.requestId)}
+    >
       <div class="koma-confirm-dialog koma-media-dialog">
         <div class="koma-confirm-title">Share your screen</div>
         <div class="koma-confirm-body">
@@ -428,7 +466,12 @@ export function DisplayMediaPromptModal({
           </label>
         )}
         <div class="koma-confirm-actions">
-          <button type="button" class="koma-btn" onClick={() => onCancel(prompt.requestId)}>
+          <button
+            type="button"
+            class="koma-btn"
+            data-initial-focus
+            onClick={() => onCancel(prompt.requestId)}
+          >
             Cancel
           </button>
           <button
@@ -441,6 +484,6 @@ export function DisplayMediaPromptModal({
           </button>
         </div>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

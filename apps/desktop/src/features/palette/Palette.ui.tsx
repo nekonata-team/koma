@@ -4,6 +4,7 @@ import type {
   DesktopPaletteCandidate,
   KomaDesktopApi,
 } from "../../shared/contract.js";
+import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
 import type { OverlayKind } from "../workspace/input-router.shared.js";
 
 export type PalettePromptMode =
@@ -429,7 +430,7 @@ export function Palette({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!openRef.current) return;
+      if (!openRef.current || hasActiveDialog()) return;
       if (composingRef.current || e.isComposing || e.keyCode === 229) {
         e.stopPropagation();
         return;

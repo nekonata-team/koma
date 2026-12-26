@@ -1,5 +1,7 @@
 import {
   validateIpcRequest,
+  type DesktopCommandRequest,
+  type DesktopCommandResult,
   type DesktopConfigSnapshot,
   type DesktopTerminalLaunch,
   type DesktopTerminalIpcRequest,
@@ -349,6 +351,31 @@ export class DesktopLifecycleCoordinator {
     this.native.shutdownDesktopSession(this.sessionId);
     return true;
   }
+}
+
+export async function executeSheetClose(
+  command: Extract<DesktopCommandRequest, { op: "close-sheet" | "close-current-sheet" }>,
+  options: {
+    snapshot: DesktopWorkspaceSnapshot;
+    confirmBeforeUnload: (komaIds: readonly string[]) => Promise<boolean>;
+    isActive: () => boolean;
+    execute: () => DesktopCommandResult;
+  },
+): Promise<DesktopCommandResult> {
+  const { snapshot, confirmBeforeUnload, isActive, execute } = options;
+  const sheet =
+    command.op === "close-sheet"
+      ? snapshot.sheets.find((candidate) => candidate.id === command.sheetId)
+      : snapshot.sheets[snapshot.activeSheetIndex];
+  const needsCheck =
+    sheet && (command.op === "close-current-sheet" || command.force || sheet.komas.length <= 1);
+  if (needsCheck) {
+    const webIds = sheet.komas.filter((koma) => koma.kind === "web").map((koma) => koma.id);
+    if (webIds.length > 0 && !(await confirmBeforeUnload(webIds))) {
+      return { snapshot, terminalLaunches: [] };
+    }
+  }
+  return isActive() ? execute() : { snapshot, terminalLaunches: [] };
 }
 
 export interface TerminalSyncTarget {
