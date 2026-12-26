@@ -1978,6 +1978,7 @@ fn adler32(data: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use koma_ipc::protocol::{
         DrawerCommand, DrawerKeepArgs, IpcResponse, NotificationCommand, NotificationSendArgs,
         StatusCommand, StatusListArgs, TerminalCommand, TerminalNewArgs, WebCommand, WebNewArgs,

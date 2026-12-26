@@ -391,6 +391,7 @@ export class TerminalManager {
         return;
       }
     }
+    return undefined;
   }
 
   pollAll(includeFrame = false): Map<string, TerminalPollResult> {

@@ -13,7 +13,7 @@ node = "26.15.1"
 "npm:knip" = "6.56.2"
 nushell = "0.118.0"
 taplo = "0.10.0"
-viteplus = "1.1.0"
+viteplus = "1.12.0"
 zig = "0.17.1"
 zizmor = "1.33.1"
 

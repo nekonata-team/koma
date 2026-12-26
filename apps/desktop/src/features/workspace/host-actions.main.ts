@@ -395,10 +395,7 @@ export function dispatchWorkspaceShortcut(
     case "switch-sheet-9":
       ctx.executeCommand({ op: "switch-sheet", index: Number(action.slice(-1)) - 1 });
       return;
-    default: {
-      const exhaustive: never = action;
-      void exhaustive;
-      return;
-    }
+    default:
+      return action satisfies never;
   }
 }

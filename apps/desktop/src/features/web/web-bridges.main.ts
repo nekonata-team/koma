@@ -384,7 +384,7 @@ export class WebBridgeManager {
   private readonly onWebNav: ((event: WebNavEvent) => void) | undefined;
   private readonly onKomaApi: ((event: KomaApiEvent) => void) | undefined;
   private readonly onNotification: ((notification: WebNotification) => void) | undefined;
-  private readonly onAltScroll: ((delta: number) => void) | undefined;
+  readonly onAltScroll: ((delta: number) => void) | undefined;
 
   constructor(options: WebBridgeManagerOptions = {}) {
     this.profileKey = options.profileKey ?? "default";

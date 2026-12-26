@@ -195,7 +195,7 @@ pub fn shutdown_session(session_id: &str) -> bool {
     session.shutdown()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::fs;
@@ -203,7 +203,6 @@ mod tests {
 
     static SEQ: AtomicU64 = AtomicU64::new(1);
 
-    #[cfg(unix)]
     #[test]
     fn registry_enforces_single_release_on_shutdown() {
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
@@ -228,7 +227,6 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
-    #[cfg(unix)]
     #[test]
     fn workspace_commands_preserve_focus_order_and_restore_presets_on_restart() {
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);

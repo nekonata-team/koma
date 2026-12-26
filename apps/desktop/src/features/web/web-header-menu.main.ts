@@ -14,7 +14,7 @@ function sitePermissionsMenu(
   registry: WebKomaRegistry,
   source: Electron.WebContents,
   toast: (message: string) => void,
-): Menu | null {
+): Electron.Menu | null {
   const site = registry.permissions.sitePermissions(source.getURL());
   if (!site) return null;
   const { origin, items } = site;
@@ -50,7 +50,7 @@ export function buildWebHeaderMenu(
   bindings: readonly ShortcutBindingLike[],
   run: (action: WebMenuAction) => void,
   toast: (message: string) => void,
-): Menu | null {
+): Electron.Menu | null {
   const source = registry.getRawView(komaId)?.webContents;
   if (!source || source.isDestroyed()) return null;
   const state = registry.webManager.getState(komaId);
