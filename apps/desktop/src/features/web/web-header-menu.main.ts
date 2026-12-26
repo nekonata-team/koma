@@ -7,6 +7,7 @@ type WebMenuAction =
   | "history-back-focused-web"
   | "history-forward-focused-web"
   | "reload-focused-web"
+  | "reload-ignoring-cache"
   | "toggle-vimium"
   | "open-devtools";
 
@@ -93,6 +94,7 @@ export function buildWebHeaderMenu(
       enabled: source.navigationHistory.canGoForward(),
     },
     command("Reload", "reload-focused-web"),
+    command("Reload Ignoring Cache", "reload-ignoring-cache"),
     { type: "separator" },
     {
       label: "Site Permissions",

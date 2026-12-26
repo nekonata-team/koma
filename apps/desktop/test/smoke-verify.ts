@@ -278,6 +278,23 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const menu = menus[0];
   assert.ok(menu);
   assert.equal(await selected(guarded), true);
+  const clickMenuItem = (label: string) => {
+    const item = menu.items.find((entry) => entry.label === label);
+    assert.ok(item);
+    // Electron declares MenuItem.click as Function, even for a no-argument handler.
+    // oxlint-disable-next-line typescript/no-unsafe-call
+    item.click();
+  };
+  const reload = mock.method(editor, "reload", () => {});
+  const hardReload = mock.method(editor, "reloadIgnoringCache", () => {});
+  clickMenuItem("Reload");
+  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(hardReload.mock.callCount(), 0);
+  clickMenuItem("Reload Ignoring Cache");
+  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(hardReload.mock.callCount(), 1);
+  reload.mock.restore();
+  hardReload.mock.restore();
   const permissions = menu.items.find((item) => item.label === "Site Permissions")?.submenu;
   assert.ok(permissions);
   assert.equal(permissions.items[0]?.label, origin);
@@ -293,10 +310,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     webRegistry.permissions.getStoredPermission(origin, "media", { mediaTypes: ["audio"] }),
     null,
   );
-  const edit = menu.items.find((item) => item.label === "Edit URL");
-  assert.ok(edit);
-  // oxlint-disable-next-line typescript/no-unsafe-call
-  edit.click();
+  clickMenuItem("Edit URL");
   await waitUntil(
     () =>
       ui.executeJavaScript(

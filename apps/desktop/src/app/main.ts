@@ -917,6 +917,10 @@ async function bootstrap(): Promise<void> {
           ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, action);
           return;
         }
+        if (action === "reload-ignoring-cache") {
+          webRegistry.webManager.reload(target.id, { ignoreCache: true });
+          return;
+        }
         const result = executeWorkspaceCommand({ op: action });
         if (result.toast) sendToast(result.toast);
       },
