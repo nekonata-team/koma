@@ -7,6 +7,59 @@ import { setTimeout as delay } from "node:timers/promises";
 import { SHORT_TOAST_DURATION_MS } from "../src/features/overlays/toast-timing.shared.js";
 import { waitUntil } from "./wait-until.js";
 
+async function verifyNavigation(wc: WebContents, ui: WebContents, base: string) {
+  let leave = false;
+  let prompts = 0;
+  const prompt = mock.method(
+    dialog,
+    "showMessageBoxSync",
+    (_win: BrowserWindow, options: Electron.MessageBoxSyncOptions) => {
+      assert.ok(options.buttons);
+      assert.equal(options.defaultId, options.buttons.indexOf("Stay"));
+      assert.equal(options.cancelId, options.defaultId);
+      assert.equal(options.detail, base);
+      prompts++;
+      return options.buttons.indexOf(leave ? "Leave" : "Stay");
+    },
+  );
+  const command = (op: string, target?: string) => () =>
+    ui.executeJavaScript(`window.komaDesktop.executeCommand(${JSON.stringify({ op, target })})`);
+  const history = wc.navigationHistory;
+  const check = async (name: string, move: () => unknown, path: string) => {
+    await wc.executeJavaScript(
+      `
+      document.querySelector('input').value = 'draft';
+      window.onbeforeunload = event => event.preventDefault();
+      true`,
+      true,
+    );
+    const before = [wc.getURL(), history.getActiveIndex(), history.length()];
+    prompts = 0;
+    leave = false;
+    await move();
+    await waitUntil(() => prompts > 0 && !wc.isLoading(), 4000, `${name}: Stay`);
+    assert.deepEqual([wc.getURL(), history.getActiveIndex(), history.length()], before);
+    assert.equal(await wc.executeJavaScript("document.querySelector('input').value"), "draft");
+    leave = true;
+    await move();
+    await waitUntil(
+      () => prompts > 1 && !wc.isLoading() && wc.getURL() === base + path,
+      4000,
+      `${name}: Leave`,
+    );
+    assert.equal(prompts, 2);
+    assert.equal(await wc.executeJavaScript("document.querySelector('input').value"), "");
+  };
+  await wc.loadURL(base + "/form");
+  await check("link", () => wc.executeJavaScript("document.querySelector('a').click()"), "/next");
+  await check("back", command("history-back-focused-web"), "/form");
+  await check("forward", command("history-forward-focused-web"), "/next");
+  await check("reload", command("reload-focused-web"), "/next");
+  await check("URL", command("navigate-focused-web", base + "/form"), "/form");
+  await check("POST", () => wc.executeJavaScript("document.forms[0].requestSubmit()"), "/submit");
+  prompt.mock.restore();
+}
+
 export async function verifyWebDialogs(
   win: BrowserWindow,
   wc: WebContents,
@@ -14,7 +67,16 @@ export async function verifyWebDialogs(
   dir: string,
 ) {
   let transfer: ServerResponse | undefined;
+  let posts = 0;
   const server = createServer((req, res) => {
+    if (req.url === "/form" || req.url === "/next" || req.url === "/submit") {
+      if (req.method === "POST") posts++;
+      res.setHeader("Content-Type", "text/html");
+      res.end(
+        '<a href="/next">Next</a><form method="POST" action="/submit"><input name="text" autocomplete="off"></form>',
+      );
+      return;
+    }
     if (req.url === "/prompt") {
       res.setHeader("Content-Type", "text/html");
       res.end('<title>Form</title><script>window.answer=prompt("Name","initial")</script>');
@@ -143,6 +205,8 @@ export async function verifyWebDialogs(
     await until('document.querySelector("#toaster").textContent.includes("Saved")');
     await ui.executeJavaScript('document.querySelector(".download-row button").click()');
     await waitUntil(() => revealed === file, 2000, "reveal saved file");
+    await verifyNavigation(wc, ui, base);
+    assert.equal(posts, 1);
   } finally {
     mock.restoreAll();
     server.closeAllConnections();

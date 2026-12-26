@@ -88,6 +88,11 @@ export interface WebKomaRegistryOptions {
   attachPrompt: (wc: Electron.WebContents) => void;
 }
 
+function pageOrigin(url: string): string {
+  const origin = URL.parse(url)?.origin;
+  return origin && origin !== "null" ? origin : "This page";
+}
+
 // Chromium's close() can destroy a clean page before another page chooses Stay.
 // Probe the whole group first, using BeforeUnloadEvent so Chromium handles legacy returns.
 async function preventsUnload(frame: Electron.WebFrameMain): Promise<boolean> {
@@ -151,6 +156,18 @@ export class WebKomaRegistry {
       stateDir: options.stateDir,
       isPrivate: options.isPrivate,
       sourceForFrame: (frame) => webContents.fromFrame(frame),
+      // will-prevent-unload must be answered synchronously. Let Chromium continue
+      // the original navigation rather than replaying a history move or POST.
+      onBeforeUnload: (_komaId, url) =>
+        dialog.showMessageBoxSync(win, {
+          type: "question",
+          buttons: ["Leave", "Stay"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "Leave page?",
+          message: "Changes you made may not be saved.",
+          detail: pageOrigin(url),
+        }) === 0,
       onPrompt: async ({ origin, permission, kinds, source }) => {
         const labels: Record<string, string> = {
           camera: "camera",
@@ -456,9 +473,7 @@ export class WebKomaRegistry {
       if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
       const results = await Promise.all(wc.mainFrame.framesInSubtree.map(preventsUnload));
       if (wc.isDestroyed() || !results.includes(true)) return null;
-      const rawUrl = wc.getURL();
-      const label = URL.canParse(rawUrl) ? new URL(rawUrl).origin : rawUrl;
-      return { origin: label || "a web page", source: wc };
+      return { origin: pageOrigin(wc.getURL()), source: wc };
     });
     const controller = new AbortController();
     const results = await Promise.race([
