@@ -258,7 +258,6 @@ window.addEventListener("beforeunload", (e) => {
       stateDir: stateDirA,
       isPrivate: false,
       onPrompt: () => true,
-      onDownloadRequest: () => downloadPath,
       onDownloadUpdate: (ev) => downloadUpdates.push(ev),
       onAuthRequest: () => ({ username: testAuthUser, password: testAuthCred }),
       onBeforeUnload: () => true,
@@ -427,6 +426,7 @@ window.addEventListener("beforeunload", (e) => {
 
     // 5. Download (will-download)
     step = "download";
+    sesA.once("will-download", (_event, item) => item.setSavePath(downloadPath));
     void viewA.webContents.loadURL(`${baseUrl}/download`).catch(() => {});
     await waitUntil(
       () => downloadUpdates.some((d) => d.state === "completed"),

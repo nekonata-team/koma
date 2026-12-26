@@ -12,7 +12,6 @@ import {
   webContents,
 } from "electron";
 
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { WebPromptUI } from "../../platform/ipc.js";
 import {
@@ -202,12 +201,6 @@ export class WebKomaRegistry {
           message: `${origin || "This site"} requests access to ${label}.`,
         });
         return result.response === 0;
-      },
-      onDownloadRequest: (info) => {
-        const chosen = dialog.showSaveDialogSync(win, {
-          defaultPath: join(app.getPath("downloads"), info.filename || "download"),
-        });
-        return chosen || null;
       },
       onDownloadUpdate: options.onDownloadUpdate,
       onAuthRequest: options.onAuthRequest,

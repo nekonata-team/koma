@@ -211,62 +211,18 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.deepEqual(replies, [[]]);
   });
 
-  void it("handles sync and async download save-path decisions without racing", async () => {
-    const syncSession = new EventEmitter();
-    const syncManager = new WebPermissionManager({
+  void it("does not show progress when the save dialog is cancelled", () => {
+    const session = new EventEmitter();
+    const updates: string[] = [];
+    new WebPermissionManager({
       isPrivate: true,
-      onDownloadRequest: (info) => `/tmp/sync-${info.filename}`,
-    });
-    syncManager.attachToSession(syncSession);
-    const syncCalls: string[] = [];
-    syncSession.emit(
-      "will-download",
-      {},
-      {
-        getURL: () => "https://example.test/a.txt",
-        getFilename: () => "a.txt",
-        getMimeType: () => "text/plain",
-        getTotalBytes: () => 4,
-        getReceivedBytes: () => 0,
-        getSavePath: () => "",
-        setSavePath: (p: string) => syncCalls.push(`save:${p}`),
-        pause: () => syncCalls.push("pause"),
-        resume: () => syncCalls.push("resume"),
-        cancel: () => syncCalls.push("cancel"),
-        on: () => {},
-      },
-      {},
-    );
-    assert.deepEqual(syncCalls, ["save:/tmp/sync-a.txt"]);
-
-    const asyncSession = new EventEmitter();
-    const asyncManager = new WebPermissionManager({
-      isPrivate: true,
-      onDownloadRequest: async (info) => `/tmp/async-${info.filename}`,
-    });
-    asyncManager.attachToSession(asyncSession);
-    const asyncCalls: string[] = [];
-    asyncSession.emit(
-      "will-download",
-      {},
-      {
-        getURL: () => "https://example.test/b.txt",
-        getFilename: () => "b.txt",
-        getMimeType: () => "text/plain",
-        getTotalBytes: () => 4,
-        getReceivedBytes: () => 0,
-        getSavePath: () => "",
-        setSavePath: (p: string) => asyncCalls.push(`save:${p}`),
-        pause: () => asyncCalls.push("pause"),
-        resume: () => asyncCalls.push("resume"),
-        cancel: () => asyncCalls.push("cancel"),
-        on: () => {},
-      },
-      {},
-    );
-    assert.deepEqual(asyncCalls, ["pause"]);
-    await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(asyncCalls, ["pause", "save:/tmp/async-b.txt", "resume"]);
+      onDownloadUpdate: ({ state }) => updates.push(state),
+    }).attachToSession(session);
+    const item = Object.assign(new EventEmitter(), { getSavePath: () => "" });
+    session.emit("will-download", {}, item, {});
+    item.emit("updated", {}, "progressing");
+    item.emit("done", {}, "cancelled");
+    assert.deepEqual(updates, []);
   });
 });
 

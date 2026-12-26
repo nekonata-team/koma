@@ -104,6 +104,12 @@ export async function verifyWebDialogs(
   assert.ok(addr && typeof addr !== "string");
   const base = "http://127.0.0.1:" + addr.port;
   const until = (expr: string) => waitUntil(() => ui.executeJavaScript(expr), 4000, expr);
+  const session = wc.session;
+  const file = join(dir, "test.bin");
+  let saves = 0;
+  const choosePath = (_event: Electron.Event, item: Electron.DownloadItem) => {
+    item.setSavePath(saves++ ? join(dir, `test-${saves}.bin`) : file);
+  };
   try {
     await wc.loadURL("about:blank");
     await wc.executeJavaScript('document.title="Previous document"');
@@ -157,11 +163,8 @@ export async function verifyWebDialogs(
     );
 
     let revealed = "";
-    const file = join(dir, "test.bin");
-    let saves = 0;
-    mock.method(dialog, "showSaveDialogSync", () =>
-      saves++ ? join(dir, `test-${saves}.bin`) : file,
-    );
+    const syncSave = mock.method(dialog, "showSaveDialogSync", () => undefined);
+    session.on("will-download", choosePath);
     mock.method(shell, "showItemInFolder", (path: string) => {
       revealed = path;
     });
@@ -206,6 +209,7 @@ export async function verifyWebDialogs(
     await ui.executeJavaScript(
       'document.querySelectorAll(".download-row")[1].querySelector("button").click()',
     );
+    assert.equal(syncSave.mock.callCount(), 0, "saving must not block the main process");
     assert.ok(transfer);
     transfer.end(Buffer.alloc(65536));
     await until('document.querySelector("#toaster").textContent.includes("Saved")');
@@ -267,6 +271,7 @@ export async function verifyWebDialogs(
     await recovered(base + "/retry");
     assert.equal(await wc.executeJavaScript("document.body.innerText"), "recovered");
   } finally {
+    session.off("will-download", choosePath);
     mock.restoreAll();
     server.closeAllConnections();
     server.close();

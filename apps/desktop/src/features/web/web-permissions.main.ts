@@ -45,14 +45,6 @@ export interface AuthCredentials {
   password: string;
 }
 
-export interface DownloadRequestInfo {
-  komaId: string;
-  url: string;
-  filename: string;
-  mimeType: string;
-  totalBytes: number;
-}
-
 export interface DownloadUpdateEvent {
   id: number;
   komaId: string;
@@ -73,9 +65,6 @@ export interface WebPermissionManagerOptions {
   sourceForFrame?: ((frame: Electron.WebFrameMain) => Electron.WebContents | undefined) | undefined;
   onDisplayMediaSelect?:
     | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
-    | undefined;
-  onDownloadRequest?:
-    | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
     | undefined;
   onDownloadUpdate?: ((ev: DownloadUpdateEvent, cancel?: () => void) => void) | undefined;
   onAuthRequest?:
@@ -169,9 +158,6 @@ export class WebPermissionManager {
   private readonly onDisplayMediaSelect:
     | ((req: DisplayMediaPromptRequest) => Promise<Electron.Streams | null>)
     | undefined;
-  private readonly onDownloadRequest:
-    | ((req: DownloadRequestInfo) => Promise<string | null> | string | null)
-    | undefined;
   private nextDownloadId = 1;
   private readonly onDownloadUpdate: WebPermissionManagerOptions["onDownloadUpdate"];
   private readonly onAuthRequest:
@@ -185,7 +171,6 @@ export class WebPermissionManager {
     this.onPrompt = options.onPrompt;
     this.sourceForFrame = options.sourceForFrame;
     this.onDisplayMediaSelect = options.onDisplayMediaSelect;
-    this.onDownloadRequest = options.onDownloadRequest;
     this.onDownloadUpdate = options.onDownloadUpdate;
     this.onAuthRequest = options.onAuthRequest;
     this.onBeforeUnload = options.onBeforeUnload;
@@ -428,90 +413,31 @@ export class WebPermissionManager {
       },
     );
 
-    electronSession.on?.(
-      "will-download",
-      (
-        _event: unknown,
-        item: {
-          getURL(): string;
-          getFilename(): string;
-          getMimeType(): string;
-          getTotalBytes(): number;
-          getReceivedBytes(): number;
-          getSavePath(): string;
-          setSavePath(path: string): void;
-          pause?(): void;
-          resume?(): void;
-          cancel(): void;
-          on(event: string, listener: (...args: unknown[]) => void): void;
-        },
-        wc: object,
-      ) => {
-        const komaId = this.webContentsToKoma.get(wc) ?? "unknown";
-        const info: DownloadRequestInfo = {
-          komaId,
-          url: item.getURL(),
-          filename: item.getFilename(),
-          mimeType: item.getMimeType(),
-          totalBytes: item.getTotalBytes(),
-        };
-
-        const id = this.nextDownloadId++;
-        const cancel = () => item.cancel();
-        const report = (state: DownloadUpdateEvent["state"]) => {
-          this.onDownloadUpdate?.(
-            {
-              id,
-              komaId,
-              state,
-              url: item.getURL(),
-              filename: item.getFilename(),
-              savePath: item.getSavePath(),
-              receivedBytes: item.getReceivedBytes(),
-              totalBytes: item.getTotalBytes(),
-            },
-            state === "progressing" ? cancel : undefined,
-          );
-        };
-        item.on("updated", () => report("progressing"));
-        item.on("done", (_ev, state) =>
-          report(state === "completed" || state === "cancelled" ? state : "interrupted"),
+    electronSession.on?.("will-download", (_event, item, wc) => {
+      // Let Electron choose the destination asynchronously before showing progress.
+      const komaId = this.webContentsToKoma.get(wc) ?? "unknown";
+      const id = this.nextDownloadId++;
+      const cancel = () => item.cancel();
+      const report = (state: DownloadUpdateEvent["state"]) => {
+        const savePath = item.getSavePath();
+        if (!savePath && (state === "progressing" || state === "cancelled")) return;
+        this.onDownloadUpdate?.(
+          {
+            id,
+            komaId,
+            state,
+            url: item.getURL(),
+            filename: item.getFilename(),
+            savePath,
+            receivedBytes: item.getReceivedBytes(),
+            totalBytes: item.getTotalBytes(),
+          },
+          state === "progressing" ? cancel : undefined,
         );
-        if (this.onDownloadRequest) {
-          let decision: Promise<string | null> | string | null;
-          try {
-            decision = this.onDownloadRequest(info);
-          } catch {
-            item.cancel();
-            return;
-          }
-          if (decision && typeof decision === "object" && "then" in decision) {
-            // Async fallback: pause immediately so bytes do not finish before savePath is chosen.
-            item.pause?.();
-            void Promise.resolve(decision)
-              .then((savePath) => {
-                if (!savePath) {
-                  return item.cancel();
-                }
-                item.setSavePath(savePath);
-                return item.resume?.();
-              })
-              .catch(() => {
-                item.cancel();
-              });
-          } else {
-            // Synchronous save-path decision avoids Electron's fallback dialog and races.
-            if (!decision) {
-              item.cancel();
-              return;
-            }
-            item.setSavePath(decision);
-          }
-        }
-
-        report("progressing");
-      },
-    );
+      };
+      item.on("updated", () => report("progressing"));
+      item.once("done", (_ev, state) => report(state));
+    });
   }
 
   attachToWebContents(
