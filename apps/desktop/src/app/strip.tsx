@@ -85,6 +85,7 @@ function StripApp() {
       snapshot={stripState.snapshot}
       viewportWidth={stripState.width}
       dispatch={dispatch}
+      onWebMenu={window.komaDesktop.showWebMenu}
       mountTerminal={mountTerminal}
       onScrollDelta={onScrollDelta}
       onResizePreview={onResizePreview}

@@ -66,6 +66,7 @@ export interface SheetStripProps {
   dispatch: (req: DesktopCommandRequest) => Promise<void>;
   mountTerminal: (id: string, body: HTMLElement) => void;
   onScrollDelta: (delta: number) => void;
+  onWebMenu: (komaId: string) => void;
   onResizePreview?: (komaId: string, width: number | null) => void;
 }
 
@@ -75,6 +76,7 @@ export function SheetStrip({
   dispatch,
   mountTerminal,
   onScrollDelta,
+  onWebMenu,
   onResizePreview,
 }: SheetStripProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -310,6 +312,19 @@ export function SheetStrip({
                     ) : null}
                   </div>
                   {web?.vimiumOff && <span class="koma-header-vimium">[Vimium OFF]</span>}
+                  {item.koma.kind === "web" && (
+                    <button
+                      type="button"
+                      class="koma-icon-btn web-header-menu"
+                      aria-label="Web Koma menu"
+                      aria-haspopup="menu"
+                      title="Web Koma menu"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => onWebMenu(item.id)}
+                    >
+                      ⋯
+                    </button>
+                  )}
                 </header>
                 <div
                   class="koma-body"

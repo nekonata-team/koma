@@ -35,6 +35,7 @@ import {
 } from "./web-bridges.main.js";
 import {
   WebPermissionManager,
+  sitePermissionDetails,
   type AuthCredentials,
   type AuthPromptRequest,
   type DisplayMediaPromptRequest,
@@ -176,17 +177,11 @@ export class WebKomaRegistry {
           detail: pageOrigin(url),
         }) === 0,
       onPrompt: async ({ origin, permission, kinds, source }) => {
-        const labels: Record<string, string> = {
-          camera: "camera",
-          microphone: "microphone",
-          geolocation: "location",
-          desktopCapture: "screen sharing",
-          localNetwork: "local network",
-          loopbackNetwork: "apps on this device",
-        };
-        const label = kinds.includes("other")
-          ? permission
-          : kinds.map((kind) => labels[kind] ?? kind).join(", ");
+        const label = kinds
+          .map((kind) =>
+            kind === "other" ? permission : sitePermissionDetails[kind].label.toLowerCase(),
+          )
+          .join(", ");
         if (this.requestDialog) {
           if (!source) return null;
           return this.requestDialog(

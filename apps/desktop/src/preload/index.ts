@@ -92,6 +92,7 @@ const api: KomaDesktopApi = {
   },
   centerFocused: () => ipcRenderer.send(CHANNEL + ":center"),
   scrollStrip: (delta) => ipcRenderer.send(CHANNEL + ":scroll", delta),
+  showWebMenu: (komaId) => ipcRenderer.send(CHANNEL + ":web-menu", komaId),
   previewResize: (komaId, width) => ipcRenderer.send(CHANNEL + ":resize-preview", komaId, width),
   onOverviewScroll: (listener) => {
     ipcRenderer.on(CHANNEL + ":overview-scroll", (_, x: number) => listener(x));

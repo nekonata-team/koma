@@ -2,23 +2,19 @@ import { isObjectRecord } from "../../shared/record.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type SitePermissionKind =
-  | "camera"
-  | "microphone"
-  | "geolocation"
-  | "desktopCapture"
-  | "localNetwork"
-  | "loopbackNetwork"
-  | "other";
+export const sitePermissionDetails = {
+  camera: { key: "camera", label: "Camera" },
+  microphone: { key: "microphone", label: "Microphone" },
+  geolocation: { key: "geolocation", label: "Location" },
+  desktopCapture: { key: "desktop_capture", label: "Screen Sharing" },
+  localNetwork: { key: "local_network", label: "Local Network" },
+  loopbackNetwork: { key: "loopback_network", label: "Apps on This Device" },
+} as const;
 
-export interface SitePermissionRecord {
-  camera?: boolean;
-  microphone?: boolean;
-  geolocation?: boolean;
-  desktop_capture?: boolean;
-  local_network?: boolean;
-  loopback_network?: boolean;
-}
+export type SitePermissionKind = keyof typeof sitePermissionDetails | "other";
+const storedPermissions = Object.values(sitePermissionDetails);
+type StoredPermissionKey = (typeof storedPermissions)[number]["key"];
+export type SitePermissionRecord = Partial<Record<StoredPermissionKey, boolean>>;
 
 export interface PermissionPromptRequest {
   origin: string;
@@ -160,58 +156,6 @@ function resolvePermissionKinds(
   return ["other"];
 }
 
-function getRecordValue(
-  record: SitePermissionRecord,
-  kind: SitePermissionKind,
-): boolean | undefined {
-  switch (kind) {
-    case "camera":
-      return record.camera;
-    case "microphone":
-      return record.microphone;
-    case "geolocation":
-      return record.geolocation;
-    case "desktopCapture":
-      return record.desktop_capture;
-    case "localNetwork":
-      return record.local_network;
-    case "loopbackNetwork":
-      return record.loopback_network;
-    case "other":
-    default:
-      return undefined;
-  }
-}
-
-function setRecordValue(
-  record: SitePermissionRecord,
-  kind: SitePermissionKind,
-  granted: boolean,
-): void {
-  switch (kind) {
-    case "camera":
-      record.camera = granted;
-      break;
-    case "microphone":
-      record.microphone = granted;
-      break;
-    case "geolocation":
-      record.geolocation = granted;
-      break;
-    case "desktopCapture":
-      record.desktop_capture = granted;
-      break;
-    case "localNetwork":
-      record.local_network = granted;
-      break;
-    case "loopbackNetwork":
-      record.loopback_network = granted;
-      break;
-    case "other":
-      break;
-  }
-}
-
 export class WebPermissionManager {
   private readonly stateDir: string | undefined;
   private readonly isPrivate: boolean;
@@ -264,14 +208,7 @@ export class WebPermissionManager {
       for (const [origin, record] of Object.entries(parsed)) {
         if (!isObjectRecord(record)) continue;
         const permissions: SitePermissionRecord = {};
-        for (const key of [
-          "camera",
-          "microphone",
-          "geolocation",
-          "desktop_capture",
-          "local_network",
-          "loopback_network",
-        ] as const) {
+        for (const { key } of storedPermissions) {
           const value = record[key];
           if (typeof value === "boolean") permissions[key] = value;
         }
@@ -297,6 +234,31 @@ export class WebPermissionManager {
     renameSync(tmp, path);
   }
 
+  sitePermissions(url: string) {
+    const origin = normalizeOrigin(url);
+    if (!origin) return null;
+    const record = this.records.get(origin);
+    return {
+      origin,
+      items: storedPermissions.map(({ key, label }) => ({ key, label, granted: record?.[key] })),
+    };
+  }
+
+  resetStoredPermission(origin: string, key: StoredPermissionKey): void {
+    const record = this.records.get(origin);
+    if (record?.[key] === undefined) return;
+    const next = { ...record };
+    delete next[key];
+    if (Object.keys(next).length) this.records.set(origin, next);
+    else this.records.delete(origin);
+    try {
+      this.save();
+    } catch (error) {
+      this.records.set(origin, record);
+      throw error;
+    }
+  }
+
   getStoredPermission(
     originOrUrl: string,
     permission: string,
@@ -304,16 +266,15 @@ export class WebPermissionManager {
   ): boolean | null {
     const origin = normalizeOrigin(originOrUrl);
     const kinds = resolvePermissionKinds(permission, details);
-    if (!origin || kinds.includes("other")) {
-      return null;
-    }
+    if (!origin) return null;
     const record = this.records.get(origin);
     if (!record) {
       return null;
     }
     let allAllowed = true;
     for (const kind of kinds) {
-      const value = getRecordValue(record, kind);
+      if (kind === "other") return null;
+      const value = record[sitePermissionDetails[kind].key];
       if (value === false) {
         return false;
       }
@@ -331,7 +292,7 @@ export class WebPermissionManager {
     }
     const record = this.records.get(origin) ?? {};
     for (const kind of kinds) {
-      setRecordValue(record, kind, granted);
+      if (kind !== "other") record[sitePermissionDetails[kind].key] = granted;
     }
     this.records.set(origin, record);
     this.save();

@@ -4,7 +4,7 @@ import { verifyWebDialogs } from "./web-dialogs-smoke.js";
 import { waitUntil } from "./wait-until.js";
 import { isObjectRecord } from "../src/shared/record.js";
 import { verifyOverviewGestures } from "./overview-gestures.js";
-import { app, clipboard, dialog, nativeImage, type BrowserWindow } from "electron";
+import { app, clipboard, dialog, Menu, nativeImage, type BrowserWindow } from "electron";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -250,7 +250,66 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   const editor = webRegistry.getRawView(guarded)?.webContents;
   assert.ok(editor);
   await verifyWebDialogs(win, editor, ui, ctx.tempDir, first.strip.webContents);
+  const origin = new URL(editor.getURL()).origin;
+  webRegistry.permissions.setStoredPermission(origin, ["camera"], true);
+  webRegistry.permissions.setStoredPermission(origin, ["microphone"], false);
+  const menus: Menu[] = [];
+  const popupMock = mock.method(Menu.prototype, "popup", function (this: Menu) {
+    menus.push(this);
+  });
+  executeCommand({ op: "focus-koma", komaId: webId, reveal: false });
+  const selected = (id: string) =>
+    ui.executeJavaScript(`window.komaDesktop.getWorkspace().then(s =>
+    s.sheets[s.activeSheetIndex].focusedKomaId === ${JSON.stringify(id)})`);
+  await waitUntil(() => selected(webId), 3000, "focus other Web Koma");
+  assert.equal(
+    await first.strip.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('section[data-koma-id="${guarded}"]');
+    const button = card.querySelector(".web-header-menu");
+    const unhandled = button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    button.click();
+    return unhandled && !document.querySelector('section:has([data-koma-kind="terminal"]) .web-header-menu');
+  })()`),
+    true,
+    "the menu button skips header dragging and is Web-only",
+  );
+  await waitFor(() => menus.length === 1, "Web header menu");
+  popupMock.mock.restore();
+  const menu = menus[0];
+  assert.ok(menu);
+  assert.equal(await selected(guarded), true);
+  const permissions = menu.items.find((item) => item.label === "Site Permissions")?.submenu;
+  assert.ok(permissions);
+  assert.equal(permissions.items[0]?.label, origin);
+  assert.ok(permissions.items.some((item) => item.label === "Camera: Allowed"));
+  assert.ok(!permissions.items.some((item) => item.label.includes("Notification")));
+  const reset = permissions.items.find((item) => item.label === "Microphone: Blocked")?.submenu
+    ?.items[0];
+  assert.equal(reset?.label, "Reset to Ask");
+  // Electron declares MenuItem.click as Function, even for a no-argument handler.
+  // oxlint-disable-next-line typescript/no-unsafe-call
+  reset?.click();
+  assert.equal(
+    webRegistry.permissions.getStoredPermission(origin, "media", { mediaTypes: ["audio"] }),
+    null,
+  );
+  const edit = menu.items.find((item) => item.label === "Edit URL");
+  assert.ok(edit);
+  // oxlint-disable-next-line typescript/no-unsafe-call
+  edit.click();
+  await waitUntil(
+    () =>
+      ui.executeJavaScript(
+        `document.querySelector(".palette-input")?.value === ${JSON.stringify(editor.getURL())}`,
+      ),
+    3000,
+    "edit clicked Web Koma URL",
+  );
+  await ui.executeJavaScript(
+    "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+  );
   await editor.loadURL("about:blank");
+  assert.equal(webRegistry.permissions.sitePermissions(editor.getURL()), null);
   await editor.executeJavaScript(
     `new Promise(resolve => {
       document.body.textContent = "draft";

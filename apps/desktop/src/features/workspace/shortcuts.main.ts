@@ -125,7 +125,7 @@ const keyNames = new Map([
   ["f12", "F12"],
 ]);
 
-function menuAccelerator(chord: string): string | undefined {
+export function menuAccelerator(chord: string): string | undefined {
   const modifiers = chord.split("+");
   const key = modifiers.pop();
   // Leave typing and Shift-only keys to the focused text/IME surface.

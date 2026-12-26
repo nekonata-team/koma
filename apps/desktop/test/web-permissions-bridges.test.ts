@@ -49,6 +49,32 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(check(null, "media", origin, { isMainFrame: true, mediaType: "unknown" }), false);
   });
 
+  void it("resets only the selected origin and permission, including after restart", async () => {
+    const stateDir = makeTempDir("koma-reset-");
+    const origin = "https://call.example.test";
+    const other = origin + ":8443";
+    const manager = new WebPermissionManager({ stateDir });
+    manager.setStoredPermission(origin, ["camera"], false);
+    manager.setStoredPermission(origin, ["microphone"], true);
+    manager.setStoredPermission(other, ["camera"], true);
+    manager.resetStoredPermission(origin, "camera");
+
+    let prompts = 0;
+    const restarted = new WebPermissionManager({
+      stateDir,
+      onPrompt: () => {
+        prompts++;
+        return true;
+      },
+    });
+    const camera = { mediaTypes: ["video"] };
+    assert.equal(restarted.getStoredPermission(origin, "media", camera), null);
+    assert.equal(restarted.getStoredPermission(origin, "media", { mediaTypes: ["audio"] }), true);
+    assert.equal(restarted.getStoredPermission(other, "media", camera), true);
+    assert.equal(await restarted.requestPermission(origin + "/room", "media", camera), true);
+    assert.equal(prompts, 1);
+  });
+
   void it("isolates permissions between Profile A, Profile B, and Private without disk leakage", async () => {
     const dirA = makeTempDir("koma-web-prof-a-");
     const dirB = makeTempDir("koma-web-prof-b-");
@@ -93,6 +119,15 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(await managerB.requestPermission(origin, "geolocation"), false);
     assert.equal(managerB.getStoredPermission(origin, "geolocation"), false);
     assert.equal(managerB.checkPermission(origin, "geolocation"), false);
+    managerB.resetStoredPermission(origin, "geolocation");
+    assert.equal(
+      new WebPermissionManager({ stateDir: dirB }).getStoredPermission(origin, "geolocation"),
+      null,
+    );
+    assert.equal(
+      new WebPermissionManager({ stateDir: dirA }).getStoredPermission(origin, "geolocation"),
+      true,
+    );
 
     // Reloading Profile A from disk restores persisted permissions.
     const reloadedA = new WebPermissionManager({ stateDir: dirA, isPrivate: false });
@@ -107,6 +142,8 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     // Private mode keeps permissions in memory only and never writes to disk.
     assert.equal(await managerPrivate.requestPermission(origin, "geolocation"), true);
     assert.equal(managerPrivate.getStoredPermission(origin, "geolocation"), true);
+    managerPrivate.resetStoredPermission(origin, "geolocation");
+    assert.equal(managerPrivate.getStoredPermission(origin, "geolocation"), null);
     assert.equal(existsSync(join(privateDir, "site_permissions.json")), false);
 
     // Unknown / other permissions are never persisted.

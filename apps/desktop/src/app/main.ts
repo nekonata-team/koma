@@ -37,6 +37,7 @@ import { attachToastStack } from "../features/overlays/toast-stack.main.js";
 import { attachWebDialogs } from "../features/web/dialogs.main.js";
 import { stripElectronUserAgent } from "../features/web/web-koma-manager.main.js";
 import { WebKomaRegistry } from "../features/web/web-koma-registry.main.js";
+import { buildWebHeaderMenu } from "../features/web/web-header-menu.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "../features/web/web-bridges.main.js";
 import {
   dispatchWorkspaceShortcut,
@@ -874,6 +875,42 @@ async function bootstrap(): Promise<void> {
       Number.isFinite(delta)
     )
       stack.scroll(delta);
+  });
+  ipcMain.on(DESKTOP_IPC_CHANNEL + ":web-menu", (event, id: unknown) => {
+    if (!workspaceIsActive() || !stripSender(event) || stack.modal || typeof id !== "string")
+      return;
+    const snapshot = workspace();
+    const sheet = snapshot.sheets[snapshot.activeSheetIndex];
+    const target = sheet?.komas.find((koma) => koma.id === id && koma.kind === "web");
+    if (!target || !sheet || snapshot.mode === "overview") return;
+    const bounds = stack.active.contentBoundsByKomaId.get(target.id);
+    if (!bounds) return;
+    if (sheet.focusedKomaId !== target.id) {
+      executeWorkspaceCommand({ op: "focus-koma", komaId: target.id, reveal: false });
+    }
+    const menu = buildWebHeaderMenu(
+      webRegistry,
+      target.id,
+      workspaceShortcuts,
+      (action) => {
+        if (!workspaceIsActive() || stack.modal) return;
+        const current = workspace();
+        if (current.sheets[current.activeSheetIndex]?.focusedKomaId !== target.id) return;
+        if (action === "edit-focused-url") {
+          ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, action);
+          return;
+        }
+        const result = executeWorkspaceCommand({ op: action });
+        if (result.toast) sendToast(result.toast);
+      },
+      sendToast,
+    );
+    const offset = stack.active.group.getBounds();
+    menu?.popup({
+      window: win,
+      x: Math.round(offset.x + bounds.x + bounds.width - 20),
+      y: Math.round(offset.y + bounds.y),
+    });
   });
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":resize-preview", (event, komaId: unknown, width: unknown) => {
     if (

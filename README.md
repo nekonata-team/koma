@@ -75,6 +75,13 @@ Palette の `> Reopen closed Koma` または Koma Mode の `u` で、閉じた K
 Web Koma は最後に保存した URL を開きます。
 閉じた Koma の履歴はアプリ終了時に消えます。
 
+### サイトの権限
+
+Web Koma のヘッダ右端にある `⋯` から、URL の編集やコピー、ページの再読み込みなどができます。
+`⋯` → `Site Permissions` で、表示中のサイトに許可または拒否した権限を確認できます。
+項目の `Reset to Ask` を選ぶと、次回その権限が必要になったときに再び確認します。
+進行中の通話や画面共有は停止しません。
+
 ### Profile の作成と切り替え
 
 Palette の `> New Profile` で空の Workspace を作り、`> Switch Profile` で別の Workspace を開けます。

@@ -178,6 +178,7 @@ interface DesktopEventMap {
 interface DesktopSendMap {
   center: [];
   scroll: [delta: number];
+  "web-menu": [komaId: string];
   "resize-preview": [komaId: string, width: number | null];
 }
 
@@ -224,6 +225,7 @@ export interface KomaDesktopApi {
   onStrip: VoidEventListenerFn<"strip">;
   centerFocused: SendFn<"center">;
   scrollStrip: SendFn<"scroll">;
+  showWebMenu: SendFn<"web-menu">;
   previewResize: SendFn<"resize-preview">;
   onOverviewScroll: VoidEventListenerFn<"overview-scroll">;
   terminalSurface: InvokeFn<"terminal-surface">;
