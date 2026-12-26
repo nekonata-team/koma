@@ -61,15 +61,16 @@ deny:
 
 # アーキテクチャ境界とテスト規約を検査する
 architecture:
-    ast-grep scan --rule checks/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
-    ast-grep scan --rule checks/data-no-gui.yml crates/koma-app/src/data
-    ast-grep scan --rule checks/data-no-runtime.yml crates/koma-app/src/data
-    ast-grep scan --rule checks/runtime-no-data.yml crates/koma-app/src/runtime
-    ast-grep scan --rule checks/input-layer-boundary.yml crates/koma-app/src/input crates/koma-app/src/input.rs
-    ast-grep scan --rule checks/app-no-napi.yml crates/koma-app crates/koma-terminal crates/koma-core
-    ast-grep scan --rule checks/renderer-no-node.yml apps/desktop/src
-    ast-grep scan --rule checks/renderer-no-main.yml apps/desktop/src
-    ast-grep scan --rule checks/electron-security.yml apps/desktop/src
+    ast-grep test -c checks/sgconfig.yml --skip-snapshot-tests
+    ast-grep scan --rule checks/rules/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
+    ast-grep scan --rule checks/rules/data-no-gui.yml crates/koma-app/src/data
+    ast-grep scan --rule checks/rules/data-no-runtime.yml crates/koma-app/src/data
+    ast-grep scan --rule checks/rules/runtime-no-data.yml crates/koma-app/src/runtime
+    ast-grep scan --rule checks/rules/input-layer-boundary.yml crates/koma-app/src/input crates/koma-app/src/input.rs
+    ast-grep scan --rule checks/rules/app-no-napi.yml crates/koma-app crates/koma-terminal crates/koma-core
+    ast-grep scan --rule checks/rules/renderer-no-node.yml apps/desktop/src
+    ast-grep scan --rule checks/rules/renderer-no-main.yml apps/desktop/src
+    ast-grep scan --rule checks/rules/electron-security.yml apps/desktop/src
 
 # Koma の静的チェックを並列実行する
 check *args:

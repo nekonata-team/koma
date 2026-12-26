@@ -1,0 +1,12 @@
+id: renderer-no-main-tsx
+valid:
+  - |
+    import { calcLayout } from "./layout.shared.js";
+    export const View = () => <div />;
+invalid:
+  - |
+    import { createSheet } from "./sheet-stack.main.js";
+    export const View = () => <div />;
+  - |
+    import { loadNative } from "../platform/native.js";
+    export const View = () => <div />;

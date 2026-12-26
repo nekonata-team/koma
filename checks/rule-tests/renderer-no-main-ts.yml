@@ -1,0 +1,19 @@
+id: renderer-no-main-ts
+valid:
+  - |
+    import { calcLayout } from "./layout.shared.js";
+  - |
+    import type { IpcMap } from "../platform/ipc.js";
+invalid:
+  - |
+    import { createSheet } from "./sheet-stack.main.js";
+  - |
+    import { loadNative } from "../platform/native.js";
+  - |
+    import { openWindow } from "../platform/window.ts";
+  - |
+    export { run } from "../app/main.js";
+  - |
+    const m = await import("../platform/ipc-handler.js");
+  - |
+    const p = require("../platform/paths");

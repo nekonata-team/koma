@@ -1,0 +1,13 @@
+id: runtime-no-data
+valid:
+  - |
+    use crate::runtime::lock;
+  - |
+    use other_crate::data::Store;
+invalid:
+  - |
+    use crate::data::config;
+  - |
+    fn f() {
+        koma_app::data::load();
+    }

@@ -1,0 +1,13 @@
+id: input-layer-boundary
+valid:
+  - |
+    use crate::input::KeyEvent;
+  - |
+    use koma_core::model::Sheet;
+invalid:
+  - |
+    use crate::app::App;
+  - |
+    use crate::data::config;
+  - |
+    use koma_app::runtime::ipc;

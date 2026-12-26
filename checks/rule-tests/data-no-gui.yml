@@ -1,0 +1,16 @@
+id: data-no-gui
+valid:
+  - |
+    use serde::Deserialize;
+  - |
+    fn sample() {
+        let napi_config = true;
+        let _ = napi_config;
+    }
+invalid:
+  - |
+    use napi::Error;
+  - |
+    use napi_build::setup;
+  - |
+    fn f(_x: napi::bindgen_prelude::Buffer) {}

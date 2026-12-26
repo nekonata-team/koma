@@ -1,0 +1,20 @@
+id: app-no-napi
+valid:
+  - |
+    use std::path::Path;
+  - |
+    fn sample() {
+        let napi_like = 1;
+        let _ = napi_like;
+    }
+invalid:
+  - |
+    use napi::Result;
+  - |
+    use napi_derive::napi;
+  - |
+    extern crate napi_sys;
+  - |
+    fn f() -> napi::Result<()> {
+        Ok(())
+    }

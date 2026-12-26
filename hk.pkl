@@ -60,7 +60,7 @@ local linters = new Mapping<String, Step> {
     check = "cargo-machete"
   }
   ["architecture"] = new Step {
-    glob = List("crates/**/*.rs", "xtask/**/*.rs", "apps/desktop/src/**/*.{ts,tsx}", "checks/*.yml")
+    glob = List("crates/**/*.rs", "xtask/**/*.rs", "apps/desktop/src/**/*.{ts,tsx}", "checks/**/*.yml")
     check = "just architecture"
   }
   ["nix-sync"] = new Step {

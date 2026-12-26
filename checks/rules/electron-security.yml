@@ -25,7 +25,9 @@ language: TypeScript
 severity: error
 message: Do not expose raw ipcRenderer through contextBridge.exposeInMainWorld.
 rule:
-  kind: identifier
+  any:
+    - kind: identifier
+    - kind: shorthand_property_identifier
   regex: '^ipcRenderer$'
   inside:
     kind: arguments

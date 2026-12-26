@@ -1,0 +1,13 @@
+id: data-no-runtime
+valid:
+  - |
+    use crate::data::config::Config;
+  - |
+    use other_crate::runtime::Server;
+invalid:
+  - |
+    use crate::runtime::ipc_server;
+  - |
+    fn f() {
+        koma_app::runtime::start();
+    }

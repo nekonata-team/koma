@@ -1,0 +1,18 @@
+id: electron-insecure-web-preferences
+valid:
+  - |
+    const prefs = {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+    };
+invalid:
+  - |
+    const prefs = { nodeIntegration: true };
+  - |
+    const prefs = { contextIsolation: false };
+  - |
+    const prefs = { sandbox: false };
+  - |
+    const prefs = { webSecurity: false };

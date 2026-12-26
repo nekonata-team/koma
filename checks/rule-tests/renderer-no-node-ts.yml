@@ -1,0 +1,19 @@
+id: renderer-no-node-ts
+valid:
+  - |
+    import { h } from "preact";
+  - |
+    import { calcLayout } from "./layout.shared.js";
+invalid:
+  - |
+    import { ipcRenderer } from "electron";
+  - |
+    import fs from "node:fs";
+  - |
+    import path from "path";
+  - |
+    export { readFileSync } from "fs/promises";
+  - |
+    const cp = await import("child_process");
+  - |
+    const os = require("os");

@@ -1,0 +1,12 @@
+id: renderer-no-node-tsx
+valid:
+  - |
+    import { h } from "preact";
+    export const View = () => <div />;
+invalid:
+  - |
+    import { app } from "electron";
+    export const View = () => <div />;
+  - |
+    import path from "node:path";
+    export const View = () => <div />;

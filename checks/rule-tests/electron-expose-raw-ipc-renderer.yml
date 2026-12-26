@@ -1,0 +1,14 @@
+id: electron-expose-raw-ipc-renderer
+valid:
+  - |
+    const api = {
+      ping: () => ipcRenderer.invoke("ping"),
+    };
+    contextBridge.exposeInMainWorld("koma", api);
+invalid:
+  - |
+    contextBridge.exposeInMainWorld("koma", ipcRenderer);
+  - |
+    contextBridge.exposeInMainWorld("koma", { ipcRenderer });
+  - |
+    contextBridge.exposeInMainWorld("koma", { raw: ipcRenderer });

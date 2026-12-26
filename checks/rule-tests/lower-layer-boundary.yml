@@ -1,0 +1,13 @@
+id: lower-layer-boundary
+valid:
+  - |
+    use crate::koma_header::shorten_path;
+  - |
+    use other::app::Runner;
+invalid:
+  - |
+    use crate::app::DesktopApp;
+  - |
+    fn f() {
+        crate::app::run();
+    }
