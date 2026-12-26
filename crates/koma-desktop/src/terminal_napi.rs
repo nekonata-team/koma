@@ -228,9 +228,10 @@ pub fn terminal_send_key(
     mods: JsKeyModifiers,
     #[napi(ts_arg_type = "'press' | 'repeat' | 'release'")] action: String,
 ) -> Result<bool> {
-    let key_code = KeyCode::from_name(&code)
-        .ok_or_else(|| Error::from_reason(format!("Unknown key code: {code}")))?;
     let key_action = parse_key_action(&action)?;
+    let Some(key_code) = KeyCode::from_name(&code) else {
+        return Ok(false);
+    };
     terminal_lifecycle::send_key(&koma_id, key_code, mods.into(), key_action)
         .map_err(Error::from_reason)
 }
