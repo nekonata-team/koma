@@ -1,6 +1,7 @@
 import { isObjectRecord } from "../../shared/record.js";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { getNativeBridge } from "../../platform/native.js";
 import { resolveDesktopAssetPath, webDocStartPreloadPath } from "../../platform/paths.js";
 
 export type VimiumOverride = "inherit" | "enabled" | "disabled";
@@ -58,7 +59,6 @@ const DEFAULT_HINT_CHARACTERS = "sadfjklewcmpgh";
 const WEB_NAV_MARK = "__KOMA_WEB_NAV__:";
 const KOMA_API_MARK = "__KOMA_API__:";
 const NOTIFICATION_MARK = "__KOMA_WEB_NOTIFICATION__:";
-const MAX_NOTIFICATION_PAYLOAD_BYTES = 4_096;
 
 function resolveAssetPath(filename: string): string {
   return resolveDesktopAssetPath(filename);
@@ -82,9 +82,7 @@ function loadScripts(): { webNavigation: string; webNotifications: string; komaA
 }
 
 export function isLocalHtmlUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  const pathPart = lower.split(/[?#]/, 1)[0] ?? "";
-  return lower.startsWith("file://") && (pathPart.endsWith(".html") || pathPart.endsWith(".htm"));
+  return getNativeBridge().isLocalHtmlUrl(url);
 }
 
 function validateKomaApiUrl(enabled: boolean, url: string): void {
@@ -128,26 +126,6 @@ export function isEffectiveVimiumEnabled(
   return true;
 }
 
-function cleanNotificationText(value: string, limit: number): string {
-  let out = "";
-  for (const ch of value) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (
-      code < 0x20 ||
-      code === 0x7f ||
-      (code >= 0x2028 && code <= 0x202e) ||
-      (code >= 0x2066 && code <= 0x2069)
-    ) {
-      continue;
-    }
-    out += ch;
-    if (out.length >= limit) {
-      break;
-    }
-  }
-  return out;
-}
-
 export function parseNotificationConsoleLine(
   profileKey: string,
   komaId: string,
@@ -156,50 +134,14 @@ export function parseNotificationConsoleLine(
   isMainFrame: boolean,
   line: string,
 ): WebNotification | null {
-  if (!isMainFrame || !token) {
-    return null;
-  }
-  const prefix = `${NOTIFICATION_MARK}${token}:`;
-  if (!line.startsWith(prefix)) {
-    return null;
-  }
-  const payload = line.slice(prefix.length);
-  if (Buffer.byteLength(payload, "utf8") > MAX_NOTIFICATION_PAYLOAD_BYTES) {
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payload);
-  } catch {
-    return null;
-  }
-  if (
-    !isObjectRecord(parsed) ||
-    typeof parsed.origin !== "string" ||
-    typeof parsed.title !== "string"
-  ) {
-    return null;
-  }
-  let urlObj: URL;
-  try {
-    urlObj = new URL(currentUrl);
-  } catch {
-    return null;
-  }
-  if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") {
-    return null;
-  }
-  if (parsed.origin !== urlObj.origin) {
-    return null;
-  }
-  const title = cleanNotificationText(parsed.title, 120);
-  const body = cleanNotificationText(typeof parsed.body === "string" ? parsed.body : "", 360);
-  return {
-    profileKey,
+  const parsed = getNativeBridge().parseWebNotificationLine(
     komaId,
-    title: title ? `${urlObj.host} — ${title}` : urlObj.host,
-    body,
-  };
+    token,
+    currentUrl,
+    isMainFrame,
+    line,
+  );
+  return parsed ? { profileKey, ...parsed } : null;
 }
 
 function buildWebNavigationConfigureExpr(

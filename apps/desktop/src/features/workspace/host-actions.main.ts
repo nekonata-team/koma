@@ -1,4 +1,5 @@
 import { app, clipboard, type BrowserWindow } from "electron";
+import { getNativeBridge } from "../../platform/native.js";
 import {
   DESKTOP_IPC_CHANNEL,
   INSTALL_KOMA_SKILL_COMMAND,
@@ -26,22 +27,15 @@ export interface HostActionContext {
   executeCommand: (req: DesktopCommandRequest, source: "main" | "renderer") => DesktopCommandResult;
 }
 
-export function searchEngineUrl(engine: "duckduckgo" | "google" | "brave", query: string): string {
-  const encoded = encodeURIComponent(query);
-  switch (engine) {
-    case "google":
-      return `https://www.google.com/search?q=${encoded}`;
-    case "brave":
-      return `https://search.brave.com/search?q=${encoded}`;
-    case "duckduckgo":
-    default:
-      return `https://duckduckgo.com/?q=${encoded}`;
-  }
+export function searchEngineUrl(
+  engine: "duckduckgo" | "google" | "brave",
+  query: string,
+  native: NativeDesktopBridge = getNativeBridge(),
+): string {
+  return native.buildDesktopSearchUrl(engine, query);
 }
 
 export function resolveWebUrl(input: string, native: NativeDesktopBridge, engine: string): string {
-  // Keep application callbacks out of search queries. Host:port is a URL input.
-  if (/^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(input)) return input;
   return native.resolveDesktopWebUrl(input, engine);
 }
 

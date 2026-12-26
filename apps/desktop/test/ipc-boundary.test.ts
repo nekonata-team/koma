@@ -145,6 +145,21 @@ function createSpyBridge() {
         },
       };
     },
+    buildDesktopSearchUrl(_engine: string, query: string) {
+      return `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+    },
+    isExternalAppUrl() {
+      return false;
+    },
+    isLocalHtmlUrl() {
+      return false;
+    },
+    isSupportedNavigationScheme() {
+      return true;
+    },
+    parseWebNotificationLine() {
+      return null;
+    },
     resolveDesktopWebUrl(input: string) {
       return input;
     },

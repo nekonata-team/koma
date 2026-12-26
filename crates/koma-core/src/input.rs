@@ -29,6 +29,92 @@ impl SearchEngine {
     }
 }
 
+pub fn search_engine_url(engine: SearchEngine, query: &str) -> String {
+    let encoded = percent_encode(query, false);
+    engine.search_url(&encoded)
+}
+
+/// Returns `true` when `url` is a `file://` URL pointing to an `.html` or `.htm` file.
+pub fn is_local_html_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let path_part = lower.split(['?', '#']).next().unwrap_or("");
+    lower.starts_with("file://") && (path_part.ends_with(".html") || path_part.ends_with(".htm"))
+}
+
+const SUPPORTED_NAVIGATION_SCHEMES: &[&str] =
+    &["http", "https", "about", "data", "blob", "view-source"];
+
+const BLOCKED_EXTERNAL_SCHEMES: &[&str] = &[
+    "http",
+    "https",
+    "file",
+    "javascript",
+    "vbscript",
+    "data",
+    "blob",
+    "filesystem",
+    "about",
+    "chrome",
+    "chrome-extension",
+    "devtools",
+    "electron",
+    "view-source",
+    "ws",
+    "wss",
+];
+
+fn extract_rfc3986_scheme(s: &str) -> Option<(&str, &str)> {
+    let (scheme, rest) = s.split_once(':')?;
+    let mut bytes = scheme.bytes();
+    let first = bytes.next()?;
+    if !first.is_ascii_alphabetic() {
+        return None;
+    }
+    if !bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')) {
+        return None;
+    }
+    Some((scheme, rest))
+}
+
+pub fn is_supported_navigation_scheme(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || trimmed == "about:blank" || trimmed == "about:srcdoc" {
+        return true;
+    }
+    if is_local_html_url(trimmed) {
+        return true;
+    }
+    let Some((scheme, rest)) = extract_rfc3986_scheme(trimmed) else {
+        return false;
+    };
+    let lower = scheme.to_ascii_lowercase();
+    if !SUPPORTED_NAVIGATION_SCHEMES.contains(&lower.as_str()) {
+        return false;
+    }
+    if matches!(lower.as_str(), "http" | "https") {
+        let Some(after) = rest.strip_prefix("//") else {
+            return false;
+        };
+        let authority = after.split(['/', '?', '#']).next().unwrap_or("");
+        return !authority.is_empty()
+            && !authority
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control());
+    }
+    true
+}
+
+pub fn is_external_app_url(url: &str) -> bool {
+    if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let Some((scheme, _)) = extract_rfc3986_scheme(url) else {
+        return false;
+    };
+    let lower = scheme.to_ascii_lowercase();
+    !BLOCKED_EXTERNAL_SCHEMES.contains(&lower.as_str())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KomaInput {
     Terminal {
@@ -227,16 +313,29 @@ fn parse_terminal_command(
 
 fn has_explicit_scheme(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
-    [
+    if [
         "http://",
         "https://",
         "file://",
         "about:",
         "data:",
         "devtools://",
+        "mailto:",
     ]
     .iter()
     .any(|prefix| lower.starts_with(prefix))
+    {
+        return true;
+    }
+    // Keep custom app callbacks with `://` (e.g. slack://open) out of search queries,
+    // without misclassifying search operators (site:example.com, std::vec) or host:port.
+    if s.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let Some((scheme, rest)) = extract_rfc3986_scheme(s) else {
+        return false;
+    };
+    scheme.len() >= 2 && rest.starts_with("//")
 }
 
 fn extract_host_and_port(s: &str) -> Option<(String, bool)> {
@@ -467,5 +566,75 @@ mod tests {
         assert!(parse_run_command(":run   ").is_err());
         assert!(parse_open_koma_input(":run echo hi", None).is_err());
         assert!(parse_open_koma_input(":run", None).is_err());
+    }
+
+    #[test]
+    fn preserves_custom_app_schemes_without_breaking_host_port() {
+        assert_eq!(
+            resolve_web_url_with_engine("slack://open", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "slack://open"
+        );
+        assert_eq!(
+            resolve_web_url_with_engine("mailto:user@example.com", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "mailto:user@example.com"
+        );
+        assert_eq!(
+            resolve_web_url_with_engine("site:example.com", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "https://search.brave.com/search?q=site%3aexample.com"
+        );
+        assert_eq!(
+            resolve_web_url_with_engine("std::vec", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "https://search.brave.com/search?q=std%3a%3avec"
+        );
+        assert_eq!(
+            resolve_web_url_with_engine("localhost:3000/app", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "http://localhost:3000/app"
+        );
+        assert_eq!(
+            resolve_web_url_with_engine("example.test:8080", None, SearchEngine::Brave)
+                .unwrap()
+                .0,
+            "http://example.test:8080"
+        );
+        assert_eq!(
+            search_engine_url(SearchEngine::Google, "rust koma"),
+            "https://www.google.com/search?q=rust+koma"
+        );
+    }
+
+    #[test]
+    fn classifies_navigation_schemes_and_external_app_urls() {
+        assert!(is_supported_navigation_scheme(""));
+        assert!(is_supported_navigation_scheme("about:blank"));
+        assert!(is_supported_navigation_scheme("https://example.com"));
+        assert!(is_supported_navigation_scheme("file:///tmp/index.html"));
+        assert!(is_supported_navigation_scheme(
+            "file:///tmp/index.HTM?tab=1"
+        ));
+        assert!(!is_supported_navigation_scheme("file:///etc/passwd"));
+        assert!(!is_supported_navigation_scheme("javascript:alert(1)"));
+        assert!(!is_supported_navigation_scheme("mailto:test@example.com"));
+        assert!(!is_supported_navigation_scheme("custom-app://open"));
+
+        assert!(is_external_app_url("vscode://extension/callback"));
+        assert!(is_external_app_url("obsidian://open?vault=notes"));
+        assert!(!is_external_app_url("http://example.com"));
+        assert!(!is_external_app_url("https://example.com"));
+        assert!(!is_external_app_url("file:///etc/passwd"));
+        assert!(!is_external_app_url("javascript:alert(1)"));
+        assert!(!is_external_app_url(
+            "devtools://devtools/bundled/inspector.html"
+        ));
+        assert!(!is_external_app_url("obsidian://open with space"));
     }
 }

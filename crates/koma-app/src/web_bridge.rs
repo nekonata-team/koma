@@ -13,12 +13,7 @@ const WEB_READ_JS: &str = include_str!("../assets/WebRead.js");
 const NOTIFICATION_MARK: &str = "__KOMA_WEB_NOTIFICATION__:";
 const MAX_NOTIFICATION_PAYLOAD_BYTES: usize = 4_096;
 
-/// Returns `true` when `url` is a `file://` URL pointing to an `.html` or `.htm` file.
-pub fn is_local_html_url(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    let path_part = lower.split(['?', '#']).next().unwrap_or("");
-    lower.starts_with("file://") && (path_part.ends_with(".html") || path_part.ends_with(".htm"))
-}
+pub use koma_core::input::is_local_html_url;
 
 /// Validates that enabling Koma API is only allowed on local `.html` / `.htm` URLs.
 pub fn validate_koma_api_url(enabled: bool, url: &str) -> Result<(), String> {
@@ -89,7 +84,8 @@ pub struct WebNotificationPayload {
 struct RawNotificationMessage {
     origin: String,
     title: String,
-    body: String,
+    #[serde(default)]
+    body: Option<String>,
 }
 
 /// Parses and validates a Web Notification console payload against the view token,
@@ -112,20 +108,24 @@ pub fn parse_web_notification_line(
         return None;
     }
     let msg: RawNotificationMessage = serde_json::from_str(payload).ok()?;
-    let (scheme, rest) = current_url.split_once("://")?;
-    if !matches!(scheme, "https" | "http") {
+    let (raw_scheme, rest) = current_url.split_once("://")?;
+    let scheme = raw_scheme.to_ascii_lowercase();
+    if !matches!(scheme.as_str(), "https" | "http") {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
-    let host = authority
+    let raw_host = authority
         .rsplit('@')
         .next()
         .filter(|host| !host.is_empty())?;
+    let host_lower = raw_host.to_ascii_lowercase();
+    let default_port = if scheme == "https" { ":443" } else { ":80" };
+    let host = host_lower.strip_suffix(default_port).unwrap_or(&host_lower);
     if msg.origin != format!("{scheme}://{host}") {
         return None;
     }
     let title = clean_notification_text(&msg.title, 120);
-    let body = clean_notification_text(&msg.body, 360);
+    let body = clean_notification_text(msg.body.as_deref().unwrap_or(""), 360);
     Some(WebNotificationPayload {
         koma_id: koma_id.clone(),
         title: if title.is_empty() {
@@ -345,5 +345,25 @@ mod tests {
         let parsed = parse_web_notification_line(&id, token, url, true, &line).unwrap();
         assert_eq!(parsed.title, "app.test:8443 — Done");
         assert_eq!(parsed.body, "OK");
+
+        let no_body_line = format!(
+            r#"{NOTIFICATION_MARK}{token}:{{"origin":"https://app.test:8443","title":"Alert"}}"#
+        );
+        let parsed_no_body =
+            parse_web_notification_line(&id, token, url, true, &no_body_line).unwrap();
+        assert_eq!(parsed_no_body.body, "");
+
+        let default_port_line = format!(
+            r#"{NOTIFICATION_MARK}{token}:{{"origin":"https://app.test","title":"Hi","body":""}}"#
+        );
+        let parsed_default_port = parse_web_notification_line(
+            &id,
+            token,
+            "HTTPS://App.Test:443/page",
+            true,
+            &default_port_line,
+        )
+        .unwrap();
+        assert_eq!(parsed_default_port.title, "app.test — Hi");
     }
 }

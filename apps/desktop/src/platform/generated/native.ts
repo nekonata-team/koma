@@ -472,7 +472,14 @@ export interface ValidateIdResult {
   reason?: string | undefined;
 }
 
+export interface WebNotificationResult {
+  komaId: string;
+  title: string;
+  body: string;
+}
+
 export interface NativeDesktopBridge {
+  buildDesktopSearchUrl(engine: string, query: string): string;
   desktopInfo(): DesktopInfo;
   executeDesktopCommand(sessionId: string, req: DesktopCommand): DesktopCommandResult;
   getDesktopPaletteCandidates(
@@ -481,7 +488,17 @@ export interface NativeDesktopBridge {
     profiles: boolean,
   ): DesktopPaletteCandidate[];
   getDesktopWorkspace(sessionId: string): DesktopWorkspaceSnapshot;
+  isExternalAppUrl(url: string): boolean;
+  isLocalHtmlUrl(url: string): boolean;
+  isSupportedNavigationScheme(url: string): boolean;
   openDesktopWorkspace(sessionId: string, action: string, raw?: string | null): Promise<void>;
+  parseWebNotificationLine(
+    komaId: string,
+    token: string,
+    currentUrl: string,
+    isMainFrame: boolean,
+    line: string,
+  ): WebNotificationResult | null;
   ping(message: string): PingResult;
   pollDesktopEvents(sessionId: string): DesktopEventBatch;
   reloadDesktopConfig(sessionId: string, hostDark?: boolean | null): DesktopConfigSnapshot;
@@ -541,6 +558,11 @@ export interface NativeTerminalBridge {
 export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge {
   const method = bindNative(candidate, false);
   return {
+    buildDesktopSearchUrl: method(
+      "buildDesktopSearchUrl",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["buildDesktopSearchUrl"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["buildDesktopSearchUrl"]>>>>(),
+    ),
     desktopInfo: method(
       "desktopInfo",
       createIs<NativeArgs<Parameters<NativeDesktopBridge["desktopInfo"]>>>(),
@@ -563,6 +585,23 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
       createIs<NativeArgs<Parameters<NativeDesktopBridge["getDesktopWorkspace"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["getDesktopWorkspace"]>>>>(),
     ),
+    isExternalAppUrl: method(
+      "isExternalAppUrl",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["isExternalAppUrl"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["isExternalAppUrl"]>>>>(),
+    ),
+    isLocalHtmlUrl: method(
+      "isLocalHtmlUrl",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["isLocalHtmlUrl"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["isLocalHtmlUrl"]>>>>(),
+    ),
+    isSupportedNavigationScheme: method(
+      "isSupportedNavigationScheme",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["isSupportedNavigationScheme"]>>>(),
+      createIs<
+        NativeValue<Awaited<ReturnType<NativeDesktopBridge["isSupportedNavigationScheme"]>>>
+      >(),
+    ),
     openDesktopWorkspace: checkAsync(
       "openDesktopWorkspace",
       method(
@@ -571,6 +610,11 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
         (v): v is Promise<unknown> => v instanceof Promise,
       ),
       createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["openDesktopWorkspace"]>>>>(),
+    ),
+    parseWebNotificationLine: method(
+      "parseWebNotificationLine",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["parseWebNotificationLine"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["parseWebNotificationLine"]>>>>(),
     ),
     ping: method(
       "ping",

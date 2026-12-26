@@ -1,13 +1,11 @@
+import { getNativeBridge } from "../../platform/native.js";
 import { validateIpcRequest } from "../../shared/contract.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
-import { isLocalHtmlUrl } from "./web-bridges.main.js";
 
 const MIN_ZOOM_FACTOR = 0.25;
 const MAX_ZOOM_FACTOR = 5.0;
 const DEFAULT_ZOOM_FACTOR = 1.0;
 const ZOOM_STEP = 0.1;
-
-const SUPPORTED_SCHEMES = new Set(["http:", "https:", "about:", "data:", "blob:", "view-source:"]);
 
 export type WebErrorKind = "connection-refused" | "tls-handshake" | "other";
 
@@ -231,47 +229,12 @@ export function normalizeStartUrl(raw?: string | null): string {
   return trimmed.length === 0 ? "about:blank" : trimmed;
 }
 
-const BLOCKED_EXTERNAL_SCHEMES = new Set([
-  "http:",
-  "https:",
-  "file:",
-  "javascript:",
-  "vbscript:",
-  "data:",
-  "blob:",
-  "filesystem:",
-  "about:",
-  "chrome:",
-  "chrome-extension:",
-  "devtools:",
-  "electron:",
-  "view-source:",
-  "ws:",
-  "wss:",
-]);
-
 export function isExternalAppUrl(url: string): boolean {
-  if (!url || /[\s\p{Cc}]/u.test(url) || !URL.canParse(url)) {
-    return false;
-  }
-  const protocol = new URL(url).protocol.toLowerCase();
-  return !BLOCKED_EXTERNAL_SCHEMES.has(protocol);
+  return getNativeBridge().isExternalAppUrl(url);
 }
 
 export function isSupportedNavigationScheme(rawUrl: string): boolean {
-  const trimmed = rawUrl.trim();
-  if (trimmed === "" || trimmed === "about:blank" || trimmed === "about:srcdoc") {
-    return true;
-  }
-  if (isLocalHtmlUrl(trimmed)) {
-    return true;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return SUPPORTED_SCHEMES.has(parsed.protocol.toLowerCase());
-  } catch {
-    return false;
-  }
+  return getNativeBridge().isSupportedNavigationScheme(rawUrl);
 }
 
 // Electron injects "<App>/<ver>" before Chrome/ and "Electron/<ver>" after it.

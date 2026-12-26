@@ -7,9 +7,16 @@ import {
 import { PROTOCOL_VERSION } from "./ipc.js";
 import { nativeAddonPath } from "./paths.js";
 
+let cachedBridge: NativeDesktopBridge | undefined;
+
 export function loadNativeBridge(): NativeDesktopBridge {
   const raw: unknown = require(nativeAddonPath());
   return assertNativeContract(raw);
+}
+
+export function getNativeBridge(): NativeDesktopBridge {
+  cachedBridge ??= loadNativeBridge();
+  return cachedBridge;
 }
 
 export function loadTerminalBridge(): NativeTerminalBridge {

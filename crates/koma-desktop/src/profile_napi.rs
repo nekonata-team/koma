@@ -95,6 +95,13 @@ pub fn execute_desktop_command(env: Env, session_id: String, req: JsUnknown) -> 
     env.to_js_value(&res)
 }
 
+#[napi(object)]
+pub struct WebNotificationResult {
+    pub koma_id: String,
+    pub title: String,
+    pub body: String,
+}
+
 #[napi]
 pub fn resolve_desktop_web_url(input: String, engine: String) -> Result<String> {
     use koma_core::input::{resolve_web_url_with_engine, SearchEngine};
@@ -103,6 +110,52 @@ pub fn resolve_desktop_web_url(input: String, engine: String) -> Result<String> 
     resolve_web_url_with_engine(&input, koma_app::koma_header::home_dir(), engine)
         .map(|(url, _)| url)
         .map_err(Error::from_reason)
+}
+
+#[napi]
+pub fn build_desktop_search_url(engine: String, query: String) -> Result<String> {
+    use koma_core::input::{search_engine_url, SearchEngine};
+
+    let engine = SearchEngine::parse(&engine).map_err(Error::from_reason)?;
+    Ok(search_engine_url(engine, &query))
+}
+
+#[napi]
+pub fn is_local_html_url(url: String) -> bool {
+    koma_core::input::is_local_html_url(&url)
+}
+
+#[napi]
+pub fn is_supported_navigation_scheme(url: String) -> bool {
+    koma_core::input::is_supported_navigation_scheme(&url)
+}
+
+#[napi]
+pub fn is_external_app_url(url: String) -> bool {
+    koma_core::input::is_external_app_url(&url)
+}
+
+#[napi]
+pub fn parse_web_notification_line(
+    koma_id: String,
+    token: String,
+    current_url: String,
+    is_main_frame: bool,
+    line: String,
+) -> Option<WebNotificationResult> {
+    let koma_id = koma_core::model::KomaId::from(koma_id);
+    koma_app::web_bridge::parse_web_notification_line(
+        &koma_id,
+        &token,
+        &current_url,
+        is_main_frame,
+        &line,
+    )
+    .map(|payload| WebNotificationResult {
+        koma_id: payload.koma_id.into_string(),
+        title: payload.title,
+        body: payload.body,
+    })
 }
 
 #[napi]
