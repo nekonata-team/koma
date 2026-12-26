@@ -20,6 +20,7 @@ export type WorkspaceCommand =
  * Commands executed by the Electron Main host (WebContents, Clipboard, OS integrations).
  */
 export type HostAction =
+  | { op: "retry-web-load" | "back-from-web-error"; komaId: KomaId }
   | { op: "reload-focused-web" }
   | { op: "history-back-focused-web" }
   | { op: "history-forward-focused-web" }
@@ -37,6 +38,8 @@ export type HostAction =
 export type DesktopCommand = WorkspaceCommand | HostAction;
 
 const HOST_ACTION_OPS: ReadonlySet<string> = new Set([
+  "retry-web-load",
+  "back-from-web-error",
   "reload-focused-web",
   "history-back-focused-web",
   "history-forward-focused-web",
@@ -267,6 +270,9 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
 
   switch (r.op) {
     // Host actions
+    case "retry-web-load":
+    case "back-from-web-error":
+      return { op: r.op, komaId: reqKomaId(r.komaId, "komaId") };
     case "reload-focused-web":
     case "history-back-focused-web":
     case "history-forward-focused-web":

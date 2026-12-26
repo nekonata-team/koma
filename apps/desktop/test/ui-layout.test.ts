@@ -205,6 +205,7 @@ void describe("UI layout and strip calculation", () => {
         },
       },
       webRegistry: {
+        failedWebUrls: new Map(),
         ensureView: () => {},
         webManager: { getState: () => undefined },
         bridges: {

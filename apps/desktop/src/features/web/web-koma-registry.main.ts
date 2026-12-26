@@ -64,6 +64,7 @@ export interface WebKomaRegistryOptions {
   onCreateChildKoma: (openerKomaId: string, url: string, foreground: boolean) => string;
   onCreateDevToolsKoma?: ((targetKomaId: string, label: string) => string) | undefined;
   onUrlCommitted: (komaId: string, url: string) => void;
+  onLoadErrorChanged: () => void;
   onSnapshotInvalidated: (
     komaId: string,
     reason: "navigation" | "spa-navigation" | "disposed",
@@ -138,6 +139,7 @@ async function offerCancel(win: BrowserWindow, signal: AbortSignal): Promise<nul
  * Single owner of Web Koma resources (WebContentsView, navigation, bridges, permissions, lifecycle).
  */
 export class WebKomaRegistry {
+  readonly failedWebUrls = new Map<string, string>();
   private readonly rawWebViews = new Map<string, WebContentsView>();
   private readonly closingViews = new Map<string, boolean>();
   private readonly pendingChildViews = new Map<string, WebContentsView>();
@@ -282,6 +284,14 @@ export class WebKomaRegistry {
         return { komaId, view: rawChild };
       },
       onUrlCommitted: options.onUrlCommitted,
+      onStateChange: ({ komaId, lastError }) => {
+        if (lastError) {
+          this.failedWebUrls.set(komaId, lastError.validatedURL);
+        } else if (!this.failedWebUrls.delete(komaId)) {
+          return;
+        }
+        options.onLoadErrorChanged();
+      },
       onSnapshotInvalidated: options.onSnapshotInvalidated,
       onChildWindowCreated: (event) => {
         if (!(event.view instanceof WebContentsView)) {
@@ -362,6 +372,7 @@ export class WebKomaRegistry {
         this.devTools.handleViewClosed(komaId);
         this.closingViews.delete(komaId);
         this.rawWebViews.delete(komaId);
+        this.failedWebUrls.delete(komaId);
         this.pendingChildViews.delete(komaId);
         this.webManager.unregisterView(komaId);
         this.bridges.unregisterView(komaId);

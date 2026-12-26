@@ -238,7 +238,7 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   await waitFor(() => first.contentBoundsByKomaId.has(guarded), "guarded Web Koma");
   const editor = webRegistry.getRawView(guarded)?.webContents;
   assert.ok(editor);
-  await verifyWebDialogs(win, editor, ui, ctx.tempDir);
+  await verifyWebDialogs(win, editor, ui, ctx.tempDir, first.strip.webContents);
   await editor.loadURL("about:blank");
   await editor.executeJavaScript(
     `new Promise(resolve => {

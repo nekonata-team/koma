@@ -16,8 +16,19 @@ import {
   type OverlayShortcut,
 } from "../features/workspace/commands.shared.js";
 
+export interface OverlaySnapshot extends DesktopWorkspaceSnapshot {
+  failedWebUrls?: Record<string, string>;
+}
+
 export interface StripSnapshot extends DesktopWorkspaceSnapshot {
-  webHeaders: Record<string, { loading: boolean; vimiumOff: boolean }>;
+  webHeaders: Record<
+    string,
+    {
+      loading: boolean;
+      vimiumOff: boolean;
+      failure?: { url: string; reason: string; canGoBack: boolean };
+    }
+  >;
 }
 
 export const DESKTOP_IPC_CHANNEL = "koma:desktop" as const;
@@ -128,7 +139,7 @@ interface DesktopInvokeMap {
   ping: { args: [message: string]; result: PingResult };
   "validate-profile-id": { args: [raw: string]; result: ValidateIdResult };
   "validate-koma-id": { args: [raw: string]; result: ValidateIdResult };
-  "get-workspace": { args: []; result: DesktopWorkspaceSnapshot };
+  "get-workspace": { args: []; result: OverlaySnapshot };
   "open-private-workspace": { args: []; result: string | undefined };
   "new-profile": { args: [raw: string]; result: string | undefined };
   "switch-profile": { args: [raw: string]; result: string | undefined };

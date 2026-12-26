@@ -539,6 +539,7 @@ async function bootstrap(): Promise<void> {
       if (!result.createdKomaId) throw new Error("Missing DevTools Koma ID");
       return result.createdKomaId;
     },
+    onLoadErrorChanged: () => reconciler.scheduleChange(false),
     onUrlCommitted: (komaId, url) => {
       try {
         if (native.updateDesktopWebUrl(session.sessionId, komaId, url)) {
@@ -817,6 +818,7 @@ async function bootstrap(): Promise<void> {
   win.on("close", requestQuit);
   const handler = createDesktopIpcHandler({
     mainWebContents: ui,
+    failedWebUrls: webRegistry.failedWebUrls,
     expectedUiUrl,
     expectedStripUrl,
     native,

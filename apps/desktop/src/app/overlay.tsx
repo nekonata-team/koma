@@ -32,7 +32,12 @@ import {
   type InputModeKind,
   type OverlayKind,
 } from "../features/workspace/input-router.shared.js";
-import type { AuthPromptUI, DisplayMediaPromptUI, WebPromptUI } from "../platform/ipc.js";
+import type {
+  AuthPromptUI,
+  DisplayMediaPromptUI,
+  OverlaySnapshot,
+  WebPromptUI,
+} from "../platform/ipc.js";
 import type {
   DesktopCommandRequest,
   DesktopConfirmCloseSheet,
@@ -85,7 +90,9 @@ function OverlayApp() {
     window.komaDesktop.showToast(message);
   }, []);
 
-  const applySnapshot = useCallback((next: DesktopWorkspaceSnapshot) => {
+  const failedWebUrls = useRef<Record<string, string>>({});
+  const applySnapshot = useCallback((next: OverlaySnapshot) => {
+    if (next.failedWebUrls) failedWebUrls.current = next.failedWebUrls;
     snapshotRef.current = next;
     const dark =
       next.config.themeAppearance === "dark" ||
@@ -153,7 +160,8 @@ function OverlayApp() {
       focusedKomaId: koma?.id,
       focusedKomaKind: koma?.kind,
       focusedKomaLabel: koma?.label,
-      focusedWebUrl: koma?.kind === "web" ? koma.detail : undefined,
+      focusedWebUrl:
+        koma?.kind === "web" ? (failedWebUrls.current[koma.id] ?? koma.detail) : undefined,
       activeSheetId: sheet?.id,
       activeSheetLabel: sheet?.label,
     };

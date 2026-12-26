@@ -81,6 +81,16 @@ export function executeHostAction(
     case "copy-focused-koma-screenshot":
       // Screenshot capture runs asynchronously in the renderer command handler.
       break;
+    case "retry-web-load":
+    case "back-from-web-error":
+      if (
+        sheet?.komas.some((k) => k.id === req.komaId) &&
+        ctx.webRegistry.webManager.getState(req.komaId)?.lastError
+      ) {
+        if (req.op === "retry-web-load") ctx.webRegistry.webManager.reload(req.komaId);
+        else ctx.webRegistry.webManager.goBack(req.komaId);
+      }
+      break;
     case "reload-focused-web":
       if (focusedKoma?.kind === "web") ctx.webRegistry.webManager.reload(focusedKoma.id);
       break;

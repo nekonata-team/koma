@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { SHORT_TOAST_DURATION_MS } from "../src/features/overlays/toast-timing.shared.js";
+import { DESKTOP_IPC_CHANNEL } from "../src/shared/contract.js";
 import { waitUntil } from "./wait-until.js";
 
 async function verifyNavigation(wc: WebContents, ui: WebContents, base: string) {
@@ -65,6 +66,7 @@ export async function verifyWebDialogs(
   wc: WebContents,
   ui: WebContents,
   dir: string,
+  strip: WebContents,
 ) {
   let transfer: ServerResponse | undefined;
   let posts = 0;
@@ -75,6 +77,10 @@ export async function verifyWebDialogs(
       res.end(
         '<a href="/next">Next</a><form method="POST" action="/submit"><input name="text" autocomplete="off"></form>',
       );
+      return;
+    }
+    if (req.url === "/retry") {
+      res.end("recovered");
       return;
     }
     if (req.url === "/prompt") {
@@ -207,6 +213,59 @@ export async function verifyWebDialogs(
     await waitUntil(() => revealed === file, 2000, "reveal saved file");
     await verifyNavigation(wc, ui, base);
     assert.equal(posts, 1);
+
+    const form = base + "/form";
+    await wc.loadURL(form);
+    const fail = async (url: string, reason: string) => {
+      await ui.executeJavaScript(
+        `window.komaDesktop.executeCommand(${JSON.stringify({ op: "navigate-focused-web", target: url })})`,
+      );
+      await waitUntil(
+        () =>
+          strip.executeJavaScript(`(() => {
+        const error = document.querySelector(".web-load-error");
+        return error?.textContent.includes(${JSON.stringify(url)}) && error.textContent.includes(${JSON.stringify(reason)});
+      })()`),
+        4000,
+        reason,
+      );
+      assert.equal(
+        await ui.executeJavaScript(`window.komaDesktop.getWorkspace().then(s => {
+        const sheet = s.sheets[s.activeSheetIndex];
+        return sheet.komas.find(k => k.id === sheet.focusedKomaId).detail;
+      })`),
+        form,
+      );
+    };
+    const recovered = (url: string) =>
+      waitUntil(
+        async () =>
+          wc.getURL() === url &&
+          !wc.isLoading() &&
+          (await strip.executeJavaScript('!document.querySelector(".web-load-error")')) === true,
+        4000,
+        "recovered " + url,
+      );
+    const bad = "http://127.0.0.1:1/bad";
+    await fail(bad, "ERR_UNSAFE_PORT");
+    ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "edit-focused-url");
+    await until(`document.querySelector(".palette-input")?.value === ${JSON.stringify(bad)}`);
+    await ui.executeJavaScript(
+      "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+    );
+    await strip.executeJavaScript(
+      'document.querySelector(".web-load-actions button:last-child").click()',
+    );
+    await recovered(form);
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await fail(base + "/retry", "ERR_CONNECTION_REFUSED");
+    await new Promise<void>((resolve) => server.listen(addr.port, "127.0.0.1", resolve));
+    await strip.executeJavaScript(
+      'document.querySelector(".web-load-actions button:first-child").click()',
+    );
+    await recovered(base + "/retry");
+    assert.equal(await wc.executeJavaScript("document.body.innerText"), "recovered");
   } finally {
     mock.restoreAll();
     server.closeAllConnections();

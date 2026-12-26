@@ -31,7 +31,7 @@ interface WorkspaceReconcilerDeps<Group> {
     };
     overlay: { webContents: FocusTarget & Pick<WebContents, "send"> };
   };
-  webRegistry: Pick<WebKomaRegistry, "ensureView" | "getRawView" | "views"> & {
+  webRegistry: Pick<WebKomaRegistry, "ensureView" | "getRawView" | "views" | "failedWebUrls"> & {
     bridges: Pick<
       WebKomaRegistry["bridges"],
       "setVimiumOverride" | "enableKomaApi" | "isVimiumEnabled"
@@ -105,8 +105,17 @@ export class WorkspaceReconciler<Group = View> {
         const webHeaders: StripSnapshot["webHeaders"] = {};
         for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {
           if (koma.kind !== "web") continue;
+          const state = webRegistry.webManager.getState(koma.id);
+          const failure = state?.lastError;
           webHeaders[koma.id] = {
-            loading: webRegistry.webManager.getState(koma.id)?.loading ?? false,
+            loading: state?.loading ?? false,
+            ...(failure && {
+              failure: {
+                url: failure.validatedURL,
+                reason: failure.errorDescription || `Network error ${String(failure.errorCode)}`,
+                canGoBack: state.canGoBack,
+              },
+            }),
             vimiumOff: !webRegistry.bridges.isVimiumEnabled(koma.id, koma.detail),
           };
         }
@@ -121,12 +130,18 @@ export class WorkspaceReconciler<Group = View> {
       }
 
       const windowFocused = !win.isVisible() || win.isFocused();
+      // The trusted strip renders the error in place of the failed WebContents.
+      let frames = stack.contentBoundsByKomaId();
+      if (webRegistry.failedWebUrls.size) {
+        frames = new Map(frames);
+        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(id);
+      }
       syncWebViewsAndTerminals(
         snap,
         webRegistry.views,
         terminals,
         bounds,
-        stack.contentBoundsByKomaId(),
+        frames,
         stack.previousId,
         windowFocused,
       );

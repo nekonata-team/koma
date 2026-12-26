@@ -181,6 +181,26 @@ body {
   white-space: nowrap;
 }
 
+.web-load-error {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 440px);
+  margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.web-load-error code {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.web-load-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .koma-body-detail {
   font-size: 12px;
   color: var(--text-muted);

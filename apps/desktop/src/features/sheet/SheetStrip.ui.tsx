@@ -36,6 +36,14 @@ interface ActiveReorderDrag {
   dropIndex: number | null;
 }
 
+function failureTitle(reason: string): string {
+  if (reason.includes("ERR_CONNECTION_REFUSED")) return "The server refused the connection";
+  if (reason.includes("ERR_INTERNET_DISCONNECTED")) return "You’re offline";
+  if (reason.includes("ERR_CERT_")) return "The site’s certificate is not valid";
+  if (reason.includes("ERR_SSL_")) return "Couldn’t establish a secure connection";
+  return "Couldn’t load page";
+}
+
 function TerminalHost({
   komaId,
   mountTerminal,
@@ -317,6 +325,31 @@ export function SheetStrip({
                 >
                   {item.koma.kind === "terminal" ? (
                     <TerminalHost komaId={item.id} mountTerminal={mountTerminal} />
+                  ) : web?.failure ? (
+                    <div class="web-load-error">
+                      <strong>{failureTitle(web.failure.reason)}</strong>
+                      <div class="koma-body-detail">{web.failure.url}</div>
+                      <code>{web.failure.reason}</code>
+                      <div class="web-load-actions">
+                        <button
+                          type="button"
+                          class="koma-btn koma-btn-primary"
+                          onClick={() => void dispatch({ op: "retry-web-load", komaId: item.id })}
+                        >
+                          Retry
+                        </button>
+                        <button
+                          type="button"
+                          class="koma-btn"
+                          disabled={!web.failure.canGoBack}
+                          onClick={() =>
+                            void dispatch({ op: "back-from-web-error", komaId: item.id })
+                          }
+                        >
+                          Back
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <div class="koma-body-detail">
                       {item.koma.detail || item.koma.label || item.id}

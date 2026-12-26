@@ -19,6 +19,7 @@ export interface DesktopIpcContext {
   expectedStripUrl?: string | undefined;
   native: NativeDesktopBridge;
   sessionId?: string | undefined;
+  failedWebUrls?: ReadonlyMap<string, string>;
   overview?: OverviewCaptureCoordinator | undefined;
   onTerminalSurface?: (
     komaId: string,
@@ -70,7 +71,10 @@ export function createDesktopIpcHandler(ctx: DesktopIpcContext) {
         if (!ctx.sessionId) {
           throw new Error("No active desktop session");
         }
-        return ctx.native.getDesktopWorkspace(ctx.sessionId);
+        const snapshot = ctx.native.getDesktopWorkspace(ctx.sessionId);
+        return ctx.failedWebUrls
+          ? { ...snapshot, failedWebUrls: Object.fromEntries(ctx.failedWebUrls) }
+          : snapshot;
       }
       case "open-private-workspace":
       case "new-profile":
