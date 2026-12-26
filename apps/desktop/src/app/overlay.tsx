@@ -266,6 +266,7 @@ function OverlayApp() {
     window.addEventListener("compositionstart", onCompStart);
     window.addEventListener("compositionend", onCompEnd);
     window.addEventListener("focusout", onCompEnd);
+    window.addEventListener("blur", onCompEnd);
 
     const offShortcut = window.komaDesktop.onWorkspaceShortcut((action) => {
       const router = routerRef.current;
@@ -369,6 +370,7 @@ function OverlayApp() {
       window.removeEventListener("compositionstart", onCompStart);
       window.removeEventListener("compositionend", onCompEnd);
       window.removeEventListener("focusout", onCompEnd);
+      window.removeEventListener("blur", onCompEnd);
       offShortcut();
       offWebPrompt();
       offAuth();

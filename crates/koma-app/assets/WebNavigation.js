@@ -18,6 +18,7 @@
     let findActiveIndex = -1;
     let findInitialScroll = null;
     let findState = "inactive";
+    let findComposing = false;
     let findHighlight = null;
     let findActiveHighlight = null;
     let findBar = null;
@@ -438,6 +439,7 @@
       findActiveIndex = -1;
       findInitialScroll = null;
       findState = "inactive";
+      findComposing = false;
       clearHighlights();
       document.getElementById("koma-find-styles")?.remove();
       closeFind();
@@ -690,7 +692,18 @@
           collectMatches(lastFindQuery);
           updateHighlights(findInitialMatchIndex());
         });
+        input.addEventListener("compositionstart", () => {
+          findComposing = true;
+        });
+        input.addEventListener("compositionend", () => {
+          findComposing = false;
+        });
+        input.addEventListener("blur", () => {
+          findComposing = false;
+        });
         input.addEventListener("keydown", (event) => {
+          if (findComposing || event.isComposing || event.keyCode === 229)
+            return;
           if (event.key === "Enter") {
             consume(event);
             if (event.shiftKey) {
@@ -919,6 +932,8 @@
       if (["Shift", "Control", "Alt", "Meta"].includes(event.key))
         return;
       if (event.key === "Escape" && (findBar || findMatches.length > 0)) {
+        if (findComposing || event.isComposing || event.keyCode === 229)
+          return;
         consume(event);
         if (findInitialScroll && findState === "input") {
           window.scrollTo(findInitialScroll.x, findInitialScroll.y);
@@ -956,7 +971,7 @@
         return;
       }
       if (event.key === "Escape" && isEditable(document.activeElement)) {
-        if (event.isComposing)
+        if (event.isComposing || event.keyCode === 229)
           return;
         consume(event);
         if (document.activeElement instanceof HTMLElement)

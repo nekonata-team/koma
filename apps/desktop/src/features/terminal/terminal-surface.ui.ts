@@ -215,13 +215,17 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     if (focused) void send(focused, action);
   };
 
-  const positionIme = ({ canvas, cellW, typography, frame }: Surface) => {
+  let lastImeStyle = "";
+  const positionIme = ({ canvas, cellW, typography, frame }: Surface, force = false) => {
     const ime = resolveTerminalImeRect(
       canvas.getBoundingClientRect(),
       cellW,
       typography,
       frame?.cursor,
     );
+    const key = `${String(ime.left)}|${String(ime.top)}|${String(ime.width)}|${String(ime.height)}|${typography.font}`;
+    if (!force && key === lastImeStyle) return;
+    lastImeStyle = key;
     input.style.left = `${String(ime.left)}px`;
     input.style.top = `${String(ime.top)}px`;
     input.style.width = `${String(ime.width)}px`;
@@ -258,7 +262,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   input.addEventListener("compositionstart", () => {
     composing = true;
     const surface = focused ? surfaces.get(focused) : undefined;
-    if (surface) positionIme(surface);
+    if (surface) positionIme(surface, true);
   });
   input.addEventListener("compositionupdate", (e) => {
     preedit = e.data;
@@ -270,7 +274,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   });
   input.addEventListener("blur", resetComposition);
   input.addEventListener("input", (event) => {
-    if (composing || event.inputType === "insertCompositionText") return;
+    if (composing || event.isComposing || event.inputType === "insertCompositionText") return;
     if (input.value) sendFocused({ kind: "text", text: input.value });
     input.value = "";
   });

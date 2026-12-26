@@ -317,6 +317,9 @@ async function run(): Promise<void> {
     await ui.executeJavaScript(`(() => {
       const input = document.querySelector(".palette-input");
       input.dispatchEvent(new CompositionEvent("compositionend", { data: ":gh", bubbles: true }));
+      input.dispatchEvent(new CompositionEvent("compositionstart", { data: "あ", bubbles: true }));
+      input.dispatchEvent(new FocusEvent("blur"));
+      window.dispatchEvent(new FocusEvent("blur"));
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     })()`);
     await waitUntil(

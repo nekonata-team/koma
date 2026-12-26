@@ -508,6 +508,9 @@ export function Palette({
               setQuery(nextVal);
               if (openRef.current) void refreshCandidates(nextVal, promptModeRef.current);
             }}
+            onBlur={() => {
+              composingRef.current = false;
+            }}
             onInput={(e) => {
               const nextVal = e.currentTarget.value;
               setQuery(nextVal);
