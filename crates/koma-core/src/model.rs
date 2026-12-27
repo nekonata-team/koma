@@ -232,6 +232,7 @@ pub struct NotificationEntry {
     pub title: String,
     pub body: String,
     pub unread: bool,
+    pub created_at_ms: u64,
 }
 
 impl Koma {

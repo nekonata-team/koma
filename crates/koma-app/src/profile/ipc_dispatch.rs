@@ -461,7 +461,12 @@ impl DesktopSession {
                     .or_else(|| self.state.focused_koma().map(|b| b.id.clone()))
                     .unwrap_or_else(|| "system".into());
                 let title = title.unwrap_or_else(|| "Koma".into());
-                let entry = self.state.push_notification(source, title, &body);
+                let entry = self.state.push_notification(
+                    source,
+                    title,
+                    &body,
+                    crate::profile::now_unix_ms(),
+                );
                 batch.state_changed = true;
                 batch.toast = Some(format!("{}: {}", entry.title, entry.body));
                 Ok(IpcPayload::NotificationSent {
@@ -487,6 +492,7 @@ impl DesktopSession {
                         title: n.title.clone(),
                         body: n.body.clone(),
                         unread: n.unread,
+                        created_at_ms: n.created_at_ms,
                     });
                 let notifications = match limit {
                     Some(n) => iter.take(n).collect(),

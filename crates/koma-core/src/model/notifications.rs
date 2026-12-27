@@ -22,7 +22,13 @@ impl NotificationState {
         self.entries.iter().filter(|n| n.unread).count()
     }
 
-    fn push(&mut self, koma_id: KomaId, title: String, body: String) -> NotificationEntry {
+    fn push(
+        &mut self,
+        koma_id: KomaId,
+        title: String,
+        body: String,
+        created_at_ms: u64,
+    ) -> NotificationEntry {
         self.last_seq += 1;
         let entry = NotificationEntry {
             id: NotificationId::from(format!("notif-{}", self.last_seq)),
@@ -30,6 +36,7 @@ impl NotificationState {
             title,
             body,
             unread: true,
+            created_at_ms,
         };
         if self.entries.len() == MAX_NOTIFICATIONS {
             self.entries.pop();
@@ -61,8 +68,10 @@ impl WorkspaceState {
         koma_id: KomaId,
         title: impl Into<String>,
         body: impl Into<String>,
+        created_at_ms: u64,
     ) -> NotificationEntry {
-        self.notifications.push(koma_id, title.into(), body.into())
+        self.notifications
+            .push(koma_id, title.into(), body.into(), created_at_ms)
     }
 
     pub fn mark_notification_read(
@@ -117,17 +126,18 @@ mod tests {
     fn notification_limit_evicts_the_oldest_and_selects_the_newest() {
         let mut state = WorkspaceState::new();
         assert!(!state.toggle_selected_notification_read());
-        let first = state.push_notification("system".into(), "First", "");
-        for _ in 1..MAX_NOTIFICATIONS {
-            state.push_notification("system".into(), "Other", "");
+        let first = state.push_notification("system".into(), "First", "", 1_000);
+        for i in 1..MAX_NOTIFICATIONS {
+            state.push_notification("system".into(), "Other", "", 1_000 + i as u64);
         }
         state.select_notification_relative(-1);
-        let latest = state.push_notification("system".into(), "Latest", "");
+        let latest = state.push_notification("system".into(), "Latest", "", 99_999);
         let notifications = state.notifications();
         assert_eq!(notifications.entries().len(), MAX_NOTIFICATIONS);
         assert!(!notifications.entries().iter().any(|n| n.id == first.id));
         assert_eq!(notifications.selected_index(), 0);
         assert_eq!(notifications.entries()[0], latest);
+        assert_eq!(notifications.entries()[0].created_at_ms, 99_999);
         assert!(state.toggle_selected_notification_read());
         assert_eq!(state.notifications().unread_count(), MAX_NOTIFICATIONS - 1);
     }
@@ -139,7 +149,7 @@ mod tests {
         let target = state.focused_koma().unwrap().id.clone();
         state.switch_sheet(0);
 
-        let n1 = state.push_notification(target.clone(), "Build", "Done");
+        let n1 = state.push_notification(target.clone(), "Build", "Done", 2_000);
         assert_eq!(state.notifications().unread_count(), 1);
 
         state.mark_notification_read(&n1.id, false).unwrap();

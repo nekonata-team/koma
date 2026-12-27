@@ -114,7 +114,7 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
             let _ = state.reopen_closed_koma(&prefixes);
         }
         Op::PushNotification => {
-            state.push_notification("system".into(), "Notice", "");
+            state.push_notification("system".into(), "Notice", "", 0);
         }
         Op::SelectNotification { delta } => state.select_notification_relative(delta),
         Op::StowToDrawer => {

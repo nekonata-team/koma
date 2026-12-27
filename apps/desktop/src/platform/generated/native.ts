@@ -191,6 +191,7 @@ export type DesktopNotificationSnapshot = {
   title: string;
   body: string;
   unread: boolean;
+  createdAtMs: number;
   sourceExists: boolean;
   sourceContext?: string | undefined;
 };

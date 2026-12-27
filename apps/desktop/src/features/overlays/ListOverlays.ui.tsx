@@ -186,6 +186,28 @@ export function DrawerOverlay({ open, snapshot, dispatch, onClose }: ListOverlay
   );
 }
 
+const timeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function formatTimestamp(ms: number, now = new Date()): string {
+  const date = new Date(ms);
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  return (isToday ? timeFormatter : dateTimeFormatter).format(date);
+}
+
 export function NotificationsOverlay({ open, snapshot, dispatch, onClose }: ListOverlayProps) {
   const items = snapshot?.notifications ?? [];
   const toggleChords = resolveToggleChords(snapshot, "notifications", "m");
@@ -230,6 +252,7 @@ export function NotificationsOverlay({ open, snapshot, dispatch, onClose }: List
           const secondaryText = entry.sourceExists
             ? (entry.sourceContext ?? entry.komaId)
             : `[Closed] ${entry.komaId}`;
+          const timeText = formatTimestamp(entry.createdAtMs);
           return (
             <div
               key={entry.id}
@@ -244,7 +267,10 @@ export function NotificationsOverlay({ open, snapshot, dispatch, onClose }: List
                   void dispatch({ op: "focus-notification-source", notificationId: entry.id });
                 }}
               >
-                <span class="list-overlay-primary">{primaryText}</span>
+                <span class="list-overlay-heading">
+                  <span class="list-overlay-primary">{primaryText}</span>
+                  <span class="list-overlay-time">{timeText}</span>
+                </span>
                 <span class="list-overlay-secondary">{secondaryText}</span>
               </button>
               <button

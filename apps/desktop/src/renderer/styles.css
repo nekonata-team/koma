@@ -917,6 +917,20 @@ body[data-input-mode="width-mode"] .koma-card.is-focused .koma-header {
   padding: 0;
 }
 
+.list-overlay-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-overlay-time {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .list-overlay-primary {
   font-size: 13px;
   color: var(--text);

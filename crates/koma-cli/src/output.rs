@@ -121,6 +121,7 @@ struct NotificationOutput {
     title: String,
     body: String,
     unread: bool,
+    created_at_ms: u64,
 }
 
 impl From<NotificationSummary> for NotificationOutput {
@@ -131,6 +132,7 @@ impl From<NotificationSummary> for NotificationOutput {
             title: notification.title,
             body: notification.body,
             unread: notification.unread,
+            created_at_ms: notification.created_at_ms,
         }
     }
 }

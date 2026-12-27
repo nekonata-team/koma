@@ -14,7 +14,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use koma_core::input::{parse_open_koma_input_with_engine, parse_run_command, KomaInput};
 use koma_core::model::{
@@ -43,6 +43,13 @@ const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
 const ACTIVATE_RETRY_DELAY: Duration = Duration::from_millis(50);
 const LAUNCH_READY_TIMEOUT: Duration = Duration::from_secs(8);
 const LAUNCH_POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+pub(crate) fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
 const INSPECT_TIMEOUT: Duration = Duration::from_millis(500);
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -1060,6 +1067,7 @@ impl DesktopSession {
                 title: entry.title.clone(),
                 body: entry.body.clone(),
                 unread: entry.unread,
+                created_at_ms: entry.created_at_ms as f64,
                 source_exists: self.state.koma_by_id(&entry.koma_id).is_some(),
                 source_context: self.notification_source_context(&entry.koma_id),
             })
@@ -1339,7 +1347,8 @@ impl DesktopSession {
                     .unwrap_or_else(|| KomaId::from("system"));
                 let title = label.as_deref().filter(|s| !s.is_empty()).unwrap_or("Koma");
                 let body = target.as_deref().unwrap_or("");
-                self.state.push_notification(source, title, body);
+                self.state
+                    .push_notification(source, title, body, now_unix_ms());
                 state_dirty = true;
             }
             DesktopCommand::MarkNotificationRead {

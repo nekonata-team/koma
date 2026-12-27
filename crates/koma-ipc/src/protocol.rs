@@ -344,6 +344,7 @@ pub struct NotificationSummary {
     pub title: String,
     pub body: String,
     pub unread: bool,
+    pub created_at_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1015,6 +1016,7 @@ mod tests {
                     title: "Build".into(),
                     body: "ok".into(),
                     unread: true,
+                    created_at_ms: 1_700_000_000_000,
                 }],
             },
             IpcPayload::StatusList {
