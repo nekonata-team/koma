@@ -1,18 +1,17 @@
 //! Terminal snapshot conversion for the Canvas renderer, independent of N-API.
 
-use koma_terminal::{CursorShape, CursorSnapshot, KittyImageFormat, KittyImagePlacement, Rgba};
+use koma_terminal::{
+    CursorShape, CursorSnapshot, ImageLayer, KittyImageFormat, KittyImagePlacement, RenderSnapshot,
+    Rgba,
+};
 
-pub(crate) struct CanvasCursor {
-    pub row: u32,
-    pub col: u32,
-    pub columns: u32,
-    pub visible: bool,
-    pub shape: String,
-    pub color: String,
-}
+use crate::terminal_types::{
+    TerminalBackground, TerminalCursor, TerminalDecoration, TerminalFrame, TerminalGlyph,
+    TerminalImage, TerminalImageLayer, TerminalImagePlacement, TerminalUnderline,
+};
 
-pub(crate) fn canvas_cursor(cursor: Option<CursorSnapshot>) -> Option<CanvasCursor> {
-    cursor.map(|cursor| CanvasCursor {
+fn canvas_cursor(cursor: Option<CursorSnapshot>) -> Option<TerminalCursor> {
+    cursor.map(|cursor| TerminalCursor {
         row: u32::from(cursor.row),
         col: u32::from(cursor.col).saturating_sub(u32::from(cursor.wide_tail)),
         columns: if cursor.on_wide { 2 } else { 1 },
@@ -28,18 +27,18 @@ pub(crate) fn canvas_cursor(cursor: Option<CursorSnapshot>) -> Option<CanvasCurs
     })
 }
 
-pub(crate) fn sort_image_placements(placements: &mut [KittyImagePlacement]) {
+fn sort_image_placements(placements: &mut [KittyImagePlacement]) {
     placements.sort_by_key(|placement| placement.z);
 }
 
-pub(crate) fn css(color: Rgba) -> String {
+fn css(color: Rgba) -> String {
     format!(
         "#{:02x}{:02x}{:02x}{:02x}",
         color.r, color.g, color.b, color.a
     )
 }
 
-pub(crate) fn to_rgba_bytes(format: KittyImageFormat, pixels: Vec<u8>) -> Vec<u8> {
+fn to_rgba_bytes(format: KittyImageFormat, pixels: Vec<u8>) -> Vec<u8> {
     match format {
         KittyImageFormat::Rgba => pixels,
         KittyImageFormat::Rgb => {
@@ -62,6 +61,96 @@ pub(crate) fn to_rgba_bytes(format: KittyImageFormat, pixels: Vec<u8>) -> Vec<u8
                 out.extend_from_slice(&[gray, gray, gray, 255]);
             }
             out
+        }
+    }
+}
+
+fn image_key(image_id: u32, generation: u64) -> String {
+    format!("{image_id}:{generation}")
+}
+
+impl TerminalFrame {
+    pub fn from_snapshot(frame: RenderSnapshot, zoom_factor: f64) -> Self {
+        let mut image_placements = frame.image_placements;
+        sort_image_placements(&mut image_placements);
+        Self {
+            zoom_factor,
+            kitty_report_all: frame.kitty_report_all,
+            background: css(frame.default_bg),
+            backgrounds: frame
+                .bg_runs
+                .into_iter()
+                .map(|run| TerminalBackground {
+                    row: run.row as u32,
+                    start_col: run.start_col as u32,
+                    end_col: run.end_col as u32,
+                    color: css(run.color),
+                })
+                .collect(),
+            glyphs: frame
+                .glyphs
+                .into_iter()
+                .map(|glyph| TerminalGlyph {
+                    row: glyph.row as u32,
+                    col: glyph.col as u32,
+                    text: glyph.text,
+                    color: css(glyph.fg),
+                    bold: glyph.bold,
+                    italic: glyph.italic,
+                })
+                .collect(),
+            decorations: frame
+                .decorations
+                .into_iter()
+                .map(|decoration| TerminalDecoration {
+                    row: decoration.row as u32,
+                    col: decoration.col as u32,
+                    columns: u32::from(decoration.columns),
+                    color: css(decoration.color),
+                    underline: match decoration.underline {
+                        koma_terminal::UnderlineKind::None => TerminalUnderline::None,
+                        koma_terminal::UnderlineKind::Single => TerminalUnderline::Single,
+                        koma_terminal::UnderlineKind::Double => TerminalUnderline::Double,
+                        koma_terminal::UnderlineKind::Curly => TerminalUnderline::Curly,
+                        koma_terminal::UnderlineKind::Dotted => TerminalUnderline::Dotted,
+                        koma_terminal::UnderlineKind::Dashed => TerminalUnderline::Dashed,
+                    },
+                    strikethrough: decoration.strikethrough,
+                    overline: decoration.overline,
+                })
+                .collect(),
+            cursor: canvas_cursor(frame.cursor),
+            images: frame
+                .images
+                .into_iter()
+                .map(|img| TerminalImage {
+                    key: image_key(img.image_id, img.generation),
+                    width: img.width,
+                    height: img.height,
+                    rgba: to_rgba_bytes(img.format, img.pixels),
+                })
+                .collect(),
+            image_placements: image_placements
+                .into_iter()
+                .map(|pl| TerminalImagePlacement {
+                    key: image_key(pl.image_id, pl.generation),
+                    layer: match pl.layer {
+                        ImageLayer::BelowBg => TerminalImageLayer::BelowBg,
+                        ImageLayer::BelowText => TerminalImageLayer::BelowText,
+                        ImageLayer::AboveText => TerminalImageLayer::AboveText,
+                    },
+                    col: pl.col,
+                    row: pl.row,
+                    offset_x: pl.offset_x,
+                    offset_y: pl.offset_y,
+                    width: pl.width,
+                    height: pl.height,
+                    uv_x: f64::from(pl.uv_rect[0]),
+                    uv_y: f64::from(pl.uv_rect[1]),
+                    uv_w: f64::from((pl.uv_rect[2] - pl.uv_rect[0]).max(0.0)),
+                    uv_h: f64::from((pl.uv_rect[3] - pl.uv_rect[1]).max(0.0)),
+                })
+                .collect(),
         }
     }
 }

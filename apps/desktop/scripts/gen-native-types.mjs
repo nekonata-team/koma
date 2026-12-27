@@ -25,30 +25,6 @@ const formatTsRsDecls = (decls) =>
     },
   );
 
-/** @param {string} line */
-const normalizeOptionalField = (line) => {
-  const m = /^(\s*)(\w+)\?:\s*(.+)$/.exec(line);
-  if (!m?.[3]) return line;
-  const [, indent, name, rawType] = m;
-  const type = formatType(rawType);
-  const hasUndefined = /\bundefined\b/.test(type);
-  return `${indent}${name}?: ${hasUndefined ? type : `${type} | undefined`};`;
-};
-
-/** @param {string} line */
-const normalizeFieldLine = (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return "";
-  if (trimmed.includes("?:")) {
-    return `  ${normalizeOptionalField(trimmed)}`;
-  }
-  const m = /^(\w+):\s*(.+)$/.exec(trimmed);
-  if (m?.[2]) {
-    return `  ${m[1]}: ${formatType(m[2])};`;
-  }
-  return `  ${formatType(trimmed)};`;
-};
-
 /** @param {string} params */
 const normalizeParams = (params) =>
   params
@@ -104,15 +80,11 @@ try {
       return { kind: entry.kind, name: entry.name, def: entry.def };
     });
 
-  /** @type {Map<string, string>} */
-  const interfaces = new Map();
   /** @type {Map<string, {params: string, ret: string}>} */
   const functions = new Map();
 
   for (const entry of entries) {
-    if (entry.kind === "interface") {
-      interfaces.set(entry.name, entry.def);
-    } else if (entry.kind === "fn") {
+    if (entry.kind === "fn") {
       const m = /^export declare function (\w+)\((.*)\): (.+)$/s.exec(entry.def);
       if (!m?.[1] || m[2] === undefined || !m[3]) {
         throw new Error(`Unexpected napi fn def: ${entry.def}`);
@@ -131,16 +103,6 @@ try {
     formatTsRsDecls(tsRsDecls),
     "",
   ];
-
-  for (const [name, def] of [...interfaces.entries()].toSorted(([a], [b]) => a.localeCompare(b))) {
-    lines.push(`export interface ${name} {`);
-    for (const field of def.split("\n")) {
-      const normalized = normalizeFieldLine(field);
-      if (normalized) lines.push(normalized);
-    }
-    lines.push("}");
-    lines.push("");
-  }
 
   /** @type {Array<[string, {params: string, ret: string}]>} */
   const desktopFns = [];

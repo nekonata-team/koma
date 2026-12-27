@@ -862,7 +862,46 @@ pub enum DesktopCommand {
     ToggleOverview,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopInfo {
+    pub app_name: String,
+    pub version: String,
+    pub protocol_version: u32,
+    pub platform: String,
+    pub default_gap: f64,
+    pub default_radius: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PingResult {
+    pub echo: String,
+    pub protocol_version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateIdResult {
+    pub valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub normalized: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WebNotificationResult {
+    pub koma_id: String,
+    pub title: String,
+    pub body: String,
+}
+
 pub fn export_desktop_ts_declarations() -> String {
+    use crate::terminal_types::*;
     let cfg = ts_rs::Config::default();
     let decls = [
         DesktopCenterFocused::decl(&cfg),
@@ -895,6 +934,30 @@ pub fn export_desktop_ts_declarations() -> String {
         DesktopIpcReply::decl(&cfg),
         DesktopPaletteCandidate::decl(&cfg),
         DesktopCommand::decl(&cfg),
+        DesktopInfo::decl(&cfg),
+        PingResult::decl(&cfg),
+        ValidateIdResult::decl(&cfg),
+        WebNotificationResult::decl(&cfg),
+        MouseAction::decl(&cfg),
+        MouseButton::decl(&cfg),
+        SurfaceBounds::decl(&cfg),
+        OverlayState::decl(&cfg),
+        TerminalEnvVar::decl(&cfg),
+        TerminalSpawnOptions::decl(&cfg),
+        KeyModifiers::decl(&cfg),
+        TerminalMouseInput::decl(&cfg),
+        TerminalNotification::decl(&cfg),
+        TerminalProgramStatus::decl(&cfg),
+        TerminalPollResult::decl(&cfg),
+        TerminalImageLayer::decl(&cfg),
+        TerminalUnderline::decl(&cfg),
+        TerminalFrame::decl(&cfg),
+        TerminalImage::decl(&cfg),
+        TerminalImagePlacement::decl(&cfg),
+        TerminalBackground::decl(&cfg),
+        TerminalGlyph::decl(&cfg),
+        TerminalDecoration::decl(&cfg),
+        TerminalCursor::decl(&cfg),
     ];
     decls
         .into_iter()

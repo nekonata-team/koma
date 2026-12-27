@@ -5,28 +5,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_PING_LEN: usize = 1024;
 pub const MAX_KOMA_ID_LEN: usize = 64;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct DesktopInfo {
-    pub app_name: String,
-    pub version: String,
-    pub protocol_version: u32,
-    pub platform: String,
-    pub default_gap: f64,
-    pub default_radius: f64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PingResult {
-    pub echo: String,
-    pub protocol_version: u32,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ValidateIdResult {
-    pub valid: bool,
-    pub normalized: Option<String>,
-    pub reason: Option<String>,
-}
+pub use crate::desktop_types::{DesktopInfo, PingResult, ValidateIdResult};
 
 pub fn desktop_info(platform: &str) -> DesktopInfo {
     let defaults = Config::default();

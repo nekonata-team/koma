@@ -4,9 +4,9 @@ import type {
   DesktopInfo,
   DesktopPaletteCandidate,
   DesktopWorkspaceSnapshot,
-  JsKeyModifiers,
-  JsMouseInput,
-  JsTerminalFrame,
+  KeyModifiers,
+  TerminalMouseInput,
+  TerminalFrame,
   ValidateIdResult,
   PingResult,
 } from "./generated/native.js";
@@ -47,10 +47,10 @@ export type TerminalSurfaceAction =
   | { kind: "resize"; cols: number; rows: number; cellPxW: number; cellPxH: number }
   | { kind: "text"; text: string }
   | { kind: "drop-file"; path: string }
-  | { kind: "key"; code: string; mods: JsKeyModifiers; action: KeyActionKind }
+  | { kind: "key"; code: string; mods: KeyModifiers; action: KeyActionKind }
   | {
       kind: "mouse";
-      input: JsMouseInput;
+      input: TerminalMouseInput;
       taps: number;
       clientX?: number | undefined;
       clientY?: number | undefined;
@@ -171,7 +171,7 @@ interface DesktopEventMap {
   "display-media-prompt-cancelled": [requestId: number];
   strip: [snapshot: StripSnapshot, width: number, mode: string];
   "overview-scroll": [x: number];
-  "terminal-frame": [komaId: string, frame: JsTerminalFrame];
+  "terminal-frame": [komaId: string, frame: TerminalFrame];
 }
 
 interface DesktopSendMap {
@@ -318,7 +318,7 @@ function isIntInRange(n: unknown, min: number, max: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 }
 
-function isKeyModifiers(raw: unknown): raw is JsKeyModifiers {
+function isKeyModifiers(raw: unknown): raw is KeyModifiers {
   if (!isObjectRecord(raw)) return false;
   return (
     typeof raw.shift === "boolean" &&

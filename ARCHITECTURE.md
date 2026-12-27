@@ -20,7 +20,7 @@ flowchart TD
 - [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は `serde` / `serde_json` を使い、GUI・N-API に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
 - [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `portable-pty`）と描画スナップショット出力を担う。
 - [koma-app](crates/koma-app/) は GUI・CLI・MCP が共有するライブラリ層。状態操作・永続化・設定（[`data`](crates/koma-app/src/data/)）、IPC サーバー・ファイルロック（[`runtime`](crates/koma-app/src/runtime/)）、ヘッダ整形（[`koma_header.rs`](crates/koma-app/src/koma_header.rs)）を持つ。
-- [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。N-API の関数は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
+- [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。[N-API の関数](crates/koma-desktop/src/napi/) は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
 
 ## Rust と Electron の責務
 
@@ -40,7 +40,7 @@ GUI・CLI・MCP のどこから操作しても同じ結果になる規則は Rus
 - `koma-core` に状態とその変更規則を置く。たとえば一覧から発生元に移動するときは、表示順が変わっても別の項目を選ばないよう、Notification ID または Koma ID を渡す。
 - `koma-app` の [Session](crates/koma-app/src/profile.rs) は Workspace、設定、永続化、Profile の排他制御と [CLI・MCP の IPC](crates/koma-app/src/profile/ipc_dispatch.rs) を持つ。GUI と IPC で共通の変更規則は [Workspace 操作](crates/koma-app/src/workspace.rs) か Core に置く。Electron の DTO や N-API には依存しない。
 - `koma-desktop` の [DesktopSession](crates/koma-desktop/src/desktop_session.rs) は `Session` を所有し、Desktop コマンドをアプリケーションの操作に変換する。Electron の `userData`、Web のパーティション、OS のテーマに依存する設定の反映もここで扱う。
-- Electron に渡す型は [desktop_types.rs](crates/koma-desktop/src/desktop_types.rs)、状態からの変換は [desktop_snapshot.rs](crates/koma-desktop/src/desktop_snapshot.rs) に置く。Electron が使わない設定や一覧はスナップショットに含めない。型生成は [DTO 定義だけを読み込むプログラム](crates/koma-desktop/examples/export-ts-types.rs) で行い、N-API をリンクしない。
+- Electron と受け渡すオブジェクトは [desktop_types.rs](crates/koma-desktop/src/desktop_types.rs) と [terminal_types.rs](crates/koma-desktop/src/terminal_types.rs) に定義し、同じ Rust 型を `serde` で変換し、`ts-rs` で TypeScript に出力する。状態からの変換は [desktop_snapshot.rs](crates/koma-desktop/src/desktop_snapshot.rs) と [terminal_frame.rs](crates/koma-desktop/src/terminal_frame.rs) に置く。Electron が使わない設定や一覧はスナップショットに含めない。型生成は [DTO 定義だけを読み込むプログラム](crates/koma-desktop/examples/export-ts-types.rs) で行い、N-API をリンクしない。
 - 入力時と実行時の検証は区別する。たとえば Rust が Koma API の有効化を許可した後でも、ページは遷移しうる。Electron は呼び出し時のフレームと URL を検証する。
 
 ## Electron デスクトップ

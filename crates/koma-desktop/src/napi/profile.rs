@@ -3,7 +3,9 @@
     reason = "napi-derive JS string/struct bindings require owned values"
 )]
 
-use crate::desktop_types::{DesktopCommand, DesktopIpcReply, DesktopStartOptions};
+use crate::desktop_types::{
+    DesktopCommand, DesktopIpcReply, DesktopStartOptions, WebNotificationResult,
+};
 use napi::{Env, Error, JsObject, JsUnknown, Result};
 use napi_derive::napi;
 
@@ -95,13 +97,6 @@ pub fn execute_desktop_command(env: Env, session_id: String, req: JsUnknown) -> 
     env.to_js_value(&res)
 }
 
-#[napi(object)]
-pub struct WebNotificationResult {
-    pub koma_id: String,
-    pub title: String,
-    pub body: String,
-}
-
 #[napi]
 pub fn resolve_desktop_web_url(input: String, engine: String) -> Result<String> {
     use koma_core::input::{resolve_web_url_with_engine, SearchEngine};
@@ -135,16 +130,17 @@ pub fn is_external_app_url(url: String) -> bool {
     koma_core::input::is_external_app_url(&url)
 }
 
-#[napi]
+#[napi(ts_return_type = "WebNotificationResult | null")]
 pub fn parse_web_notification_line(
+    env: Env,
     koma_id: String,
     token: String,
     current_url: String,
     is_main_frame: bool,
     line: String,
-) -> Option<WebNotificationResult> {
+) -> Result<JsUnknown> {
     let koma_id = koma_core::model::KomaId::from(koma_id);
-    koma_app::web_bridge::parse_web_notification_line(
+    let result = koma_app::web_bridge::parse_web_notification_line(
         &koma_id,
         &token,
         &current_url,
@@ -155,7 +151,8 @@ pub fn parse_web_notification_line(
         koma_id: payload.koma_id.into_string(),
         title: payload.title,
         body: payload.body,
-    })
+    });
+    env.to_js_value(&result)
 }
 
 #[napi]

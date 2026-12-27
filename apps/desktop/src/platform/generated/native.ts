@@ -377,111 +377,116 @@ export type DesktopCommand =
   | { op: "reopen-closed-koma" }
   | { op: "toggle-overview" };
 
-export interface DesktopInfo {
+export type DesktopInfo = {
   appName: string;
   version: string;
   protocolVersion: number;
   platform: string;
   defaultGap: number;
   defaultRadius: number;
-}
+};
 
-export interface JsKeyModifiers {
-  shift: boolean;
-  control: boolean;
-  alt: boolean;
-  logo: boolean;
-}
+export type PingResult = { echo: string; protocolVersion: number };
 
-export interface JsMouseInput {
+export type ValidateIdResult = {
+  valid: boolean;
+  normalized?: string | undefined;
+  reason?: string | undefined;
+};
+
+export type WebNotificationResult = { komaId: string; title: string; body: string };
+
+export type MouseAction = "press" | "release" | "motion";
+
+export type MouseButton = "left" | "middle" | "right" | "four" | "five";
+
+export type SurfaceBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  dpiScale: number;
+};
+
+export type OverlayState = { visible: boolean; focused: boolean; zOrder: number };
+
+export type TerminalEnvVar = { key: string; value: string };
+
+export type TerminalSpawnOptions = {
+  komaId: string;
+  cols: number;
+  rows: number;
+  cellPxW: number;
+  cellPxH: number;
+  bounds: SurfaceBounds;
+  cwd?: string | undefined;
+  shell?: string | undefined;
+  command?: string | undefined;
+  extraEnv?: TerminalEnvVar[] | undefined;
+  dark?: boolean | undefined;
+};
+
+export type KeyModifiers = { shift: boolean; control: boolean; alt: boolean; logo: boolean };
+
+export type TerminalMouseInput = {
   x: number;
   y: number;
   widthPx: number;
   heightPx: number;
   cellWidthPx: number;
   cellHeightPx: number;
-  action: "press" | "release" | "motion";
-  button?: "left" | "middle" | "right" | "four" | "five" | undefined;
-  mods: JsKeyModifiers;
+  action: MouseAction;
+  button?: MouseButton | undefined;
+  mods: KeyModifiers;
   anyButtonPressed: boolean;
-}
+};
 
-export interface JsOverlayState {
-  visible: boolean;
-  focused: boolean;
-  zOrder: number;
-}
+export type TerminalNotification = { title: string; body: string };
 
-export interface JsSurfaceBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  dpiScale: number;
-}
+export type TerminalProgramStatus = {
+  state: DesktopProgramStatusStateInput;
+  kind: DesktopProgramStatusKind;
+  progress?: number | undefined;
+  id: string;
+  app: string;
+  title: string;
+  message: string;
+};
 
-export interface JsTerminalBackground {
-  row: number;
-  startCol: number;
-  endCol: number;
-  color: string;
-}
+export type TerminalPollResult = {
+  frame?: TerminalFrame | undefined;
+  exited: boolean;
+  bell: boolean;
+  promptStarted: boolean;
+  titleChanged?: string | undefined;
+  pwdChanged?: string | undefined;
+  clipboardWrite?: string | undefined;
+  openLink?: string | undefined;
+  notifications: TerminalNotification[];
+  programStatuses: TerminalProgramStatus[];
+};
 
-export interface JsTerminalCursor {
-  row: number;
-  col: number;
-  columns: number;
-  visible: boolean;
-  shape: string;
-  color: string;
-}
+export type TerminalImageLayer = "below-bg" | "below-text" | "above-text";
 
-export interface JsTerminalDecoration {
-  row: number;
-  col: number;
-  columns: number;
-  color: string;
-  underline: "none" | "single" | "double" | "curly" | "dotted" | "dashed";
-  strikethrough: boolean;
-  overline: boolean;
-}
+export type TerminalUnderline = "none" | "single" | "double" | "curly" | "dotted" | "dashed";
 
-export interface JsTerminalEnvVar {
-  key: string;
-  value: string;
-}
-
-export interface JsTerminalFrame {
+export type TerminalFrame = {
   background: string;
-  backgrounds: JsTerminalBackground[];
-  glyphs: JsTerminalGlyph[];
-  decorations: JsTerminalDecoration[];
-  cursor?: JsTerminalCursor | undefined;
-  images: JsTerminalImage[];
-  imagePlacements: JsTerminalImagePlacement[];
+  backgrounds: TerminalBackground[];
+  glyphs: TerminalGlyph[];
+  decorations: TerminalDecoration[];
+  cursor?: TerminalCursor | undefined;
+  images: TerminalImage[];
+  imagePlacements: TerminalImagePlacement[];
   zoomFactor: number;
   kittyReportAll: boolean;
-}
+};
 
-export interface JsTerminalGlyph {
-  row: number;
-  col: number;
-  text: string;
-  color: string;
-  bold: boolean;
-  italic: boolean;
-}
+export type TerminalImage = { key: string; width: number; height: number; rgba: Uint8Array };
 
-export interface JsTerminalImage {
+export type TerminalImagePlacement = {
   key: string;
-  width: number;
-  height: number;
-  rgba: Uint8Array;
-}
-
-export interface JsTerminalImagePlacement {
-  key: string;
-  layer: "below-bg" | "below-text" | "above-text";
+  layer: TerminalImageLayer;
   col: number;
   row: number;
   offsetX: number;
@@ -492,66 +497,37 @@ export interface JsTerminalImagePlacement {
   uvY: number;
   uvW: number;
   uvH: number;
-}
+};
 
-export interface JsTerminalNotification {
-  title: string;
-  body: string;
-}
+export type TerminalBackground = { row: number; startCol: number; endCol: number; color: string };
 
-export interface JsTerminalPollResult {
-  frame?: JsTerminalFrame | undefined;
-  exited: boolean;
-  bell: boolean;
-  promptStarted: boolean;
-  titleChanged?: string | undefined;
-  pwdChanged?: string | undefined;
-  clipboardWrite?: string | undefined;
-  openLink?: string | undefined;
-  notifications: JsTerminalNotification[];
-  programStatuses: JsTerminalProgramStatus[];
-}
+export type TerminalGlyph = {
+  row: number;
+  col: number;
+  text: string;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+};
 
-export interface JsTerminalProgramStatus {
-  state: "clear" | "idle" | "working" | "blocked" | "done" | "error";
-  kind: "none" | "permission" | "question" | "auth";
-  progress?: number | undefined;
-  id: string;
-  app: string;
-  title: string;
-  message: string;
-}
+export type TerminalDecoration = {
+  row: number;
+  col: number;
+  columns: number;
+  color: string;
+  underline: TerminalUnderline;
+  strikethrough: boolean;
+  overline: boolean;
+};
 
-export interface JsTerminalSpawnOptions {
-  komaId: string;
-  cols: number;
-  rows: number;
-  cellPxW: number;
-  cellPxH: number;
-  bounds: JsSurfaceBounds;
-  cwd?: string | undefined;
-  shell?: string | undefined;
-  command?: string | undefined;
-  extraEnv?: JsTerminalEnvVar[] | undefined;
-  dark?: boolean | undefined;
-}
-
-export interface PingResult {
-  echo: string;
-  protocolVersion: number;
-}
-
-export interface ValidateIdResult {
-  valid: boolean;
-  normalized?: string | undefined;
-  reason?: string | undefined;
-}
-
-export interface WebNotificationResult {
-  komaId: string;
-  title: string;
-  body: string;
-}
+export type TerminalCursor = {
+  row: number;
+  col: number;
+  columns: number;
+  visible: boolean;
+  shape: string;
+  color: string;
+};
 
 export interface NativeDesktopBridge {
   buildDesktopSearchUrl(engine: string, query: string): string;
@@ -597,7 +573,7 @@ export interface NativeTerminalBridge {
   terminalLinkAt(komaId: string, col: number, row: number): string | null;
   terminalPaste(komaId: string, text: string): boolean;
   terminalPinchZoom(komaId: string, scale: number): number;
-  terminalPoll(komaId: string, includeFrame?: boolean | null): JsTerminalPollResult;
+  terminalPoll(komaId: string, includeFrame?: boolean | null): TerminalPollResult;
   terminalPressChord(komaId: string, chord: string): boolean;
   terminalReloadSettings(dark: boolean): void;
   terminalResize(
@@ -619,14 +595,14 @@ export interface NativeTerminalBridge {
   terminalSendKey(
     komaId: string,
     code: string,
-    mods: JsKeyModifiers,
+    mods: KeyModifiers,
     action: "press" | "repeat" | "release",
   ): boolean;
-  terminalSendMouse(komaId: string, input: JsMouseInput): boolean;
+  terminalSendMouse(komaId: string, input: TerminalMouseInput): boolean;
   terminalSignalForeground(komaId: string, signal: string): boolean;
   terminalSnapshotText(komaId: string, lines?: number | null): string;
-  terminalSpawn(options: JsTerminalSpawnOptions): void;
-  terminalUpdateOverlay(komaId: string, bounds: JsSurfaceBounds, overlay: JsOverlayState): void;
+  terminalSpawn(options: TerminalSpawnOptions): void;
+  terminalUpdateOverlay(komaId: string, bounds: SurfaceBounds, overlay: OverlayState): void;
   terminalWriteInput(komaId: string, text: string): boolean;
 }
 

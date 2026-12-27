@@ -1,4 +1,4 @@
-import { loadNativeBridge } from "../src/platform/native.js";
+import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
 import { resolveWebUrl } from "../src/features/workspace/host-actions.main.js";
 import { verifyWebDialogs } from "./web-dialogs-smoke.js";
 import { waitUntil } from "./wait-until.js";
@@ -111,7 +111,35 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
   }
 }
 
+async function verifyTerminalImage(): Promise<void> {
+  const terminal = loadTerminalBridge();
+  const komaId = "smoke-image";
+  terminal.terminalSpawn({
+    komaId,
+    cols: 80,
+    rows: 24,
+    cellPxW: 8,
+    cellPxH: 16,
+    bounds: { x: 0, y: 0, width: 640, height: 384, dpiScale: 1 },
+    shell: "/bin/sh",
+    // Kitty graphics: one RGBA pixel.
+    command: "printf '\\033_Ga=T,f=32,s=1,v=1,i=42;AQID/w==\\033\\\\'; read -r done",
+  });
+  try {
+    await waitFor(() => {
+      const image = terminal.terminalPoll(komaId, true).frame?.images[0];
+      if (!image) return false;
+      assert.ok(image.rgba instanceof Uint8Array);
+      assert.deepEqual([...image.rgba], [1, 2, 3, 255]);
+      return true;
+    }, "terminal image bytes");
+  } finally {
+    terminal.terminalClose(komaId);
+  }
+}
+
 export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
+  await verifyTerminalImage();
   const { win, stack, webRegistry, terminals, reconciler, executeCommand } = ctx;
   const ui = stack.overlay.webContents;
 

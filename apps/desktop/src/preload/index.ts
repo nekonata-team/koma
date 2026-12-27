@@ -8,7 +8,7 @@ import {
   type PieMenuOpenPayload,
 } from "../platform/ipc.js";
 import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
-import type { JsTerminalFrame } from "../platform/generated/native.js";
+import type { TerminalFrame } from "../platform/generated/native.js";
 
 const CHANNEL = DESKTOP_IPC_CHANNEL;
 const PIE_MENU_CHANNEL = PIE_MENU_IPC_CHANNEL;
@@ -79,7 +79,7 @@ const api: KomaDesktopApi = {
     ipcRenderer.invoke(CHANNEL, "terminal-surface", komaId, action),
   onTerminalFrame: (listener) => {
     const event = `${CHANNEL}:terminal-frame`;
-    const wrapped = (_event: unknown, komaId: string, frame: JsTerminalFrame) =>
+    const wrapped = (_event: unknown, komaId: string, frame: TerminalFrame) =>
       listener(komaId, frame);
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);

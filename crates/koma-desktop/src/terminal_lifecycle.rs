@@ -5,12 +5,17 @@ use std::path::PathBuf;
 
 use koma_core::model::KomaId;
 use koma_terminal::{
-    KeyAction, KeyCode, KeyModifiers, KomaTermAction, MouseInput, SessionGrid,
-    TermProgramStatusEvent, TermProgramStatusKind, TermProgramStatusState,
+    KeyAction, KeyCode, KomaTermAction, MouseInput, SessionGrid, TermProgramStatusEvent,
+    TermProgramStatusKind, TermProgramStatusState,
 };
 
+use crate::desktop_types::{DesktopProgramStatusKind, DesktopProgramStatusStateInput};
 use crate::platform::{OverlayState, SurfaceBounds};
 use crate::terminal::{resolve_restore_command, TerminalRegistry, TerminalSpawnConfig};
+use crate::terminal_types::{
+    KeyModifiers, MouseAction, MouseButton, TerminalFrame, TerminalMouseInput,
+    TerminalNotification, TerminalPollResult, TerminalProgramStatus, TerminalSpawnOptions,
+};
 
 thread_local! {
     static TERMINAL_RUNTIME: RefCell<TerminalRegistry> = RefCell::new(TerminalRegistry::default());
@@ -27,43 +32,24 @@ fn with_runtime<T>(
     })
 }
 
-#[derive(Clone, Debug)]
-pub struct TerminalSpawnRequest {
-    pub koma_id: String,
-    pub grid: SessionGrid,
-    pub bounds: SurfaceBounds,
-    pub cwd: Option<String>,
-    pub shell: Option<String>,
-    pub command: Option<String>,
-    pub extra_env: Vec<(String, String)>,
-    pub dark: Option<bool>,
+impl From<KeyModifiers> for koma_terminal::KeyModifiers {
+    fn from(m: KeyModifiers) -> Self {
+        Self {
+            shift: m.shift,
+            control: m.control,
+            alt: m.alt,
+            logo: m.logo,
+        }
+    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TerminalProgramStatusOutcome {
-    pub state: String,
-    pub kind: String,
-    pub progress: Option<u8>,
-    pub id: String,
-    pub app: String,
-    pub title: String,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TerminalPollOutcome {
-    pub exited: bool,
-    pub bell: bool,
-    pub prompt_started: bool,
-    pub title_changed: Option<String>,
-    pub pwd_changed: Option<String>,
-    pub clipboard_write: Option<String>,
-    pub open_link: Option<String>,
-    pub notifications: Vec<(String, String)>,
-    pub program_statuses: Vec<TerminalProgramStatusOutcome>,
-}
-
-pub fn spawn_terminal(req: TerminalSpawnRequest) -> Result<(), String> {
+pub fn spawn_terminal(req: TerminalSpawnOptions) -> Result<(), String> {
+    let extra_env: Vec<_> = req
+        .extra_env
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.key, entry.value))
+        .collect();
     let koma_id = KomaId::from(req.koma_id);
     let home = std::env::home_dir();
     let cwd = req
@@ -79,12 +65,17 @@ pub fn spawn_terminal(req: TerminalSpawnRequest) -> Result<(), String> {
         registry.spawn(
             koma_id,
             TerminalSpawnConfig {
-                grid: req.grid,
+                grid: SessionGrid {
+                    cols: req.cols,
+                    rows: req.rows,
+                    cell_px_w: req.cell_px_w,
+                    cell_px_h: req.cell_px_h,
+                },
                 bounds: req.bounds,
                 cwd: cwd.as_deref(),
                 shell: req.shell.as_deref(),
                 command: req.command.as_deref(),
-                extra_env: &req.extra_env,
+                extra_env: &extra_env,
                 settings: &settings,
                 on_wake: None,
             },
@@ -115,7 +106,7 @@ pub fn resize_terminal(
 pub fn send_key(
     koma_id: &str,
     code: &str,
-    mods: KeyModifiers,
+    mods: koma_terminal::KeyModifiers,
     action: &str,
 ) -> Result<bool, String> {
     let action = match action {
@@ -191,7 +182,31 @@ pub fn link_at(koma_id: &str, col: u16, row: u16) -> Result<Option<String>, Stri
     with_runtime(|registry| registry.link_at(&id, col, row))
 }
 
-pub fn send_mouse(koma_id: &str, input: MouseInput) -> Result<bool, String> {
+pub fn send_mouse(koma_id: &str, input: TerminalMouseInput) -> Result<bool, String> {
+    let action = match input.action {
+        MouseAction::Press => koma_terminal::MouseAction::Press,
+        MouseAction::Release => koma_terminal::MouseAction::Release,
+        MouseAction::Motion => koma_terminal::MouseAction::Motion,
+    };
+    let button = input.button.map(|button| match button {
+        MouseButton::Left => koma_terminal::MouseButton::Left,
+        MouseButton::Middle => koma_terminal::MouseButton::Middle,
+        MouseButton::Right => koma_terminal::MouseButton::Right,
+        MouseButton::Four => koma_terminal::MouseButton::Four,
+        MouseButton::Five => koma_terminal::MouseButton::Five,
+    });
+    let input = MouseInput {
+        x: input.x as f32,
+        y: input.y as f32,
+        width_px: input.width_px,
+        height_px: input.height_px,
+        cell_width_px: input.cell_width_px,
+        cell_height_px: input.cell_height_px,
+        action,
+        button,
+        mods: input.mods.into(),
+        any_button_pressed: input.any_button_pressed,
+    };
     let id = KomaId::from(koma_id.to_owned());
     with_runtime(|registry| registry.send_mouse(&id, input))
 }
@@ -206,21 +221,15 @@ pub fn pinch_zoom(koma_id: &str, scale: f64) -> Result<f64, String> {
     with_runtime(|registry| registry.pinch_zoom(&id, scale))
 }
 
-pub fn poll_terminal(
-    koma_id: &str,
-) -> Result<
-    (
-        TerminalPollOutcome,
-        Option<koma_terminal::RenderSnapshot>,
-        f64,
-    ),
-    String,
-> {
+pub fn poll_terminal(koma_id: &str, include_frame: bool) -> Result<TerminalPollResult, String> {
     let id = KomaId::from(koma_id.to_owned());
     with_runtime(|registry| {
         let (actions, snap) = registry.drain_frame(&id)?;
         let zoom = registry.zoom_factor(&id).unwrap_or(1.0);
-        let mut outcome = TerminalPollOutcome {
+        let mut outcome = TerminalPollResult {
+            frame: snap
+                .filter(|_| include_frame)
+                .map(|snap| TerminalFrame::from_snapshot(snap, zoom)),
             exited: registry.is_exited(&id)?,
             ..Default::default()
         };
@@ -233,7 +242,9 @@ pub fn poll_terminal(
                 KomaTermAction::ClipboardWrite(text) => outcome.clipboard_write = Some(text),
                 KomaTermAction::OpenLink(url) => outcome.open_link = Some(url),
                 KomaTermAction::Notification { title, body } => {
-                    outcome.notifications.push((title, body));
+                    outcome
+                        .notifications
+                        .push(TerminalNotification { title, body });
                 }
                 KomaTermAction::ProgramStatus(ev) => {
                     outcome.program_statuses.push(convert_status_event(ev));
@@ -244,7 +255,7 @@ pub fn poll_terminal(
                 | KomaTermAction::None => {}
             }
         }
-        Ok((outcome, snap, zoom))
+        Ok(outcome)
     })
 }
 
@@ -298,24 +309,22 @@ pub fn resolve_terminal_restore_command(
     resolve_restore_command(command, session_prefixes)
 }
 
-fn convert_status_event(ev: TermProgramStatusEvent) -> TerminalProgramStatusOutcome {
+fn convert_status_event(ev: TermProgramStatusEvent) -> TerminalProgramStatus {
     let state = match ev.state {
-        TermProgramStatusState::Clear => "clear",
-        TermProgramStatusState::Idle => "idle",
-        TermProgramStatusState::Working => "working",
-        TermProgramStatusState::Blocked => "blocked",
-        TermProgramStatusState::Done => "done",
-        TermProgramStatusState::Error => "error",
-    }
-    .to_owned();
+        TermProgramStatusState::Clear => DesktopProgramStatusStateInput::Clear,
+        TermProgramStatusState::Idle => DesktopProgramStatusStateInput::Idle,
+        TermProgramStatusState::Working => DesktopProgramStatusStateInput::Working,
+        TermProgramStatusState::Blocked => DesktopProgramStatusStateInput::Blocked,
+        TermProgramStatusState::Done => DesktopProgramStatusStateInput::Done,
+        TermProgramStatusState::Error => DesktopProgramStatusStateInput::Error,
+    };
     let kind = match ev.kind {
-        TermProgramStatusKind::None => "none",
-        TermProgramStatusKind::Permission => "permission",
-        TermProgramStatusKind::Question => "question",
-        TermProgramStatusKind::Auth => "auth",
-    }
-    .to_owned();
-    TerminalProgramStatusOutcome {
+        TermProgramStatusKind::None => DesktopProgramStatusKind::None,
+        TermProgramStatusKind::Permission => DesktopProgramStatusKind::Permission,
+        TermProgramStatusKind::Question => DesktopProgramStatusKind::Question,
+        TermProgramStatusKind::Auth => DesktopProgramStatusKind::Auth,
+    };
+    TerminalProgramStatus {
         state,
         kind,
         progress: ev.progress,
@@ -334,7 +343,12 @@ mod tests {
     fn ignores_unknown_key_codes_without_a_terminal_session() {
         for (code, action) in [("Lang2", "press"), ("Lang1", "release")] {
             assert_eq!(
-                send_key("missing", code, KeyModifiers::default(), action),
+                send_key(
+                    "missing",
+                    code,
+                    koma_terminal::KeyModifiers::default(),
+                    action
+                ),
                 Ok(false)
             );
         }
@@ -343,7 +357,12 @@ mod tests {
     #[test]
     fn rejects_invalid_key_actions_even_for_unknown_key_codes() {
         assert_eq!(
-            send_key("missing", "Lang1", KeyModifiers::default(), "invalid"),
+            send_key(
+                "missing",
+                "Lang1",
+                koma_terminal::KeyModifiers::default(),
+                "invalid"
+            ),
             Err("Unknown key action: invalid".to_owned())
         );
     }
