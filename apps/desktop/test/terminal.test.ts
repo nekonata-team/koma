@@ -1,4 +1,4 @@
-import { assertTerminalContract, loadTerminalBridge } from "../src/platform/native.js";
+import { assertTerminalContract } from "../src/platform/native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -432,13 +432,6 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.equal(manager.closeTerminal("term-1"), false);
     assert.equal(manager.disposeAll(), 1);
     assert.deepEqual(fake.closed, ["term-1", "term-2"]);
-  });
-
-  void it("ignores unknown key codes in native terminalSendKey without throwing", () => {
-    const native = loadTerminalBridge();
-    const mods = { shift: false, control: false, alt: false, logo: false };
-    assert.equal(native.terminalSendKey("term-1", "Lang2", mods, "press"), false);
-    assert.equal(native.terminalSendKey("term-1", "Lang1", mods, "release"), false);
   });
 
   void it("places the IME textarea at cursor coordinates and clamps within canvas bounds", () => {

@@ -3,14 +3,12 @@
     reason = "napi-derive JS string/struct bindings require owned values"
 )]
 
-use koma_terminal::{
-    KeyAction, KeyCode, KeyModifiers, MouseAction, MouseButton, MouseInput, SessionGrid,
-};
+use koma_terminal::{KeyModifiers, MouseAction, MouseButton, MouseInput, SessionGrid};
 use napi::{Error, Result};
 use napi_derive::napi;
 
 use crate::platform::{OverlayState, SurfaceBounds};
-use crate::terminal_frame::JsTerminalFrame;
+use crate::terminal_frame_napi::JsTerminalFrame;
 use crate::terminal_lifecycle::{self, TerminalSpawnRequest};
 
 #[napi(object)]
@@ -140,15 +138,6 @@ pub struct JsTerminalPollResult {
     pub program_statuses: Vec<JsTerminalProgramStatus>,
 }
 
-fn parse_key_action(action: &str) -> Result<KeyAction> {
-    match action {
-        "press" => Ok(KeyAction::Press),
-        "repeat" => Ok(KeyAction::Repeat),
-        "release" => Ok(KeyAction::Release),
-        _ => Err(Error::from_reason(format!("Unknown key action: {action}"))),
-    }
-}
-
 fn parse_mouse_action(action: &str) -> Result<MouseAction> {
     match action {
         "press" => Ok(MouseAction::Press),
@@ -228,12 +217,7 @@ pub fn terminal_send_key(
     mods: JsKeyModifiers,
     #[napi(ts_arg_type = "'press' | 'repeat' | 'release'")] action: String,
 ) -> Result<bool> {
-    let key_action = parse_key_action(&action)?;
-    let Some(key_code) = KeyCode::from_name(&code) else {
-        return Ok(false);
-    };
-    terminal_lifecycle::send_key(&koma_id, key_code, mods.into(), key_action)
-        .map_err(Error::from_reason)
+    terminal_lifecycle::send_key(&koma_id, &code, mods.into(), &action).map_err(Error::from_reason)
 }
 
 #[napi]

@@ -114,10 +114,19 @@ pub fn resize_terminal(
 
 pub fn send_key(
     koma_id: &str,
-    code: KeyCode,
+    code: &str,
     mods: KeyModifiers,
-    action: KeyAction,
+    action: &str,
 ) -> Result<bool, String> {
+    let action = match action {
+        "press" => KeyAction::Press,
+        "repeat" => KeyAction::Repeat,
+        "release" => KeyAction::Release,
+        _ => return Err(format!("Unknown key action: {action}")),
+    };
+    let Some(code) = KeyCode::from_name(code) else {
+        return Ok(false);
+    };
     let id = KomaId::from(koma_id.to_owned());
     with_runtime(|registry| registry.send_key(&id, code, mods, action))
 }
@@ -314,5 +323,28 @@ fn convert_status_event(ev: TermProgramStatusEvent) -> TerminalProgramStatusOutc
         app: ev.app,
         title: ev.title,
         message: ev.message,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_unknown_key_codes_without_a_terminal_session() {
+        for (code, action) in [("Lang2", "press"), ("Lang1", "release")] {
+            assert_eq!(
+                send_key("missing", code, KeyModifiers::default(), action),
+                Ok(false)
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_key_actions_even_for_unknown_key_codes() {
+        assert_eq!(
+            send_key("missing", "Lang1", KeyModifiers::default(), "invalid"),
+            Err("Unknown key action: invalid".to_owned())
+        );
     }
 }

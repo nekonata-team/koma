@@ -11,8 +11,9 @@ pub mod profile_lifecycle;
 #[cfg(not(test))]
 mod profile_napi;
 pub mod terminal;
-#[cfg(not(test))]
 mod terminal_frame;
+#[cfg(not(test))]
+mod terminal_frame_napi;
 pub mod terminal_lifecycle;
 #[cfg(not(test))]
 mod terminal_napi;

@@ -19,10 +19,12 @@
 - Electron、N-API、または Electron と CLI の連携を変更したら `just test::desktop` も実行する。
 - 実ウィンドウでの端末描画、WebView の分離、Overview の操作に影響する変更では `just test::smoke` を追加する。前面入力の検証には `just test::desktop-gui` を使う。
 
+端末の TypeScript テストだけを実行するなら、`apps/desktop/` で `vp run build:ts` の後に `node --test dist/test/terminal.test.js` を実行する。このテストは `koma.node` を読み込まない。
+
 `just ci` は全体の静的検査、Rust 全テスト、Desktop テストを実行する。macOS と Linux では POSIX シェルを使う Smoke も実行する。前面入力のテストは手動で実行する。
 
 ## どの層に置くか
 
-- 純粋ロジックや境界値は **Unit** に置く。
+- 純粋ロジックや境界値は **Unit** に置く。N-API 関数が呼ぶ Rust の変換や入力処理も、Node.js を必要としないモジュールでテストする。N-API の読み込みや JS との値の受け渡しは **Desktop 境界** で検証する。
 - 状態遷移の組み合わせ漏れは **Property** に置く。`WorkspaceState` の操作や遷移を変えたら、`workspace_proptest.rs` の `Op` と不変条件も更新する。
 - IPC・DOM・Profile の結合テストは非表示で実行する。前面ウィンドウは、OS の入力フォーカスや実画面の合成が契約に含まれるケースだけで使う。
