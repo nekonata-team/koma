@@ -1,4 +1,4 @@
-use super::{step_index, Koma, KomaContent, KomaId, WorkspaceState};
+use super::{Koma, KomaContent, KomaId, WorkspaceState};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawerState {
@@ -21,10 +21,6 @@ impl DrawerState {
 
     pub(super) fn items_mut(&mut self) -> &mut [Koma] {
         &mut self.items
-    }
-
-    pub fn selected_index(&self) -> usize {
-        self.selected
     }
 
     /// Discarded items also reserve their IDs until they can no longer be restored.
@@ -105,15 +101,20 @@ impl WorkspaceState {
         self.drawer.push(item.clone());
         Ok(item)
     }
-
-    pub fn select_drawer_relative(&mut self, delta: isize) {
-        self.drawer.selected = step_index(self.drawer.selected, self.drawer.items.len(), delta);
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restored_drawer_defaults_to_the_first_item_when_id_is_omitted() {
+        let mut state = WorkspaceState::new();
+        let first = state.keep_koma_in_drawer("First".into(), KomaContent::terminal(None, None));
+        state.keep_koma_in_drawer("Second".into(), KomaContent::terminal(None, None));
+        state.drawer = DrawerState::from_items(state.drawer.items);
+        assert_eq!(state.place_drawer_item(None).unwrap().id, first.id);
+    }
 
     #[test]
     fn drawer_lifecycle_stows_keeps_places_discards_and_restores() {
@@ -132,13 +133,11 @@ mod tests {
         assert_eq!(state.sheets[0].komas.len(), 1);
 
         let kept = state.keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
-        assert_eq!(state.drawer().selected_index(), 1);
 
         let discarded = state.discard_drawer_item(None).unwrap();
         assert_eq!(discarded.id, kept.id);
         assert!(state.drawer().reserved_ids().any(|id| id == &kept.id));
         assert_eq!(state.drawer().items().len(), 1);
-        assert_eq!(state.drawer().selected_index(), 0);
 
         let restored = state.restore_discarded_drawer_item().unwrap();
         assert_eq!(restored.id, kept.id);

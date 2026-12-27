@@ -141,11 +141,6 @@ impl IpcServer {
         Ok(server)
     }
 
-    pub fn publish_private_endpoint(&mut self, id: &str) -> Result<(), String> {
-        let root = koma_ipc::workspaces::state_root()?;
-        self.publish_private_endpoint_in(&root, id)
-    }
-
     pub fn publish_private_endpoint_in(&mut self, root: &Path, id: &str) -> Result<(), String> {
         use koma_ipc::workspaces::PRIVATE_ENDPOINTS;
 

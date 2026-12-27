@@ -25,8 +25,6 @@ function stubConfig(gap = 16) {
     defaultGap: gap,
     defaultRadius: 8,
     centerFocused: "never" as const,
-    widthStep: 40,
-    widthPresets: [0.5, 1],
     webZoom: 1,
     webSearchEngine: "duckduckgo" as const,
     themeAppearance: "system" as const,
@@ -147,10 +145,8 @@ function createFakeNativeBridge() {
         mode: "content-input",
         activeSheetIndex: 0,
         sheets: [],
-        presets: [],
         drawer: [],
         notifications: [],
-        unreadNotificationCount: 0,
         statuses: [],
         config: stubConfig(gap),
       };
@@ -166,10 +162,8 @@ function createFakeNativeBridge() {
           mode: "content-input",
           activeSheetIndex: 0,
           sheets: [],
-          presets: [],
           drawer: [],
           notifications: [],
-          unreadNotificationCount: 0,
           statuses: [],
           config: stubConfig(gap),
         },
@@ -457,6 +451,7 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.equal(parseStartupArgs([], { KOMA_PRIVATE: "0" }).private, false);
     assert.equal(parseStartupArgs([], { KOMA_PRIVATE: "false" }).private, false);
     assert.equal(parseStartupArgs([], { KOMA_PRIVATE: "no" }).private, false);
+    assert.equal(parseStartupArgs([], { KOMA_PRIVATE: " OFF " }).private, false);
     assert.equal(parseStartupArgs([], { KOMA_PRIVATE: "1" }).private, true);
     assert.equal(parseStartupArgs([], { KOMA_PRIVATE: "true" }).private, true);
   });

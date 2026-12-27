@@ -13,9 +13,7 @@ enum Op {
     CloseFocused { prefer_left: bool },
     ReopenClosed,
     PushNotification,
-    SelectNotification { delta: isize },
     StowToDrawer,
-    SelectDrawerRelative { delta: isize },
     PlaceDrawerItem,
     DiscardDrawerItem,
     RestoreDiscardedDrawerItem,
@@ -49,9 +47,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
         Just(Op::ReopenClosed),
         Just(Op::PushNotification),
-        (-3isize..=3).prop_map(|delta| Op::SelectNotification { delta }),
         Just(Op::StowToDrawer),
-        (-3isize..=3).prop_map(|delta| Op::SelectDrawerRelative { delta }),
         Just(Op::PlaceDrawerItem),
         Just(Op::DiscardDrawerItem),
         Just(Op::RestoreDiscardedDrawerItem),
@@ -116,11 +112,9 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         Op::PushNotification => {
             state.push_notification("system".into(), "Notice", "", 0);
         }
-        Op::SelectNotification { delta } => state.select_notification_relative(delta),
         Op::StowToDrawer => {
             let _ = state.stow_focused_koma_to_drawer();
         }
-        Op::SelectDrawerRelative { delta } => state.select_drawer_relative(delta),
         Op::PlaceDrawerItem => {
             let _ = state.place_drawer_item(None);
         }
@@ -242,7 +236,6 @@ fn assert_invariants(state: &WorkspaceState) {
     }
 
     let notifications = state.notifications();
-    assert!(notifications.selected_index() < notifications.entries().len().max(1));
     let ids: HashSet<_> = notifications
         .entries()
         .iter()
@@ -256,12 +249,6 @@ fn assert_invariants(state: &WorkspaceState) {
             seen_komas.insert(id.clone()),
             "duplicate koma id in drawer: {id}"
         );
-    }
-
-    if drawer.items().is_empty() {
-        assert_eq!(drawer.selected_index(), 0);
-    } else {
-        assert!(drawer.selected_index() < drawer.items().len());
     }
 }
 

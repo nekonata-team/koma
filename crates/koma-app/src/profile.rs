@@ -29,7 +29,6 @@ use koma_ipc::workspaces;
 
 use crate::data::config::{self, Config};
 use crate::data::persistence;
-use crate::data::sheet_presets::available_sheet_presets;
 use crate::koma_header::{format_koma_header, format_koma_summary, home_dir};
 use crate::palette::{desktop_candidates, DesktopPaletteCandidate};
 use crate::runtime::file_lock;
@@ -56,13 +55,6 @@ static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub fn root() -> Result<PathBuf, String> {
     workspaces::state_root()
-}
-
-pub fn workspace_id(state: &WorkspaceState) -> String {
-    match state.profile_id() {
-        Some(id) => id.to_string(),
-        None => private_id(std::process::id()),
-    }
 }
 
 pub fn private_id(pid: u32) -> String {
@@ -167,74 +159,6 @@ impl Profile {
                 socket: socket.to_owned(),
             })
         })
-    }
-}
-
-fn parse_private_env(raw: Option<&str>) -> bool {
-    let Some(val) = raw.map(str::trim) else {
-        return false;
-    };
-    if val.is_empty() {
-        return false;
-    }
-    !matches!(
-        val.to_ascii_lowercase().as_str(),
-        "0" | "false" | "no" | "off"
-    )
-}
-
-pub fn startup_profile() -> Result<Option<Profile>, String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let private_env = parse_private_env(std::env::var("KOMA_PRIVATE").ok().as_deref());
-    startup_profile_from(&args, private_env, &root()?)
-}
-
-pub fn startup_profile_from(
-    args: &[String],
-    private_env: bool,
-    state_root: &Path,
-) -> Result<Option<Profile>, String> {
-    let mut iter = args.iter();
-    let mut id: Option<String> = None;
-    let mut private = private_env;
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--private" => private = true,
-            "--profile" if id.is_none() => {
-                let value = iter.next().ok_or("--profile requires a name")?;
-                id = Some(value.clone());
-            }
-            "--profile" => return Err("Specify --profile only once".into()),
-            _ => {}
-        }
-    }
-    if private {
-        if id.is_some() {
-            return Err("--private and --profile cannot be combined".into());
-        }
-        return Ok(None);
-    }
-    let id = id
-        .as_deref()
-        .map(ProfileId::parse)
-        .transpose()?
-        .unwrap_or_default();
-    Ok(Some(Profile::find(state_root, id)?))
-}
-
-pub fn startup_socket(profile: Option<&Profile>) -> (String, bool) {
-    let socket_env = std::env::var("KOMA_SOCKET").ok();
-    startup_socket_with(profile, socket_env.as_deref())
-}
-
-pub fn startup_socket_with(profile: Option<&Profile>, socket_env: Option<&str>) -> (String, bool) {
-    match profile {
-        Some(profile) if profile.id.is_default() => (resolve_socket_path(None), true),
-        Some(_) => (process_socket("profile"), false),
-        None => match socket_env.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(path) => (path.to_owned(), true),
-            None => (process_socket("private"), false),
-        },
     }
 }
 
@@ -544,8 +468,6 @@ impl DesktopConfigSnapshot {
             default_gap: cfg.koma_gap,
             default_radius: cfg.koma_radius,
             center_focused: center_focused_dto(cfg.center_focused),
-            width_step: cfg.width_step,
-            width_presets: cfg.width_presets.iter().map(|r| r.value()).collect(),
             web_zoom: cfg.scale.web,
             web_search_engine: search_engine_dto(cfg.search_engine),
             theme_appearance: theme_appearance_dto(cfg.theme.appearance),
@@ -1031,15 +953,6 @@ impl DesktopSession {
             })
             .collect();
 
-        let presets =
-            available_sheet_presets(&self.state.personal_presets, &self.config.sheet_presets)
-                .map(|preset| DesktopSheetPresetSnapshot {
-                    name: preset.name.to_owned(),
-                    komas: preset.komas.to_vec(),
-                    personal: preset.personal,
-                })
-                .collect();
-
         let drawer = self
             .state
             .drawer()
@@ -1120,10 +1033,8 @@ impl DesktopSession {
             mode,
             active_sheet_index: self.state.active_sheet_index(),
             sheets,
-            presets,
             drawer,
             notifications,
-            unread_notification_count: self.state.notifications().unread_count(),
             statuses,
             config: self.info.config.clone(),
         }
@@ -2433,7 +2344,7 @@ mod tests {
                 target: Some("Ready".into()),
             })
             .unwrap();
-        assert_eq!(res_notif.snapshot.unread_notification_count, 1);
+        assert!(res_notif.snapshot.notifications[0].unread);
         let nid = res_notif.snapshot.notifications[0].id.clone();
 
         let res_focus_n = session
@@ -2441,7 +2352,7 @@ mod tests {
                 notification_id: Some(nid.clone()),
             })
             .unwrap();
-        assert_eq!(res_focus_n.snapshot.unread_notification_count, 0);
+        assert!(!res_focus_n.snapshot.notifications[0].unread);
         assert_eq!(
             res_focus_n.snapshot.sheets[0].focused_koma_id.as_ref(),
             Some(&k_web)
@@ -2453,7 +2364,7 @@ mod tests {
                 unread: Some(true),
             })
             .unwrap();
-        assert_eq!(res_unread.snapshot.unread_notification_count, 1);
+        assert!(res_unread.snapshot.notifications[0].unread);
 
         // 4. Status: progress, done, focus source, and closed-Koma guard.
         let res_status = session
@@ -2726,24 +2637,6 @@ mod tests {
         );
         assert!(started_shutdown.elapsed() < Duration::from_secs(2));
         let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn parse_private_env_handles_falsy_values() {
-        for falsy in [
-            None,
-            Some(""),
-            Some("0"),
-            Some("false"),
-            Some("FALSE"),
-            Some("no"),
-            Some("off"),
-        ] {
-            assert!(!parse_private_env(falsy), "expected false for {falsy:?}");
-        }
-        for truthy in [Some("1"), Some("true"), Some("yes")] {
-            assert!(parse_private_env(truthy), "expected true for {truthy:?}");
-        }
     }
 
     #[test]

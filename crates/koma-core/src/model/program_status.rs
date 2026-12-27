@@ -1,6 +1,6 @@
 //! Live OSC 7501 program status records tracked per Koma.
 
-use super::{step_index, KomaId, WorkspaceState};
+use super::{KomaId, WorkspaceState};
 
 const MAX_RECORDS_PER_KOMA: usize = 64;
 
@@ -54,20 +54,17 @@ pub enum ProgramStatusUpdate {
 }
 
 impl WorkspaceState {
-    pub fn apply_program_status(&mut self, koma_id: &KomaId, update: ProgramStatusUpdate) -> bool {
+    pub fn apply_program_status(&mut self, koma_id: &KomaId, update: ProgramStatusUpdate) {
         match update {
             ProgramStatusUpdate::ClearAll => self.remove_program_statuses(koma_id),
             ProgramStatusUpdate::ClearTree { id } => {
                 let Some(records) = self.program_statuses.get_mut(koma_id) else {
-                    return false;
+                    return;
                 };
-                let before = records.len();
                 records.retain(|r| !is_self_or_descendant(&r.id, &id));
-                let changed = records.len() != before;
                 if records.is_empty() {
                     self.program_statuses.remove(koma_id);
                 }
-                changed
             }
             ProgramStatusUpdate::Report(record) => {
                 let records = self.program_statuses.entry(koma_id.clone()).or_default();
@@ -77,52 +74,45 @@ impl WorkspaceState {
                     records.remove(0);
                 }
                 records.push(record);
-                true
             }
         }
     }
 
     /// Removes active (`Working` / `Blocked` / `Idle`) records when a shell prompt starts,
     /// keeping `Done` and `Error` until the user focuses the Koma.
-    pub fn clear_active_program_statuses(&mut self, koma_id: &KomaId) -> bool {
+    pub fn clear_active_program_statuses(&mut self, koma_id: &KomaId) {
         let Some(records) = self.program_statuses.get_mut(koma_id) else {
-            return false;
+            return;
         };
-        let before = records.len();
         records.retain(|r| {
             matches!(
                 r.state,
                 ProgramStatusState::Done | ProgramStatusState::Error
             )
         });
-        let changed = records.len() != before;
         if records.is_empty() {
             self.program_statuses.remove(koma_id);
         }
-        changed
     }
 
     /// Removes `Done` and `Error` records once the user views the Koma.
-    pub fn clear_completed_program_statuses(&mut self, koma_id: &KomaId) -> bool {
+    pub fn clear_completed_program_statuses(&mut self, koma_id: &KomaId) {
         let Some(records) = self.program_statuses.get_mut(koma_id) else {
-            return false;
+            return;
         };
-        let before = records.len();
         records.retain(|r| {
             !matches!(
                 r.state,
                 ProgramStatusState::Done | ProgramStatusState::Error
             )
         });
-        let changed = records.len() != before;
         if records.is_empty() {
             self.program_statuses.remove(koma_id);
         }
-        changed
     }
 
-    pub fn remove_program_statuses(&mut self, koma_id: &KomaId) -> bool {
-        self.program_statuses.remove(koma_id).is_some()
+    pub fn remove_program_statuses(&mut self, koma_id: &KomaId) {
+        self.program_statuses.remove(koma_id);
     }
 
     pub fn program_statuses(&self, koma_id: &KomaId) -> &[ProgramStatusRecord] {
@@ -166,11 +156,6 @@ impl WorkspaceState {
         entries.into_iter().map(|(_, id, rec)| (id, rec)).collect()
     }
 
-    pub fn select_status_relative(&mut self, delta: isize) {
-        let len = self.status_entries().len();
-        self.status_selected = step_index(self.status_selected, len, delta);
-    }
-
     pub fn focus_status_source(&mut self, index: Option<usize>) -> Result<KomaId, String> {
         let entries: Vec<KomaId> = self
             .status_entries()
@@ -180,7 +165,7 @@ impl WorkspaceState {
         if entries.is_empty() {
             return Err("No active program status".into());
         }
-        let idx = index.unwrap_or(self.status_selected).min(entries.len() - 1);
+        let idx = index.unwrap_or(0).min(entries.len() - 1);
         let koma_id = entries[idx].clone();
         self.focus_koma_by_id(&koma_id);
         Ok(koma_id)
@@ -217,22 +202,22 @@ mod tests {
         let koma = state
             .insert_koma_after_focused("Terminal".to_string(), KomaContent::terminal(None, None));
 
-        assert!(state.apply_program_status(
+        state.apply_program_status(
             &koma.id,
             ProgramStatusUpdate::Report(rec("", ProgramStatusState::Working)),
-        ));
-        assert!(state.apply_program_status(
+        );
+        state.apply_program_status(
             &koma.id,
             ProgramStatusUpdate::Report(rec("build", ProgramStatusState::Working)),
-        ));
-        assert!(state.apply_program_status(
+        );
+        state.apply_program_status(
             &koma.id,
             ProgramStatusUpdate::Report(rec("build/test", ProgramStatusState::Blocked)),
-        ));
-        assert!(state.apply_program_status(
+        );
+        state.apply_program_status(
             &koma.id,
             ProgramStatusUpdate::Report(rec("buildx", ProgramStatusState::Done)),
-        ));
+        );
 
         assert_eq!(
             state.effective_program_status(&koma.id).map(|r| r.state),
@@ -240,12 +225,12 @@ mod tests {
         );
 
         // Clearing "build" removes "build" and "build/test", but not "buildx".
-        assert!(state.apply_program_status(
+        state.apply_program_status(
             &koma.id,
             ProgramStatusUpdate::ClearTree {
                 id: "build".to_string(),
             },
-        ));
+        );
         assert_eq!(
             state.effective_program_status(&koma.id).map(|r| r.state),
             Some(ProgramStatusState::Working)
@@ -253,14 +238,14 @@ mod tests {
         assert_eq!(state.program_statuses(&koma.id).len(), 2);
 
         // Prompt start clears active states but keeps Done/Error.
-        assert!(state.clear_active_program_statuses(&koma.id));
+        state.clear_active_program_statuses(&koma.id);
         assert_eq!(
             state.effective_program_status(&koma.id).map(|r| r.state),
             Some(ProgramStatusState::Done)
         );
 
         // Focusing clears Done/Error.
-        assert!(state.clear_completed_program_statuses(&koma.id));
+        state.clear_completed_program_statuses(&koma.id);
         assert_eq!(state.effective_program_status(&koma.id), None);
     }
 
@@ -279,10 +264,11 @@ mod tests {
                 );
             }
         }
-        assert!(state.apply_program_status(&first.id, ProgramStatusUpdate::ClearAll));
-        assert!(!state.apply_program_status(&first.id, ProgramStatusUpdate::ClearAll));
-        assert!(state.program_statuses(&first.id).is_empty());
-        assert_eq!(state.program_statuses(&second.id).len(), 2);
+        for _ in 0..2 {
+            state.apply_program_status(&first.id, ProgramStatusUpdate::ClearAll);
+            assert!(state.program_statuses(&first.id).is_empty());
+            assert_eq!(state.program_statuses(&second.id).len(), 2);
+        }
     }
 
     #[test]
@@ -324,7 +310,6 @@ mod tests {
             ]
         );
 
-        state.status_selected = 0;
         let focused = state.focus_status_source(None).unwrap();
         assert_eq!(focused, k_blocked.id);
         assert_eq!(state.active_sheet_index(), 1);

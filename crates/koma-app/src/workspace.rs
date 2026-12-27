@@ -255,31 +255,6 @@ fn close_sheet_effects(removed: &SheetState) -> Vec<WorkspaceEffect> {
         .collect()
 }
 
-pub fn create_koma_after(
-    state: &mut WorkspaceState,
-    input: KomaInput,
-    recent: Option<&str>,
-    caller: Option<&KomaId>,
-) -> (Koma, WorkspaceOutcome) {
-    let (label, spec) = prepare_koma_input(input);
-    let (koma, focused_active) = state.insert_koma_after(label, spec, caller);
-    let outcome = finish_created_koma(state, koma.clone(), focused_active, recent);
-    (koma, outcome)
-}
-
-pub fn create_koma_with_options(
-    state: &mut WorkspaceState,
-    input: KomaInput,
-    recent: Option<&str>,
-    caller: Option<&KomaId>,
-    opts: InsertKomaOptions,
-) -> Result<(Koma, WorkspaceOutcome), String> {
-    let (label, spec) = prepare_koma_input(input);
-    let (koma, focused_active) = state.insert_koma_with_options(label, spec, caller, opts)?;
-    let outcome = finish_created_koma(state, koma.clone(), focused_active, recent);
-    Ok((koma, outcome))
-}
-
 pub fn execute_workspace_command(
     state: &mut WorkspaceState,
     config: &Config,

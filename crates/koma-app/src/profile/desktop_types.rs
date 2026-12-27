@@ -370,8 +370,6 @@ pub struct DesktopConfigSnapshot {
     pub default_gap: f64,
     pub default_radius: f64,
     pub center_focused: DesktopCenterFocused,
-    pub width_step: f64,
-    pub width_presets: Vec<f64>,
     pub web_zoom: f64,
     pub web_search_engine: DesktopSearchEngine,
     pub theme_appearance: DesktopThemeAppearance,
@@ -436,14 +434,6 @@ pub struct DesktopSheetSnapshot {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct DesktopSheetPresetSnapshot {
-    pub name: String,
-    pub komas: Vec<String>,
-    pub personal: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
 pub struct DesktopDrawerItemSnapshot {
     #[serde(with = "koma_id_serde")]
     #[ts(type = "KomaId")]
@@ -501,11 +491,8 @@ pub struct DesktopWorkspaceSnapshot {
     #[ts(type = "number")]
     pub active_sheet_index: usize,
     pub sheets: Vec<DesktopSheetSnapshot>,
-    pub presets: Vec<DesktopSheetPresetSnapshot>,
     pub drawer: Vec<DesktopDrawerItemSnapshot>,
     pub notifications: Vec<DesktopNotificationSnapshot>,
-    #[ts(type = "number")]
-    pub unread_notification_count: usize,
     pub statuses: Vec<DesktopStatusSnapshot>,
     pub config: DesktopConfigSnapshot,
 }
@@ -970,7 +957,6 @@ pub fn export_desktop_ts_declarations() -> String {
         DesktopConfigSnapshot::decl(&cfg),
         DesktopKomaSnapshot::decl(&cfg),
         DesktopSheetSnapshot::decl(&cfg),
-        DesktopSheetPresetSnapshot::decl(&cfg),
         DesktopDrawerItemSnapshot::decl(&cfg),
         DesktopNotificationSnapshot::decl(&cfg),
         DesktopStatusSnapshot::decl(&cfg),

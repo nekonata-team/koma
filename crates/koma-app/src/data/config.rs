@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use koma_core::input::SearchEngine;
-use koma_core::model::{VimiumOverride, WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
+use koma_core::model::{WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
 
 use crate::input::{parse_action, parse_key_stroke, Keybindings};
 
@@ -143,45 +143,6 @@ pub struct Config {
     pub scale: ScaleConfig,
     pub theme: ThemeConfig,
     pub keybindings: Keybindings,
-}
-
-pub fn url_host(url: &str) -> Option<String> {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit('@').next()?;
-    let host = if let Some(bracketed) = host_port.strip_prefix('[') {
-        bracketed.split(']').next()?
-    } else {
-        host_port.split(':').next()?
-    };
-    let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    (!normalized.is_empty()).then_some(normalized)
-}
-
-pub fn is_host_ignored(ignored_hosts: &[String], host: &str) -> bool {
-    ignored_hosts
-        .iter()
-        .any(|h| host == h || host.ends_with(&format!(".{h}")))
-}
-
-pub fn default_vimium_enabled(enabled: bool, ignored_hosts: &[String], url: &str) -> bool {
-    enabled
-        && url_host(url)
-            .as_deref()
-            .is_none_or(|host| !is_host_ignored(ignored_hosts, host))
-}
-
-pub fn effective_vimium_enabled(
-    enabled: bool,
-    ignored_hosts: &[String],
-    url: &str,
-    vimium_override: VimiumOverride,
-) -> bool {
-    match vimium_override {
-        VimiumOverride::Inherit => default_vimium_enabled(enabled, ignored_hosts, url),
-        VimiumOverride::Enabled => true,
-        VimiumOverride::Disabled => false,
-    }
 }
 
 impl Default for Config {
@@ -702,33 +663,6 @@ komas = [":terminal", "https://example.com"]
         assert!(Config::parse("[web]\nvimium_hint_characters = \"a\"").is_err());
         assert!(Config::parse("[web]\nvimium_hint_characters = \"aa\"").is_err());
         assert!(Config::parse("[web]\nvimium_hint_characters = \"a b\"").is_err());
-
-        assert_eq!(
-            url_host("https://Gist.GitHub.com.:443/user").as_deref(),
-            Some("gist.github.com")
-        );
-        assert!(!default_vimium_enabled(
-            true,
-            &cfg.vimium_ignored_hosts,
-            "https://gist.github.com/a"
-        ));
-        assert!(default_vimium_enabled(
-            true,
-            &cfg.vimium_ignored_hosts,
-            "https://example.com"
-        ));
-        assert!(effective_vimium_enabled(
-            true,
-            &cfg.vimium_ignored_hosts,
-            "https://github.com",
-            VimiumOverride::Enabled
-        ));
-        assert!(!effective_vimium_enabled(
-            true,
-            &cfg.vimium_ignored_hosts,
-            "https://example.com",
-            VimiumOverride::Disabled
-        ));
     }
 
     #[test]

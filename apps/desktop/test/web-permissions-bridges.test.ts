@@ -1,7 +1,7 @@
 import { isObjectRecord } from "../src/shared/record.js";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -33,6 +33,13 @@ afterEach(() => {
 });
 
 void describe("WebPermissionManager (Profile / Private isolation)", () => {
+  void it("starts without grants when the permission store is malformed", () => {
+    const stateDir = makeTempDir("koma-web-invalid-");
+    writeFileSync(join(stateDir, "site_permissions.json"), "{ invalid");
+    const manager = new WebPermissionManager({ stateDir });
+    assert.equal(manager.getStoredPermission("https://app.test", "geolocation"), null);
+  });
+
   void it("checks microphone and camera grants independently", () => {
     const manager = new WebPermissionManager({ isPrivate: true, stateDir: undefined });
     const origin = "https://call.example.test";

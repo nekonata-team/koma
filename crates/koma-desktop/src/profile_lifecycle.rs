@@ -335,10 +335,14 @@ mod tests {
         assert_eq!(ws.sheets[1].komas[0].id, k2);
         assert_eq!(ws.sheets[1].komas[1].id, k1);
         assert_eq!(ws.sheets[1].komas[1].width_value, 720.0);
-        assert!(ws
-            .presets
-            .iter()
-            .any(|p| p.name == "dev-layout" && p.personal));
+        assert!(
+            palette_candidates(&restarted.session_id, "dev-layout", false)
+                .unwrap()
+                .iter()
+                .any(|candidate| matches!(candidate,
+                    DesktopPaletteCandidate::ApplyPreset { payload, .. } if payload == "dev-layout"
+                ))
+        );
 
         assert!(shutdown_session(&restarted.session_id));
         let _ = fs::remove_dir_all(root);

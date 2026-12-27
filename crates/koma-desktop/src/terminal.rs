@@ -187,10 +187,6 @@ impl TerminalRegistry {
         Ok((actions, Some(snap)))
     }
 
-    pub fn list_ids(&self) -> Vec<KomaId> {
-        self.sessions.keys().cloned().collect()
-    }
-
     pub fn send_key(
         &mut self,
         koma_id: &KomaId,

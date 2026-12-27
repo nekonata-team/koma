@@ -51,25 +51,6 @@ pub enum VimiumOverride {
     Disabled,
 }
 
-impl VimiumOverride {
-    pub fn enabled(self, default: bool) -> bool {
-        match self {
-            Self::Inherit => default,
-            Self::Enabled => true,
-            Self::Disabled => false,
-        }
-    }
-
-    /// Release the override when toggling back to the current site's default.
-    pub fn toggled(self, default: bool) -> Self {
-        match (self.enabled(default), default) {
-            (true, true) => Self::Disabled,
-            (false, false) => Self::Enabled,
-            _ => Self::Inherit,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KomaContent {
     Terminal {
@@ -363,7 +344,6 @@ pub struct WorkspaceState {
     drawer: DrawerState,
     closed_komas: Vec<ClosedKoma>,
     notifications: NotificationState,
-    pub status_selected: usize,
     pub recents: Vec<RecentEntry>,
     pub personal_presets: Vec<PersonalSheetPreset>,
     program_statuses: HashMap<KomaId, Vec<ProgramStatusRecord>>,
@@ -417,7 +397,6 @@ impl WorkspaceState {
             drawer: DrawerState::default(),
             closed_komas: Vec::new(),
             notifications: NotificationState::default(),
-            status_selected: 0,
             recents: Vec::new(),
             personal_presets: Vec::new(),
             program_statuses: HashMap::new(),
@@ -1170,22 +1149,6 @@ impl WorkspaceState {
             .find(|b| &b.id == id)
     }
 
-    pub fn sheet_web_koma(&self, sheet_idx: usize) -> Option<&Koma> {
-        self.sheets
-            .get(sheet_idx)?
-            .komas
-            .iter()
-            .find(|b| b.is_web())
-    }
-
-    pub fn sheet_terminal_koma(&self, sheet_idx: usize) -> Option<&Koma> {
-        self.sheets
-            .get(sheet_idx)?
-            .komas
-            .iter()
-            .find(|b| b.is_terminal())
-    }
-
     /// Resolves a target Web Koma using explicit ID, ambient `KOMA_KOMA_ID`, or active Sheet.
     pub fn resolve_web(
         &self,
@@ -1273,14 +1236,6 @@ impl WorkspaceState {
     }
 }
 
-fn step_index(current: usize, len: usize, delta: isize) -> usize {
-    if len == 0 {
-        return 0;
-    }
-    let next = (current.min(len - 1) as isize + delta).clamp(0, (len - 1) as isize);
-    next as usize
-}
-
 fn resolve_in_sheet<'a>(
     sheet: &'a SheetState,
     expected_kind: &'static str,
@@ -1301,18 +1256,6 @@ fn resolve_in_sheet<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn toggling_vimium_returns_to_the_current_site_default() {
-        use VimiumOverride::{Disabled, Enabled, Inherit};
-        for current in [Inherit, Enabled, Disabled] {
-            for default in [true, false] {
-                let next = current.toggled(default);
-                assert_ne!(next.enabled(default), current.enabled(default));
-                assert_eq!(next == Inherit, next.enabled(default) == default);
-            }
-        }
-    }
 
     #[test]
     fn ambient_targeting_follows_caller_sheet() {

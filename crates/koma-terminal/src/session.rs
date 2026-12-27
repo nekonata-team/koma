@@ -425,10 +425,6 @@ impl GhosttySession {
         DrainResult { changed, backlog }
     }
 
-    pub fn has_pending_actions(&self) -> bool {
-        !self.pending_actions.borrow().is_empty()
-    }
-
     pub fn take_actions(&self) -> Vec<KomaTermAction> {
         std::mem::take(&mut *self.pending_actions.borrow_mut())
     }

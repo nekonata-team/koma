@@ -1,7 +1,5 @@
 //! Pure Rust Web bridge helpers shared with the Electron desktop host:
-//! local HTML URL validation, Koma API gating, and notification payload verification.
-
-use std::collections::HashMap;
+//! local HTML URL validation and notification payload verification.
 
 use koma_core::model::KomaId;
 use koma_ipc::protocol::{IpcPayload, IpcResponse, WebReadData, WebSnapshotData};
@@ -21,56 +19,6 @@ pub fn validate_koma_api_url(enabled: bool, url: &str) -> Result<(), String> {
         return Err("--koma-api requires a local .html or .htm file".into());
     }
     Ok(())
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct KomaApiEntry {
-    enabled: bool,
-    permitted_url: Option<String>,
-}
-
-/// Tracks per-Koma Koma API permission and revokes it upon navigation away from the permitted URL.
-#[derive(Debug, Default)]
-pub struct KomaApiGate {
-    entries: HashMap<KomaId, KomaApiEntry>,
-}
-
-impl KomaApiGate {
-    pub fn enable(&mut self, koma_id: &KomaId, url: &str) -> Result<(), String> {
-        validate_koma_api_url(true, url)?;
-        self.entries.insert(
-            koma_id.clone(),
-            KomaApiEntry {
-                enabled: true,
-                permitted_url: Some(url.to_owned()),
-            },
-        );
-        Ok(())
-    }
-
-    pub fn disable(&mut self, koma_id: &KomaId) {
-        self.entries.remove(koma_id);
-    }
-
-    /// Revokes Koma API permission if the main frame navigates away from the permitted URL.
-    pub fn on_navigate(&mut self, koma_id: &KomaId, new_url: &str) {
-        if let Some(entry) = self.entries.get(koma_id) {
-            if entry.permitted_url.as_deref() != Some(new_url) {
-                self.entries.remove(koma_id);
-            }
-        }
-    }
-
-    /// Returns `true` only when called from the main frame of a Koma whose current URL
-    /// matches the explicitly permitted local HTML URL.
-    pub fn can_invoke(&self, koma_id: &KomaId, current_url: &str, is_main_frame: bool) -> bool {
-        if !is_main_frame || !is_local_html_url(current_url) {
-            return false;
-        }
-        self.entries.get(koma_id).is_some_and(|entry| {
-            entry.enabled && entry.permitted_url.as_deref() == Some(current_url)
-        })
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -304,25 +252,6 @@ mod tests {
         assert!(!is_local_html_url("file:///tmp/secret.txt"));
         assert!(validate_koma_api_url(true, "https://example.com/").is_err());
         assert!(validate_koma_api_url(false, "https://example.com/").is_ok());
-    }
-
-    #[test]
-    fn koma_api_gate_rejects_unpermitted_subframe_and_post_navigation() {
-        let mut gate = KomaApiGate::default();
-        let id = KomaId::from("web-1");
-        let allowed = "file:///tmp/allowed.html";
-        let other = "file:///tmp/other.html";
-
-        assert!(!gate.can_invoke(&id, allowed, true));
-
-        gate.enable(&id, allowed).unwrap();
-        assert!(gate.can_invoke(&id, allowed, true));
-        assert!(!gate.can_invoke(&id, allowed, false));
-        assert!(!gate.can_invoke(&id, other, true));
-
-        gate.on_navigate(&id, other);
-        assert!(!gate.can_invoke(&id, other, true));
-        assert!(!gate.can_invoke(&id, allowed, true));
     }
 
     #[test]

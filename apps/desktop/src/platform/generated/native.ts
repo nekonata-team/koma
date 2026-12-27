@@ -130,8 +130,6 @@ export type DesktopConfigSnapshot = {
   defaultGap: number;
   defaultRadius: number;
   centerFocused: DesktopCenterFocused;
-  widthStep: number;
-  widthPresets: number[];
   webZoom: number;
   webSearchEngine: DesktopSearchEngine;
   themeAppearance: DesktopThemeAppearance;
@@ -176,8 +174,6 @@ export type DesktopSheetSnapshot = {
   komas: DesktopKomaSnapshot[];
 };
 
-export type DesktopSheetPresetSnapshot = { name: string; komas: string[]; personal: boolean };
-
 export type DesktopDrawerItemSnapshot = {
   id: KomaId;
   label: string;
@@ -216,10 +212,8 @@ export type DesktopWorkspaceSnapshot = {
   mode: DesktopInputMode;
   activeSheetIndex: number;
   sheets: DesktopSheetSnapshot[];
-  presets: DesktopSheetPresetSnapshot[];
   drawer: DesktopDrawerItemSnapshot[];
   notifications: DesktopNotificationSnapshot[];
-  unreadNotificationCount: number;
   statuses: DesktopStatusSnapshot[];
   config: DesktopConfigSnapshot;
 };
