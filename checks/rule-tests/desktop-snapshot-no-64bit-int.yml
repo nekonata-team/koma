@@ -1,0 +1,28 @@
+id: desktop-snapshot-no-64bit-int
+valid:
+  - |
+    pub struct DesktopNotificationSnapshot {
+        pub created_at_ms: f64,
+    }
+  - |
+    pub struct DesktopIpcReply {
+        #[ts(type = "number")]
+        pub request_id: u64,
+    }
+invalid:
+  - |
+    pub struct DesktopNotificationSnapshot {
+        pub created_at_ms: u64,
+    }
+  - |
+    pub struct DesktopStatusSnapshot {
+        pub updated_at_ms: Option<i64>,
+    }
+  - |
+    pub struct DesktopStatusSnapshot {
+        pub bytes: u128,
+    }
+  - |
+    pub struct DesktopStatusSnapshot {
+        pub delta: i128,
+    }

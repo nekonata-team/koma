@@ -1,0 +1,18 @@
+id: desktop-snapshot-no-64bit-int
+language: Rust
+severity: error
+message: Use f64 instead of 64/128-bit integers in Desktop*Snapshot structs (N-API serializes them as BigInt, failing typia number validation).
+rule:
+  kind: primitive_type
+  regex: '^(u64|i64|u128|i128)$'
+  inside:
+    kind: field_declaration
+    stopBy: end
+    inside:
+      kind: field_declaration_list
+      inside:
+        kind: struct_item
+        has:
+          field: name
+          kind: type_identifier
+          regex: '^Desktop.*Snapshot$'
