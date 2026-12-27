@@ -303,6 +303,39 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
         ]),
       /Invalid dropped/,
     );
+    const pointerAction = (clientX: number, clientY: number) => ({
+      kind: "mouse" as const,
+      taps: 1,
+      clientX,
+      clientY,
+      input: {
+        action: "press" as const,
+        button: "right" as const,
+        anyButtonPressed: true,
+        x: 41,
+        y: 42,
+        widthPx: bounds.width,
+        heightPx: bounds.height,
+        cellWidthPx: 10,
+        cellHeightPx: 20,
+        mods: { shift: false, alt: false, logo: false, control: false },
+      },
+    });
+    assert.doesNotThrow(() =>
+      validateIpcRequest("terminal-surface", ["term-2", pointerAction(-12, -3)]),
+    );
+    assert.throws(
+      () => validateIpcRequest("terminal-surface", ["term-2", pointerAction(Number.NaN, 0)]),
+      /Invalid terminal pointer input/,
+    );
+    assert.throws(
+      () =>
+        validateIpcRequest("terminal-surface", [
+          "term-2",
+          pointerAction(0, Number.POSITIVE_INFINITY),
+        ]),
+      /Invalid terminal pointer input/,
+    );
     assert.equal(manager.copySelection("term-2"), "selected:term-2");
     assert.equal(clipText, "selected:term-2");
 

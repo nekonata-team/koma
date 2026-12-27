@@ -391,15 +391,8 @@ function validateTerminalSurfaceAction(a: unknown): TerminalSurfaceAction {
         isKeyModifiers(m.mods) &&
         isIntInRange(a.taps, 1, 3) &&
         (a.clientX === undefined ||
-          (typeof a.clientX === "number" &&
-            Number.isFinite(a.clientX) &&
-            a.clientX >= 0 &&
-            a.clientX <= 16384)) &&
-        (a.clientY === undefined ||
-          (typeof a.clientY === "number" &&
-            Number.isFinite(a.clientY) &&
-            a.clientY >= 0 &&
-            a.clientY <= 16384))
+          (typeof a.clientX === "number" && Number.isFinite(a.clientX))) &&
+        (a.clientY === undefined || (typeof a.clientY === "number" && Number.isFinite(a.clientY)))
       ) {
         return {
           kind: "mouse",
