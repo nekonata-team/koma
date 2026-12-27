@@ -275,14 +275,26 @@ pub fn derive_url_label(url: &str) -> String {
     }
 }
 
+fn is_windows_drive_path(token: &str) -> bool {
+    let bytes = token.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+}
+
 fn is_path_like(token: &str) -> bool {
     token == "~"
         || token.starts_with("~/")
+        || token.starts_with("~\\")
         || token.starts_with('/')
         || token == "."
         || token == ".."
         || token.starts_with("./")
+        || token.starts_with(".\\")
         || token.starts_with("../")
+        || token.starts_with("..\\")
+        || is_windows_drive_path(token)
 }
 
 fn split_first_token(s: &str) -> Option<(String, &str)> {
