@@ -121,7 +121,7 @@ local linters = new Mapping<String, Step> {
     check = "cd apps/desktop && vp run check:types-gen"
     fix = "cd apps/desktop && vp run gen:types"
   }
-  ["knip"] = (Builtins.knip) { depends = List("desktop-install") }
+  ["knip"] = (Builtins.knip) { depends = List("desktop-install", "desktop-types-gen") }
 }
 
 hooks {
