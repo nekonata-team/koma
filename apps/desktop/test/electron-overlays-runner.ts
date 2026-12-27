@@ -177,7 +177,7 @@ async function run(): Promise<void> {
               cellPxW: 8,
               cellPxH: 16,
               bounds: defaultBounds,
-              shell: "/bin/sh",
+              shell: process.platform === "win32" ? "cmd.exe" : "/bin/sh",
             });
           }
         }
@@ -566,19 +566,22 @@ async function run(): Promise<void> {
       "syncWebViewsAndTerminals must hide terminal overlay without closing PTY",
     );
 
-    // Emit OSC 0 title + OSC 9 notification from the stowed PTY while it is in Drawer.
+    // Emit OSC 0 title (+ OSC 9 notification on POSIX) from the stowed PTY while it is in Drawer.
     terminalManager.writeInput(
       termId,
-      "printf '\\033]0;stowed-pty-alive\\007\\033]9;stowed-note\\007'\n",
+      process.platform === "win32"
+        ? "title stowed-pty-alive\r\n"
+        : "printf '\\033]0;stowed-pty-alive\\007\\033]9;stowed-note\\007'\n",
     );
     await waitUntil(
       () =>
         ptyTitles.get(termId) === "stowed-pty-alive" &&
-        ptyNotifications.some(
-          (n) =>
-            n.komaId === termId &&
-            (n.title.includes("stowed-note") || n.body.includes("stowed-note")),
-        ),
+        (process.platform === "win32" ||
+          ptyNotifications.some(
+            (n) =>
+              n.komaId === termId &&
+              (n.title.includes("stowed-note") || n.body.includes("stowed-note")),
+          )),
       3000,
       "OSC output & notification from stowed PTY",
     );
@@ -1001,7 +1004,18 @@ async function run(): Promise<void> {
     }
     terminalManager?.disposeAll();
     coordinator?.shutdown();
-    rmSync(tempRoot, { recursive: true, force: true });
+    try {
+      rmSync(tempRoot, { recursive: true, force: true });
+    } catch (err) {
+      if (
+        process.platform !== "win32" ||
+        !(err instanceof Error) ||
+        !("code" in err) ||
+        err.code !== "EPERM"
+      ) {
+        throw err;
+      }
+    }
     app.quit();
   }
 }

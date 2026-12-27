@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
@@ -178,7 +179,7 @@ const restoreProfile = (komaBin: string, tempRoot: string) => {
     KOMA_KOMA_ID: undefined,
     KOMA_PRIVATE: undefined,
     KOMA_HEADLESS: "1",
-    SHELL: "/bin/sh",
+    ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
   };
   writeFileSync(env.KOMA_CONFIG, "");
   const start = () => spawn(electronBin, [APP_ROOT], { env, stdio: "pipe" });
@@ -191,7 +192,7 @@ const restoreProfile = (komaBin: string, tempRoot: string) => {
 void describe("Profile IPC, CLI, and MCP Electron integration", () => {
   void it("restores inactive Web Komas only on first CLI use or Sheet visit", async () => {
     const komaBin = resolveKomaCliBin();
-    const tempRoot = mkdtempSync(join("/tmp", "koma-web-restore-"));
+    const tempRoot = mkdtempSync(join(tmpdir(), "koma-web-restore-"));
     const { start, cli, ready } = restoreProfile(komaBin, tempRoot);
     const hits: string[] = [];
     const server = createServer((req, res) => {
@@ -257,35 +258,34 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
 
   void it("starts a fresh PTY in the saved directory after a Profile restarts", async () => {
     const komaBin = resolveKomaCliBin();
-    const tempRoot = mkdtempSync(join("/tmp", "koma-terminal-restore-"));
+    const tempRoot = mkdtempSync(join(tmpdir(), "koma-terminal-restore-"));
     const { env, start, cli, ready } = restoreProfile(komaBin, tempRoot);
     const marker = join(tempRoot, "one-shot");
     const waitText = (id: string, text: string) =>
       waitForCliOutput(komaBin, ["--json", "terminal", "text", "--koma", id], env, (out) =>
         readStringField(out, "text")
-          .split("\n")
+          .split(/\r?\n/)
           .some((line) => line.trim() === text),
       );
+    const runCmd =
+      process.platform === "win32"
+        ? `echo once>> "${marker}" && echo CREATED`
+        : `echo once >> '${marker}' && echo CREATED`;
+    const pwdCmd = process.platform === "win32" ? "cd" : "pwd";
     let app = start();
     try {
       await ready();
-      const { stdout } = await cli([
-        "terminal",
-        "new",
-        tempRoot,
-        "--run",
-        `echo once >> '${marker}' && echo CREATED`,
-      ]);
+      const { stdout } = await cli(["terminal", "new", tempRoot, "--run", runCmd]);
       const id = readStringField(stdout, "koma_id");
       await waitText(id, "CREATED");
-      assert.equal(readFileSync(marker, "utf8"), "once\n");
+      assert.equal(readFileSync(marker, "utf8").trim(), "once");
       await stopChild(app);
 
       app = start();
       await ready();
-      await cli(["terminal", "run", "--koma", id, "pwd"]);
+      await cli(["terminal", "run", "--koma", id, pwdCmd]);
       await waitText(id, realpathSync(tempRoot));
-      assert.equal(readFileSync(marker, "utf8"), "once\n");
+      assert.equal(readFileSync(marker, "utf8").trim(), "once");
     } finally {
       await stopChild(app);
       rmSync(tempRoot, { recursive: true, force: true });
@@ -294,7 +294,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
 
   void it("routes all 8 IPC families across two live Profiles, CLI, and loopback MCP", async () => {
     const komaBin = resolveKomaCliBin();
-    const tempRoot = mkdtempSync(join("/tmp", "koma-e2e-"));
+    const tempRoot = mkdtempSync(join(tmpdir(), "koma-e2e-"));
     const workDir = join(tempRoot, "workdir");
     mkdirSync(workDir, { recursive: true });
     mkdirSync(join(tempRoot, "profiles", "alpha"), { recursive: true });
@@ -363,7 +363,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         KOMA_SOCKET: undefined,
         KOMA_PRIVATE: undefined,
         KOMA_PROFILE: undefined,
-        SHELL: "/bin/sh",
+        ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
       };
       delete baseEnv.KOMA_SOCKET;
       delete baseEnv.KOMA_PRIVATE;
@@ -410,7 +410,16 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       // Terminal: new with cwd & command, text, run, send, press, kill, screenshot.
       const termNew = await runCli(
         komaBin,
-        ["--json", "terminal", "new", workDir, "--run", "pwd; echo TERM_READY_MARKER"],
+        [
+          "--json",
+          "terminal",
+          "new",
+          workDir,
+          "--run",
+          process.platform === "win32"
+            ? "cd && echo TERM_READY_MARKER"
+            : "pwd; echo TERM_READY_MARKER",
+        ],
         alphaEnv,
       );
       const termId = readStringField(termNew.stdout, "koma_id");
@@ -437,11 +446,13 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         (out) => out.includes("SECOND_CMD"),
       );
       await runCli(komaBin, ["--json", "terminal", "press", "--koma", termId, "Enter"], alphaEnv);
-      await runCli(
-        komaBin,
-        ["--json", "terminal", "kill", "--koma", termId, "--signal", "INT"],
-        alphaEnv,
-      );
+      if (process.platform !== "win32") {
+        await runCli(
+          komaBin,
+          ["--json", "terminal", "kill", "--koma", termId, "--signal", "INT"],
+          alphaEnv,
+        );
+      }
 
       const shotPath = join(tempRoot, "term-shot.png");
       await runCli(
@@ -484,14 +495,21 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
 
       await runCli(
         komaBin,
-        ["--json", "terminal", "run", "--koma", firstDrawerItem.id, "echo DRAWER_$(pwd)"],
+        [
+          "--json",
+          "terminal",
+          "run",
+          "--koma",
+          firstDrawerItem.id,
+          process.platform === "win32" ? "echo DRAWER_%CD%" : "echo DRAWER_$(pwd)",
+        ],
         alphaEnv,
       );
       await waitForCliOutput(
         komaBin,
         ["--json", "terminal", "text", "--koma", firstDrawerItem.id],
         alphaEnv,
-        (out) => out.includes("DRAWER_" + realpathSync(workDir)),
+        (out) => readStringField(out, "text").includes("DRAWER_" + realpathSync(workDir)),
       );
 
       const sentNotif = await runCli(
