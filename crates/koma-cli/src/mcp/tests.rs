@@ -525,7 +525,7 @@ async fn create_and_close_tools_forward_arguments() {
             ),
             (
                 IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                    cwd: Some("/tmp".into()),
+                    cwd: Some(if cfg!(windows) { r"C:\tmp" } else { "/tmp" }.into()),
                     placement: Some(KomaPlacement::EndOf("sheet-2".into())),
                     ..Default::default()
                 })),
@@ -580,7 +580,10 @@ async fn create_and_close_tools_forward_arguments() {
         ),
         (
             "create_terminal",
-            json!({"cwd": "/tmp", "sheet_id": "sheet-2"}),
+            json!({
+                "cwd": if cfg!(windows) { r"C:\tmp" } else { "/tmp" },
+                "sheet_id": "sheet-2"
+            }),
             json!({"koma_id": "koma-2"}),
         ),
         (

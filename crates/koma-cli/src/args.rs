@@ -1158,7 +1158,11 @@ mod tests {
                 &[
                     "terminal",
                     "new",
-                    "/tmp/repo",
+                    if cfg!(windows) {
+                        r"C:\tmp\repo"
+                    } else {
+                        "/tmp/repo"
+                    },
                     "--left-of",
                     "k1",
                     "--width",
@@ -1166,7 +1170,14 @@ mod tests {
                     "--focus",
                 ],
                 IpcCommand::Terminal(TerminalCommand::New(TerminalNewArgs {
-                    cwd: Some("/tmp/repo".into()),
+                    cwd: Some(
+                        if cfg!(windows) {
+                            r"C:\tmp\repo"
+                        } else {
+                            "/tmp/repo"
+                        }
+                        .into(),
+                    ),
                     run: None,
                     placement: Some(KomaPlacement::LeftOf("k1".into())),
                     width: Some(720.0),
