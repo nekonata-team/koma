@@ -15,6 +15,7 @@ const stripCrossOrigin = {
 export default {
   root: rendererRoot,
   base: "./",
+  fmt: {},
   oxc: {
     jsx: {
       runtime: "automatic",
