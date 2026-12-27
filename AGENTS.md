@@ -6,7 +6,7 @@
 
 作業ツリーのルートで実行する。
 
-- `hk fix`：Rust と Desktop の整形・自動修正
+- `hk fix -q`：Rust と Desktop の整形・自動修正
 - `hk check -q`：変更ファイルに応じた静的検査
 - `just run`：Electron 版 Koma の開発起動
 - `just ci`：全件の静的検査に成功してからテストを実行
