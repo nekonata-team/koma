@@ -4,7 +4,7 @@ import { verifyWebDialogs } from "./web-dialogs-smoke.js";
 import { waitUntil } from "./wait-until.js";
 import { isObjectRecord } from "../src/shared/record.js";
 import { verifyOverviewGestures } from "./overview-gestures.js";
-import { app, clipboard, dialog, Menu, nativeImage, type BrowserWindow } from "electron";
+import { clipboard, dialog, Menu, nativeImage, type BrowserWindow } from "electron";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -72,17 +72,6 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
   ) {
     throw new Error(
       `Smoke check failed: isolated web view leaked globals: ${JSON.stringify(leaked)}`,
-    );
-  }
-  const userAgent: unknown = await rawView.webContents.executeJavaScript("navigator.userAgent");
-  if (
-    typeof userAgent !== "string" ||
-    !/Chrome\/\d+/.test(userAgent) ||
-    /\b(?:Electron|Koma)\//i.test(userAgent) ||
-    app.userAgentFallback !== userAgent
-  ) {
-    throw new Error(
-      `Smoke check failed: unexpected browser User-Agent: ${String(userAgent)} (fallback=${app.userAgentFallback})`,
     );
   }
   const webdriver: unknown = await rawView.webContents.executeJavaScript("navigator.webdriver");

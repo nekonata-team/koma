@@ -246,14 +246,6 @@ export function canFollowPageLink(target: string, source: string): boolean {
   return url.protocol !== "file:" || URL.parse(source)?.protocol === "file:";
 }
 
-// Electron injects "<App>/<ver>" before Chrome/ and "Electron/<ver>" after it.
-export function stripElectronUserAgent(userAgent: string): string {
-  return userAgent
-    .replace(/\s+Electron\/\S+/g, "")
-    .replace(/(\(KHTML, like Gecko\))\s+\S+\s+(Chrome\/)/, "$1 $2")
-    .trim();
-}
-
 export function formatAcceptLanguage(languages: readonly string[]): string {
   const entries: string[] = [];
   const seen = new Set<string>();
