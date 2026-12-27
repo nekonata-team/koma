@@ -824,9 +824,10 @@ fn run_shell_output(
 ) -> io::Result<std::process::Output> {
     #[cfg(windows)]
     let mut command = {
-        let _ = shell;
-        let mut c = Command::new("cmd");
-        c.args(["/C", cmd]);
+        let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
+        let flag = koma_terminal::pty::windows_command_flag(shell);
+        let mut c = Command::new(shell);
+        c.args([flag, cmd]);
         c
     };
     #[cfg(not(windows))]
@@ -1157,6 +1158,19 @@ mod tests {
             query_external_sessions("printf ' alpha \\n\\nbeta\\n'", Some("/bin/sh")).unwrap();
         assert_eq!(sessions, vec!["alpha", "beta"]);
         let err = query_external_sessions("echo boom >&2; exit 2", Some("/bin/sh")).unwrap_err();
+        assert!(err.contains("session_list_command failed"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn run_palette_command_and_external_sessions_respect_shell() {
+        let envs = vec![("KOMA_TEST_VAR".into(), "ok-line".into())];
+        let msg = run_palette_command("echo %KOMA_TEST_VAR%", Some("cmd.exe"), &envs);
+        assert_eq!(msg, "ok-line");
+        let sessions = query_external_sessions("echo alpha & echo beta", Some("cmd.exe")).unwrap();
+        assert_eq!(sessions, vec!["alpha", "beta"]);
+        let err =
+            query_external_sessions("echo boom 1>&2 & exit /b 2", Some("cmd.exe")).unwrap_err();
         assert!(err.contains("session_list_command failed"));
     }
 }

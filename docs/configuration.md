@@ -78,7 +78,7 @@ resize-all = ":run koma resize --all --width {}"
 
 Palette に `:repo` と入力すると `~/projects` で端末を開きます。
 `:gh owner/repo` では `{}` が `owner/repo` に置き換わります。
-`:run <コマンド>` を指定すると、Koma を開かずに `terminal.shell`（Windows では `cmd /C`）でコマンドを非同期実行し、結果を Toast で表示します。
+`:run <コマンド>` を指定すると、Koma を開かずに `terminal.shell`（Windows ではシェルに応じたフラグ: `cmd.exe` は `/c`、`pwsh` / `powershell` は `-Command`、Nu などのその他は `-c`）でコマンドを非同期実行し、結果を Toast で表示します。
 実行時の環境変数には `KOMA_SOCKET`、`KOMA_PROFILE`、`KOMA_KOMA_ID`、`KOMA_SHEET_ID` が設定されます。
 `{}` を含むエイリアスには引数が必要です。
 `{}` を省いたエイリアスは引数を取らず、展開先には別のエイリアスも指定できます。

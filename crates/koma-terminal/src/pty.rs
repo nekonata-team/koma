@@ -25,6 +25,22 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
+/// Returns the command-execution flag for a Windows shell executable.
+///
+/// - `cmd` / `cmd.exe` -> `"/c"`
+/// - `pwsh` / `powershell` -> `"-Command"`
+/// - Other shells (e.g., `nu`, `bash`, `zsh`, `sh`, `fish`) -> `"-c"`
+pub fn windows_command_flag(shell: &str) -> &'static str {
+    let base = shell.rsplit(['\\', '/']).next().unwrap_or(shell);
+    let lower = base.to_ascii_lowercase();
+    let name = lower.strip_suffix(".exe").unwrap_or(&lower);
+    match name {
+        "cmd" => "/c",
+        "pwsh" | "powershell" => "-Command",
+        _ => "-c",
+    }
+}
+
 fn shell_command(
     shell: Option<&str>,
     command: Option<&str>,
@@ -51,9 +67,10 @@ fn shell_command(
     };
     #[cfg(windows)]
     let mut cmd = {
-        let mut cmd = CommandBuilder::new(shell.unwrap_or("cmd.exe"));
+        let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
+        let mut cmd = CommandBuilder::new(shell);
         if let Some(command) = command {
-            cmd.args(["/c", command]);
+            cmd.args([windows_command_flag(shell), command]);
         }
         cmd
     };
@@ -241,6 +258,36 @@ mod tests {
             shell_command(None, Some("pwd"), &[], Some(&file)),
             Err(err) if err.kind() == io::ErrorKind::NotADirectory
         ));
+    }
+
+    #[test]
+    fn windows_command_flag_matches_shell_family() {
+        assert_eq!(windows_command_flag("cmd"), "/c");
+        assert_eq!(windows_command_flag("cmd.exe"), "/c");
+        assert_eq!(windows_command_flag(r"C:\Windows\System32\CMD.EXE"), "/c");
+        assert_eq!(windows_command_flag("pwsh"), "-Command");
+        assert_eq!(windows_command_flag("powershell.exe"), "-Command");
+        assert_eq!(windows_command_flag("nu"), "-c");
+        assert_eq!(
+            windows_command_flag(r"C:\Program Files\nu\bin\nu.exe"),
+            "-c"
+        );
+        assert_eq!(windows_command_flag("bash"), "-c");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_shell_command_uses_shell_specific_flag() -> io::Result<()> {
+        let nu = shell_command(Some("nu"), Some("echo ok"), &[], None)?;
+        assert_eq!(nu.get_argv(), &["nu", "-c", "echo ok"]);
+        let pwsh = shell_command(Some("pwsh.exe"), Some("Write-Output ok"), &[], None)?;
+        assert_eq!(
+            pwsh.get_argv(),
+            &["pwsh.exe", "-Command", "Write-Output ok"]
+        );
+        let default = shell_command(None, Some("echo ok"), &[], None)?;
+        assert_eq!(default.get_argv(), &["cmd.exe", "/c", "echo ok"]);
+        Ok(())
     }
 
     #[cfg(unix)]
