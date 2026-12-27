@@ -24,6 +24,7 @@ export function formatProfileLabel(profileId: string | undefined, isPrivate: boo
 export function formatWindowTitle(
   profileLabel: string,
   mode: DesktopWorkspaceSnapshot["mode"],
+  sheetLabel?: string,
 ): string {
   const modeLabel =
     mode === "overview"
@@ -33,7 +34,8 @@ export function formatWindowTitle(
         : mode === "koma-mode"
           ? "KOMA MODE"
           : "CONTENT INPUT";
-  return `Koma [${profileLabel}] — ${modeLabel}`;
+  const scope = sheetLabel ? `${profileLabel} / ${sheetLabel}` : profileLabel;
+  return `Koma [${scope}] — ${modeLabel}`;
 }
 
 type FocusTarget = Pick<WebContents, "focus" | "isFocused">;
@@ -117,7 +119,8 @@ export class WorkspaceReconciler<Group = View> {
         this.deps;
       const ui = stack.overlay.webContents;
       const snap = snapshot ?? native.getDesktopWorkspace(sessionId);
-      const title = formatWindowTitle(profileLabel, snap.mode);
+      const activeSheet = snap.sheets[snap.activeSheetIndex];
+      const title = formatWindowTitle(profileLabel, snap.mode, activeSheet?.label);
       if (title !== this.lastTitle && !win.isDestroyed()) {
         this.lastTitle = title;
         win.setTitle(title);

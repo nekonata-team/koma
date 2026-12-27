@@ -52,6 +52,7 @@ function makeKoma(
 function makeReconcilerFixture(options?: {
   profileLabel?: string;
   getMode?: () => "content-input" | "koma-mode" | "width-mode" | "overview";
+  getSheetLabel?: () => string;
   onUpdate?: (revealFocused?: boolean) => void;
   onCommand?: (req: unknown) => void;
   onTitle?: (title: string) => void;
@@ -63,7 +64,7 @@ function makeReconcilerFixture(options?: {
     sheets: [
       {
         id: SheetId("s1"),
-        label: "Main",
+        label: options?.getSheetLabel?.() ?? "Main",
         focusedKomaId: KomaId("k1"),
         komas: [makeKoma("k1", "fixed", 600), makeKoma("k2", "fixed", 600)],
       },
@@ -274,27 +275,38 @@ void describe("UI layout and strip calculation", () => {
     assert.deepEqual(calls, [{ reveal: false }, { reveal: true }]);
   });
 
-  void it("updates the window title with profile and mode only when changed", () => {
+  void it("updates the window title with profile, sheet label, and mode only when changed", () => {
     assert.equal(formatProfileLabel("default", false), "Default");
     assert.equal(formatProfileLabel("work", false), "work");
     assert.equal(formatProfileLabel("work", true), "Private");
     assert.equal(formatProfileLabel(undefined, false), "Private");
 
     assert.equal(formatWindowTitle("Default", "content-input"), "Koma [Default] — CONTENT INPUT");
-    assert.equal(formatWindowTitle("work", "koma-mode"), "Koma [work] — KOMA MODE");
-    assert.equal(formatWindowTitle("Private", "width-mode"), "Koma [Private] — WIDTH MODE");
-    assert.equal(formatWindowTitle("Default", "overview"), "Koma [Default] — OVERVIEW");
+    assert.equal(
+      formatWindowTitle("Default", "content-input", "Main"),
+      "Koma [Default / Main] — CONTENT INPUT",
+    );
+    assert.equal(formatWindowTitle("work", "koma-mode", "Docs"), "Koma [work / Docs] — KOMA MODE");
+    assert.equal(
+      formatWindowTitle("Private", "width-mode", "Sheet 1"),
+      "Koma [Private / Sheet 1] — WIDTH MODE",
+    );
+    assert.equal(formatWindowTitle("Default", "overview", ""), "Koma [Default] — OVERVIEW");
 
     const titles: string[] = [];
     let mode: "content-input" | "koma-mode" | "width-mode" | "overview" = "content-input";
+    let sheetLabel = "Main";
     const reconciler = makeReconcilerFixture({
       profileLabel: "work",
       getMode: () => mode,
+      getSheetLabel: () => sheetLabel,
       onTitle: (title) => titles.push(title),
     });
 
     reconciler.sync();
     reconciler.sync(); // duplicate title must not re-invoke setTitle
+    sheetLabel = "Docs";
+    reconciler.sync();
     mode = "koma-mode";
     reconciler.sync();
     mode = "width-mode";
@@ -305,11 +317,12 @@ void describe("UI layout and strip calculation", () => {
     reconciler.sync();
 
     assert.deepEqual(titles, [
-      "Koma [work] — CONTENT INPUT",
-      "Koma [work] — KOMA MODE",
-      "Koma [work] — WIDTH MODE",
-      "Koma [work] — OVERVIEW",
-      "Koma [work] — CONTENT INPUT",
+      "Koma [work / Main] — CONTENT INPUT",
+      "Koma [work / Docs] — CONTENT INPUT",
+      "Koma [work / Docs] — KOMA MODE",
+      "Koma [work / Docs] — WIDTH MODE",
+      "Koma [work / Docs] — OVERVIEW",
+      "Koma [work / Docs] — CONTENT INPUT",
     ]);
   });
 });
