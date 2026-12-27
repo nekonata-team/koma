@@ -32,10 +32,10 @@ impl NotificationState {
             unread: true,
         };
         if self.entries.len() == MAX_NOTIFICATIONS {
-            self.entries.remove(0);
+            self.entries.pop();
         }
-        self.entries.push(entry.clone());
-        self.selected = self.entries.len() - 1;
+        self.entries.insert(0, entry.clone());
+        self.selected = 0;
         entry
     }
 
@@ -126,10 +126,8 @@ mod tests {
         let notifications = state.notifications();
         assert_eq!(notifications.entries().len(), MAX_NOTIFICATIONS);
         assert!(!notifications.entries().iter().any(|n| n.id == first.id));
-        assert_eq!(
-            notifications.entries()[notifications.selected_index()],
-            latest
-        );
+        assert_eq!(notifications.selected_index(), 0);
+        assert_eq!(notifications.entries()[0], latest);
         assert!(state.toggle_selected_notification_read());
         assert_eq!(state.notifications().unread_count(), MAX_NOTIFICATIONS - 1);
     }

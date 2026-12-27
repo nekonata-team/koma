@@ -159,7 +159,7 @@ export async function verifyWebDialogs(
     );
     await ui.executeJavaScript('document.querySelector(".notification-toast button").click()');
     await until(
-      "window.komaDesktop.getWorkspace().then(s => s.notifications.at(-1)?.unread === false)",
+      "window.komaDesktop.getWorkspace().then(s => s.notifications[0]?.unread === false)",
     );
 
     let revealed = "";
