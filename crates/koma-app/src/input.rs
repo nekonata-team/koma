@@ -557,7 +557,7 @@ fn effective_scope_chords(
 
 /// Effective Workspace-wide bindings for native menus and `before-input-event`.
 /// A configured chord replaces the default at that chord; `none` removes it.
-pub(crate) fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
     effective_global_chords_with_primary(bindings, PRIMARY_IS_LOGO)
 }
 
@@ -568,15 +568,15 @@ fn effective_global_chords_with_primary(
     effective_scope_chords(default_global_bindings(primary_is_logo), &bindings.global)
 }
 
-pub(crate) fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
     effective_scope_chords(default_koma_bindings(), &bindings.koma)
 }
 
-pub(crate) fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
     effective_scope_chords(default_overview_bindings(), &bindings.overview)
 }
 
-pub(crate) fn effective_width_chords() -> Vec<(String, RouteDecision)> {
+pub fn effective_width_chords() -> Vec<(String, RouteDecision)> {
     effective_scope_chords(default_width_bindings(), &HashMap::new())
 }
 

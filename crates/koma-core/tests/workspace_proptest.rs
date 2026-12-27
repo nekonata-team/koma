@@ -13,6 +13,7 @@ enum Op {
     CloseFocused { prefer_left: bool },
     ReopenClosed,
     PushNotification,
+    FocusNotification,
     StowToDrawer,
     PlaceDrawerItem,
     DiscardDrawerItem,
@@ -47,6 +48,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         any::<bool>().prop_map(|prefer_left| Op::CloseFocused { prefer_left }),
         Just(Op::ReopenClosed),
         Just(Op::PushNotification),
+        Just(Op::FocusNotification),
         Just(Op::StowToDrawer),
         Just(Op::PlaceDrawerItem),
         Just(Op::DiscardDrawerItem),
@@ -110,7 +112,22 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
             let _ = state.reopen_closed_koma(&prefixes);
         }
         Op::PushNotification => {
-            state.push_notification("system".into(), "Notice", "", 0);
+            let source = state
+                .focused_koma()
+                .map(|k| k.id.clone())
+                .unwrap_or_else(|| "system".into());
+            state.push_notification(source, "Notice", "", 0);
+        }
+        Op::FocusNotification => {
+            if let Some(entry) = state.notifications().entries().first() {
+                let id = entry.id.clone();
+                let source = entry.koma_id.clone();
+                let exists = state.koma_by_id(&source).is_some();
+                assert_eq!(state.focus_notification_source(&id).is_ok(), exists);
+                if exists {
+                    assert_eq!(state.focused_koma().map(|k| &k.id), Some(&source));
+                }
+            }
         }
         Op::StowToDrawer => {
             let _ = state.stow_focused_koma_to_drawer();

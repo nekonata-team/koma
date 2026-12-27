@@ -279,7 +279,7 @@ pub fn signal_foreground(koma_id: &str, signal: &str) -> Result<bool, String> {
 pub fn screenshot_png_base64(koma_id: &str) -> Result<String, String> {
     let id = KomaId::from(koma_id.to_owned());
     let (w, h, rgba) = with_runtime(|registry| registry.capture_rgba(&id))?;
-    koma_app::profile::encode_png_rgba_base64(w, h, &rgba)
+    crate::png::encode_png_rgba_base64(w, h, &rgba)
 }
 
 pub fn resolve_terminal_restore_command(

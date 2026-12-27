@@ -3,12 +3,9 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use koma_app::palette::DesktopPaletteCandidate;
-use koma_app::profile::{
-    DesktopCommand, DesktopCommandResult, DesktopConfigSnapshot, DesktopEventBatch, DesktopSession,
-    DesktopStartOptions, DesktopStartOutcome, DesktopStartResult, DesktopStartStatus,
-    DesktopWorkspaceSnapshot,
-};
+use crate::desktop_session::DesktopSession;
+use crate::desktop_types::*;
+use koma_app::profile::StartOutcome;
 
 static SESSIONS: OnceLock<Mutex<HashMap<String, DesktopSession>>> = OnceLock::new();
 
@@ -17,19 +14,24 @@ fn sessions() -> &'static Mutex<HashMap<String, DesktopSession>> {
 }
 
 fn start_result_from_started(session: &DesktopSession) -> DesktopStartResult {
-    let info = session.info().clone();
+    let info = session.app.info().clone();
     DesktopStartResult {
         status: DesktopStartStatus::Started,
         session_id: info.session_id,
         is_private: info.is_private,
         profile_id: info.profile_id,
         state_dir: info.state_dir,
-        user_data_dir: info.user_data_dir,
-        web_partition: info.web_partition,
+        user_data_dir: session.user_data_dir.display().to_string(),
+        web_partition: session.web_partition.clone(),
         socket_path: info.socket_path,
         warnings: info.warnings,
-        config: info.config,
-        restored_terminals: session.restored_terminals(),
+        config: session.config.clone(),
+        restored_terminals: session
+            .app
+            .restored_terminals()
+            .into_iter()
+            .map(Into::into)
+            .collect(),
     }
 }
 
@@ -51,10 +53,10 @@ fn start_result_from_delegated(profile_id: String, socket: String) -> DesktopSta
 
 pub fn start_session(options: DesktopStartOptions) -> Result<DesktopStartResult, String> {
     match DesktopSession::start(options)? {
-        DesktopStartOutcome::DelegatedToExisting { profile_id, socket } => {
+        StartOutcome::DelegatedToExisting { profile_id, socket } => {
             Ok(start_result_from_delegated(profile_id, socket))
         }
-        DesktopStartOutcome::Started(session) => {
+        StartOutcome::Started(session) => {
             let result = start_result_from_started(&session);
             let mut guard = sessions()
                 .lock()
@@ -129,16 +131,20 @@ pub fn open_workspace(
     };
     match (action, raw) {
         ("open-private-workspace", None) => {
-            session.open_private_workspace(move |result| complete(result.map(|_| ())));
+            session
+                .app
+                .open_private_workspace(move |result| complete(result.map(|_| ())));
         }
         ("new-profile" | "switch-profile", Some(name)) => {
             let id = match koma_core::model::ProfileId::parse(name) {
                 Ok(id) => id,
                 Err(err) => return complete(Err(err)),
             };
-            session.open_profile(id, action == "new-profile", move |result| {
-                complete(result.map(|_| ()))
-            });
+            session
+                .app
+                .open_profile(id, action == "new-profile", move |result| {
+                    complete(result.map(|_| ()))
+                });
         }
         _ => complete(Err("Invalid Workspace launch request".into())),
     }
@@ -164,7 +170,7 @@ pub fn update_web_url(session_id: &str, koma_id: &str, url: &str) -> Result<bool
     let session = guard
         .get_mut(session_id)
         .ok_or_else(|| format!("Unknown desktop session: {session_id}"))?;
-    session.update_web_url(koma_id, url)
+    session.app.update_web_url(koma_id, url)
 }
 
 pub fn resolve_ipc_request(
@@ -181,7 +187,9 @@ pub fn resolve_ipc_request(
     let session = guard
         .get_mut(session_id)
         .ok_or_else(|| format!("Unknown desktop session: {session_id}"))?;
-    Ok(session.resolve_ipc_request(request_id, ok, value, secondary, error))
+    Ok(session
+        .app
+        .resolve_ipc_request(request_id, ok, value, secondary, error))
 }
 
 /// Shuts down and releases a session at most once. Returns `true` if released now.
@@ -248,7 +256,7 @@ mod tests {
         let r1 = execute_command(
             &sid,
             DesktopCommand::CreateKoma {
-                kind: Some(koma_app::profile::DesktopKomaKind::Terminal),
+                kind: Some(DesktopKomaKind::Terminal),
                 target: Some("/tmp".to_owned()),
                 label: Some("alpha".to_owned()),
                 koma_id: None,
@@ -261,7 +269,7 @@ mod tests {
         let r2 = execute_command(
             &sid,
             DesktopCommand::CreateKoma {
-                kind: Some(koma_app::profile::DesktopKomaKind::Web),
+                kind: Some(DesktopKomaKind::Web),
                 target: Some("https://example.com".to_owned()),
                 label: Some("beta".to_owned()),
                 koma_id: None,

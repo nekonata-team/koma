@@ -3,7 +3,7 @@
     reason = "napi-derive JS string/struct bindings require owned values"
 )]
 
-use koma_app::profile::{DesktopCommand, DesktopIpcReply, DesktopStartOptions};
+use crate::desktop_types::{DesktopCommand, DesktopIpcReply, DesktopStartOptions};
 use napi::{Env, Error, JsObject, JsUnknown, Result};
 use napi_derive::napi;
 

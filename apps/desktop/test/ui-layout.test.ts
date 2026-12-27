@@ -230,6 +230,13 @@ void describe("UI layout and strip calculation", () => {
     assert.equal(resolveSheetScrollDelta(2, 0, false, 1, 1000), 64);
   });
 
+  void it("requires stable IDs for notification and status commands", () => {
+    assert.throws(() => parseDesktopCommand({ op: "focus-notification-source" }), /notificationId/);
+    assert.throws(() => parseDesktopCommand({ op: "focus-status-source", index: 0 }), /komaId/);
+    assert.throws(() => parseDesktopCommand({ op: "clear-active-status" }), /komaId/);
+    assert.throws(() => parseDesktopCommand({ op: "clear-completed-status" }), /komaId/);
+  });
+
   void it("preserves client-only reveal: false on focus-koma and resolves resize usableWidth on N-API conversion", () => {
     const parsed = parseDesktopCommand({ op: "focus-koma", komaId: "k2", reveal: false });
     assert.deepEqual(parsed, { op: "focus-koma", komaId: "k2", reveal: false });

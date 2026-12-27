@@ -765,7 +765,6 @@ dependencies = [
 name = "koma-app"
 version = "0.13.0"
 dependencies = [
- "base64",
  "koma-core",
  "koma-ipc",
  "koma-terminal",
@@ -774,7 +773,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
- "ts-rs",
 ]
 
 [[package]]
@@ -806,12 +804,17 @@ dependencies = [
 name = "koma-desktop"
 version = "0.13.0"
 dependencies = [
+ "base64",
  "koma-app",
  "koma-core",
+ "koma-ipc",
  "koma-terminal",
  "napi",
  "napi-build",
  "napi-derive",
+ "serde",
+ "tempfile",
+ "ts-rs",
 ]
 
 [[package]]
@@ -1976,9 +1979,6 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.13.0"
-dependencies = [
- "koma-app",
-]
 
 [[package]]
 name = "zlib-rs"

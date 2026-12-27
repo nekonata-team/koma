@@ -50,7 +50,7 @@ architecture:
     ast-grep scan --rule checks/rules/runtime-no-data.yml crates/koma-app/src/runtime
     ast-grep scan --rule checks/rules/input-layer-boundary.yml crates/koma-app/src/input crates/koma-app/src/input.rs
     ast-grep scan --rule checks/rules/app-no-napi.yml crates/koma-app crates/koma-terminal crates/koma-core
-    ast-grep scan --rule checks/rules/desktop-snapshot-no-64bit-int.yml crates/koma-app/src/profile/desktop_types.rs
+    ast-grep scan --rule checks/rules/desktop-snapshot-no-64bit-int.yml crates/koma-desktop/src/desktop_types.rs
     ast-grep scan --rule checks/rules/renderer-no-node.yml apps/desktop/src
     ast-grep scan --rule checks/rules/renderer-no-main.yml apps/desktop/src
     ast-grep scan --rule checks/rules/electron-security.yml apps/desktop/src

@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TD
-    Electron["apps/desktop<br/>(Electron Main / Preload / Renderer)"] --> Desktop["koma-desktop (cdylib)<br/>N-API 変換"]
+    Electron["apps/desktop<br/>(Electron Main / Preload / Renderer)"] --> Desktop["koma-desktop (cdylib)<br/>Desktop アダプター"]
     Desktop --> App["koma-app (lib)<br/>アプリケーション層・data・runtime"]
     App --> Core["koma-core (lib)<br/>Workspace の状態と操作"]
     App --> IPC["koma-ipc (lib)<br/>通信形式とクライアント通信"]
@@ -20,7 +20,28 @@ flowchart TD
 - [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は `serde` / `serde_json` を使い、GUI・N-API に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
 - [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `portable-pty`）と描画スナップショット出力を担う。
 - [koma-app](crates/koma-app/) は GUI・CLI・MCP が共有するライブラリ層。状態操作・永続化・設定（[`data`](crates/koma-app/src/data/)）、IPC サーバー・ファイルロック（[`runtime`](crates/koma-app/src/runtime/)）、ヘッダ整形（[`koma_header.rs`](crates/koma-app/src/koma_header.rs)）を持つ。
-- [koma-desktop](crates/koma-desktop/) は N-API の薄い `cdylib` 境界。ロジック本体は `koma-app` / `koma-terminal` に置き、`cargo test` から N-API シンボルを切り離す。
+- [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。N-API の関数は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
+
+## Rust と Electron の責務
+
+GUI・CLI・MCP のどこから操作しても同じ結果になる規則は Rust に置く。
+画面上の一時的な状態と、実際のウィンドウや Web ページを見ないと判断できない処理は Electron が持つ。
+
+| 対象 | Rust | Electron |
+| --- | --- | --- |
+| Workspace | Sheet・Koma の配置、フォーカス、Drawer、保存・復元 | 表示領域の計測、ビューの配置とフォーカスの反映、アニメーション |
+| Notification・Status | 既読状態、優先順位、発生元の存在確認とフォーカス | 一覧の選択行、スクロール、キー操作 |
+| Profile・設定 | Profile の検証と排他制御、設定の読み込み、Koma ごとの上書き値 | 起動引数の解析、現在の URL に応じた Vimium の適用 |
+| Web | Koma API の有効化要求の検証、Workspace に保存する URL と設定 | 実行中のフレーム・遷移先の検証、サイト権限の判定と保存 |
+| Terminal | PTY、端末状態、描画用スナップショット | 入力イベントの取得、Canvas への描画 |
+
+### 操作を追加するとき
+
+- `koma-core` に状態とその変更規則を置く。たとえば一覧から発生元に移動するときは、表示順が変わっても別の項目を選ばないよう、Notification ID または Koma ID を渡す。
+- `koma-app` の [Session](crates/koma-app/src/profile.rs) は Workspace、設定、永続化、Profile の排他制御と [CLI・MCP の IPC](crates/koma-app/src/profile/ipc_dispatch.rs) を持つ。GUI と IPC で共通の変更規則は [Workspace 操作](crates/koma-app/src/workspace.rs) か Core に置く。Electron の DTO や N-API には依存しない。
+- `koma-desktop` の [DesktopSession](crates/koma-desktop/src/desktop_session.rs) は `Session` を所有し、Desktop コマンドをアプリケーションの操作に変換する。Electron の `userData`、Web のパーティション、OS のテーマに依存する設定の反映もここで扱う。
+- Electron に渡す型は [desktop_types.rs](crates/koma-desktop/src/desktop_types.rs)、状態からの変換は [desktop_snapshot.rs](crates/koma-desktop/src/desktop_snapshot.rs) に置く。Electron が使わない設定や一覧はスナップショットに含めない。型生成は [DTO 定義だけを読み込むプログラム](crates/koma-desktop/examples/export-ts-types.rs) で行い、N-API をリンクしない。
+- 入力時と実行時の検証は区別する。たとえば Rust が Koma API の有効化を許可した後でも、ページは遷移しうる。Electron は呼び出し時のフレームと URL を検証する。
 
 ## Electron デスクトップ
 
@@ -30,7 +51,7 @@ flowchart TD
 - **横断基盤（`apps/desktop/src/platform`）**: `crates/koma-desktop` から自動生成する N-API 型（`generated/native.ts`）、型付き IPC マップと信頼送信元検証（`ipc.ts`・`ipc-handler.ts`）、N-API ローダ（`native.ts`）、パス解決（`paths.ts`）、ウィンドウ生成（`window.ts`）。
 - **Preload（`apps/desktop/src/preload`）**: ローカル UI だけに型付き IPC API を公開する。外部 Web コンテンツ用 `WebContentsView` では `sandbox` / `contextIsolation` を有効にし、特権 IPC を公開しない。
 - **機能モジュール（`apps/desktop/src/features`）**: `workspace`（コマンド 3 分離・`WorkspaceReconciler`・`host-actions`・ショートカット・入力ルータ）、`sheet`（`SheetStack`・`SheetStrip`・`SheetOverlay`・共通レイアウト計算）、`web`（`WebKomaRegistry` による単一所有・ナビゲーション・Bridge・権限）、`terminal`（`TerminalManager`・Canvas 2D 描画）、`overview`（撮影調整・カメラ/アニメーション）、`palette`・`pie-menu`・`overlays`（Preact UI）、`profile`（Profile 起動・CLI/MCP ランタイム）。
-- **状態同期**: `DesktopSession` が Workspace の状態と永続化を持つ。UI と CLI の操作はいずれも Rust 側に渡し、`WorkspaceReconciler` が同じ Workspace スナップショットからビュー配置とフォーカスを同期する。
+- **状態同期**: UI と CLI の操作は同じ `Session` に反映する。`WorkspaceReconciler` は `DesktopSession` が返すスナップショットからビュー配置とフォーカスを同期する。
 
 ### Sheet の描画
 

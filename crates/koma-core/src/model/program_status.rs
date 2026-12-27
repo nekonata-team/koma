@@ -1,6 +1,6 @@
 //! Live OSC 7501 program status records tracked per Koma.
 
-use super::{KomaId, WorkspaceState};
+use super::{Koma, KomaId, SheetState, WorkspaceState};
 
 const MAX_RECORDS_PER_KOMA: usize = 64;
 
@@ -135,40 +135,25 @@ impl WorkspaceState {
 
     /// Lists all Sheet Komas that currently have a program status,
     /// ordered by priority (`Blocked > Error > Working > Done > Idle`), then Sheet/Koma order.
-    pub fn status_entries(&self) -> Vec<(KomaId, &ProgramStatusRecord)> {
-        let mut entries: Vec<(usize, KomaId, &ProgramStatusRecord)> = self
-            .sheets()
-            .iter()
-            .flat_map(|sheet| sheet.komas.iter())
-            .enumerate()
-            .filter_map(|(order, koma)| {
-                self.effective_program_status(&koma.id)
-                    .map(|rec| (order, koma.id.clone(), rec))
-            })
-            .collect();
-        entries.sort_by(|(ord_a, _, rec_a), (ord_b, _, rec_b)| {
-            rec_b
-                .state
-                .priority()
-                .cmp(&rec_a.state.priority())
-                .then_with(|| ord_a.cmp(ord_b))
-        });
-        entries.into_iter().map(|(_, id, rec)| (id, rec)).collect()
+    pub fn status_entries(&self) -> Vec<(&SheetState, &Koma, &ProgramStatusRecord)> {
+        let mut entries = Vec::new();
+        for sheet in self.sheets() {
+            for koma in sheet.komas() {
+                if let Some(record) = self.effective_program_status(&koma.id) {
+                    entries.push((sheet, koma, record));
+                }
+            }
+        }
+        entries.sort_by_key(|(_, _, record)| std::cmp::Reverse(record.state.priority()));
+        entries
     }
 
-    pub fn focus_status_source(&mut self, index: Option<usize>) -> Result<KomaId, String> {
-        let entries: Vec<KomaId> = self
-            .status_entries()
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        if entries.is_empty() {
-            return Err("No active program status".into());
+    pub fn focus_status_source(&mut self, koma_id: &KomaId) -> Result<(), String> {
+        if self.program_statuses(koma_id).is_empty() || self.koma_by_id(koma_id).is_none() {
+            return Err(format!("Status source koma no longer exists: {koma_id}"));
         }
-        let idx = index.unwrap_or(0).min(entries.len() - 1);
-        let koma_id = entries[idx].clone();
-        self.focus_koma_by_id(&koma_id);
-        Ok(koma_id)
+        self.focus_koma_by_id(koma_id);
+        Ok(())
     }
 }
 
@@ -299,7 +284,7 @@ mod tests {
         let ids: Vec<KomaId> = state
             .status_entries()
             .into_iter()
-            .map(|(id, _)| id)
+            .map(|(_, koma, _)| koma.id.clone())
             .collect();
         assert_eq!(
             ids,
@@ -310,8 +295,12 @@ mod tests {
             ]
         );
 
-        let focused = state.focus_status_source(None).unwrap();
-        assert_eq!(focused, k_blocked.id);
+        state.focus_status_source(&k_working.id).unwrap();
         assert_eq!(state.active_sheet_index(), 1);
+        assert_eq!(state.focused_koma().unwrap().id, k_working.id);
+
+        state.remove_program_statuses(&k_idle.id);
+        assert!(state.focus_status_source(&k_idle.id).is_err());
+        assert_eq!(state.focused_koma().unwrap().id, k_working.id);
     }
 }

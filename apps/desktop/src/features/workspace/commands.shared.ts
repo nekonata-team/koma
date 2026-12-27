@@ -12,7 +12,7 @@ import type {
 
 /**
  * Commands executed by Rust (`koma-app` via `executeDesktopCommand`),
- * generated directly from `koma_app::profile::DesktopCommand`, with client-only `reveal`
+ * generated directly from `koma_desktop::desktop_types::DesktopCommand`, with client-only `reveal`
  * on `focus-koma` and Main-resolved `usableWidth` on `resize-focused-koma`.
  */
 export type WorkspaceCommand =
@@ -285,8 +285,6 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
       return { op: r.op, delta: reqNum(r.delta, "delta") };
     case "place-drawer-item":
     case "discard-drawer-item":
-    case "clear-completed-status":
-    case "clear-active-status":
       return { op: r.op, komaId: optKomaId(r.komaId, "komaId") };
     case "push-notification":
       return {
@@ -302,7 +300,7 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
         unread: optBool(r.unread, "unread"),
       };
     case "focus-notification-source":
-      return { op: r.op, notificationId: optStr(r.notificationId, "notificationId") };
+      return { op: r.op, notificationId: reqStr(r.notificationId, "notificationId") };
     case "apply-program-status": {
       if (!isStatusState(r.statusState)) {
         throw new Error("apply-program-status requires valid statusState");
@@ -322,12 +320,10 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
         statusMessage: optStr(r.statusMessage, "statusMessage"),
       };
     }
+    case "clear-completed-status":
+    case "clear-active-status":
     case "focus-status-source":
-      return {
-        op: r.op,
-        komaId: optKomaId(r.komaId, "komaId"),
-        index: optNum(r.index, "index"),
-      };
+      return { op: r.op, komaId: reqKomaId(r.komaId, "komaId") };
     case "switch-sheet":
     case "apply-width-preset":
       return { op: r.op, index: reqNum(r.index, "index") };

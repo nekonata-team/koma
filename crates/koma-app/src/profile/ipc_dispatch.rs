@@ -4,9 +4,8 @@ use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    derive_cwd_label, expand_tilde, status_kind_str, status_state_str, DesktopEventBatch,
-    DesktopSession, DesktopTerminalIpcRequest, DesktopTerminalLaunch, DesktopWebIpcRequest,
-    Profile,
+    derive_cwd_label, expand_tilde, EventBatch, Profile, Session, TerminalIpcRequest,
+    TerminalLaunch, WebIpcRequest,
 };
 use crate::koma_header::home_dir;
 use crate::runtime::ipc_server::PendingIpc;
@@ -21,8 +20,8 @@ use crate::workspace::{
 };
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine, KomaInput};
 use koma_core::model::{
-    InputMode, InsertKomaOptions, KomaContent, KomaId, KomaInsertFocus, NotificationId, ProfileId,
-    ProgramStatusState, VimiumOverride,
+    InsertKomaOptions, KomaContent, KomaId, KomaInsertFocus, NotificationId, ProfileId,
+    ProgramStatusKind, ProgramStatusState, VimiumOverride,
 };
 use koma_ipc::protocol::{
     DrawerCommand, DrawerItemContent, DrawerItemSummary, DrawerKeepArgs, IpcCommand, IpcPayload,
@@ -54,9 +53,9 @@ pub(super) struct PendingRuntimeReply {
     reply: mpsc::SyncSender<IpcResponse>,
 }
 
-impl DesktopSession {
-    pub fn poll_events(&mut self) -> DesktopEventBatch {
-        let mut batch = DesktopEventBatch::default();
+impl Session {
+    pub fn poll_events(&mut self) -> EventBatch {
+        let mut batch = EventBatch::default();
 
         let mut pending_items = Vec::new();
         if let Some(ipc) = self.ipc.as_ref() {
@@ -214,7 +213,7 @@ impl DesktopSession {
         }
     }
 
-    fn dispatch_pending_ipc(&mut self, pending: PendingIpc, batch: &mut DesktopEventBatch) {
+    fn dispatch_pending_ipc(&mut self, pending: PendingIpc, batch: &mut EventBatch) {
         let PendingIpc { req, reply } = pending;
         if let Some(expected_profile) = req.profile_id.as_deref() {
             if !self.matches_target_profile(expected_profile) {
@@ -249,7 +248,7 @@ impl DesktopSession {
                         }
                         for koma in outcome.created_komas {
                             if let KomaContent::Terminal { cwd, command } = koma.content {
-                                batch.terminal_launches.push(DesktopTerminalLaunch {
+                                batch.terminal_launches.push(TerminalLaunch {
                                     koma_id: koma.id,
                                     cwd,
                                     command,
@@ -283,7 +282,7 @@ impl DesktopSession {
                         }
                         for koma in outcome.created_komas {
                             if let KomaContent::Terminal { cwd, command } = koma.content {
-                                batch.terminal_launches.push(DesktopTerminalLaunch {
+                                batch.terminal_launches.push(TerminalLaunch {
                                     koma_id: koma.id,
                                     cwd,
                                     command,
@@ -326,7 +325,7 @@ impl DesktopSession {
         &mut self,
         cmd: DrawerCommand,
         reply: &mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) -> Result<(), String> {
         let payload = match cmd {
             DrawerCommand::List => {
@@ -390,10 +389,10 @@ impl DesktopSession {
                 }
             }
             DrawerCommand::Place(KomaTarget { koma_id }) => {
-                let koma = self
-                    .state
-                    .place_drawer_item(koma_id.map(KomaId::from).as_ref())?;
-                self.state.mode = InputMode::ContentInput;
+                let koma = crate::workspace::place_drawer_item(
+                    &mut self.state,
+                    koma_id.map(KomaId::from).as_ref(),
+                )?;
                 batch.state_changed = true;
                 if let Some(launch) = self.restored_terminal(&koma) {
                     let request_id = self.alloc_request_id();
@@ -405,7 +404,7 @@ impl DesktopSession {
                             reply: reply.clone(),
                         },
                     );
-                    batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                    batch.terminal_requests.push(TerminalIpcRequest {
                         request_id,
                         op: "place".to_owned(),
                         koma_id: launch.koma_id,
@@ -447,7 +446,7 @@ impl DesktopSession {
         &mut self,
         cmd: NotificationCommand,
         caller: Option<&KomaId>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) -> Result<IpcPayload, String> {
         match cmd {
             NotificationCommand::Send(NotificationSendArgs {
@@ -455,18 +454,9 @@ impl DesktopSession {
                 title,
                 body,
             }) => {
-                let source = koma_id
-                    .map(KomaId::from)
-                    .or_else(|| caller.cloned())
-                    .or_else(|| self.state.focused_koma().map(|b| b.id.clone()))
-                    .unwrap_or_else(|| "system".into());
-                let title = title.unwrap_or_else(|| "Koma".into());
-                let entry = self.state.push_notification(
-                    source,
-                    title,
-                    &body,
-                    crate::profile::now_unix_ms(),
-                );
+                let source = koma_id.map(KomaId::from).or_else(|| caller.cloned());
+                let entry =
+                    crate::workspace::push_notification(&mut self.state, source, title, body);
                 batch.state_changed = true;
                 batch.toast = Some(format!("{}: {}", entry.title, entry.body));
                 Ok(IpcPayload::NotificationSent {
@@ -527,35 +517,26 @@ impl DesktopSession {
                     .state
                     .status_entries()
                     .into_iter()
-                    .filter(|(_, rec)| state_filter.is_none_or(|wanted| rec.state == wanted))
-                    .filter(|(id, _)| {
+                    .filter(|(_, _, rec)| state_filter.is_none_or(|wanted| rec.state == wanted))
+                    .filter(|(_, koma, _)| {
                         koma_id
                             .as_deref()
-                            .is_none_or(|wanted| id.as_str() == wanted)
+                            .is_none_or(|wanted| koma.id.as_str() == wanted)
                     })
-                    .filter_map(|(id, rec)| {
-                        let (sheet, koma) = self.state.sheets().iter().find_map(|sheet| {
-                            sheet
-                                .komas()
-                                .iter()
-                                .find(|k| k.id == id)
-                                .map(|k| (sheet, k))
-                        })?;
-                        Some(StatusSummary {
-                            koma_id: koma.id.to_string(),
-                            sheet_id: sheet.id.to_string(),
-                            sheet_label: sheet.label.clone(),
-                            koma_label: koma.label.clone(),
-                            cwd: koma.cwd().map(str::to_owned),
-                            id: rec.id.clone(),
-                            state: status_state_str(rec.state).to_owned(),
-                            kind: status_kind_str(rec.kind).map(str::to_owned),
-                            progress: rec.progress,
-                            app: rec.app.clone(),
-                            title: rec.title.clone(),
-                            message: rec.message.clone(),
-                            updated_at_ms: rec.updated_at_ms,
-                        })
+                    .map(|(sheet, koma, rec)| StatusSummary {
+                        koma_id: koma.id.to_string(),
+                        sheet_id: sheet.id.to_string(),
+                        sheet_label: sheet.label.clone(),
+                        koma_label: koma.label.clone(),
+                        cwd: koma.cwd().map(str::to_owned),
+                        id: rec.id.clone(),
+                        state: status_state_str(rec.state).to_owned(),
+                        kind: status_kind_str(rec.kind).map(str::to_owned),
+                        progress: rec.progress,
+                        app: rec.app.clone(),
+                        title: rec.title.clone(),
+                        message: rec.message.clone(),
+                        updated_at_ms: rec.updated_at_ms,
                     });
                 let statuses = match limit {
                     Some(n) => iter.take(n).collect(),
@@ -570,7 +551,7 @@ impl DesktopSession {
         &mut self,
         cmd: WorkspaceCommand,
         reply: mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) {
         match cmd {
             WorkspaceCommand::Health => {
@@ -640,7 +621,7 @@ impl DesktopSession {
         cmd: TerminalCommand,
         caller: Option<&KomaId>,
         reply: mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) {
         match cmd {
             TerminalCommand::New(TerminalNewArgs {
@@ -698,7 +679,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                        batch.terminal_requests.push(TerminalIpcRequest {
                             request_id,
                             op: "new".to_owned(),
                             koma_id,
@@ -729,7 +710,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                        batch.terminal_requests.push(TerminalIpcRequest {
                             request_id,
                             op: "text".to_owned(),
                             koma_id: id,
@@ -770,7 +751,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                        batch.terminal_requests.push(TerminalIpcRequest {
                             request_id,
                             op: "screenshot".to_owned(),
                             koma_id: id,
@@ -801,7 +782,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                        batch.terminal_requests.push(TerminalIpcRequest {
                             request_id,
                             op: "screenshot-png".to_owned(),
                             koma_id: id,
@@ -837,7 +818,7 @@ impl DesktopSession {
         args: KomaTextArgs,
         caller: Option<&KomaId>,
         reply: mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) {
         let resolved = self
             .state
@@ -854,7 +835,7 @@ impl DesktopSession {
                         reply,
                     },
                 );
-                batch.terminal_requests.push(DesktopTerminalIpcRequest {
+                batch.terminal_requests.push(TerminalIpcRequest {
                     request_id,
                     op: op.to_owned(),
                     koma_id: id,
@@ -875,7 +856,7 @@ impl DesktopSession {
         cmd: WebCommand,
         caller: Option<&KomaId>,
         reply: mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
+        batch: &mut EventBatch,
     ) {
         match cmd {
             WebCommand::New(WebNewArgs {
@@ -938,7 +919,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.web_requests.push(DesktopWebIpcRequest {
+                        batch.web_requests.push(WebIpcRequest {
                             request_id,
                             op: "new".to_owned(),
                             koma_id,
@@ -986,7 +967,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.web_requests.push(DesktopWebIpcRequest {
+                        batch.web_requests.push(WebIpcRequest {
                             request_id,
                             op: "navigate".to_owned(),
                             koma_id: id,
@@ -1079,7 +1060,7 @@ impl DesktopSession {
                                 reply,
                             },
                         );
-                        batch.web_requests.push(DesktopWebIpcRequest {
+                        batch.web_requests.push(WebIpcRequest {
                             request_id,
                             op: "reload".to_owned(),
                             koma_id: id,
@@ -1283,8 +1264,8 @@ impl DesktopSession {
         caller: Option<&KomaId>,
         kind: RuntimeReplyKind,
         reply: mpsc::SyncSender<IpcResponse>,
-        batch: &mut DesktopEventBatch,
-        configure: impl FnOnce(DesktopWebIpcRequest) -> DesktopWebIpcRequest,
+        batch: &mut EventBatch,
+        configure: impl FnOnce(WebIpcRequest) -> WebIpcRequest,
     ) {
         match self.resolve_web_koma(koma_id, caller) {
             Ok(id) => {
@@ -1297,7 +1278,7 @@ impl DesktopSession {
                         reply,
                     },
                 );
-                let req = DesktopWebIpcRequest {
+                let req = WebIpcRequest {
                     request_id,
                     op: op.to_owned(),
                     koma_id: id,
@@ -1340,6 +1321,25 @@ fn send_ipc_result(reply: &mpsc::SyncSender<IpcResponse>, result: Result<IpcPayl
         Ok(payload) => IpcResponse::Ok(payload),
         Err(err) => IpcResponse::err(err),
     });
+}
+
+fn status_state_str(state: ProgramStatusState) -> &'static str {
+    match state {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Error => "error",
+    }
+}
+
+fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
+    match kind {
+        ProgramStatusKind::None => None,
+        ProgramStatusKind::Permission => Some("permission"),
+        ProgramStatusKind::Question => Some("question"),
+        ProgramStatusKind::Auth => Some("auth"),
+    }
 }
 
 fn parse_status_state(raw: &str) -> Result<ProgramStatusState, String> {

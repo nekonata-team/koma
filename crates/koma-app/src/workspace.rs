@@ -1,9 +1,12 @@
 //! UI-independent Workspace application commands and IPC dispatch boundary.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use koma_core::input::KomaInput;
 use koma_core::model::{
-    InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, SheetId, SheetState,
-    TerminalLaunch, VimiumOverride, WorkspaceState,
+    InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationEntry,
+    NotificationId, ProgramStatusUpdate, SheetId, SheetState, TerminalLaunch, VimiumOverride,
+    WorkspaceState,
 };
 use koma_ipc::protocol::{
     IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaSummary,
@@ -128,6 +131,47 @@ impl WorkspaceOutcome {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkspaceCommand {
+    UpdateTerminalCwd {
+        koma_id: KomaId,
+        target: String,
+    },
+    UpdateTerminalTitle {
+        koma_id: KomaId,
+        label: String,
+    },
+    MoveToPosition {
+        koma_id: KomaId,
+        target_sheet_id: Option<SheetId>,
+        target_index: usize,
+    },
+    ExitOverview {
+        sheet_id: Option<SheetId>,
+        index: Option<usize>,
+        koma_id: Option<KomaId>,
+    },
+    SetInputMode(InputMode),
+    ToggleInputMode,
+    StowFocusedToDrawer,
+    PlaceDrawerItem(Option<KomaId>),
+    DiscardDrawerItem(Option<KomaId>),
+    RestoreDrawerItem,
+    PushNotification {
+        source: Option<KomaId>,
+        title: Option<String>,
+        body: String,
+    },
+    MarkNotificationRead {
+        id: NotificationId,
+        unread: bool,
+    },
+    FocusNotificationSource(NotificationId),
+    ApplyProgramStatus {
+        koma_id: KomaId,
+        update: ProgramStatusUpdate,
+    },
+    ClearCompletedStatus(KomaId),
+    ClearActiveStatus(KomaId),
+    FocusStatusSource(KomaId),
     CreateKoma {
         input: KomaInput,
         recent: Option<String>,
@@ -255,12 +299,188 @@ fn close_sheet_effects(removed: &SheetState) -> Vec<WorkspaceEffect> {
         .collect()
 }
 
+pub(crate) fn place_drawer_item(
+    state: &mut WorkspaceState,
+    id: Option<&KomaId>,
+) -> Result<Koma, String> {
+    let koma = state.place_drawer_item(id)?;
+    state.mode = InputMode::ContentInput;
+    Ok(koma)
+}
+
+pub fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+pub(crate) fn push_notification(
+    state: &mut WorkspaceState,
+    source: Option<KomaId>,
+    title: Option<String>,
+    body: String,
+) -> NotificationEntry {
+    let source = source
+        .or_else(|| state.focused_koma().map(|k| k.id.clone()))
+        .unwrap_or_else(|| "system".into());
+    state.push_notification(
+        source,
+        title.unwrap_or_else(|| "Koma".into()),
+        body,
+        now_unix_ms(),
+    )
+}
+
+fn sheet_index(state: &WorkspaceState, id: &SheetId) -> Result<usize, String> {
+    state
+        .sheets()
+        .iter()
+        .position(|sheet| &sheet.id == id)
+        .ok_or_else(|| format!("Sheet not found: {id}"))
+}
+
 pub fn execute_workspace_command(
     state: &mut WorkspaceState,
     config: &Config,
     cmd: WorkspaceCommand,
 ) -> Result<WorkspaceOutcome, String> {
     match cmd {
+        WorkspaceCommand::UpdateTerminalCwd { koma_id, target } => {
+            let path = std::path::Path::new(&target);
+            let state_dirty = path.is_absolute()
+                && path.is_dir()
+                && state.update_terminal_metadata(&koma_id, None, Some(target));
+            Ok(WorkspaceOutcome {
+                state_dirty,
+                ..Default::default()
+            })
+        }
+        WorkspaceCommand::UpdateTerminalTitle { koma_id, label } => Ok(WorkspaceOutcome {
+            state_dirty: state.update_terminal_metadata(&koma_id, Some(label), None),
+            ..Default::default()
+        }),
+        WorkspaceCommand::MoveToPosition {
+            koma_id,
+            target_sheet_id,
+            target_index,
+        } => {
+            let sheet_idx = match target_sheet_id {
+                Some(id) => sheet_index(state, &id)?,
+                None => state.active_sheet_index(),
+            };
+            Ok(WorkspaceOutcome {
+                state_dirty: state.move_koma_to_position(&koma_id, sheet_idx, target_index),
+                ..Default::default()
+            })
+        }
+        WorkspaceCommand::ExitOverview {
+            sheet_id,
+            index,
+            koma_id,
+        } => {
+            let sheet = sheet_id
+                .as_ref()
+                .map(|id| sheet_index(state, id))
+                .transpose()?
+                .or(index);
+            let mut changed = sheet.is_some_and(|idx| state.switch_sheet(idx));
+            if let Some(id) = koma_id {
+                changed |= state.focus_koma_by_id(&id);
+            }
+            let mode_changed = state.mode == InputMode::Overview;
+            if mode_changed {
+                state.mode = InputMode::ContentInput;
+            }
+            Ok(WorkspaceOutcome {
+                state_dirty: changed,
+                mode_changed,
+                ..Default::default()
+            })
+        }
+        WorkspaceCommand::SetInputMode(mode) => {
+            let mode_changed = state.mode != mode;
+            state.mode = mode;
+            Ok(WorkspaceOutcome {
+                mode_changed,
+                ..Default::default()
+            })
+        }
+        WorkspaceCommand::ToggleInputMode => {
+            state.mode = if state.mode == InputMode::ContentInput {
+                InputMode::KomaMode
+            } else {
+                InputMode::ContentInput
+            };
+            Ok(WorkspaceOutcome {
+                mode_changed: true,
+                ..Default::default()
+            })
+        }
+        WorkspaceCommand::StowFocusedToDrawer => {
+            let koma = state.stow_focused_koma_to_drawer()?;
+            Ok(WorkspaceOutcome {
+                toast: Some(format!("Stowed {} to Drawer", koma.label)),
+                ..WorkspaceOutcome::mutated(true)
+            })
+        }
+        WorkspaceCommand::PlaceDrawerItem(id) => {
+            let item = place_drawer_item(state, id.as_ref())?;
+            Ok(WorkspaceOutcome {
+                created_koma: Some(item),
+                ..WorkspaceOutcome::mutated(true)
+            })
+        }
+        WorkspaceCommand::DiscardDrawerItem(id) => {
+            let item = state.discard_drawer_item(id.as_ref())?;
+            Ok(WorkspaceOutcome {
+                toast: Some(format!("Discarded {}", item.label)),
+                ..WorkspaceOutcome::mutated(false)
+            })
+        }
+        WorkspaceCommand::RestoreDrawerItem => {
+            let item = state.restore_discarded_drawer_item()?;
+            Ok(WorkspaceOutcome {
+                toast: Some(format!("Restored {} to Drawer", item.label)),
+                ..WorkspaceOutcome::mutated(false)
+            })
+        }
+        WorkspaceCommand::PushNotification {
+            source,
+            title,
+            body,
+        } => {
+            push_notification(state, source, title, body);
+            Ok(WorkspaceOutcome::mutated(false))
+        }
+        WorkspaceCommand::MarkNotificationRead { id, unread } => {
+            state.mark_notification_read(&id, unread)?;
+            Ok(WorkspaceOutcome::mutated(false))
+        }
+        WorkspaceCommand::FocusNotificationSource(id) => {
+            state.focus_notification_source(&id)?;
+            state.mode = InputMode::ContentInput;
+            Ok(WorkspaceOutcome::mutated(true))
+        }
+        WorkspaceCommand::ApplyProgramStatus { koma_id, update } => {
+            if state.koma_by_id(&koma_id).is_some() {
+                state.apply_program_status(&koma_id, update);
+            }
+            Ok(WorkspaceOutcome::default())
+        }
+        WorkspaceCommand::ClearCompletedStatus(id) => {
+            state.clear_completed_program_statuses(&id);
+            Ok(WorkspaceOutcome::default())
+        }
+        WorkspaceCommand::ClearActiveStatus(id) => {
+            state.clear_active_program_statuses(&id);
+            Ok(WorkspaceOutcome::default())
+        }
+        WorkspaceCommand::FocusStatusSource(id) => {
+            state.focus_status_source(&id)?;
+            state.mode = InputMode::ContentInput;
+            Ok(WorkspaceOutcome::mutated(true))
+        }
         WorkspaceCommand::CreateKoma {
             input,
             recent,
@@ -471,12 +691,10 @@ pub fn execute_workspace_command(
                 &extra_sessions,
                 live_url,
             )?;
-            state.mode = InputMode::ContentInput;
             let toast = shell_notice.filter(|_| duplicated.command().is_none());
             Ok(WorkspaceOutcome {
                 state_dirty: true,
                 reveal_focused: true,
-                mode_changed: true,
                 toast,
                 created_koma: Some(duplicated),
                 ..Default::default()

@@ -3,11 +3,8 @@
 use crate::data::config::Config;
 use crate::data::sheet_presets::available_sheet_presets;
 use crate::input::RouteDecision;
-use crate::profile::DesktopAction;
 use koma_core::input::parse_run_command;
 use koma_core::model::{KomaId, ProfileId, WorkspaceState};
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 pub const MAX_CANDIDATES: usize = 10;
 
@@ -29,44 +26,7 @@ pub struct PaletteItem {
     pub action: PaletteAction,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(
-    tag = "actionKind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase"
-)]
-pub enum DesktopPaletteCandidate {
-    Open {
-        label: String,
-        payload: String,
-    },
-    OpenInput {
-        label: String,
-        payload: String,
-    },
-    Prefill {
-        label: String,
-        payload: String,
-    },
-    ApplyPreset {
-        label: String,
-        payload: String,
-    },
-    FocusKoma {
-        label: String,
-        payload: String,
-    },
-    SwitchProfile {
-        label: String,
-        payload: String,
-    },
-    Run {
-        label: String,
-        action: DesktopAction,
-    },
-}
-
-const COMMANDS: &[(&str, RouteDecision)] = &[
+pub const COMMANDS: &[(&str, RouteDecision)] = &[
     ("Toggle overview", RouteDecision::ToggleOverview),
     ("New terminal", RouteDecision::CreateTerminal),
     ("Duplicate koma", RouteDecision::DuplicateFocusedKoma),
@@ -209,51 +169,6 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
     );
     items.truncate(MAX_CANDIDATES);
     items
-}
-
-pub fn desktop_candidates(
-    query: &str,
-    state: &WorkspaceState,
-    config: &Config,
-) -> Vec<DesktopPaletteCandidate> {
-    let trimmed = query.trim().to_owned();
-    candidates(query, state, config)
-        .into_iter()
-        .filter_map(|item| {
-            Some(match item.action {
-                PaletteAction::Open => DesktopPaletteCandidate::Open {
-                    label: item.label,
-                    payload: trimmed.clone(),
-                },
-                PaletteAction::OpenInput(payload) => DesktopPaletteCandidate::OpenInput {
-                    label: item.label,
-                    payload,
-                },
-                PaletteAction::Prefill(payload) => DesktopPaletteCandidate::Prefill {
-                    label: item.label,
-                    payload,
-                },
-                PaletteAction::ApplyPreset(payload) => DesktopPaletteCandidate::ApplyPreset {
-                    label: item.label,
-                    payload,
-                },
-                PaletteAction::FocusKoma(koma_id) => DesktopPaletteCandidate::FocusKoma {
-                    label: item.label,
-                    payload: koma_id.into_string(),
-                },
-                PaletteAction::SwitchProfile(profile_id) => {
-                    DesktopPaletteCandidate::SwitchProfile {
-                        label: item.label,
-                        payload: profile_id.to_string(),
-                    }
-                }
-                PaletteAction::Run(route) => DesktopPaletteCandidate::Run {
-                    label: item.label,
-                    action: DesktopAction::from_route_decision(route)?,
-                },
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -437,38 +352,5 @@ komas = [":terminal", ":terminal /tmp"]
         let items = candidates(":run echo hi", &WorkspaceState::new(), &Config::default());
         assert_eq!(items[0].label, "Run: echo hi");
         assert_eq!(items[0].action, PaletteAction::Open);
-    }
-
-    #[test]
-    fn desktop_candidates_maps_actions_to_wire_kinds() {
-        let mut state = WorkspaceState::new();
-        let term =
-            state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        let items = desktop_candidates("term", &state, &Config::default());
-        assert!(matches!(
-            &items[0],
-            DesktopPaletteCandidate::Open { payload, .. } if payload == "term"
-        ));
-        assert!(items.iter().any(|i| matches!(
-            i,
-            DesktopPaletteCandidate::FocusKoma { payload, .. } if payload == term.id.as_str()
-        )));
-        assert!(items.iter().any(|i| matches!(
-            i,
-            DesktopPaletteCandidate::Run {
-                action: DesktopAction::CreateTerminal,
-                ..
-            }
-        )));
-    }
-
-    #[test]
-    fn every_palette_command_maps_to_a_desktop_action() {
-        for &(name, route) in COMMANDS {
-            assert!(
-                DesktopAction::from_route_decision(route).is_some(),
-                "palette command '{name}' ({route:?}) must map to a DesktopAction"
-            );
-        }
     }
 }

@@ -1,6 +1,5 @@
 //! Serde + ts-rs DTO definitions for the Desktop (Electron) N-API boundary.
 
-use crate::input::RouteDecision;
 use koma_core::model::{KomaId, SheetId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -232,100 +231,41 @@ pub enum DesktopAction {
     ReloadConfig,
 }
 
-impl DesktopAction {
-    pub fn from_route_decision(decision: RouteDecision) -> Option<Self> {
-        use RouteDecision as R;
-        const SWITCH_SHEETS: [DesktopAction; 9] = [
-            DesktopAction::SwitchSheet1,
-            DesktopAction::SwitchSheet2,
-            DesktopAction::SwitchSheet3,
-            DesktopAction::SwitchSheet4,
-            DesktopAction::SwitchSheet5,
-            DesktopAction::SwitchSheet6,
-            DesktopAction::SwitchSheet7,
-            DesktopAction::SwitchSheet8,
-            DesktopAction::SwitchSheet9,
-        ];
-        const WIDTH_PRESETS: [DesktopAction; 9] = [
-            DesktopAction::ApplyWidthPreset1,
-            DesktopAction::ApplyWidthPreset2,
-            DesktopAction::ApplyWidthPreset3,
-            DesktopAction::ApplyWidthPreset4,
-            DesktopAction::ApplyWidthPreset5,
-            DesktopAction::ApplyWidthPreset6,
-            DesktopAction::ApplyWidthPreset7,
-            DesktopAction::ApplyWidthPreset8,
-            DesktopAction::ApplyWidthPreset9,
-        ];
-        Some(match decision {
-            R::FocusRelativeKoma(d) if d < 0 => Self::FocusPrevKoma,
-            R::FocusRelativeKoma(d) if d > 0 => Self::FocusNextKoma,
-            R::MoveFocusedKoma(d) if d < 0 => Self::MoveKomaLeft,
-            R::MoveFocusedKoma(d) if d > 0 => Self::MoveKomaRight,
-            R::SwitchSheetRelative(d, false) if d < 0 => Self::SwitchSheetPrev,
-            R::SwitchSheetRelative(d, false) if d > 0 => Self::SwitchSheetNext,
-            R::SwitchSheetRelative(d, true) if d < 0 => Self::SwitchSheetPrevWrap,
-            R::SwitchSheetRelative(d, true) if d > 0 => Self::SwitchSheetNextWrap,
-            R::MoveFocusedKomaToSheet(d) if d < 0 => Self::MoveKomaSheetPrev,
-            R::MoveFocusedKomaToSheet(d) if d > 0 => Self::MoveKomaSheetNext,
-            R::MoveCurrentSheet(d) if d < 0 => Self::MoveSheetUp,
-            R::MoveCurrentSheet(d) if d > 0 => Self::MoveSheetDown,
-            R::SwitchSheet(i) => *SWITCH_SHEETS.get(i)?,
-            R::ApplyWidthPreset(i) => *WIDTH_PRESETS.get(i)?,
-            R::OpenKomaPrompt => Self::Palette,
-            R::AddSheet => Self::AddSheet,
-            R::OpenNewSheetPrompt => Self::OpenNewSheetPrompt,
-            R::OpenSaveSheetPresetPrompt => Self::OpenSaveSheetPresetPrompt,
-            R::OpenPrivateWorkspace => Self::OpenPrivateWorkspace,
-            R::NewProfile => Self::NewProfile,
-            R::SwitchProfile => Self::SwitchProfile,
-            R::ShowDefaultBrowser => Self::ShowDefaultBrowser,
-            R::SetDefaultBrowser => Self::SetDefaultBrowser,
-            R::InstallKomaSkill => Self::InstallKomaSkill,
-            R::DuplicateFocusedKoma => Self::DuplicateFocusedKoma,
-            R::CloseFocusedKoma => Self::CloseFocusedKoma,
-            R::CloseFocusedKomaFocusLeft => Self::CloseFocusedKomaFocusLeft,
-            R::CloseCurrentSheet => Self::RequestCloseCurrentSheet,
-            R::ReopenClosedKoma => Self::ReopenClosedKoma,
-            R::ToggleOverview => Self::ToggleOverview,
-            R::ExitOverview => Self::ExitOverview,
-            R::ToggleMaximizeFocusedKoma => Self::ToggleMaximizeFocusedKoma,
-            R::ResizeFocusedKoma(d) if d > 0 => Self::ResizeKomaWider,
-            R::ResizeFocusedKoma(d) if d < 0 => Self::ResizeKomaNarrower,
-            R::ToggleDrawer => Self::Drawer,
-            R::StowFocusedToDrawer => Self::StowFocusedToDrawer,
-            R::ToggleNotifications => Self::Notifications,
-            R::ToggleStatus => Self::Status,
-            R::ToggleSheetMenu => Self::SheetOverlay,
-            R::EnterContentInput => Self::EnterContentInput,
-            R::ToggleMode => Self::ToggleInputMode,
-            R::OverviewZoom(d) if d > 0 => Self::OverviewZoomIn,
-            R::OverviewZoom(d) if d < 0 => Self::OverviewZoomOut,
-            R::OverviewZoomReset => Self::OverviewZoomReset,
-            R::EditFocusedUrl => Self::EditFocusedUrl,
-            R::RenameFocusedKoma => Self::RenameFocusedKoma,
-            R::RenameCurrentSheet => Self::RenameCurrentSheet,
-            R::EnterWidthMode => Self::WidthMode,
-            R::CenterFocusedKoma => Self::CenterFocusedKoma,
-            R::ToggleVimium => Self::ToggleVimium,
-            R::HistoryBackFocusedWeb => Self::HistoryBackFocusedWeb,
-            R::HistoryForwardFocusedWeb => Self::HistoryForwardFocusedWeb,
-            R::ReloadFocusedWeb => Self::ReloadFocusedWeb,
-            R::ContentZoom(d) if d > 0 => Self::ContentZoomIn,
-            R::ContentZoom(d) if d < 0 => Self::ContentZoomOut,
-            R::ContentZoom(_) => Self::ContentZoomReset,
-            R::OpenDevTools => Self::OpenDevtools,
-            R::ScreenshotFocusedKoma => Self::ScreenshotFocusedKoma,
-            R::CopyFocusedKomaScreenshot => Self::CopyFocusedKomaScreenshot,
-            R::CopyFocusedKomaId => Self::CopyFocusedKomaId,
-            R::CopyCurrentSheetId => Self::CopyCurrentSheetId,
-            R::ToggleShortcuts => Self::Shortcuts,
-            R::CycleWidthPreset => Self::CycleWidthPreset,
-            R::CreateTerminal => Self::CreateTerminal,
-            R::ReloadConfig => Self::ReloadConfig,
-            _ => return None,
-        })
-    }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "actionKind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum DesktopPaletteCandidate {
+    Open {
+        label: String,
+        payload: String,
+    },
+    OpenInput {
+        label: String,
+        payload: String,
+    },
+    Prefill {
+        label: String,
+        payload: String,
+    },
+    ApplyPreset {
+        label: String,
+        payload: String,
+    },
+    FocusKoma {
+        label: String,
+        payload: String,
+    },
+    SwitchProfile {
+        label: String,
+        payload: String,
+    },
+    Run {
+        label: String,
+        action: DesktopAction,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -756,9 +696,7 @@ pub enum DesktopCommand {
         unread: Option<bool>,
     },
     FocusNotificationSource {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        notification_id: Option<String>,
+        notification_id: String,
     },
     ApplyProgramStatus {
         #[serde(with = "koma_id_serde")]
@@ -785,34 +723,19 @@ pub enum DesktopCommand {
         status_message: Option<String>,
     },
     ClearCompletedStatus {
-        #[serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            with = "opt_koma_id_serde"
-        )]
-        #[ts(optional, type = "KomaId")]
-        koma_id: Option<KomaId>,
+        #[serde(with = "koma_id_serde")]
+        #[ts(type = "KomaId")]
+        koma_id: KomaId,
     },
     ClearActiveStatus {
-        #[serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            with = "opt_koma_id_serde"
-        )]
-        #[ts(optional, type = "KomaId")]
-        koma_id: Option<KomaId>,
+        #[serde(with = "koma_id_serde")]
+        #[ts(type = "KomaId")]
+        koma_id: KomaId,
     },
     FocusStatusSource {
-        #[serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            with = "opt_koma_id_serde"
-        )]
-        #[ts(optional, type = "KomaId")]
-        koma_id: Option<KomaId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional, type = "number")]
-        index: Option<usize>,
+        #[serde(with = "koma_id_serde")]
+        #[ts(type = "KomaId")]
+        koma_id: KomaId,
     },
     SwitchSheet {
         #[ts(type = "number")]
@@ -937,8 +860,6 @@ pub enum DesktopCommand {
 }
 
 pub fn export_desktop_ts_declarations() -> String {
-    use crate::palette::DesktopPaletteCandidate;
-
     let cfg = ts_rs::Config::default();
     let decls = [
         DesktopCenterFocused::decl(&cfg),

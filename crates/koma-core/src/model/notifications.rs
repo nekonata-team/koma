@@ -67,24 +67,15 @@ impl WorkspaceState {
         Ok(())
     }
 
-    pub fn focus_notification_source(
-        &mut self,
-        id: Option<&NotificationId>,
-    ) -> Result<KomaId, String> {
-        if self.notifications.entries.is_empty() {
-            return Err("No notifications".into());
-        }
-        let entry = match id {
-            Some(target) => self.notifications.entry_mut(target)?,
-            None => &mut self.notifications.entries[0],
-        };
+    pub fn focus_notification_source(&mut self, id: &NotificationId) -> Result<(), String> {
+        let entry = self.notifications.entry_mut(id)?;
         let koma_id = entry.koma_id.clone();
         entry.unread = false;
         if self.koma_by_id(&koma_id).is_none() {
             return Err(format!("Source koma no longer exists: {koma_id}"));
         }
         self.focus_koma_by_id(&koma_id);
-        Ok(koma_id)
+        Ok(())
     }
 }
 
@@ -95,7 +86,6 @@ mod tests {
     #[test]
     fn notification_limit_evicts_the_oldest_and_keeps_newest_first() {
         let mut state = WorkspaceState::new();
-        assert!(state.focus_notification_source(None).is_err());
         let first = state.push_notification("system".into(), "First", "", 1_000);
         for i in 1..MAX_NOTIFICATIONS {
             state.push_notification("system".into(), "Other", "", 1_000 + i as u64);
@@ -123,14 +113,11 @@ mod tests {
         state.mark_notification_read(&n1.id, true).unwrap();
         assert!(state.notifications().entries()[0].unread);
 
-        let focused = state.focus_notification_source(Some(&n1.id)).unwrap();
-        assert_eq!(focused, target);
+        let newer = state.push_notification("system".into(), "Other", "", 3_000);
+        state.focus_notification_source(&n1.id).unwrap();
+        assert_eq!(state.notifications().entries()[0], newer);
+        assert!(!state.notifications().entries()[1].unread);
         assert_eq!(state.active_sheet, 1);
-        assert_eq!(state.focused_koma().unwrap().id, focused);
-        assert!(!state.notifications().entries()[0].unread);
-
-        state.mark_notification_read(&n1.id, true).unwrap();
-        assert_eq!(state.focus_notification_source(None).unwrap(), target);
-        assert!(!state.notifications().entries()[0].unread);
+        assert_eq!(state.focused_koma().unwrap().id, target);
     }
 }

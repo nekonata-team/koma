@@ -7,6 +7,10 @@ edition = "2021"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+base64 = "0.23"
+serde.workspace = true
+ts-rs.workspace = true
+tempfile = "3"
 koma-app = { path = "../koma-app" }
 koma-core = { path = "../koma-core" }
 koma-terminal = { path = "../koma-terminal" }
@@ -15,6 +19,9 @@ napi = { version = "2", default-features = false, features = [
   "serde-json",
 ] }
 napi-derive = "2"
+
+[dev-dependencies]
+koma-ipc = { path = "../koma-ipc" }
 
 [build-dependencies]
 napi-build = "2"
