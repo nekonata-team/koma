@@ -1111,6 +1111,7 @@ impl DesktopSession {
                     app: rec.app.clone(),
                     title: rec.title.clone(),
                     message: rec.message.clone(),
+                    updated_at_ms: rec.updated_at_ms as f64,
                 })
             })
             .collect();
@@ -1418,6 +1419,7 @@ impl DesktopSession {
                                 app: status_app.unwrap_or_default(),
                                 title: status_title.unwrap_or_default(),
                                 message: status_message.unwrap_or_default(),
+                                updated_at_ms: now_unix_ms(),
                             })
                         }
                     };

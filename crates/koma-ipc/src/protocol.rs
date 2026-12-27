@@ -361,6 +361,7 @@ pub struct StatusSummary {
     pub app: String,
     pub title: String,
     pub message: String,
+    pub updated_at_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1034,6 +1035,7 @@ mod tests {
                         app: "claude".into(),
                         title: "Permission".into(),
                         message: "Allow bash?".into(),
+                        updated_at_ms: 1_700_000_000_000,
                     },
                     StatusSummary {
                         koma_id: "k-2".into(),
@@ -1048,6 +1050,7 @@ mod tests {
                         app: String::new(),
                         title: String::new(),
                         message: String::new(),
+                        updated_at_ms: 1_700_000_001_000,
                     },
                 ],
             },

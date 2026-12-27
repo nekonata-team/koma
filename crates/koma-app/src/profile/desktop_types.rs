@@ -470,7 +470,7 @@ pub struct DesktopNotificationSnapshot {
     pub source_context: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopStatusSnapshot {
     #[serde(with = "koma_id_serde")]
@@ -491,6 +491,7 @@ pub struct DesktopStatusSnapshot {
     pub app: String,
     pub title: String,
     pub message: String,
+    pub updated_at_ms: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

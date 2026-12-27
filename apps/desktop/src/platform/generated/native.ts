@@ -209,6 +209,7 @@ export type DesktopStatusSnapshot = {
   app: string;
   title: string;
   message: string;
+  updatedAtMs: number;
 };
 
 export type DesktopWorkspaceSnapshot = {

@@ -554,6 +554,7 @@ impl DesktopSession {
                             app: rec.app.clone(),
                             title: rec.title.clone(),
                             message: rec.message.clone(),
+                            updated_at_ms: rec.updated_at_ms,
                         })
                     });
                 let statuses = match limit {

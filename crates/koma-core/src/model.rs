@@ -1818,6 +1818,7 @@ mod tests {
                 app: "codex".into(),
                 title: String::new(),
                 message: String::new(),
+                updated_at_ms: 0,
             }),
         );
         assert_eq!(state.program_statuses(&placed.id).len(), 1);

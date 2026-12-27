@@ -416,6 +416,7 @@ mod tests {
             app: "codex".into(),
             title: "Build".into(),
             message: String::new(),
+            updated_at_ms: 0,
         }
     }
 

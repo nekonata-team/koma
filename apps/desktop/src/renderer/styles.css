@@ -871,9 +871,17 @@ body[data-input-mode="width-mode"] .koma-card.is-focused .koma-header {
   gap: 8px;
 }
 
-.status-heading .list-overlay-secondary {
+.status-heading-meta {
   margin-left: auto;
-  max-width: 40%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 45%;
+}
+
+.status-heading-meta .list-overlay-secondary {
+  min-width: 0;
 }
 
 .status-state {

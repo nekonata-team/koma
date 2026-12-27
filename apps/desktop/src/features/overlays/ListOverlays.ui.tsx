@@ -355,7 +355,10 @@ export function StatusOverlay({ open, snapshot, dispatch, onClose }: ListOverlay
                     {st.state}
                     {progressSuffix}
                   </span>
-                  <span class="list-overlay-secondary">{st.sheetLabel}</span>
+                  <span class="status-heading-meta">
+                    <span class="list-overlay-secondary">{st.sheetLabel}</span>
+                    <span class="list-overlay-time">{formatTimestamp(st.updatedAtMs)}</span>
+                  </span>
                 </span>
                 {description && <span class="list-overlay-secondary">{description}</span>}
               </button>

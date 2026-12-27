@@ -43,6 +43,7 @@ pub struct ProgramStatusRecord {
     pub app: String,
     pub title: String,
     pub message: String,
+    pub updated_at_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,9 +72,6 @@ impl WorkspaceState {
             ProgramStatusUpdate::Report(record) => {
                 let records = self.program_statuses.entry(koma_id.clone()).or_default();
                 if let Some(pos) = records.iter().position(|r| r.id == record.id) {
-                    if records[pos] == record && pos + 1 == records.len() {
-                        return false;
-                    }
                     records.remove(pos);
                 } else if records.len() >= MAX_RECORDS_PER_KOMA {
                     records.remove(0);
@@ -209,6 +207,7 @@ mod tests {
             app: String::new(),
             title: String::new(),
             message: String::new(),
+            updated_at_ms: 0,
         }
     }
 

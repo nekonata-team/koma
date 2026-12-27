@@ -151,6 +151,7 @@ pub(crate) struct StatusOutput {
     app: String,
     title: String,
     message: String,
+    updated_at_ms: u64,
 }
 
 impl From<StatusSummary> for StatusOutput {
@@ -168,6 +169,7 @@ impl From<StatusSummary> for StatusOutput {
             app: status.app,
             title: status.title,
             message: status.message,
+            updated_at_ms: status.updated_at_ms,
         }
     }
 }
