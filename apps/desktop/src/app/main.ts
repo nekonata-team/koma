@@ -739,7 +739,9 @@ async function bootstrap(): Promise<void> {
     workspaceShortcuts = config.workspaceShortcuts;
     if (isHeadless) return;
     Menu.setApplicationMenu(
-      Menu.buildFromTemplate(buildApplicationMenuTemplate(workspaceShortcuts, runShortcut)),
+      Menu.buildFromTemplate(
+        buildApplicationMenuTemplate(workspaceShortcuts, config.actionLabels, runShortcut),
+      ),
     );
   };
 

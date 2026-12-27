@@ -42,6 +42,7 @@ function stubConfig() {
     terminalCellHeightScale: 1,
     terminalCellHeightPixels: 0,
     terminalLigatures: true,
+    actionLabels: {},
     shortcutHelp: [] as string[],
   };
 }

@@ -1,5 +1,7 @@
 //! Serde + ts-rs DTO definitions for the Desktop (Electron) N-API boundary.
 
+use std::collections::BTreeMap;
+
 use koma_core::model::{KomaId, SheetId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -126,7 +128,7 @@ pub enum DesktopStartStatus {
     Delegated,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum DesktopAction {
     FocusPrevKoma,
@@ -323,6 +325,7 @@ pub struct DesktopConfigSnapshot {
     pub koma_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub overview_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub width_shortcuts: Vec<DesktopWorkspaceShortcut>,
+    pub action_labels: BTreeMap<DesktopAction, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub terminal_shell: Option<String>,

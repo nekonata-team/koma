@@ -70,9 +70,10 @@ fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
         ["ctrl+comma"]
     );
     assert!(chords(bindings, DesktopAction::Palette).is_empty());
-    let mut sheet_chords = [format!("{shifted_primary}+s"), format!("{primary}+t")];
-    sheet_chords.sort();
-    assert_eq!(chords(bindings, DesktopAction::SheetOverlay), sheet_chords);
+    assert_eq!(
+        chords(bindings, DesktopAction::SheetOverlay),
+        [format!("{primary}+t"), format!("{shifted_primary}+s")]
+    );
     assert_eq!(
         chords(&snapshot.koma_shortcuts, DesktopAction::CloseFocusedKoma),
         ["z"]

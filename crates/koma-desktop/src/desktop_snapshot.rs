@@ -1,5 +1,6 @@
 //! Project session state and configuration into Desktop DTOs.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use koma_core::model::{
@@ -22,6 +23,18 @@ fn collect_shortcuts(
                 chord,
                 action: DesktopAction::from_route_decision(action)?,
             })
+        })
+        .collect()
+}
+
+fn collect_action_labels() -> BTreeMap<DesktopAction, String> {
+    koma_app::input::ACTION_LABELS
+        .iter()
+        .filter_map(|&(decision, label)| {
+            Some((
+                DesktopAction::from_route_decision(decision)?,
+                label.to_owned(),
+            ))
         })
         .collect()
 }
@@ -104,6 +117,7 @@ impl DesktopConfigSnapshot {
                 &cfg.keybindings,
             )),
             width_shortcuts: collect_shortcuts(koma_app::input::effective_width_chords()),
+            action_labels: collect_action_labels(),
             terminal_shell: cfg.terminal.shell.clone(),
             terminal_copy_on_select: terminal.copy_on_select,
             terminal_font_family: terminal.font_family.clone(),

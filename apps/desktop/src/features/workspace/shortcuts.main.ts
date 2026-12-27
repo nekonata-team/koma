@@ -2,80 +2,129 @@ import type { MenuItemConstructorOptions } from "electron";
 import type { DesktopWorkspaceShortcut, WorkspaceShortcut } from "../../shared/contract.js";
 import { buildChord, normalizeCodeName } from "./input-router.shared.js";
 
-const coreLabels = {
-  "toggle-overview": "Overview",
-  palette: "Palette",
-  "toggle-input-mode": "Koma Mode / Content Input",
-  "sheet-overlay": "Sheets",
-} satisfies Partial<Record<WorkspaceShortcut, string>>;
+const alwaysVisibleActions = new Set<WorkspaceShortcut>([
+  "palette",
+  "toggle-input-mode",
+  "sheet-overlay",
+  "toggle-overview",
+]);
 
-const extraLabels = {
-  "create-terminal": "New Terminal",
-  "add-sheet": "New Sheet",
-  "duplicate-focused-koma": "Duplicate Koma",
-  "edit-focused-url": "Edit URL",
-  "rename-focused-koma": "Rename Koma",
-  "rename-current-sheet": "Rename Sheet",
-  "close-focused-koma": "Close Koma",
-  "close-focused-koma-focus-left": "Close Koma (Focus Left)",
-  "reopen-closed-koma": "Reopen Closed Koma",
-  "request-close-current-sheet": "Close Sheet",
-  "exit-overview": "Exit Overview",
-  "overview-zoom-in": "Overview Zoom In",
-  "overview-zoom-out": "Overview Zoom Out",
-  "overview-zoom-reset": "Overview Reset Zoom",
-  "toggle-maximize-focused-koma": "Toggle Maximize Koma",
-  "resize-koma-wider": "Widen Koma",
-  "resize-koma-narrower": "Narrow Koma",
-  "width-mode": "Width Mode",
-  "cycle-width-preset": "Cycle Width Preset",
-  "center-focused-koma": "Center Focused Koma",
-  drawer: "Drawer",
-  "stow-focused-to-drawer": "Stow Koma to Drawer",
-  notifications: "Notifications",
-  status: "Status",
-  shortcuts: "Keyboard Shortcuts",
-  "enter-content-input": "Enter Content Input",
-  "toggle-vimium": "Toggle Vimium",
-  "reload-focused-web": "Reload Web Koma",
-  "history-back-focused-web": "Back",
-  "history-forward-focused-web": "Forward",
-  "content-zoom-in": "Zoom In",
-  "content-zoom-out": "Zoom Out",
-  "content-zoom-reset": "Reset Zoom",
-  "open-devtools": "Toggle Web DevTools",
-  "screenshot-focused-koma": "Save Koma Screenshot",
-  "copy-focused-koma-screenshot": "Copy Koma Screenshot",
-  "copy-focused-koma-id": "Copy Koma ID",
-  "copy-current-sheet-id": "Copy Sheet ID",
-  "reload-config": "Reload Config",
-  "focus-prev-koma": "Focus Previous Koma",
-  "focus-next-koma": "Focus Next Koma",
-  "move-koma-left": "Move Koma Left",
-  "move-koma-right": "Move Koma Right",
-  "switch-sheet-prev": "Previous Sheet",
-  "switch-sheet-next": "Next Sheet",
-  "switch-sheet-prev-wrap": "Previous Sheet (Wrap)",
-  "switch-sheet-next-wrap": "Next Sheet (Wrap)",
-  "move-koma-sheet-prev": "Move Koma to Previous Sheet",
-  "move-koma-sheet-next": "Move Koma to Next Sheet",
-  "switch-sheet-1": "Switch to Sheet 1",
-  "switch-sheet-2": "Switch to Sheet 2",
-  "switch-sheet-3": "Switch to Sheet 3",
-  "switch-sheet-4": "Switch to Sheet 4",
-  "switch-sheet-5": "Switch to Sheet 5",
-  "switch-sheet-6": "Switch to Sheet 6",
-  "switch-sheet-7": "Switch to Sheet 7",
-  "switch-sheet-8": "Switch to Sheet 8",
-  "switch-sheet-9": "Switch to Sheet 9",
-} satisfies Record<Exclude<WorkspaceShortcut, keyof typeof coreLabels>, string>;
+type MenuEntrySpec =
+  | WorkspaceShortcut
+  | { type: "separator" }
+  | { label: string; actions: readonly WorkspaceShortcut[] };
 
-function isCoreAction(action: string): action is keyof typeof coreLabels {
-  return Object.hasOwn(coreLabels, action);
+const workspaceMenuSpec = [
+  "palette",
+  "toggle-input-mode",
+  "enter-content-input",
+  { type: "separator" },
+  "create-terminal",
+  "duplicate-focused-koma",
+  "rename-focused-koma",
+  "close-focused-koma",
+  "close-focused-koma-focus-left",
+  "reopen-closed-koma",
+  { type: "separator" },
+  "focus-prev-koma",
+  "focus-next-koma",
+  "move-koma-left",
+  "move-koma-right",
+  { type: "separator" },
+  "width-mode",
+  "toggle-maximize-focused-koma",
+  "resize-koma-wider",
+  "resize-koma-narrower",
+  "cycle-width-preset",
+  "center-focused-koma",
+  { type: "separator" },
+  "drawer",
+  "stow-focused-to-drawer",
+  "notifications",
+  "status",
+  "shortcuts",
+  { type: "separator" },
+  "screenshot-focused-koma",
+  "copy-focused-koma-screenshot",
+  "copy-focused-koma-id",
+  "copy-current-sheet-id",
+  { type: "separator" },
+  "reload-config",
+] as const satisfies readonly MenuEntrySpec[];
+
+const sheetMenuSpec = [
+  "sheet-overlay",
+  "add-sheet",
+  "rename-current-sheet",
+  "request-close-current-sheet",
+  { type: "separator" },
+  "switch-sheet-prev",
+  "switch-sheet-next",
+  "switch-sheet-prev-wrap",
+  "switch-sheet-next-wrap",
+  "move-koma-sheet-prev",
+  "move-koma-sheet-next",
+  { type: "separator" },
+  {
+    label: "Switch to Sheet",
+    actions: [
+      "switch-sheet-1",
+      "switch-sheet-2",
+      "switch-sheet-3",
+      "switch-sheet-4",
+      "switch-sheet-5",
+      "switch-sheet-6",
+      "switch-sheet-7",
+      "switch-sheet-8",
+      "switch-sheet-9",
+    ],
+  },
+] as const satisfies readonly MenuEntrySpec[];
+
+const viewMenuSpec = [
+  "toggle-overview",
+  "exit-overview",
+  "overview-zoom-in",
+  "overview-zoom-out",
+  "overview-zoom-reset",
+  { type: "separator" },
+  "edit-focused-url",
+  "history-back-focused-web",
+  "history-forward-focused-web",
+  "reload-focused-web",
+  { type: "separator" },
+  "content-zoom-in",
+  "content-zoom-out",
+  "content-zoom-reset",
+  { type: "separator" },
+  "toggle-vimium",
+  "open-devtools",
+] as const satisfies readonly MenuEntrySpec[];
+
+type SpecAction<T> = T extends WorkspaceShortcut
+  ? T
+  : T extends { actions: readonly (infer A)[] }
+    ? A
+    : never;
+
+type MenuAction =
+  | SpecAction<(typeof workspaceMenuSpec)[number]>
+  | SpecAction<(typeof sheetMenuSpec)[number]>
+  | SpecAction<(typeof viewMenuSpec)[number]>;
+
+const menuActionSet = new Set<string>();
+for (const spec of [...workspaceMenuSpec, ...sheetMenuSpec, ...viewMenuSpec]) {
+  if (typeof spec === "string") {
+    menuActionSet.add(spec);
+  } else if ("actions" in spec) {
+    for (const action of spec.actions) menuActionSet.add(action);
+  }
 }
 
-function isExtraAction(action: string): action is keyof typeof extraLabels {
-  return Object.hasOwn(extraLabels, action);
+function isMenuAction(action: string): action is WorkspaceShortcut {
+  // Compile-time check: every WorkspaceShortcut must belong to a menu section.
+  const exhaustive: [Exclude<WorkspaceShortcut, MenuAction>] extends [never] ? true : never = true;
+  return exhaustive && menuActionSet.has(action);
 }
 
 const modifierNames = new Map([
@@ -161,50 +210,87 @@ export function matchWorkspaceShortcut(
   const chord = inputToChord(input);
   if (!chord) return undefined;
   const action = bindings.find((binding) => binding.chord === chord)?.action;
-  return action && (isCoreAction(action) || isExtraAction(action)) ? action : undefined;
+  return action && isMenuAction(action) ? action : undefined;
 }
 
-type MenuItem = Omit<MenuItemConstructorOptions, "click"> & { click?: () => void };
+type ActionLabels = Partial<Record<string, string>>;
+type MenuItem = Omit<MenuItemConstructorOptions, "click" | "submenu"> & {
+  click?: () => void;
+  submenu?: MenuItem[];
+};
 type MenuSection = Omit<MenuItemConstructorOptions, "submenu"> & {
   submenu?: MenuItem[];
 };
 
-export function workspaceMenuItems(
+function actionMenuItems(
+  action: WorkspaceShortcut,
   bindings: readonly ShortcutBindingLike[],
+  actionLabels: ActionLabels,
   run: (action: WorkspaceShortcut) => void,
 ): MenuItem[] {
-  const coreActions = Object.keys(coreLabels).filter(isCoreAction);
-  const items: MenuItem[] = coreActions.flatMap((action) => {
-    const item = { label: coreLabels[action], click: () => run(action) };
-    const matched = bindings.flatMap((binding) => {
-      if (binding.action !== action) return [];
-      const accelerator = menuAccelerator(binding.chord);
-      return accelerator ? [{ ...item, accelerator }] : [];
-    });
-    // Unbinding the key does not remove the menu command.
-    return matched.length > 0 ? matched : [item];
-  });
-
-  const seenExtra = new Set<string>();
-  for (const binding of bindings) {
-    const { action } = binding;
-    if (!isExtraAction(action)) continue;
+  const label = actionLabels[action] ?? action;
+  const click = () => run(action);
+  const matched = bindings.flatMap((binding) => {
+    if (binding.action !== action) return [];
     const accelerator = menuAccelerator(binding.chord);
-    if (!accelerator) continue;
-    const visible = !seenExtra.has(action);
-    seenExtra.add(action);
-    items.push({
-      label: extraLabels[action],
-      accelerator,
-      visible,
-      click: () => run(action),
-    });
+    return accelerator ? [accelerator] : [];
+  });
+  if (matched.length === 0) {
+    // Unbinding the key does not remove always-visible menu commands.
+    return alwaysVisibleActions.has(action) ? [{ label, click }] : [];
   }
-  return items;
+  // Rust sorts user overrides ahead of defaults so index 0 is the displayed accelerator.
+  return matched.map((accelerator, index) => {
+    const item: MenuItem = { label, accelerator, click };
+    if (index > 0) item.visible = false;
+    return item;
+  });
+}
+
+function buildMenuSectionItems(
+  specs: readonly MenuEntrySpec[],
+  bindings: readonly ShortcutBindingLike[],
+  actionLabels: ActionLabels,
+  run: (action: WorkspaceShortcut) => void,
+): MenuItem[] {
+  const raw: MenuItem[] = [];
+  for (const spec of specs) {
+    if (typeof spec === "string") {
+      raw.push(...actionMenuItems(spec, bindings, actionLabels, run));
+    } else if ("type" in spec) {
+      raw.push({ type: "separator" });
+    } else {
+      const submenu = spec.actions.flatMap((action) =>
+        actionMenuItems(action, bindings, actionLabels, run),
+      );
+      if (submenu.some((item) => item.visible !== false)) {
+        raw.push({ label: spec.label, submenu });
+      }
+    }
+  }
+  const cleaned: MenuItem[] = [];
+  let hasVisibleSinceSeparator = false;
+  for (const item of raw) {
+    if (item.type === "separator") {
+      if (!hasVisibleSinceSeparator) continue;
+      cleaned.push(item);
+      hasVisibleSinceSeparator = false;
+      continue;
+    }
+    cleaned.push(item);
+    if (item.visible !== false) hasVisibleSinceSeparator = true;
+  }
+  if (!hasVisibleSinceSeparator && cleaned.length > 0) {
+    // Keep trailing hidden items for accelerator registration, dropping only the orphan separator before them.
+    const sepIndex = cleaned.findLastIndex((item) => item.type === "separator");
+    if (sepIndex !== -1) cleaned.splice(sepIndex, 1);
+  }
+  return cleaned;
 }
 
 export function buildApplicationMenuTemplate(
   bindings: readonly ShortcutBindingLike[],
+  actionLabels: ActionLabels,
   run: (action: WorkspaceShortcut) => void,
   platform: NodeJS.Platform = process.platform,
 ): MenuSection[] {
@@ -212,30 +298,34 @@ export function buildApplicationMenuTemplate(
   if (platform === "darwin") {
     template.push({ role: "appMenu" });
   }
-  template.push(
-    {
-      label: "Edit",
-      submenu: [
-        { role: "undo" },
-        { role: "redo" },
-        { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
-      ],
-    },
-    {
-      label: "Workspace",
-      submenu: workspaceMenuItems(bindings, run),
-    },
-    {
-      label: "Window",
-      submenu:
-        platform === "darwin"
-          ? [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }]
-          : [{ role: "minimize" }],
-    },
-  );
+  template.push({
+    label: "Edit",
+    submenu: [
+      { role: "undo" },
+      { role: "redo" },
+      { type: "separator" },
+      { role: "cut" },
+      { role: "copy" },
+      { role: "paste" },
+      { role: "selectAll" },
+    ],
+  });
+  for (const [label, specs] of [
+    ["Workspace", workspaceMenuSpec],
+    ["Sheet", sheetMenuSpec],
+    ["View", viewMenuSpec],
+  ] as const) {
+    const submenu = buildMenuSectionItems(specs, bindings, actionLabels, run);
+    if (submenu.length > 0) {
+      template.push({ label, submenu });
+    }
+  }
+  template.push({
+    label: "Window",
+    submenu:
+      platform === "darwin"
+        ? [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }]
+        : [{ role: "minimize" }],
+  });
   return template;
 }

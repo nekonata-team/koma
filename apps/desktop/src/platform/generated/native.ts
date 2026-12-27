@@ -141,6 +141,7 @@ export type DesktopConfigSnapshot = {
   komaShortcuts: DesktopWorkspaceShortcut[];
   overviewShortcuts: DesktopWorkspaceShortcut[];
   widthShortcuts: DesktopWorkspaceShortcut[];
+  actionLabels: { [key in DesktopAction]?: string };
   terminalShell?: string | undefined;
   terminalCopyOnSelect: boolean;
   terminalFontFamily: string[];

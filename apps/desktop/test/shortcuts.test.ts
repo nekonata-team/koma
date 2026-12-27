@@ -3,7 +3,6 @@ import { it } from "node:test";
 import {
   buildApplicationMenuTemplate,
   matchWorkspaceShortcut,
-  workspaceMenuItems,
 } from "../src/features/workspace/shortcuts.main.js";
 import {
   createInputRouterState,
@@ -11,6 +10,26 @@ import {
   routeKeyInput,
 } from "../src/features/workspace/input-router.shared.js";
 import type { ModeShortcutBinding, WorkspaceShortcutBinding } from "../src/shared/contract.js";
+
+const testActionLabels: Partial<Record<string, string>> = {
+  "toggle-overview": "Toggle Overview",
+  palette: "Open Palette",
+  "toggle-input-mode": "Toggle Koma Mode",
+  "sheet-overlay": "Toggle Sheet menu",
+  "close-focused-koma": "Close Koma",
+  "reload-focused-web": "Reload Web Koma",
+  "open-devtools": "Open DevTools",
+  "duplicate-focused-koma": "Duplicate Koma",
+  drawer: "Toggle Drawer",
+  notifications: "Toggle Notifications",
+  status: "Toggle Status",
+  "reload-config": "Reload config",
+  "cycle-width-preset": "Cycle width preset",
+  "reopen-closed-koma": "Reopen closed Koma",
+  "focus-prev-koma": "Focus previous Koma",
+  "switch-sheet-1": "Switch to Sheet 1",
+  "switch-sheet-3": "Switch to Sheet 3",
+};
 
 void it("routes Ctrl+, through matchWorkspaceShortcut outside IME", () => {
   const input = {
@@ -29,24 +48,63 @@ void it("routes Ctrl+, through matchWorkspaceShortcut outside IME", () => {
   assert.equal(matchWorkspaceShortcut(remapped, { ...input, code: "KeyC" }), undefined);
 });
 
-void it("binds only configured Workspace chords without removing unbound menu commands", () => {
-  const items = workspaceMenuItems(
+void it("splits application menu into Workspace, Sheet, and View with labels from actionLabels", () => {
+  const template = buildApplicationMenuTemplate(
     [
       { action: "toggle-overview", chord: "shift+cmd+y" },
       { action: "toggle-input-mode", chord: "ctrl+comma" },
       { action: "palette", chord: "shift+a" },
       { action: "sheet-overlay", chord: "alt+s" },
+      { action: "focus-prev-koma", chord: "alt+left" },
+      { action: "focus-prev-koma", chord: "alt+cmd+left" },
+      { action: "switch-sheet-1", chord: "alt+cmd+1" },
     ],
+    testActionLabels,
     () => {},
+    "darwin",
   );
+  const section = (label: string) => {
+    const found = template.find((menu) => menu.label === label);
+    assert.ok(found && Array.isArray(found.submenu), `missing menu section ${label}`);
+    return found.submenu;
+  };
+  const visibleItems = (
+    items: typeof template extends (infer S)[]
+      ? S extends { submenu?: infer M }
+        ? M
+        : never
+      : never,
+  ) => (items ?? []).filter((item) => item.type !== "separator" && item.visible !== false);
+
+  const workspace = section("Workspace");
   assert.deepEqual(
-    items.map(({ label, accelerator }) => [label, accelerator]),
+    visibleItems(workspace).map(({ label, accelerator }) => [label, accelerator]),
     [
-      ["Overview", "Shift+Command+Y"],
-      ["Palette", undefined],
-      ["Koma Mode / Content Input", "Control+,"],
-      ["Sheets", "Alt+S"],
+      ["Open Palette", undefined],
+      ["Toggle Koma Mode", "Control+,"],
+      ["Focus previous Koma", "Alt+Left"],
     ],
+  );
+  const hiddenFocus = workspace.find((item) => item.accelerator === "Alt+Command+Left");
+  assert.equal(hiddenFocus?.visible, false);
+
+  const sheet = section("Sheet");
+  assert.deepEqual(
+    visibleItems(sheet).map(({ label, accelerator, submenu }) => [
+      label,
+      accelerator,
+      Array.isArray(submenu) ? submenu.length : undefined,
+    ]),
+    [
+      ["Toggle Sheet menu", "Alt+S", undefined],
+      ["Switch to Sheet", undefined, 1],
+    ],
+  );
+
+  const view = section("View");
+  assert.deepEqual(
+    visibleItems(view).map(({ label, accelerator }) => [label, accelerator]),
+    [["Toggle Overview", "Shift+Command+Y"]],
   );
 });
 
@@ -115,6 +173,7 @@ void it("builds application menu without Electron default close/reload/devtools 
       { action: "reload-focused-web", chord: "cmd+r" },
       { action: "open-devtools", chord: "alt+cmd+i" },
     ],
+    testActionLabels,
     (action) => triggered.push(action),
     "darwin",
   );
@@ -244,15 +303,25 @@ void it("maps extended punctuation, function, navigation, and numpad keys and me
   assert.equal(keyEventToChord({ key: "PageUp", code: "PageUp" }), "pageup");
   assert.equal(keyEventToChord({ key: "Backspace", code: "Backspace" }), "backspace");
 
-  const items = workspaceMenuItems(bindings, () => {});
-  const labels = new Set(items.map((item) => item.label));
-  assert.ok(labels.has("Duplicate Koma"));
-  assert.ok(labels.has("Drawer"));
-  assert.ok(labels.has("Notifications"));
-  assert.ok(labels.has("Status"));
-  assert.ok(labels.has("Reload Config"));
-  assert.ok(labels.has("Cycle Width Preset"));
-  assert.ok(labels.has("Reopen Closed Koma"));
+  const template = buildApplicationMenuTemplate(bindings, testActionLabels, () => {}, "darwin");
+  const allLabels = new Set<string | undefined>();
+  for (const menu of template) {
+    for (const item of menu.submenu ?? []) {
+      allLabels.add(item.label);
+      for (const sub of item.submenu ?? []) {
+        allLabels.add(sub.label);
+      }
+    }
+  }
+  assert.ok(allLabels.has("Duplicate Koma"));
+  assert.ok(allLabels.has("Toggle Drawer"));
+  assert.ok(allLabels.has("Toggle Notifications"));
+  assert.ok(allLabels.has("Toggle Status"));
+  assert.ok(allLabels.has("Reload config"));
+  assert.ok(allLabels.has("Cycle width preset"));
+  assert.ok(allLabels.has("Reopen closed Koma"));
+  assert.ok(allLabels.has("Switch to Sheet"));
+  assert.ok(allLabels.has("Switch to Sheet 3"));
 });
 
 void it("routes width-mode keys from widthShortcuts without mutating router mode on exit", () => {

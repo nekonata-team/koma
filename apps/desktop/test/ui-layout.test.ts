@@ -93,6 +93,7 @@ function makeReconcilerFixture(options?: {
       terminalCellHeightScale: 1,
       terminalCellHeightPixels: 0,
       terminalLigatures: true,
+      actionLabels: {},
       shortcutHelp: [],
     },
   });

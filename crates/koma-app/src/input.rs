@@ -399,78 +399,109 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
     Ok(Some(decision))
 }
 
-fn action_label(decision: RouteDecision) -> Option<&'static str> {
-    Some(match decision {
-        RouteDecision::ToggleMode => "Toggle Koma Mode",
-        RouteDecision::EnterContentInput => "Enter Content Input",
-        RouteDecision::ToggleOverview => "Toggle Overview",
-        RouteDecision::ExitOverview => "Exit Overview",
-        RouteDecision::FocusRelativeKoma(-1) => "Focus previous Koma",
-        RouteDecision::FocusRelativeKoma(1) => "Focus next Koma",
-        RouteDecision::MoveFocusedKoma(-1) => "Move Koma left",
-        RouteDecision::MoveFocusedKoma(1) => "Move Koma right",
-        RouteDecision::MoveFocusedKomaToSheet(-1) => "Move Koma to previous Sheet",
-        RouteDecision::MoveFocusedKomaToSheet(1) => "Move Koma to next Sheet",
-        RouteDecision::SwitchSheetRelative(-1, false) => "Previous Sheet",
-        RouteDecision::SwitchSheetRelative(1, false) => "Next Sheet",
-        RouteDecision::SwitchSheetRelative(-1, true) => "Previous Sheet (wrap)",
-        RouteDecision::SwitchSheetRelative(1, true) => "Next Sheet (wrap)",
-        RouteDecision::MoveCurrentSheet(-1) => "Move Sheet up",
-        RouteDecision::MoveCurrentSheet(1) => "Move Sheet down",
-        RouteDecision::SwitchSheet(0) => "Switch to Sheet 1",
-        RouteDecision::SwitchSheet(1) => "Switch to Sheet 2",
-        RouteDecision::SwitchSheet(2) => "Switch to Sheet 3",
-        RouteDecision::SwitchSheet(3) => "Switch to Sheet 4",
-        RouteDecision::SwitchSheet(4) => "Switch to Sheet 5",
-        RouteDecision::SwitchSheet(5) => "Switch to Sheet 6",
-        RouteDecision::SwitchSheet(6) => "Switch to Sheet 7",
-        RouteDecision::SwitchSheet(7) => "Switch to Sheet 8",
-        RouteDecision::SwitchSheet(8) => "Switch to Sheet 9",
-        RouteDecision::ResizeFocusedKoma(-1) => "Narrow Koma",
-        RouteDecision::ResizeFocusedKoma(1) => "Widen Koma",
-        RouteDecision::ContentZoom(1) => "Zoom in",
-        RouteDecision::ContentZoom(-1) => "Zoom out",
-        RouteDecision::ContentZoom(0) => "Reset zoom",
-        RouteDecision::CycleWidthPreset => "Cycle width preset",
-        RouteDecision::EnterWidthMode => "Width Mode",
-        RouteDecision::ToggleMaximizeFocusedKoma => "Toggle maximize Koma",
-        RouteDecision::CenterFocusedKoma => "Center Koma",
-        RouteDecision::OverviewZoom(1) => "Overview zoom in",
-        RouteDecision::OverviewZoom(-1) => "Overview zoom out",
-        RouteDecision::OverviewZoomReset => "Overview zoom reset",
-        RouteDecision::AddSheet => "New Sheet",
-        RouteDecision::OpenNewSheetPrompt => "New Sheet (named)",
-        RouteDecision::CloseCurrentSheet => "Close Sheet",
-        RouteDecision::OpenKomaPrompt => "Open Palette",
-        RouteDecision::OpenSaveSheetPresetPrompt => "Save Sheet Preset",
-        RouteDecision::OpenPrivateWorkspace => "New Private Workspace",
-        RouteDecision::OpenDevTools => "Open DevTools",
-        RouteDecision::EditFocusedUrl => "Edit URL",
-        RouteDecision::RenameFocusedKoma => "Rename Koma",
-        RouteDecision::RenameCurrentSheet => "Rename Sheet",
-        RouteDecision::CreateTerminal => "New Terminal Koma",
-        RouteDecision::DuplicateFocusedKoma => "Duplicate Koma",
-        RouteDecision::CloseFocusedKoma => "Close Koma",
-        RouteDecision::CloseFocusedKomaFocusLeft => "Close Koma (focus left)",
-        RouteDecision::ReopenClosedKoma => "Reopen closed Koma",
-        RouteDecision::ReloadFocusedWeb => "Reload Web Koma",
-        RouteDecision::ToggleVimium => "Toggle Vimium",
-        RouteDecision::ReloadConfig => "Reload config",
-        RouteDecision::ScreenshotFocusedKoma => "Screenshot Koma",
-        RouteDecision::CopyFocusedKomaScreenshot => "Copy Koma screenshot",
-        RouteDecision::CopyFocusedKomaId => "Copy Koma ID",
-        RouteDecision::CopyCurrentSheetId => "Copy Sheet ID",
-        RouteDecision::HistoryBackFocusedWeb => "Web back",
-        RouteDecision::HistoryForwardFocusedWeb => "Web forward",
-        RouteDecision::ToggleDrawer => "Toggle Drawer",
-        RouteDecision::StowFocusedToDrawer => "Stow Koma to Drawer",
-        RouteDecision::DrawerRestore => "Restore from Drawer",
-        RouteDecision::ToggleNotifications => "Toggle Notifications",
-        RouteDecision::ToggleStatus => "Toggle Status",
-        RouteDecision::ToggleShortcuts => "Show shortcuts",
-        RouteDecision::ToggleSheetMenu => "Toggle Sheet menu",
-        _ => return None,
-    })
+pub const ACTION_LABELS: &[(RouteDecision, &str)] = &[
+    (RouteDecision::ToggleMode, "Toggle Koma Mode"),
+    (RouteDecision::EnterContentInput, "Enter Content Input"),
+    (RouteDecision::ToggleOverview, "Toggle Overview"),
+    (RouteDecision::ExitOverview, "Exit Overview"),
+    (RouteDecision::FocusRelativeKoma(-1), "Focus previous Koma"),
+    (RouteDecision::FocusRelativeKoma(1), "Focus next Koma"),
+    (RouteDecision::MoveFocusedKoma(-1), "Move Koma left"),
+    (RouteDecision::MoveFocusedKoma(1), "Move Koma right"),
+    (
+        RouteDecision::MoveFocusedKomaToSheet(-1),
+        "Move Koma to previous Sheet",
+    ),
+    (
+        RouteDecision::MoveFocusedKomaToSheet(1),
+        "Move Koma to next Sheet",
+    ),
+    (
+        RouteDecision::SwitchSheetRelative(-1, false),
+        "Previous Sheet",
+    ),
+    (RouteDecision::SwitchSheetRelative(1, false), "Next Sheet"),
+    (
+        RouteDecision::SwitchSheetRelative(-1, true),
+        "Previous Sheet (wrap)",
+    ),
+    (
+        RouteDecision::SwitchSheetRelative(1, true),
+        "Next Sheet (wrap)",
+    ),
+    (RouteDecision::MoveCurrentSheet(-1), "Move Sheet up"),
+    (RouteDecision::MoveCurrentSheet(1), "Move Sheet down"),
+    (RouteDecision::SwitchSheet(0), "Switch to Sheet 1"),
+    (RouteDecision::SwitchSheet(1), "Switch to Sheet 2"),
+    (RouteDecision::SwitchSheet(2), "Switch to Sheet 3"),
+    (RouteDecision::SwitchSheet(3), "Switch to Sheet 4"),
+    (RouteDecision::SwitchSheet(4), "Switch to Sheet 5"),
+    (RouteDecision::SwitchSheet(5), "Switch to Sheet 6"),
+    (RouteDecision::SwitchSheet(6), "Switch to Sheet 7"),
+    (RouteDecision::SwitchSheet(7), "Switch to Sheet 8"),
+    (RouteDecision::SwitchSheet(8), "Switch to Sheet 9"),
+    (RouteDecision::ResizeFocusedKoma(-1), "Narrow Koma"),
+    (RouteDecision::ResizeFocusedKoma(1), "Widen Koma"),
+    (RouteDecision::ContentZoom(1), "Zoom in"),
+    (RouteDecision::ContentZoom(-1), "Zoom out"),
+    (RouteDecision::ContentZoom(0), "Reset zoom"),
+    (RouteDecision::CycleWidthPreset, "Cycle width preset"),
+    (RouteDecision::EnterWidthMode, "Width Mode"),
+    (
+        RouteDecision::ToggleMaximizeFocusedKoma,
+        "Toggle maximize Koma",
+    ),
+    (RouteDecision::CenterFocusedKoma, "Center Koma"),
+    (RouteDecision::OverviewZoom(1), "Overview zoom in"),
+    (RouteDecision::OverviewZoom(-1), "Overview zoom out"),
+    (RouteDecision::OverviewZoomReset, "Overview zoom reset"),
+    (RouteDecision::AddSheet, "New Sheet"),
+    (RouteDecision::OpenNewSheetPrompt, "New Sheet (named)"),
+    (RouteDecision::CloseCurrentSheet, "Close Sheet"),
+    (RouteDecision::OpenKomaPrompt, "Open Palette"),
+    (
+        RouteDecision::OpenSaveSheetPresetPrompt,
+        "Save Sheet Preset",
+    ),
+    (RouteDecision::OpenPrivateWorkspace, "New Private Workspace"),
+    (RouteDecision::OpenDevTools, "Open DevTools"),
+    (RouteDecision::EditFocusedUrl, "Edit URL"),
+    (RouteDecision::RenameFocusedKoma, "Rename Koma"),
+    (RouteDecision::RenameCurrentSheet, "Rename Sheet"),
+    (RouteDecision::CreateTerminal, "New Terminal Koma"),
+    (RouteDecision::DuplicateFocusedKoma, "Duplicate Koma"),
+    (RouteDecision::CloseFocusedKoma, "Close Koma"),
+    (
+        RouteDecision::CloseFocusedKomaFocusLeft,
+        "Close Koma (focus left)",
+    ),
+    (RouteDecision::ReopenClosedKoma, "Reopen closed Koma"),
+    (RouteDecision::ReloadFocusedWeb, "Reload Web Koma"),
+    (RouteDecision::ToggleVimium, "Toggle Vimium"),
+    (RouteDecision::ReloadConfig, "Reload config"),
+    (RouteDecision::ScreenshotFocusedKoma, "Screenshot Koma"),
+    (
+        RouteDecision::CopyFocusedKomaScreenshot,
+        "Copy Koma screenshot",
+    ),
+    (RouteDecision::CopyFocusedKomaId, "Copy Koma ID"),
+    (RouteDecision::CopyCurrentSheetId, "Copy Sheet ID"),
+    (RouteDecision::HistoryBackFocusedWeb, "Web back"),
+    (RouteDecision::HistoryForwardFocusedWeb, "Web forward"),
+    (RouteDecision::ToggleDrawer, "Toggle Drawer"),
+    (RouteDecision::StowFocusedToDrawer, "Stow Koma to Drawer"),
+    (RouteDecision::DrawerRestore, "Restore from Drawer"),
+    (RouteDecision::ToggleNotifications, "Toggle Notifications"),
+    (RouteDecision::ToggleStatus, "Toggle Status"),
+    (RouteDecision::ToggleShortcuts, "Show shortcuts"),
+    (RouteDecision::ToggleSheetMenu, "Toggle Sheet menu"),
+];
+
+pub fn action_label(decision: RouteDecision) -> Option<&'static str> {
+    ACTION_LABELS
+        .iter()
+        .find(|(candidate, _)| *candidate == decision)
+        .map(|(_, label)| *label)
 }
 
 fn format_key_stroke(stroke: KeyStroke) -> String {
@@ -536,23 +567,30 @@ fn effective_scope_chords(
     defaults: Vec<DefaultBinding>,
     overrides: &HashMap<KeyStroke, Option<RouteDecision>>,
 ) -> Vec<(String, RouteDecision)> {
-    let mut active: HashMap<_, _> = defaults
+    // Sort priority: 0 = user override, 1 = default shown, 2 = default alias.
+    let mut active: HashMap<KeyStroke, (u8, RouteDecision)> = defaults
         .into_iter()
-        .map(|binding| (binding.stroke, binding.action))
+        .map(|binding| {
+            let priority = if binding.shown { 1 } else { 2 };
+            (binding.stroke, (priority, binding.action))
+        })
         .collect();
     for (&stroke, &action) in overrides {
         if let Some(action) = action {
-            active.insert(stroke, action);
+            active.insert(stroke, (0, action));
         } else {
             active.remove(&stroke);
         }
     }
     let mut chords: Vec<_> = active
         .into_iter()
-        .map(|(stroke, action)| (format_key_stroke(stroke), action))
+        .map(|(stroke, (priority, action))| (priority, format_key_stroke(stroke), action))
         .collect();
-    chords.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    chords.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     chords
+        .into_iter()
+        .map(|(_, chord, action)| (chord, action))
+        .collect()
 }
 
 /// Effective Workspace-wide bindings for native menus and `before-input-event`.
@@ -818,6 +856,14 @@ mod tests {
             Some(&RouteDecision::FocusRelativeKoma(-1))
         );
         assert_eq!(global.get("cmd+w"), None);
+
+        let global_vec = effective_global_chords_with_primary(&bindings, true);
+        let focus_prev_chords: Vec<_> = global_vec
+            .iter()
+            .filter(|(_, action)| *action == RouteDecision::FocusRelativeKoma(-1))
+            .map(|(chord, _)| chord.as_str())
+            .collect();
+        assert_eq!(focus_prev_chords, ["alt+left", "alt+cmd+left"]);
 
         let koma = chord_map(effective_koma_chords(&bindings));
         assert_eq!(koma.get("y"), Some(&RouteDecision::DuplicateFocusedKoma));
