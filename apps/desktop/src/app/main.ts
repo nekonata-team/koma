@@ -962,6 +962,7 @@ async function bootstrap(): Promise<void> {
     terminalNative,
     views: webRegistry.views,
     rawWebViews: webRegistry.rawViewsMap,
+    prepareDeferredWeb: (id) => reconciler.prepareDeferredWeb(id),
     webManager: webRegistry.webManager,
     webBridges: webRegistry.bridges,
     terminals,

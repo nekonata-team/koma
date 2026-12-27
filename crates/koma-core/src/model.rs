@@ -1070,13 +1070,19 @@ impl WorkspaceState {
             return false;
         };
         let KomaContent::Web {
-            url: current_url, ..
+            url: current_url,
+            koma_api_enabled,
+            ..
         } = &mut koma.content
         else {
             return false;
         };
         let mut changed = *current_url != url;
-        *current_url = url;
+        if changed {
+            // The API grant belongs to the URL, even before a Web view exists.
+            *koma_api_enabled = false;
+            *current_url = url;
+        }
         if let Some(new_label) = label.filter(|l| !l.trim().is_empty()) {
             if koma.label != new_label {
                 koma.label = new_label;

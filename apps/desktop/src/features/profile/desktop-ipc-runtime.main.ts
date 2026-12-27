@@ -31,6 +31,7 @@ export interface DesktopIpcRuntimeDeps {
   terminalNative?: NativeTerminalBridge | null | undefined;
   views: ViewLifecycleManager;
   rawWebViews: Map<string, WebContentsView>;
+  prepareDeferredWeb: (komaId: string) => string | undefined;
   webManager: WebKomaManager;
   webBridges?: WebBridgeManager | null | undefined;
   terminals?: TerminalManager | null | undefined;
@@ -43,6 +44,7 @@ export interface DesktopIpcRuntimeDeps {
 
 export class DesktopIpcRuntime {
   private readonly deps: DesktopIpcRuntimeDeps;
+  private readonly restoring = new WeakMap<WebContentsView, Promise<void>>();
   private readonly pendingLoads = new Map<string, PendingLoadWait>();
   private readonly refFrameMap = new Map<string, Map<string, number>>();
   private disposed = false;
@@ -345,11 +347,23 @@ export class DesktopIpcRuntime {
       return;
     }
 
+    const initialUrl = this.deps.prepareDeferredWeb(req.komaId);
     const raw = this.getWebView(req.komaId);
-    switch (req.op) {
+    // A first reload is the initial navigation. Other commands must share the
+    // same load, not run against the temporary blank document.
+    const op = initialUrl && req.op === "reload" ? "navigate" : req.op;
+    if (op !== "navigate" && op !== "reload") {
+      if (initialUrl) {
+        const load = raw.webContents.loadURL(initialUrl).finally(() => this.restoring.delete(raw));
+        this.restoring.set(raw, load);
+      }
+      const ready = this.restoring.get(raw);
+      if (ready) await ready;
+    }
+    switch (op) {
       case "navigate": {
         this.cancelForKoma(req.komaId, "Navigation cancelled by new navigation");
-        const targetUrl = req.url ?? "about:blank";
+        const targetUrl = req.url ?? initialUrl ?? "about:blank";
         if (!isSupportedNavigationScheme(targetUrl)) {
           throw new Error(`Unsupported URL scheme: ${targetUrl}`);
         }

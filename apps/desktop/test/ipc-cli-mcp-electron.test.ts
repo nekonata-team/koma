@@ -168,25 +168,98 @@ async function stopChild(child: ChildProcess | null): Promise<void> {
   });
 }
 
+const restoreProfile = (komaBin: string, tempRoot: string) => {
+  const env = {
+    ...process.env,
+    KOMA_STATE_DIR: tempRoot,
+    KOMA_CONFIG: join(tempRoot, "config.toml"),
+    KOMA_SOCKET: join(tempRoot, "koma.sock"),
+    KOMA_PROFILE: undefined,
+    KOMA_KOMA_ID: undefined,
+    KOMA_PRIVATE: undefined,
+    KOMA_HEADLESS: "1",
+    SHELL: "/bin/sh",
+  };
+  writeFileSync(env.KOMA_CONFIG, "");
+  const start = () => spawn(electronBin, [APP_ROOT], { env, stdio: "pipe" });
+  const cli = (args: string[]) => runCli(komaBin, ["--json", ...args], env);
+  const ready = () =>
+    waitForCliOutput(komaBin, ["--json", "health"], env, (s) => s.includes("true"));
+  return { env, start, cli, ready };
+};
+
 void describe("Profile IPC, CLI, and MCP Electron integration", () => {
+  void it("restores inactive Web Komas only on first CLI use or Sheet visit", async () => {
+    const komaBin = resolveKomaCliBin();
+    const tempRoot = mkdtempSync(join("/tmp", "koma-web-restore-"));
+    const { start, cli, ready } = restoreProfile(komaBin, tempRoot);
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      if (req.url === "/favicon.ico") {
+        res.writeHead(404).end();
+        return;
+      }
+      hits.push(req.url ?? "");
+      res.setHeader("Cache-Control", "no-store");
+      res.end("<title>Restored</title><input>");
+    });
+    const base = "http://127.0.0.1:" + (await listenServer(server));
+    let app = start();
+    try {
+      await ready();
+      const sheet = readStringField((await cli(["sheet", "new", "Later"])).stdout, "sheet_id");
+      const add = async (path: string) =>
+        readStringField(
+          (await cli(["web", "new", "--end-of", sheet, "--wait", base + path])).stdout,
+          "koma_id",
+        );
+      const first = await add("/first");
+      const navigate = await add("/old");
+      const reload = await add("/reload");
+      await add("/second");
+      const allowed = join(tempRoot, "allowed.html");
+      const other = join(tempRoot, "other.html");
+      writeFileSync(allowed, "<title>Allowed</title>");
+      writeFileSync(other, "<title>Other</title>");
+      const local = readStringField(
+        (await cli(["web", "new", "--end-of", sheet, "--wait", "--koma-api", allowed])).stdout,
+        "koma_id",
+      );
+      await cli(["sheet", "focus", "1"]);
+      await stopChild(app);
+      hits.length = 0;
+      app = start();
+      await ready();
+      const evaluate = async (id: string, expr: string) =>
+        readStringField((await cli(["web", "eval", "--koma", id, expr])).stdout, "value");
+      assert.equal(
+        await evaluate(first, 'document.querySelector("input").value = "draft"'),
+        "draft",
+      );
+      assert.deepEqual(hits, ["/first"]);
+      await cli(["web", "navigate", "--koma", navigate, "--wait", base + "/new"]);
+      await cli(["web", "reload", "--koma", reload, "--wait"]);
+      assert.deepEqual(hits, ["/first", "/new", "/reload"]);
+      await cli(["web", "navigate", "--koma", local, "--wait", other]);
+      assert.equal(await evaluate(local, "typeof window.koma"), "undefined");
+      await cli(["sheet", "focus", "2"]);
+      await waitUntil(() => hits.includes("/second"), 4000, "first Sheet visit");
+      await cli(["sheet", "focus", "1"]);
+      await cli(["sheet", "focus", "2"]);
+      assert.equal(await evaluate(first, 'document.querySelector("input").value'), "draft");
+      assert.deepEqual(hits, ["/first", "/new", "/reload", "/second"]);
+    } finally {
+      await stopChild(app);
+      await closeServer(server);
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
   void it("starts a fresh PTY in the saved directory after a Profile restarts", async () => {
     const komaBin = resolveKomaCliBin();
     const tempRoot = mkdtempSync(join("/tmp", "koma-terminal-restore-"));
-    const env = {
-      ...process.env,
-      KOMA_STATE_DIR: tempRoot,
-      KOMA_CONFIG: join(tempRoot, "config.toml"),
-      KOMA_SOCKET: join(tempRoot, "koma.sock"),
-      KOMA_PROFILE: undefined,
-      KOMA_KOMA_ID: undefined,
-      KOMA_PRIVATE: undefined,
-      KOMA_HEADLESS: "1",
-      SHELL: "/bin/sh",
-    };
-    writeFileSync(env.KOMA_CONFIG, "");
+    const { env, start, cli, ready } = restoreProfile(komaBin, tempRoot);
     const marker = join(tempRoot, "one-shot");
-    const start = () => spawn(electronBin, [APP_ROOT], { env, stdio: "pipe" });
-    const cli = (args: string[]) => runCli(komaBin, ["--json", ...args], env);
     const waitText = (id: string, text: string) =>
       waitForCliOutput(komaBin, ["--json", "terminal", "text", "--koma", id], env, (out) =>
         readStringField(out, "text")
@@ -195,7 +268,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       );
     let app = start();
     try {
-      await waitForCliOutput(komaBin, ["--json", "health"], env, (s) => s.includes("true"));
+      await ready();
       const { stdout } = await cli([
         "terminal",
         "new",
@@ -209,7 +282,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       await stopChild(app);
 
       app = start();
-      await waitForCliOutput(komaBin, ["--json", "health"], env, (s) => s.includes("true"));
+      await ready();
       await cli(["terminal", "run", "--koma", id, "pwd"]);
       await waitText(id, realpathSync(tempRoot));
       assert.equal(readFileSync(marker, "utf8"), "once\n");

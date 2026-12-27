@@ -3,6 +3,7 @@ import {
   DESKTOP_IPC_CHANNEL,
   KomaId,
   type DesktopCommandRequest,
+  type DesktopKomaSnapshot,
   type DesktopWorkspaceSnapshot,
   type NativeDesktopBridge,
   type SurfaceBounds,
@@ -64,6 +65,8 @@ interface WorkspaceReconcilerDeps<Group> {
 }
 
 export class WorkspaceReconciler<Group = View> {
+  // Only Web Komas present at startup are eligible. Never suspend a live page.
+  private deferredWeb?: Map<string, DesktopKomaSnapshot>;
   private focusedWebIdState: string | undefined;
   private focusTarget: FocusTarget | undefined;
   private lastTitle: string | undefined;
@@ -88,6 +91,26 @@ export class WorkspaceReconciler<Group = View> {
     }
   }
 
+  private openWeb(koma: DesktopKomaSnapshot, url: string): void {
+    const { webRegistry } = this.deps;
+    webRegistry.ensureView(koma.id, url);
+    if (koma.vimiumOverride !== undefined) {
+      webRegistry.bridges.setVimiumOverride(koma.id, koma.vimiumOverride ? "enabled" : "disabled");
+    }
+    if (koma.komaApiEnabled && isLocalHtmlUrl(koma.detail)) {
+      webRegistry.bridges.enableKomaApi(koma.id, koma.detail);
+    }
+  }
+
+  prepareDeferredWeb(komaId: string): string | undefined {
+    const koma = this.deferredWeb?.get(komaId);
+    if (!koma) return undefined;
+    // IPC owns the first navigation so it can await it or replace it with the requested URL.
+    this.openWeb(koma, "about:blank");
+    this.deferredWeb?.delete(komaId);
+    return koma.detail || "about:blank";
+  }
+
   sync(snapshot?: DesktopWorkspaceSnapshot, render = true, revealFocused = true): void {
     try {
       const { win, profileLabel, sessionId, native, stack, webRegistry, terminals, overview } =
@@ -101,29 +124,21 @@ export class WorkspaceReconciler<Group = View> {
       }
       const bounds = this.deps.getDefaultBounds();
 
+      const deferred = new Map<string, DesktopKomaSnapshot>();
       for (const sheet of snap.sheets) {
         for (const koma of sheet.komas) {
-          if (koma.kind === "web") {
-            const existed = webRegistry.getRawView(koma.id) !== undefined;
-            const url = koma.detail || "about:blank";
-            webRegistry.ensureView(koma.id, url);
-            if (!existed) {
-              const override =
-                koma.vimiumOverride === true
-                  ? "enabled"
-                  : koma.vimiumOverride === false
-                    ? "disabled"
-                    : "inherit";
-              if (override !== "inherit") {
-                webRegistry.bridges.setVimiumOverride(koma.id, override);
-              }
-              if (koma.komaApiEnabled && isLocalHtmlUrl(url)) {
-                webRegistry.bridges.enableKomaApi(koma.id, url);
-              }
-            }
+          if (koma.kind !== "web" || webRegistry.getRawView(koma.id)) continue;
+          if (
+            sheet !== snap.sheets[snap.activeSheetIndex] &&
+            (!this.deferredWeb || this.deferredWeb.has(koma.id))
+          ) {
+            deferred.set(koma.id, koma);
+          } else {
+            this.openWeb(koma, koma.detail || "about:blank");
           }
         }
       }
+      this.deferredWeb = deferred;
 
       if (render) {
         const old = stack.active;
