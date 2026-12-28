@@ -82,6 +82,7 @@ function makeReconcilerFixture(options?: {
       vimiumEnabled: true,
       vimiumIgnoredHosts: [],
       vimiumHintCharacters: "",
+      cacheThumbnails: true,
       workspaceShortcuts: [],
       komaShortcuts: [],
       overviewShortcuts: [],
@@ -140,7 +141,7 @@ function makeReconcilerFixture(options?: {
       updateOverlay: () => {},
       closeTerminal: () => false,
     },
-    overview: { isNativeHidden: () => false, captureBackground: () => {} },
+    overview: { isNativeHidden: () => false, captureBackground: () => {}, prune: () => {} },
     getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
     executeCommand: (req) => options?.onCommand?.(req),
   });

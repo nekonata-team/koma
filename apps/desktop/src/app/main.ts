@@ -17,6 +17,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
+import { createOverviewDiskCache } from "../features/overview/disk-cache.main.js";
 import { TerminalPieMenuController } from "../features/pie-menu/terminal-pie-menu.main.js";
 import {
   WebPieMenuController,
@@ -334,6 +335,11 @@ async function bootstrap(): Promise<void> {
     return image.isEmpty() ? null : image;
   }
 
+  const overviewDiskCache =
+    !session.isPrivate && !parsed.smoke && session.stateDir
+      ? createOverviewDiskCache(join(session.stateDir, "thumbnails"))
+      : undefined;
+
   const overview = new OverviewCaptureCoordinator({
     isViewVisible: (komaId) => {
       if (stack.active.contentBoundsByKomaId.has(komaId) && !webRegistry.hasRawView(komaId))
@@ -354,6 +360,8 @@ async function bootstrap(): Promise<void> {
       webRegistry.views.setOverviewHidden(hidden);
       if (!hidden) queueMicrotask(() => reconciler.sync());
     },
+    diskCache: overviewDiskCache,
+    diskCacheEnabled: session.config.cacheThumbnails,
   });
 
   const terminalNative = loadTerminalBridge();
@@ -748,6 +756,7 @@ async function bootstrap(): Promise<void> {
       ignoredHosts: cfg.vimiumIgnoredHosts,
       hintCharacters: cfg.vimiumHintCharacters,
     });
+    overview.setDiskCacheEnabled(cfg.cacheThumbnails);
     terminals.copyOnSelect = cfg.terminalCopyOnSelect;
     terminals.defaultShell = cfg.terminalShell;
     terminals.reloadSettings(resolveDark(cfg));
@@ -1037,6 +1046,13 @@ async function bootstrap(): Promise<void> {
   activeCoordinator = coordinator;
 
   applyDesktopConfig(session.config);
+  const initialWorkspace = workspace();
+  const validOverviewKomaIds = new Set<string>();
+  for (const sheet of initialWorkspace.sheets) {
+    for (const koma of sheet.komas) validOverviewKomaIds.add(koma.id);
+  }
+  for (const koma of initialWorkspace.drawer) validOverviewKomaIds.add(koma.id);
+  overview.restoreFromDisk(validOverviewKomaIds);
   ipcRuntime.restoreTerminals(session.restoredTerminals);
   await stack.load();
   reconciler.sync();

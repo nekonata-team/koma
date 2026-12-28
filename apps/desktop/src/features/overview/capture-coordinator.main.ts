@@ -3,6 +3,7 @@ import type {
   OverviewPrepareResult,
   OverviewVisibilityResult,
 } from "../../shared/contract.js";
+import type { OverviewDiskCacheStore } from "./disk-cache.main.js";
 
 const OVERVIEW_CAPTURE_COOLDOWN_MS = 30_000;
 
@@ -41,6 +42,10 @@ class OverviewSnapshotCache {
     return result;
   }
 
+  keys(): string[] {
+    return [...this.entries.keys()];
+  }
+
   set(komaId: string, revision: number, dataUrl: string | null, capturedAt?: number): boolean {
     const currentRevision = this.getRevision(komaId);
     if (revision !== currentRevision) {
@@ -75,6 +80,8 @@ export interface OverviewCaptureCoordinatorOptions {
   isViewVisible: (komaId: string) => boolean;
   captureView: (komaId: string) => Promise<string | null>;
   setNativeViewsHidden: (hidden: boolean) => void;
+  diskCache?: OverviewDiskCacheStore | undefined;
+  diskCacheEnabled?: boolean | undefined;
   now?: () => number;
   cooldownMs?: number;
 }
@@ -84,10 +91,12 @@ export class OverviewCaptureCoordinator {
   private readonly isViewVisible: (komaId: string) => boolean;
   private readonly captureView: (komaId: string) => Promise<string | null>;
   private readonly setNativeViewsHidden: (hidden: boolean) => void;
+  private readonly diskCache: OverviewDiskCacheStore | undefined;
   private readonly now: () => number;
   private readonly cooldownMs: number;
   private readonly pendingInvalidations = new Set<string>();
   private readonly inFlight = new Set<string>();
+  private diskCacheEnabled: boolean;
   private latestSeq = 0;
   private nativeHidden = false;
 
@@ -95,13 +104,43 @@ export class OverviewCaptureCoordinator {
     this.isViewVisible = options.isViewVisible;
     this.captureView = options.captureView;
     this.setNativeViewsHidden = options.setNativeViewsHidden;
+    this.diskCache = options.diskCache;
+    this.diskCacheEnabled = options.diskCacheEnabled ?? true;
     this.now = options.now ?? Date.now;
     this.cooldownMs = options.cooldownMs ?? OVERVIEW_CAPTURE_COOLDOWN_MS;
+  }
+
+  restoreFromDisk(validKomaIds: ReadonlySet<string>): void {
+    if (!this.diskCache) return;
+    if (!this.diskCacheEnabled) {
+      this.diskCache.clear();
+      return;
+    }
+    for (const [komaId, dataUrl] of this.diskCache.load(validKomaIds).entries()) {
+      // Restored entries omit capturedAt so visible komas still recapture on first Overview.
+      this.cache.set(komaId, this.cache.getRevision(komaId), dataUrl, undefined);
+    }
+  }
+
+  setDiskCacheEnabled(enabled: boolean): void {
+    this.diskCacheEnabled = enabled;
+    if (!enabled) {
+      this.diskCache?.clear();
+    }
   }
 
   invalidate(komaId: string, reason: OverviewInvalidationReason): void {
     this.cache.invalidate(komaId, reason);
     this.pendingInvalidations.add(komaId);
+    void this.diskCache?.remove(komaId);
+  }
+
+  prune(validKomaIds: ReadonlySet<string>): void {
+    for (const komaId of this.cache.keys()) {
+      if (!validKomaIds.has(komaId)) {
+        this.invalidate(komaId, "disposed");
+      }
+    }
   }
 
   getCachedSnapshot(komaId: string): { dataUrl: string | null; revision: number } | undefined {
@@ -147,7 +186,15 @@ export class OverviewCaptureCoordinator {
         }
         return;
       }
-      this.cache.set(komaId, revBefore, dataUrl, dataUrl === null ? undefined : this.now());
+      const stored = this.cache.set(
+        komaId,
+        revBefore,
+        dataUrl,
+        dataUrl === null ? undefined : this.now(),
+      );
+      if (stored && dataUrl !== null && this.diskCacheEnabled) {
+        void this.diskCache?.save(komaId, dataUrl);
+      }
       if (snapshots) {
         snapshots[komaId] = {
           komaId,

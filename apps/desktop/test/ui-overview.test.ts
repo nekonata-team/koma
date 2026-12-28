@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   ViewLifecycleManager,
   type WebViewHandleLike,
 } from "../src/features/workspace/lifecycle.main.js";
 import { OverviewCaptureCoordinator } from "../src/features/overview/capture-coordinator.main.js";
+import { createOverviewDiskCache } from "../src/features/overview/disk-cache.main.js";
 import {
   DEFAULT_OVERVIEW_SCALE,
   collectVisibleKomaIds,
@@ -446,5 +450,62 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     assert.deepEqual(captured, ["k1", "k2", "k2", "k2"]);
     assert.ok(res4.invalidatedIds.includes("k2"));
     assert.equal(res4.snapshots.k2?.dataUrl, "data:image/png;base64,k2-45000");
+  });
+
+  void it("persists snapshots to disk, restores on restart without cooldown, prunes orphans, and clears when opted out", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "koma-overview-cache-"));
+    const cacheDir = join(tempDir, "thumbnails");
+    const jpegA = `data:image/jpeg;base64,${Buffer.from("jpeg-a").toString("base64")}`;
+    const jpegB = `data:image/jpeg;base64,${Buffer.from("jpeg-b").toString("base64")}`;
+    const jpegFresh = `data:image/jpeg;base64,${Buffer.from("jpeg-fresh").toString("base64")}`;
+
+    try {
+      const store1 = createOverviewDiskCache(cacheDir);
+      await store1.save("k1", jpegA);
+      await store1.save("k2", jpegB);
+      await store1.save("orphan", jpegA);
+      await store1.save("../escape", jpegA);
+      writeFileSync(join(cacheDir, ".stale.tmp"), "partial");
+
+      assert.equal(existsSync(join(cacheDir, "k1.jpg")), true);
+      assert.equal(existsSync(join(cacheDir, "k2.jpg")), true);
+      assert.equal(existsSync(join(cacheDir, "orphan.jpg")), true);
+
+      // Restart with a fresh coordinator: k1 and k2 exist, orphan is pruned.
+      const captured: string[] = [];
+      const store2 = createOverviewDiskCache(cacheDir);
+      const coordinator = new OverviewCaptureCoordinator({
+        isViewVisible: (id) => id === "k1",
+        captureView: async (id) => {
+          captured.push(id);
+          return jpegFresh;
+        },
+        setNativeViewsHidden: () => {},
+        diskCache: store2,
+        diskCacheEnabled: true,
+      });
+
+      coordinator.restoreFromDisk(new Set(["k1", "k2"]));
+      assert.equal(existsSync(join(cacheDir, "orphan.jpg")), false);
+      assert.equal(existsSync(join(cacheDir, ".stale.tmp")), false);
+
+      // Restored k2 (offscreen/other sheet) is returned from disk; visible k1 recaptures fresh.
+      const res = await coordinator.prepareOverview(["k1"], 1);
+      assert.deepEqual(captured, ["k1"]);
+      assert.equal(res.snapshots.k1?.dataUrl, jpegFresh);
+      assert.equal(res.snapshots.k2?.dataUrl, jpegB);
+
+      // Pruning removes closed komas (e.g. terminals or deferred webs) from memory and disk.
+      coordinator.prune(new Set(["k1"]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(coordinator.getCachedSnapshot("k2"), undefined);
+      assert.equal(existsSync(join(cacheDir, "k2.jpg")), false);
+
+      // Opting out clears the entire disk cache directory and skips subsequent writes.
+      coordinator.setDiskCacheEnabled(false);
+      assert.equal(existsSync(cacheDir), false);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

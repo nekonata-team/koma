@@ -139,6 +139,7 @@ pub struct Config {
     pub vimium_enabled: bool,
     pub vimium_ignored_hosts: Vec<String>,
     pub vimium_hint_characters: String,
+    pub cache_thumbnails: bool,
     pub terminal: TerminalConfig,
     pub scale: ScaleConfig,
     pub theme: ThemeConfig,
@@ -159,6 +160,7 @@ impl Default for Config {
             vimium_enabled: true,
             vimium_ignored_hosts: Vec::new(),
             vimium_hint_characters: DEFAULT_VIMIUM_HINT_CHARACTERS.to_string(),
+            cache_thumbnails: true,
             terminal: TerminalConfig::default(),
             scale: ScaleConfig::default(),
             theme: ThemeConfig::default(),
@@ -377,6 +379,18 @@ impl Config {
                                 config.vimium_hint_characters = unique;
                             }
                             other => return Err(format!("Unknown web.{other} key")),
+                        }
+                    }
+                }
+                "cache" => {
+                    let tbl = value.as_table().ok_or("[cache] must be a table")?;
+                    for (key, val) in tbl {
+                        match key.as_str() {
+                            "thumbnails" => {
+                                config.cache_thumbnails =
+                                    val.as_bool().ok_or("cache.thumbnails must be a boolean")?;
+                            }
+                            other => return Err(format!("Unknown cache.{other} key")),
                         }
                     }
                 }
@@ -663,6 +677,15 @@ komas = [":terminal", "https://example.com"]
         assert!(Config::parse("[web]\nvimium_hint_characters = \"a\"").is_err());
         assert!(Config::parse("[web]\nvimium_hint_characters = \"aa\"").is_err());
         assert!(Config::parse("[web]\nvimium_hint_characters = \"a b\"").is_err());
+    }
+
+    #[test]
+    fn parses_cache_thumbnails() {
+        assert!(Config::default().cache_thumbnails);
+        let cfg = Config::parse("[cache]\nthumbnails = false").unwrap();
+        assert!(!cfg.cache_thumbnails);
+        assert!(Config::parse("[cache]\nthumbnails = \"yes\"").is_err());
+        assert!(Config::parse("[cache]\nunknown = true").is_err());
     }
 
     #[test]

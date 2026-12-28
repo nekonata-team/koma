@@ -31,6 +31,7 @@ function stubConfig() {
     vimiumEnabled: true,
     vimiumIgnoredHosts: [] as string[],
     vimiumHintCharacters: "",
+    cacheThumbnails: true,
     workspaceShortcuts: [],
     komaShortcuts: [],
     overviewShortcuts: [],

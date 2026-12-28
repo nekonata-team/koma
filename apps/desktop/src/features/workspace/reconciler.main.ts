@@ -62,7 +62,7 @@ interface WorkspaceReconcilerDeps<Group> {
     reparentToActiveLayer(oldGroup: Group, nextGroup: Group, ids: Iterable<string>): void;
   };
   terminals: TerminalSyncTarget;
-  overview: Pick<OverviewCaptureCoordinator, "isNativeHidden" | "captureBackground">;
+  overview: Pick<OverviewCaptureCoordinator, "isNativeHidden" | "captureBackground" | "prune">;
   getDefaultBounds: () => SurfaceBounds;
   executeCommand: (req: DesktopCommandRequest) => void;
 }
@@ -128,9 +128,11 @@ export class WorkspaceReconciler<Group = View> {
       }
       const bounds = this.deps.getDefaultBounds();
 
+      const validKomaIds = new Set<string>();
       const deferred = new Map<string, DesktopKomaSnapshot>();
       for (const sheet of snap.sheets) {
         for (const koma of sheet.komas) {
+          validKomaIds.add(koma.id);
           if (koma.kind !== "web" || webRegistry.getRawView(koma.id)) continue;
           if (
             sheet !== snap.sheets[snap.activeSheetIndex] &&
@@ -142,7 +144,11 @@ export class WorkspaceReconciler<Group = View> {
           }
         }
       }
+      for (const koma of snap.drawer) {
+        validKomaIds.add(koma.id);
+      }
       this.deferredWeb = deferred;
+      overview.prune(validKomaIds);
 
       if (render) {
         const old = stack.active;

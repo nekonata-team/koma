@@ -107,6 +107,7 @@ impl DesktopConfigSnapshot {
             vimium_enabled: cfg.vimium_enabled,
             vimium_ignored_hosts: cfg.vimium_ignored_hosts.clone(),
             vimium_hint_characters: cfg.vimium_hint_characters.clone(),
+            cache_thumbnails: cfg.cache_thumbnails,
             workspace_shortcuts: collect_shortcuts(koma_app::input::effective_global_chords(
                 &cfg.keybindings,
             )),

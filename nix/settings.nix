@@ -32,6 +32,10 @@ in
     vimium_hint_characters = optional text "Characters used for Vimium hint labels (at least 2 unique characters).";
   } "Web settings.";
 
+  cache = section {
+    thumbnails = optional types.bool "Persist Koma thumbnail snapshots to disk for non-private profiles.";
+  } "Cache settings.";
+
   terminal = section {
     shell = optional text "Shell for new terminals.";
     session_prefixes = optional (types.listOf text) "Command prefixes used when duplicating terminal sessions.";

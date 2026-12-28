@@ -137,6 +137,7 @@ export type DesktopConfigSnapshot = {
   vimiumEnabled: boolean;
   vimiumIgnoredHosts: string[];
   vimiumHintCharacters: string;
+  cacheThumbnails: boolean;
   workspaceShortcuts: DesktopWorkspaceShortcut[];
   komaShortcuts: DesktopWorkspaceShortcut[];
   overviewShortcuts: DesktopWorkspaceShortcut[];

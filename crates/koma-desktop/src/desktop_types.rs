@@ -321,6 +321,7 @@ pub struct DesktopConfigSnapshot {
     pub vimium_enabled: bool,
     pub vimium_ignored_hosts: Vec<String>,
     pub vimium_hint_characters: String,
+    pub cache_thumbnails: bool,
     pub workspace_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub koma_shortcuts: Vec<DesktopWorkspaceShortcut>,
     pub overview_shortcuts: Vec<DesktopWorkspaceShortcut>,
