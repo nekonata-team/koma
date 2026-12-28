@@ -4,7 +4,7 @@ import type {
   OverviewVisibilityResult,
 } from "../../shared/contract.js";
 
-export const OVERVIEW_CAPTURE_COOLDOWN_MS = 30_000;
+const OVERVIEW_CAPTURE_COOLDOWN_MS = 30_000;
 
 export type OverviewInvalidationReason = "navigation" | "spa-navigation" | "disposed";
 
