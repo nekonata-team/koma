@@ -16,12 +16,12 @@ use crate::web_bridge::{
 };
 use crate::workspace::{
     core_placement, dispatch_koma_command, dispatch_sheet_command, execute_workspace_command,
-    WorkspaceCommand as AppWorkspaceCommand,
+    status_kind_str, status_state_str, WorkspaceCommand as AppWorkspaceCommand,
 };
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine, KomaInput};
 use koma_core::model::{
     InsertKomaOptions, KomaContent, KomaId, KomaInsertFocus, NotificationId, ProfileId,
-    ProgramStatusKind, ProgramStatusState, VimiumOverride,
+    ProgramStatusState, VimiumOverride,
 };
 use koma_ipc::protocol::{
     DrawerCommand, DrawerItemContent, DrawerItemSummary, DrawerKeepArgs, IpcCommand, IpcPayload,
@@ -1321,25 +1321,6 @@ fn send_ipc_result(reply: &mpsc::SyncSender<IpcResponse>, result: Result<IpcPayl
         Ok(payload) => IpcResponse::Ok(payload),
         Err(err) => IpcResponse::err(err),
     });
-}
-
-fn status_state_str(state: ProgramStatusState) -> &'static str {
-    match state {
-        ProgramStatusState::Idle => "idle",
-        ProgramStatusState::Working => "working",
-        ProgramStatusState::Blocked => "blocked",
-        ProgramStatusState::Done => "done",
-        ProgramStatusState::Error => "error",
-    }
-}
-
-fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
-    match kind {
-        ProgramStatusKind::None => None,
-        ProgramStatusKind::Permission => Some("permission"),
-        ProgramStatusKind::Question => Some("question"),
-        ProgramStatusKind::Auth => Some("auth"),
-    }
 }
 
 fn parse_status_state(raw: &str) -> Result<ProgramStatusState, String> {

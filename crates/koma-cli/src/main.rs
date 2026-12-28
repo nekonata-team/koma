@@ -368,7 +368,7 @@ fn print_status_summary(s: &StatusSummary) {
 fn print_koma(indent: &str, koma: KomaSummary) {
     let focus = if koma.is_focused { "*" } else { "" };
     let (kind, extra) = match koma.content {
-        KomaSummaryContent::Terminal => ("terminal", String::new()),
+        KomaSummaryContent::Terminal { .. } => ("terminal", String::new()),
         KomaSummaryContent::Web { url } => ("web", format!(" -> {url}")),
     };
     println!(

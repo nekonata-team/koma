@@ -5,12 +5,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use koma_core::input::KomaInput;
 use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationEntry,
-    NotificationId, ProgramStatusUpdate, SheetId, SheetState, TerminalLaunch, VimiumOverride,
-    WorkspaceState,
+    NotificationId, ProgramStatusKind, ProgramStatusState, ProgramStatusUpdate, SheetId,
+    SheetState, TerminalLaunch, VimiumOverride, WorkspaceState,
 };
 use koma_ipc::protocol::{
-    IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaSummary,
-    KomaSummaryContent, PresetSummary, SheetCloseArgs, SheetCommand, SheetListEntry, SheetSummary,
+    IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaStatusSummary,
+    KomaSummary, KomaSummaryContent, PresetSummary, SheetCloseArgs, SheetCommand, SheetListEntry,
+    SheetSummary,
 };
 
 use crate::data::config::Config;
@@ -56,9 +57,35 @@ pub fn core_placement(placement: IpcPlacement) -> KomaPlacement {
     }
 }
 
-pub fn summarize_koma(sheet: &SheetState, koma: &Koma, live_url: Option<String>) -> KomaSummary {
+pub(crate) fn status_state_str(state: ProgramStatusState) -> &'static str {
+    match state {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Error => "error",
+    }
+}
+
+pub(crate) fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
+    match kind {
+        ProgramStatusKind::None => None,
+        ProgramStatusKind::Permission => Some("permission"),
+        ProgramStatusKind::Question => Some("question"),
+        ProgramStatusKind::Auth => Some("auth"),
+    }
+}
+
+pub fn summarize_koma(
+    state: &WorkspaceState,
+    sheet: &SheetState,
+    koma: &Koma,
+    live_url: Option<String>,
+) -> KomaSummary {
     let content = match &koma.content {
-        KomaContent::Terminal { .. } => KomaSummaryContent::Terminal,
+        KomaContent::Terminal { .. } => KomaSummaryContent::Terminal {
+            cwd: koma.cwd().map(str::to_owned),
+        },
         KomaContent::Web { url, .. } => KomaSummaryContent::Web {
             url: live_url.unwrap_or_else(|| url.clone()),
         },
@@ -68,6 +95,21 @@ pub fn summarize_koma(sheet: &SheetState, koma: &Koma, live_url: Option<String>)
         label: koma.label.clone(),
         content,
         is_focused: sheet.focused_koma_id() == Some(&koma.id),
+        status: state.effective_program_status(&koma.id).map(|record| {
+            Box::new(KomaStatusSummary {
+                state: status_state_str(record.state).to_owned(),
+                kind: status_kind_str(record.kind).map(str::to_owned),
+                progress: record.progress,
+                title: record.title.clone(),
+                message: record.message.clone(),
+            })
+        }),
+        unread_count: state
+            .notifications()
+            .entries()
+            .iter()
+            .filter(|entry| entry.koma_id == koma.id && entry.unread)
+            .count(),
     }
 }
 
@@ -808,7 +850,7 @@ pub fn dispatch_koma_command(
             let komas = sheet
                 .komas()
                 .iter()
-                .map(|koma| summarize_koma(sheet, koma, live_url_fn(koma)))
+                .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)))
                 .collect();
             Ok((
                 IpcPayload::KomaList {
@@ -822,7 +864,7 @@ pub fn dispatch_koma_command(
             let sheet = state.current_sheet();
             let koma = sheet
                 .focused_koma()
-                .map(|koma| summarize_koma(sheet, koma, live_url_fn(koma)));
+                .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)));
             Ok((
                 IpcPayload::KomaFocused(KomaFocusedData {
                     sheet_id: sheet.id.to_string(),
@@ -1041,7 +1083,7 @@ pub fn dispatch_sheet_command(
                     komas: sheet
                         .komas()
                         .iter()
-                        .map(|koma| summarize_koma(sheet, koma, live_url_fn(koma)))
+                        .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)))
                         .collect(),
                 })
                 .collect();
@@ -1060,6 +1102,61 @@ mod tests {
     use super::*;
     use crate::data::persistence;
     use koma_core::model::{KomaSizing, KomaWidth, VimiumOverride, DEFAULT_KOMA_WIDTH};
+
+    #[test]
+    fn overview_summary_carries_cwd_status_and_unread_count() {
+        use koma_core::model::{
+            ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
+        };
+
+        let mut state = WorkspaceState::new();
+        let config = Config::default();
+        let created = execute_workspace_command(
+            &mut state,
+            &config,
+            WorkspaceCommand::CreateKoma {
+                input: KomaInput::Terminal {
+                    cwd: Some("/tmp/proj".into()),
+                    command: None,
+                },
+                recent: Some("/tmp/proj".into()),
+                caller: None,
+                options: None,
+            },
+        )
+        .unwrap();
+        let koma_id = created.created_koma.unwrap().id;
+        state.apply_program_status(
+            &koma_id,
+            ProgramStatusUpdate::Report(ProgramStatusRecord {
+                id: "agent".into(),
+                state: ProgramStatusState::Blocked,
+                kind: ProgramStatusKind::Question,
+                progress: None,
+                app: "agent".into(),
+                title: "Needs input".into(),
+                message: "Which option?".into(),
+                updated_at_ms: 1_700_000_000_000,
+            }),
+        );
+        state.push_notification(koma_id.clone(), "Done", "Finished", 1_700_000_000_000);
+
+        let (payload, _) =
+            dispatch_sheet_command(&mut state, &config, SheetCommand::Overview, None, |_| None)
+                .unwrap();
+        let IpcPayload::Overview { sheets } = payload else {
+            panic!("expected Overview payload");
+        };
+        let koma = &sheets[0].komas[0];
+        let KomaSummaryContent::Terminal { cwd } = &koma.content else {
+            panic!("expected Terminal content");
+        };
+        assert_eq!(cwd.as_deref(), Some("/tmp/proj"));
+        let status = koma.status.as_ref().expect("status present");
+        assert_eq!(status.state, "blocked");
+        assert_eq!(status.kind.as_deref(), Some("question"));
+        assert_eq!(koma.unread_count, 1);
+    }
 
     #[test]
     fn workspace_commands_cover_all_operations_without_ui() {

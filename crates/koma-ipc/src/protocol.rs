@@ -285,8 +285,37 @@ pub struct WorkspaceEndpoint {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum KomaSummaryContent {
-    Terminal,
-    Web { url: String },
+    Terminal {
+        /// Absent until a path is given or reported by the shell (OSC 7).
+        cwd: Option<String>,
+    },
+    Web {
+        url: String,
+    },
+}
+
+/// Compact effective program status of a Koma, as reported over OSC 7501.
+/// Carries the summary fields needed by overview/list views; full record
+/// metadata (`id`, `app`, `updated_at_ms`) is exposed via `StatusSummary`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KomaStatusSummary {
+    /// One of `idle`, `working`, `blocked`, `done`, `error`.
+    pub state: String,
+    /// One of `permission`, `question`, `auth`; absent when not applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    pub title: String,
+    pub message: String,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if takes a reference"
+)]
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,6 +324,12 @@ pub struct KomaSummary {
     pub label: String,
     pub content: KomaSummaryContent,
     pub is_focused: bool,
+    /// Highest-priority program status; absent when nothing is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<Box<KomaStatusSummary>>,
+    /// Unread notifications targeting this Koma; omitted when zero.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unread_count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -861,12 +896,24 @@ mod tests {
                 url: "https://example.com".into(),
             },
             is_focused: true,
+            status: None,
+            unread_count: 0,
         };
         let sample_koma_no_url = KomaSummary {
             id: "k-2".into(),
             label: "Shell".into(),
-            content: KomaSummaryContent::Terminal,
+            content: KomaSummaryContent::Terminal {
+                cwd: Some("/tmp/proj".into()),
+            },
             is_focused: false,
+            status: Some(Box::new(KomaStatusSummary {
+                state: "blocked".into(),
+                kind: Some("question".into()),
+                progress: None,
+                title: "Needs input".into(),
+                message: "Which option?".into(),
+            })),
+            unread_count: 2,
         };
 
         let payloads = vec![

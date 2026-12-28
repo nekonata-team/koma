@@ -1,7 +1,7 @@
 use koma_ipc::protocol::{
-    DrawerItemContent, DrawerItemSummary, IpcPayload, KomaSummary, KomaSummaryContent,
-    NotificationSummary, PresetSummary, SheetListEntry, SheetSummary, StatusSummary,
-    WorkspaceEndpoint,
+    DrawerItemContent, DrawerItemSummary, IpcPayload, KomaStatusSummary, KomaSummary,
+    KomaSummaryContent, NotificationSummary, PresetSummary, SheetListEntry, SheetSummary,
+    StatusSummary, WorkspaceEndpoint,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -14,13 +14,27 @@ struct KomaOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
     is_focused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<KomaStatusSummary>,
+    #[serde(skip_serializing_if = "is_zero")]
+    unread_count: usize,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if takes a reference"
+)]
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 impl From<KomaSummary> for KomaOutput {
     fn from(koma: KomaSummary) -> Self {
-        let (kind, url) = match koma.content {
-            KomaSummaryContent::Terminal => ("terminal", None),
-            KomaSummaryContent::Web { url } => ("web", Some(url)),
+        let (kind, url, cwd) = match koma.content {
+            KomaSummaryContent::Terminal { cwd } => ("terminal", None, cwd),
+            KomaSummaryContent::Web { url } => ("web", Some(url), None),
         };
         Self {
             id: koma.id,
@@ -28,12 +42,15 @@ impl From<KomaSummary> for KomaOutput {
             kind,
             url,
             is_focused: koma.is_focused,
+            cwd,
+            status: koma.status.map(|status| *status),
+            unread_count: koma.unread_count,
         }
     }
 }
 
 #[derive(Serialize)]
-struct SheetOutput {
+pub(crate) struct SheetOutput {
     id: String,
     label: String,
     is_active: bool,
@@ -323,8 +340,18 @@ mod tests {
                 KomaSummary {
                     id: "k-1".into(),
                     label: "zsh".into(),
-                    content: KomaSummaryContent::Terminal,
+                    content: KomaSummaryContent::Terminal {
+                        cwd: Some("/tmp/proj".into()),
+                    },
                     is_focused: true,
+                    status: Some(Box::new(KomaStatusSummary {
+                        state: "blocked".into(),
+                        kind: Some("question".into()),
+                        progress: None,
+                        title: "Needs input".into(),
+                        message: "Which option?".into(),
+                    })),
+                    unread_count: 1,
                 },
                 KomaSummary {
                     id: "k-2".into(),
@@ -333,6 +360,8 @@ mod tests {
                         url: "https://example.com".into(),
                     },
                     is_focused: false,
+                    status: None,
+                    unread_count: 0,
                 },
             ],
         };
@@ -341,7 +370,15 @@ mod tests {
             json!({
                 "sheet_id": "sheet-1",
                 "komas": [
-                    { "id": "k-1", "label": "zsh", "kind": "terminal", "is_focused": true },
+                    {
+                        "id": "k-1", "label": "zsh", "kind": "terminal", "is_focused": true,
+                        "cwd": "/tmp/proj",
+                        "status": {
+                            "state": "blocked", "kind": "question",
+                            "title": "Needs input", "message": "Which option?"
+                        },
+                        "unread_count": 1
+                    },
                     { "id": "k-2", "label": "Docs", "kind": "web", "url": "https://example.com", "is_focused": false }
                 ]
             })

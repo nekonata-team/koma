@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
 
 use koma_ipc::protocol::{
-    IpcCommand, IpcPayload, KomaCommand, KomaPlacement, KomaSummaryContent, KomaTarget,
-    KomaTextArgs, SheetCloseArgs, SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs,
-    WebCommand, WebNewArgs, WebReadArgs, WebSnapshotArgs,
+    IpcCommand, IpcPayload, KomaCommand, KomaPlacement, KomaTarget, KomaTextArgs, SheetCloseArgs,
+    SheetCommand, TerminalCommand, TerminalNewArgs, TerminalTextArgs, WebCommand, WebNewArgs,
+    WebReadArgs, WebSnapshotArgs,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::IntoCallToolResult;
@@ -169,24 +169,7 @@ struct OkOutput {
 
 #[derive(Serialize)]
 struct OverviewOutput {
-    sheets: Vec<SheetSummaryOutput>,
-}
-
-#[derive(Serialize)]
-struct SheetSummaryOutput {
-    id: String,
-    label: String,
-    is_active: bool,
-    komas: Vec<KomaSummaryOutput>,
-}
-
-#[derive(Serialize)]
-struct KomaSummaryOutput {
-    id: String,
-    label: String,
-    is_focused: bool,
-    kind: &'static str,
-    url: Option<String>,
+    sheets: Vec<crate::output::SheetOutput>,
 }
 
 #[derive(Serialize)]
@@ -265,7 +248,7 @@ struct KomaMcpState {
 #[tool_router]
 impl KomaMcp {
     #[tool(
-        description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet.",
+        description = "List ordered Sheets and their Komas, including the active Sheet and focused Koma in each Sheet. Terminal Komas carry cwd when known; status (program state such as blocked/working, with kind) and unread_count appear when present.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -281,28 +264,7 @@ impl KomaMcp {
                 IpcPayload::Overview { sheets } => Ok(OverviewOutput {
                     sheets: sheets
                         .into_iter()
-                        .map(|sheet| SheetSummaryOutput {
-                            id: sheet.id,
-                            label: sheet.label,
-                            is_active: sheet.is_active,
-                            komas: sheet
-                                .komas
-                                .into_iter()
-                                .map(|koma| {
-                                    let (kind, url) = match koma.content {
-                                        KomaSummaryContent::Terminal => ("terminal", None),
-                                        KomaSummaryContent::Web { url } => ("web", Some(url)),
-                                    };
-                                    KomaSummaryOutput {
-                                        id: koma.id,
-                                        label: koma.label,
-                                        is_focused: koma.is_focused,
-                                        kind,
-                                        url,
-                                    }
-                                })
-                                .collect(),
-                        })
+                        .map(crate::output::SheetOutput::from)
                         .collect(),
                 }),
                 _ => Err("Unexpected response from Koma".into()),
