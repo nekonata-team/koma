@@ -14,7 +14,7 @@
   --terminal-bg: #1a1b26;
   --media-thumb-bg: #0f1116;
   --backdrop: rgba(10, 11, 15, 0.55);
-  --overview-backdrop: rgb(16 17 21 / calc(0.92 * var(--overview-t, 0)));
+  --overview-backdrop-rgb: 16 17 21;
   --border: #2c303c;
   --border-focused: #5b8cff;
   --text: #e4e6eb;
@@ -64,7 +64,7 @@
   --header-bg-width: color-mix(in srgb, var(--mode-width) 18%, var(--surface));
   --media-thumb-bg: #e9ecf2;
   --backdrop: rgba(15, 23, 42, 0.28);
-  --overview-backdrop: rgb(243 244 247 / calc(0.92 * var(--overview-t, 0)));
+  --overview-backdrop-rgb: 243 244 247;
   --border: #d5d9e2;
   --border-focused: #3b6ef5;
   --text: #1c1f26;
