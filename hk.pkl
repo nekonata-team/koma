@@ -100,8 +100,8 @@ local linters = new Mapping<String, Step> {
       "apps/desktop/package.json",
       "apps/desktop/tsconfig.json",
     )
-    check = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --deny-warnings"
-    fix = "cd apps/desktop && vp lint -c .oxlintrc.json --type-aware --fix"
+    check = "cd apps/desktop && vp run lint"
+    fix = "cd apps/desktop && vp run lint:fix"
   }
   ["desktop-tsc"] = new Step {
     depends = List("desktop-install", "desktop-types-gen")

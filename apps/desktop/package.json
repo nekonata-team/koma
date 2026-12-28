@@ -5,6 +5,8 @@
   "scripts": {
     "gen:types": "node scripts/gen-native-types.mjs",
     "check:types-gen": "node scripts/gen-native-types.mjs --check",
+    "lint": "vp lint -c .oxlintrc.json --type-aware --deny-warnings",
+    "lint:fix": "vp lint -c .oxlintrc.json --type-aware --fix",
     "build:preload": "node scripts/build-preload.mjs",
     "build:renderer": "vp build",
     "build:validators": "node scripts/build-validators.mjs",

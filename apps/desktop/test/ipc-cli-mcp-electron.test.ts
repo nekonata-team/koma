@@ -284,7 +284,9 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       app = start();
       await ready();
       await cli(["terminal", "run", "--koma", id, pwdCmd]);
-      await waitText(id, realpathSync(tempRoot));
+      await waitForCliOutput(komaBin, ["--json", "terminal", "text", "--koma", id], env, (out) =>
+        readStringField(out, "text").replaceAll(/\r?\n/g, "").includes(realpathSync(tempRoot)),
+      );
       assert.equal(readFileSync(marker, "utf8").trim(), "once");
     } finally {
       await stopChild(app);
@@ -509,7 +511,10 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         komaBin,
         ["--json", "terminal", "text", "--koma", firstDrawerItem.id],
         alphaEnv,
-        (out) => readStringField(out, "text").includes("DRAWER_" + realpathSync(workDir)),
+        (out) =>
+          readStringField(out, "text")
+            .replaceAll(/\r?\n/g, "")
+            .includes("DRAWER_" + realpathSync(workDir)),
       );
 
       const sentNotif = await runCli(
