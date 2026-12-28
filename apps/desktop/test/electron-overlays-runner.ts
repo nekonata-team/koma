@@ -49,6 +49,7 @@ async function run(): Promise<void> {
   let coordinator: DesktopLifecycleCoordinator | null = null;
   let terminalManager: TerminalManager | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let cleanupError: unknown;
 
   try {
     const native = loadNativeBridge();
@@ -1013,10 +1014,13 @@ async function run(): Promise<void> {
         !("code" in err) ||
         err.code !== "EPERM"
       ) {
-        throw err;
+        cleanupError = err;
       }
     }
     app.quit();
+  }
+  if (cleanupError !== undefined) {
+    throw cleanupError;
   }
 }
 
