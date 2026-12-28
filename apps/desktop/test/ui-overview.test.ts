@@ -394,4 +394,57 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     }
     assert.equal(cam.camX, komaTarget.camX);
   });
+
+  void it("pre-captures background snapshots, respects cooldown, and returns cached snapshots on overview entry", async () => {
+    let now = 1_000;
+    const captured: string[] = [];
+    let visible = new Set(["k1"]);
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: (id) => visible.has(id),
+      captureView: async (id) => {
+        captured.push(id);
+        return `data:image/png;base64,${id}-${String(now)}`;
+      },
+      setNativeViewsHidden: () => {},
+      now: () => now,
+      cooldownMs: 30_000,
+    });
+
+    // Capture sheet 1's visible koma before switching away.
+    coordinator.captureBackground(["k1"]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(captured, ["k1"]);
+
+    // Within cooldown, background recapture is skipped.
+    now = 10_000;
+    coordinator.captureBackground(["k1"]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(captured, ["k1"]);
+
+    // Switch to sheet 2: k1 is no longer visible, but its cached snapshot is returned.
+    visible = new Set(["k2"]);
+    const res1 = await coordinator.prepareOverview(["k2"], 1);
+    assert.deepEqual(captured, ["k1", "k2"]);
+    assert.equal(res1.snapshots.k1?.dataUrl, "data:image/png;base64,k1-1000");
+    assert.equal(res1.snapshots.k2?.dataUrl, "data:image/png;base64,k2-10000");
+
+    // Re-entering overview within cooldown skips recapturing k2.
+    now = 20_000;
+    const res2 = await coordinator.prepareOverview(["k2"], 2);
+    assert.deepEqual(captured, ["k1", "k2"]);
+    assert.equal(res2.snapshots.k2?.dataUrl, "data:image/png;base64,k2-10000");
+
+    // After cooldown expires, k2 is recaptured.
+    now = 45_000;
+    const res3 = await coordinator.prepareOverview(["k2"], 3);
+    assert.deepEqual(captured, ["k1", "k2", "k2"]);
+    assert.equal(res3.snapshots.k2?.dataUrl, "data:image/png;base64,k2-45000");
+
+    // Invalidation bypasses cooldown immediately.
+    coordinator.invalidate("k2", "navigation");
+    const res4 = await coordinator.prepareOverview(["k2"], 4);
+    assert.deepEqual(captured, ["k1", "k2", "k2", "k2"]);
+    assert.ok(res4.invalidatedIds.includes("k2"));
+    assert.equal(res4.snapshots.k2?.dataUrl, "data:image/png;base64,k2-45000");
+  });
 });

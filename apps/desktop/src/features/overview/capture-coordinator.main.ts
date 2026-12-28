@@ -4,11 +4,14 @@ import type {
   OverviewVisibilityResult,
 } from "../../shared/contract.js";
 
+export const OVERVIEW_CAPTURE_COOLDOWN_MS = 30_000;
+
 export type OverviewInvalidationReason = "navigation" | "spa-navigation" | "disposed";
 
 interface CacheEntry {
   dataUrl: string | null;
   revision: number;
+  capturedAt?: number | undefined;
   invalidatedReason?: OverviewInvalidationReason;
 }
 
@@ -20,20 +23,30 @@ class OverviewSnapshotCache {
     return this.revisions.get(komaId) ?? 0;
   }
 
-  get(komaId: string): { dataUrl: string | null; revision: number } | undefined {
+  get(komaId: string): CacheEntry | undefined {
     const entry = this.entries.get(komaId);
     if (!entry) {
       return undefined;
     }
-    return { dataUrl: entry.dataUrl, revision: entry.revision };
+    return { ...entry };
   }
 
-  set(komaId: string, revision: number, dataUrl: string | null): boolean {
+  getAllCached(): Map<string, { dataUrl: string; revision: number }> {
+    const result = new Map<string, { dataUrl: string; revision: number }>();
+    for (const [komaId, entry] of this.entries.entries()) {
+      if (entry.dataUrl !== null) {
+        result.set(komaId, { dataUrl: entry.dataUrl, revision: entry.revision });
+      }
+    }
+    return result;
+  }
+
+  set(komaId: string, revision: number, dataUrl: string | null, capturedAt?: number): boolean {
     const currentRevision = this.getRevision(komaId);
     if (revision !== currentRevision) {
       return false;
     }
-    this.entries.set(komaId, { dataUrl, revision });
+    this.entries.set(komaId, { dataUrl, revision, capturedAt });
     return true;
   }
 
@@ -62,6 +75,8 @@ export interface OverviewCaptureCoordinatorOptions {
   isViewVisible: (komaId: string) => boolean;
   captureView: (komaId: string) => Promise<string | null>;
   setNativeViewsHidden: (hidden: boolean) => void;
+  now?: () => number;
+  cooldownMs?: number;
 }
 
 export class OverviewCaptureCoordinator {
@@ -69,7 +84,10 @@ export class OverviewCaptureCoordinator {
   private readonly isViewVisible: (komaId: string) => boolean;
   private readonly captureView: (komaId: string) => Promise<string | null>;
   private readonly setNativeViewsHidden: (hidden: boolean) => void;
+  private readonly now: () => number;
+  private readonly cooldownMs: number;
   private readonly pendingInvalidations = new Set<string>();
+  private readonly inFlight = new Set<string>();
   private latestSeq = 0;
   private nativeHidden = false;
 
@@ -77,6 +95,8 @@ export class OverviewCaptureCoordinator {
     this.isViewVisible = options.isViewVisible;
     this.captureView = options.captureView;
     this.setNativeViewsHidden = options.setNativeViewsHidden;
+    this.now = options.now ?? Date.now;
+    this.cooldownMs = options.cooldownMs ?? OVERVIEW_CAPTURE_COOLDOWN_MS;
   }
 
   invalidate(komaId: string, reason: OverviewInvalidationReason): void {
@@ -85,11 +105,76 @@ export class OverviewCaptureCoordinator {
   }
 
   getCachedSnapshot(komaId: string): { dataUrl: string | null; revision: number } | undefined {
-    return this.cache.get(komaId);
+    const entry = this.cache.get(komaId);
+    if (!entry) return undefined;
+    return { dataUrl: entry.dataUrl, revision: entry.revision };
   }
 
   isNativeHidden(): boolean {
     return this.nativeHidden;
+  }
+
+  private shouldSkipRecapture(komaId: string): boolean {
+    if (this.inFlight.has(komaId)) return true;
+    const entry = this.cache.get(komaId);
+    if (!entry || entry.dataUrl === null || entry.capturedAt === undefined) return false;
+    return this.now() - entry.capturedAt < this.cooldownMs;
+  }
+
+  private async captureOne(
+    komaId: string,
+    snapshots?: Record<string, OverviewCapturedSnapshot>,
+    invalidatedIds?: Set<string>,
+  ): Promise<void> {
+    // Only capture komas that are actually visible in the active sheet viewport.
+    // Hidden/offscreen/unvisited komas must never be captured (avoids surface errors).
+    if (!this.isViewVisible(komaId)) return;
+    if (this.shouldSkipRecapture(komaId)) return;
+
+    const revBefore = this.cache.getRevision(komaId);
+    this.inFlight.add(komaId);
+    try {
+      const dataUrl = await this.captureView(komaId);
+      const revAfter = this.cache.getRevision(komaId);
+      if (revAfter !== revBefore) {
+        invalidatedIds?.add(komaId);
+        if (snapshots) {
+          snapshots[komaId] = {
+            komaId,
+            dataUrl: null,
+            revision: revAfter,
+          };
+        }
+        return;
+      }
+      this.cache.set(komaId, revBefore, dataUrl, dataUrl === null ? undefined : this.now());
+      if (snapshots) {
+        snapshots[komaId] = {
+          komaId,
+          dataUrl,
+          revision: revBefore,
+        };
+      }
+    } catch (err: unknown) {
+      if (snapshots) {
+        const message = err instanceof Error ? err.message : String(err);
+        snapshots[komaId] = {
+          komaId,
+          dataUrl: null,
+          revision: this.cache.getRevision(komaId),
+          error: message,
+        };
+      }
+    } finally {
+      this.inFlight.delete(komaId);
+    }
+  }
+
+  captureBackground(komaIds: readonly string[]): void {
+    if (this.nativeHidden) return;
+    for (const komaId of new Set(komaIds)) {
+      void this.captureOne(komaId);
+    }
   }
 
   async prepareOverview(
@@ -101,45 +186,20 @@ export class OverviewCaptureCoordinator {
     }
 
     const snapshots: Record<string, OverviewCapturedSnapshot> = {};
+    for (const [komaId, cached] of this.cache.getAllCached().entries()) {
+      snapshots[komaId] = {
+        komaId,
+        dataUrl: cached.dataUrl,
+        revision: cached.revision,
+      };
+    }
+
     const invalidatedIds = new Set<string>(this.pendingInvalidations);
     this.pendingInvalidations.clear();
 
     const uniqueIds = [...new Set(visibleKomaIds)];
     await Promise.all(
-      uniqueIds.map(async (komaId) => {
-        // Only capture komas that are actually visible in the active sheet viewport.
-        // Hidden/offscreen/unvisited komas must never be captured (avoids surface errors).
-        if (!this.isViewVisible(komaId)) return;
-
-        const revBefore = this.cache.getRevision(komaId);
-        try {
-          const dataUrl = await this.captureView(komaId);
-          const revAfter = this.cache.getRevision(komaId);
-          if (revAfter !== revBefore) {
-            invalidatedIds.add(komaId);
-            snapshots[komaId] = {
-              komaId,
-              dataUrl: null,
-              revision: revAfter,
-            };
-            return;
-          }
-          this.cache.set(komaId, revBefore, dataUrl);
-          snapshots[komaId] = {
-            komaId,
-            dataUrl,
-            revision: revBefore,
-          };
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          snapshots[komaId] = {
-            komaId,
-            dataUrl: null,
-            revision: this.cache.getRevision(komaId),
-            error: message,
-          };
-        }
-      }),
+      uniqueIds.map(async (komaId) => this.captureOne(komaId, snapshots, invalidatedIds)),
     );
 
     return {

@@ -546,7 +546,12 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
     lastFrameMs = nowMs;
 
     const target = currentTarget();
-    const stepped = stepOverviewCamera(camera, target, dtSeconds);
+    // When rAF is throttled (e.g. hidden/occluded window at ~1Hz), snap to target
+    // instead of clamping dt to 1/15s and stretching a 300ms animation across ~6s.
+    const stepped =
+      dtSeconds >= 0.25
+        ? { state: { ...target }, settled: true }
+        : stepOverviewCamera(camera, target, dtSeconds);
     camera = stepped.state;
     applyTransform();
 

@@ -46,6 +46,7 @@ interface WorkspaceReconcilerDeps<Group> {
   native: Pick<NativeDesktopBridge, "getDesktopWorkspace">;
   stack: Pick<SheetStack, "update" | "contentBoundsByKomaId" | "previousId" | "modal"> & {
     active: {
+      id?: string | undefined;
       group: Group;
       contentBoundsByKomaId: SheetStack["active"]["contentBoundsByKomaId"];
       strip: { webContents: FocusTarget };
@@ -61,7 +62,7 @@ interface WorkspaceReconcilerDeps<Group> {
     reparentToActiveLayer(oldGroup: Group, nextGroup: Group, ids: Iterable<string>): void;
   };
   terminals: TerminalSyncTarget;
-  overview: Pick<OverviewCaptureCoordinator, "isNativeHidden">;
+  overview: Pick<OverviewCaptureCoordinator, "isNativeHidden" | "captureBackground">;
   getDefaultBounds: () => SurfaceBounds;
   executeCommand: (req: DesktopCommandRequest) => void;
 }
@@ -145,6 +146,14 @@ export class WorkspaceReconciler<Group = View> {
 
       if (render) {
         const old = stack.active;
+        if (
+          snap.mode !== "overview" &&
+          old.id !== undefined &&
+          activeSheet !== undefined &&
+          old.id !== activeSheet.id
+        ) {
+          overview.captureBackground([...old.contentBoundsByKomaId.keys()]);
+        }
         const webHeaders: StripSnapshot["webHeaders"] = {};
         for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {
           if (koma.kind !== "web") continue;

@@ -140,7 +140,7 @@ function makeReconcilerFixture(options?: {
       updateOverlay: () => {},
       closeTerminal: () => false,
     },
-    overview: { isNativeHidden: () => false },
+    overview: { isNativeHidden: () => false, captureBackground: () => {} },
     getDefaultBounds: () => ({ x: 0, y: 0, width: 800, height: 600, dpiScale: 1 }),
     executeCommand: (req) => options?.onCommand?.(req),
   });
