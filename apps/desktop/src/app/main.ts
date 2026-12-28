@@ -170,6 +170,7 @@ let shuttingDown = false;
 function shutdownApp(): void {
   if (shuttingDown) return;
   shuttingDown = true;
+  native.uninstallAltScrollMonitor();
   if (terminalPollTimer !== null) {
     clearInterval(terminalPollTimer);
     terminalPollTimer = null;
@@ -873,10 +874,25 @@ async function bootstrap(): Promise<void> {
       const wasModal = stack.modal;
       stack.setOverlay(state);
       if (wasModal !== stack.modal) {
+        native.setAltScrollMonitorEnabled(!stack.modal);
         reconciler.sync(undefined, false);
       }
     },
   });
+
+  if (native.installAltScrollMonitor(win.getNativeWindowHandle())) {
+    native.setAltScrollMonitorEnabled(!stack.modal);
+    win.on("closed", () => native.uninstallAltScrollMonitor());
+    const pumpAltScroll = async (): Promise<void> => {
+      const delta = await native.nextAltScrollDelta();
+      if (delta === null || shuttingDown) return;
+      if (workspaceIsActive() && !stack.modal) {
+        stack.scroll(delta);
+      }
+      void pumpAltScroll();
+    };
+    void pumpAltScroll();
+  }
 
   ipcMain.on(DESKTOP_IPC_CHANNEL + ":center", (event) => {
     if (workspaceIsActive() && isTrustedIpcSender(event, ui, expectedUiUrl)) stack.centerFocused();

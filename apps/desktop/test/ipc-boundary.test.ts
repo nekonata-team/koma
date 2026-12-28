@@ -167,6 +167,14 @@ function createSpyBridge() {
       calls += 1;
       return true;
     },
+    installAltScrollMonitor() {
+      return false;
+    },
+    setAltScrollMonitorEnabled() {},
+    nextAltScrollDelta() {
+      return Promise.resolve(null);
+    },
+    uninstallAltScrollMonitor() {},
   };
   return {
     bridge,

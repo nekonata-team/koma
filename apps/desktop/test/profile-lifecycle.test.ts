@@ -191,6 +191,14 @@ function createFakeNativeBridge() {
     updateDesktopWebUrl() {
       return true;
     },
+    installAltScrollMonitor() {
+      return false;
+    },
+    setAltScrollMonitorEnabled() {},
+    nextAltScrollDelta() {
+      return Promise.resolve(null);
+    },
+    uninstallAltScrollMonitor() {},
     shutdownDesktopSession(sessionId: string) {
       shutdownCalls.push(sessionId);
       return activeProfiles.delete(sessionId);

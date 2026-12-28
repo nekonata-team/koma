@@ -539,9 +539,11 @@ export interface NativeDesktopBridge {
     profiles: boolean,
   ): DesktopPaletteCandidate[];
   getDesktopWorkspace(sessionId: string): DesktopWorkspaceSnapshot;
+  installAltScrollMonitor(nativeViewHandle: Uint8Array): boolean;
   isExternalAppUrl(url: string): boolean;
   isLocalHtmlUrl(url: string): boolean;
   isSupportedNavigationScheme(url: string): boolean;
+  nextAltScrollDelta(): Promise<number | null>;
   openDesktopWorkspace(sessionId: string, action: string, raw?: string | null): Promise<void>;
   parseWebNotificationLine(
     komaId: string,
@@ -555,8 +557,10 @@ export interface NativeDesktopBridge {
   reloadDesktopConfig(sessionId: string, hostDark?: boolean | null): DesktopConfigSnapshot;
   resolveDesktopIpcRequest(sessionId: string, reply: DesktopIpcReply): boolean;
   resolveDesktopWebUrl(input: string, engine: string): string;
+  setAltScrollMonitorEnabled(enabled: boolean): void;
   shutdownDesktopSession(sessionId: string): boolean;
   startDesktopSession(options: DesktopStartOptions): DesktopStartResult;
+  uninstallAltScrollMonitor(): void;
   updateDesktopWebUrl(sessionId: string, komaId: string, url: string): boolean;
   validateKomaId(raw: string): ValidateIdResult;
   validateProfileId(raw: string): ValidateIdResult;
@@ -636,6 +640,11 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
       createIs<NativeArgs<Parameters<NativeDesktopBridge["getDesktopWorkspace"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["getDesktopWorkspace"]>>>>(),
     ),
+    installAltScrollMonitor: method(
+      "installAltScrollMonitor",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["installAltScrollMonitor"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["installAltScrollMonitor"]>>>>(),
+    ),
     isExternalAppUrl: method(
       "isExternalAppUrl",
       createIs<NativeArgs<Parameters<NativeDesktopBridge["isExternalAppUrl"]>>>(),
@@ -652,6 +661,15 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
       createIs<
         NativeValue<Awaited<ReturnType<NativeDesktopBridge["isSupportedNavigationScheme"]>>>
       >(),
+    ),
+    nextAltScrollDelta: checkAsync(
+      "nextAltScrollDelta",
+      method(
+        "nextAltScrollDelta",
+        createIs<NativeArgs<Parameters<NativeDesktopBridge["nextAltScrollDelta"]>>>(),
+        (v): v is Promise<unknown> => v instanceof Promise,
+      ),
+      createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["nextAltScrollDelta"]>>>>(),
     ),
     openDesktopWorkspace: checkAsync(
       "openDesktopWorkspace",
@@ -692,6 +710,13 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
       createIs<NativeArgs<Parameters<NativeDesktopBridge["resolveDesktopWebUrl"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["resolveDesktopWebUrl"]>>>>(),
     ),
+    setAltScrollMonitorEnabled: method(
+      "setAltScrollMonitorEnabled",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["setAltScrollMonitorEnabled"]>>>(),
+      createIs<
+        NativeValue<Awaited<ReturnType<NativeDesktopBridge["setAltScrollMonitorEnabled"]>>>
+      >(),
+    ),
     shutdownDesktopSession: method(
       "shutdownDesktopSession",
       createIs<NativeArgs<Parameters<NativeDesktopBridge["shutdownDesktopSession"]>>>(),
@@ -701,6 +726,13 @@ export function bindNativeDesktopBridge(candidate: unknown): NativeDesktopBridge
       "startDesktopSession",
       createIs<NativeArgs<Parameters<NativeDesktopBridge["startDesktopSession"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeDesktopBridge["startDesktopSession"]>>>>(),
+    ),
+    uninstallAltScrollMonitor: method(
+      "uninstallAltScrollMonitor",
+      createIs<NativeArgs<Parameters<NativeDesktopBridge["uninstallAltScrollMonitor"]>>>(),
+      createIs<
+        NativeValue<Awaited<ReturnType<NativeDesktopBridge["uninstallAltScrollMonitor"]>>>
+      >(),
     ),
     updateDesktopWebUrl: method(
       "updateDesktopWebUrl",
