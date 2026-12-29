@@ -14,7 +14,7 @@ tempfile = "3"
 koma-app = { path = "../koma-app" }
 koma-core = { path = "../koma-core" }
 koma-terminal = { path = "../koma-terminal" }
-napi = { version = "2", default-features = false, features = [
+napi = { version = "3", default-features = false, features = [
   "napi8",
   "serde-json",
 ] }
