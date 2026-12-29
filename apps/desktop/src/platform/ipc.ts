@@ -35,6 +35,7 @@ export const DESKTOP_IPC_CHANNEL = "koma:desktop" as const;
 export const PIE_MENU_IPC_CHANNEL = "koma:pie-menu" as const;
 export const PROTOCOL_VERSION = 1 as const;
 const MAX_PING_LEN = 1024;
+export const MAX_CANDIDATE_QUERY_LEN = 1024;
 const MAX_PROFILE_ID_LEN = 64;
 const MAX_KOMA_ID_LEN = 64;
 export const MAX_KOMA_WIDTH = 4096;
@@ -494,8 +495,8 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
       if (args.length !== 1 || typeof args[0] !== "string") {
         throw new Error(`${op} expects 1 string argument`);
       }
-      if (args[0].length > MAX_PING_LEN) {
-        throw new Error(`${op} query length must be <=${MAX_PING_LEN}`);
+      if (args[0].length > MAX_CANDIDATE_QUERY_LEN) {
+        throw new Error(`${op} query length must be <=${MAX_CANDIDATE_QUERY_LEN}`);
       }
       return { op, query: args[0] };
     }

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   DESKTOP_IPC_CHANNEL,
+  MAX_CANDIDATE_QUERY_LEN,
   PIE_MENU_IPC_CHANNEL,
   type KomaDesktopApi,
   type KomaPieMenuApi,
@@ -98,7 +99,9 @@ const api: KomaDesktopApi = {
     ipcRenderer.on(CHANNEL + ":overview-scroll", (_, x: number) => listener(x));
   },
   paletteCandidates: (query, profiles) =>
-    ipcRenderer.invoke(CHANNEL, profiles ? "profile-candidates" : "palette-candidates", query),
+    query.length > MAX_CANDIDATE_QUERY_LEN
+      ? Promise.resolve([])
+      : ipcRenderer.invoke(CHANNEL, profiles ? "profile-candidates" : "palette-candidates", query),
   openPrivateWorkspace: () => ipcRenderer.invoke(CHANNEL, "open-private-workspace"),
   openProfile: (raw, create) =>
     ipcRenderer.invoke(CHANNEL, create ? "new-profile" : "switch-profile", raw),

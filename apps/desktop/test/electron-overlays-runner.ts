@@ -441,9 +441,9 @@ async function run(): Promise<void> {
       3000,
       "search candidate rendered",
     );
-    await ui.executeJavaScript(`(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    })()`);
+    // A long paste must submit the entire input, not the previous candidate.
+    const longQuery = "electron docs " + "x".repeat(1024);
+    await enter(longQuery);
     await waitUntil(
       async () =>
         (await stack.active.strip.webContents.executeJavaScript(
@@ -457,6 +457,9 @@ async function run(): Promise<void> {
     );
     assert.ok(typeof k2Id === "string");
     assert.notEqual(k2Id, k1Id);
+    const afterSearch = native.getDesktopWorkspace(sid);
+    const k2 = afterSearch.sheets[afterSearch.activeSheetIndex]?.komas.find((k) => k.id === k2Id);
+    assert.ok(k2?.detail.includes("x".repeat(1024)));
 
     // > reload config via Palette.
     step = "palette-reload-config";
