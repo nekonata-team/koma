@@ -276,6 +276,39 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.equal(coordinator.pollOnce(), false);
   });
 
+  void it("delivers command results without a redraw and publishes config-only changes", () => {
+    const fake = createFakeNativeBridge();
+    const batch = fake.bridge.pollDesktopEvents("work");
+    fake.bridge.pollDesktopEvents = () => batch;
+    const toasts: string[] = [];
+    const changes: boolean[] = [];
+    const coordinator = new DesktopLifecycleCoordinator({
+      sessionId: "work",
+      native: fake.bridge,
+      views: new ViewLifecycleManager({
+        partition: "persist:koma-work",
+        createView: () => ({ setBounds() {}, setVisible() {}, close() {} }),
+      }),
+      initialConfig: stubConfig(),
+      onFocusWindow: () => {},
+      onStateChanged: (reveal) => changes.push(reveal),
+      onToast: (message) => toasts.push(message),
+    });
+
+    batch.toast = "command result";
+    coordinator.pollOnce();
+    assert.deepEqual(toasts, ["command result"]);
+    assert.deepEqual(changes, []);
+
+    fake.setGap(24);
+    batch.configReloaded = true;
+    batch.toast = "reloaded";
+    coordinator.pollOnce();
+    assert.equal(coordinator.getConfig().defaultGap, 24);
+    assert.deepEqual(changes, [false]);
+    assert.deepEqual(toasts, ["command result", "reloaded"]);
+  });
+
   void it("preserves sessions across offscreen and drawer stow, recovers from creation failure, and releases once", () => {
     const attached = new Set<WebViewHandleLike>();
     const closeCounts = new Map<string, number>();

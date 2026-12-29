@@ -255,7 +255,8 @@ export class DesktopLifecycleCoordinator {
   private readonly onFocusWindow: () => void;
   private readonly getHostDark: (() => boolean) | undefined;
   private readonly onConfigReloaded: ((cfg: DesktopConfigSnapshot) => void) | undefined;
-  private readonly onStateChanged: ((toast?: string | null) => void) | undefined;
+  private readonly onStateChanged: ((revealFocused: boolean) => void) | undefined;
+  private readonly onToast: ((message: string) => void) | undefined;
   private readonly onTerminalLaunches: ((launches: DesktopTerminalLaunch[]) => void) | undefined;
   private readonly onTerminalRequests: ((reqs: DesktopTerminalIpcRequest[]) => void) | undefined;
   private readonly onWebRequests: ((reqs: DesktopWebIpcRequest[]) => void) | undefined;
@@ -270,7 +271,8 @@ export class DesktopLifecycleCoordinator {
     onFocusWindow: () => void;
     getHostDark?: (() => boolean) | undefined;
     onConfigReloaded?: ((cfg: DesktopConfigSnapshot) => void) | undefined;
-    onStateChanged?: ((toast?: string | null) => void) | undefined;
+    onStateChanged?: ((revealFocused: boolean) => void) | undefined;
+    onToast?: ((message: string) => void) | undefined;
     onTerminalLaunches?: ((launches: DesktopTerminalLaunch[]) => void) | undefined;
     onTerminalRequests?: ((reqs: DesktopTerminalIpcRequest[]) => void) | undefined;
     onWebRequests?: ((reqs: DesktopWebIpcRequest[]) => void) | undefined;
@@ -284,6 +286,7 @@ export class DesktopLifecycleCoordinator {
     this.getHostDark = options.getHostDark;
     this.onConfigReloaded = options.onConfigReloaded;
     this.onStateChanged = options.onStateChanged;
+    this.onToast = options.onToast;
     this.onTerminalLaunches = options.onTerminalLaunches;
     this.onTerminalRequests = options.onTerminalRequests;
     this.onWebRequests = options.onWebRequests;
@@ -292,6 +295,11 @@ export class DesktopLifecycleCoordinator {
 
   getConfig(): DesktopConfigSnapshot {
     return this.config;
+  }
+
+  applyConfig(config: DesktopConfigSnapshot): void {
+    this.config = config;
+    this.onConfigReloaded?.(config);
   }
 
   pollOnce(): boolean {
@@ -304,9 +312,7 @@ export class DesktopLifecycleCoordinator {
     }
     if (batch.configReloaded) {
       try {
-        const updated = this.native.getDesktopWorkspace(this.sessionId).config;
-        this.config = updated;
-        this.onConfigReloaded?.(updated);
+        this.applyConfig(this.native.getDesktopWorkspace(this.sessionId).config);
       } catch {
         // Ignore if shutting down.
       }
@@ -314,9 +320,10 @@ export class DesktopLifecycleCoordinator {
     if (batch.terminalLaunches && batch.terminalLaunches.length > 0) {
       this.onTerminalLaunches?.(batch.terminalLaunches);
     }
-    if (batch.stateChanged) {
-      this.onStateChanged?.(batch.toast);
+    if (batch.stateChanged || batch.configReloaded) {
+      this.onStateChanged?.(batch.stateChanged);
     }
+    if (batch.toast) this.onToast?.(batch.toast);
     if (batch.terminalRequests && batch.terminalRequests.length > 0) {
       this.onTerminalRequests?.(batch.terminalRequests);
     }
@@ -329,8 +336,7 @@ export class DesktopLifecycleCoordinator {
   reloadConfig(): { ok: true; config: DesktopConfigSnapshot } | { ok: false; error: string } {
     try {
       const updated = this.native.reloadDesktopConfig(this.sessionId, this.getHostDark?.());
-      this.config = updated;
-      this.onConfigReloaded?.(updated);
+      this.applyConfig(updated);
       return { ok: true, config: updated };
     } catch (err) {
       return {

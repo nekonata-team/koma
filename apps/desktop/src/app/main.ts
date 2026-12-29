@@ -800,7 +800,7 @@ async function bootstrap(): Promise<void> {
           )
         : toNativeCommandRequest(req);
     const result = native.executeDesktopCommand(session.sessionId, nativeReq);
-    if (req.op === "reload-config") applyDesktopConfig(result.snapshot.config);
+    if (req.op === "reload-config") coordinator.applyConfig(result.snapshot.config);
     for (const launch of result.terminalLaunches) ipcRuntime.launchTerminal(launch);
     const revealFocused =
       req.op === "focus-koma"
@@ -1027,10 +1027,8 @@ async function bootstrap(): Promise<void> {
       win.focus();
     },
     onConfigReloaded: applyDesktopConfig,
-    onStateChanged: (toast) => {
-      reconciler.publishChange();
-      if (toast) sendToast(toast);
-    },
+    onStateChanged: (revealFocused) => reconciler.publishChange(revealFocused),
+    onToast: sendToast,
     onTerminalLaunches: (launches) => {
       for (const launch of launches) ipcRuntime.launchTerminal(launch);
     },
