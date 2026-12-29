@@ -196,11 +196,17 @@ impl ParseStateError {
 }
 
 fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
-    let saved: SavedState = serde_json::from_str(text)
-        .map_err(|e| ParseStateError::Corrupt(format!("Invalid state JSON: {e}")))?;
-    if saved.version != VERSION {
-        return Err(ParseStateError::UnsupportedVersion(saved.version));
+    // A newer schema may not have any of the other fields in SavedState.
+    #[derive(Deserialize)]
+    struct Header {
+        version: usize,
     }
+    let invalid = |e| ParseStateError::Corrupt(format!("Invalid state JSON: {e}"));
+    let Header { version } = serde_json::from_str(text).map_err(invalid)?;
+    if version != VERSION {
+        return Err(ParseStateError::UnsupportedVersion(version));
+    }
+    let saved: SavedState = serde_json::from_str(text).map_err(invalid)?;
     let profile_id = ProfileId::parse(&saved.profile_id).map_err(ParseStateError::Corrupt)?;
     let mut sheets = Vec::new();
     for d in saved.sheets {
@@ -250,28 +256,38 @@ pub fn from_json(text: &str) -> Result<WorkspaceState, String> {
     parse_state(text).map_err(ParseStateError::into_message)
 }
 
-/// Loads `state.json`; a missing file yields `None`. A corrupt file is moved to
-/// `state.json.corrupt-<timestamp>` and reported as `Err` so the caller can start fresh.
-/// A valid file with an unsupported schema version is left untouched and reported as `Err`.
-pub fn load(dir: &Path) -> Result<Option<WorkspaceState>, String> {
+#[derive(Debug)]
+pub enum LoadError {
+    Quarantined(String),
+    SaveBlocked(String),
+}
+
+/// Only a missing file or a successful quarantine permits starting fresh on disk.
+pub fn load(dir: &Path) -> Result<Option<WorkspaceState>, LoadError> {
+    use LoadError::{Quarantined, SaveBlocked};
     let path = dir.join("state.json");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+        Err(e) => return Err(SaveBlocked(format!("{}: {e}", path.display()))),
     };
     match parse_state(&text) {
         Ok(state) => Ok(Some(state)),
-        Err(err @ ParseStateError::UnsupportedVersion(_)) => Err(err.into_message()),
+        Err(err @ ParseStateError::UnsupportedVersion(_)) => Err(SaveBlocked(format!(
+            "{}: {}",
+            path.display(),
+            err.into_message()
+        ))),
         Err(ParseStateError::Corrupt(err)) => {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            let backup = dir.join(format!("state.json.corrupt-{stamp}"));
-            let moved = std::fs::rename(&path, &backup)
-                .map(|_| format!("moved to {}", backup.display()))
-                .unwrap_or_else(|e| format!("could not be moved: {e}"));
-            Err(format!("{err}; {moved}"))
+            let failed = |e| SaveBlocked(format!("{err}; could not move {}: {e}", path.display()));
+            let mut backup = tempfile::Builder::new()
+                .prefix("state.json.corrupt-")
+                .tempfile_in(dir)
+                .map_err(failed)?
+                .into_temp_path();
+            std::fs::rename(&path, &backup).map_err(failed)?;
+            backup.disable_cleanup(true);
+            Err(Quarantined(format!("{err}; moved to {}", backup.display())))
         }
     }
 }
@@ -388,7 +404,7 @@ mod tests {
         assert_eq!(load(&dir).unwrap(), None);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("state.json"), "{ nope").unwrap();
-        assert!(load(&dir).is_err());
+        assert!(matches!(load(&dir), Err(LoadError::Quarantined(_))));
         assert!(!dir.join("state.json").exists());
         assert_eq!(load(&dir).unwrap(), None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -405,7 +421,7 @@ mod tests {
         std::fs::write(&path, &json).unwrap();
 
         let err = load(&dir).unwrap_err();
-        assert_eq!(err, format!("Unsupported state version {}", VERSION + 1));
+        assert!(matches!(err, LoadError::SaveBlocked(_)));
         assert!(path.exists());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), json);
         let entries: Vec<_> = std::fs::read_dir(&dir)

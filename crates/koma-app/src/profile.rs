@@ -416,7 +416,7 @@ pub struct Session {
     config_path: Option<PathBuf>,
     config: Config,
     state: WorkspaceState,
-    state_corrupt: bool,
+    state_save_blocked: bool,
     released: bool,
     next_request_id: u64,
     pending_replies: HashMap<u64, PendingRuntimeReply>,
@@ -505,7 +505,7 @@ impl Session {
                 config_path,
                 config: cfg,
                 state,
-                state_corrupt: false,
+                state_save_blocked: false,
                 released: false,
                 next_request_id: 1,
                 pending_replies: HashMap::new(),
@@ -564,20 +564,24 @@ impl Session {
         let ipc = IpcServer::start_headless(socket_path.clone(), shared_endpoint)?;
         publish_endpoint(&profile.dir, &socket_path)?;
 
-        let mut state_corrupt = false;
+        let mut state_save_blocked = false;
         let (mut state, should_save_initial) = match persistence::load(&profile.dir) {
             Ok(Some(loaded)) => (loaded, false),
             Ok(None) => (WorkspaceState::default(), true),
-            Err(err) => {
-                warnings.push(err);
-                state_corrupt = true;
+            Err(persistence::LoadError::Quarantined(err)) => {
+                warnings.insert(0, format!("Workspace reset. Changes will be saved.\n{err}"));
+                (WorkspaceState::default(), false)
+            }
+            Err(persistence::LoadError::SaveBlocked(err)) => {
+                warnings.insert(0, format!("Workspace changes will not be saved.\n{err}"));
+                state_save_blocked = true;
                 (WorkspaceState::default(), false)
             }
         };
         state.kind = WorkspaceKind::Profile(profile.id.clone());
         if should_save_initial {
             if let Err(err) = persistence::save(&profile.dir, &state) {
-                warnings.push(err);
+                warnings.insert(0, format!("Could not save the initial workspace.\n{err}"));
             }
         }
 
@@ -600,7 +604,7 @@ impl Session {
             config_path,
             config: cfg,
             state,
-            state_corrupt,
+            state_save_blocked,
             released: false,
             next_request_id: 1,
             pending_replies: HashMap::new(),
@@ -791,7 +795,7 @@ impl Session {
     }
 
     pub fn save_state(&self) -> Result<(), String> {
-        if self.released || self.state_corrupt {
+        if self.released || self.state_save_blocked {
             return Ok(());
         }
         let Some(dir) = &self.profile_dir else {
@@ -1080,6 +1084,68 @@ mod tests {
         });
         assert_eq!(err, Err("err-3".into()));
         assert_eq!(fail_calls, 3);
+    }
+
+    #[cfg(unix)]
+    fn start_test_session(root: &Path, private: bool) -> Session {
+        let StartOutcome::Started(session) = Session::start(SessionOptions {
+            private,
+            state_dir: Some(root.display().to_string()),
+            config_path: Some(root.join("config.toml").display().to_string()),
+            ..Default::default()
+        })
+        .unwrap() else {
+            panic!("expected a new session");
+        };
+        session
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_edit_after_quarantine_survives_restart() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = workspaces::profile_dir(root.path(), "default");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        fs::write(&path, "{broken").unwrap();
+
+        let mut session = start_test_session(root.path(), false);
+        assert!(!path.exists());
+        assert!(session.info().warnings[0].contains("state.json.corrupt-"));
+        session.execute(AppWorkspaceCommand::AddSheet).unwrap();
+        drop(session);
+
+        let restored = start_test_session(root.path(), false);
+        assert_eq!(restored.state.sheets().len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unknown_schema_keeps_the_original_even_after_edits() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = workspaces::profile_dir(root.path(), "default");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        let original = r#"{"version":999}"#;
+        fs::write(&path, original).unwrap();
+
+        let mut session = start_test_session(root.path(), false);
+        let warning = &session.info().warnings[0];
+        assert!(warning.contains("will not be saved"));
+        assert!(warning.contains("Unsupported state version"));
+        session.execute(AppWorkspaceCommand::AddSheet).unwrap();
+        drop(session);
+        assert_eq!(fs::read_to_string(path).unwrap(), original);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_edits_do_not_create_profile_state() {
+        let root = tempfile::tempdir().unwrap();
+        let mut session = start_test_session(root.path(), true);
+        session.execute(AppWorkspaceCommand::AddSheet).unwrap();
+        drop(session);
+        assert!(!workspaces::profiles_dir(root.path()).exists());
     }
 
     #[cfg(unix)]

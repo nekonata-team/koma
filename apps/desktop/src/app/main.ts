@@ -1056,6 +1056,9 @@ async function bootstrap(): Promise<void> {
   ipcRuntime.restoreTerminals(session.restoredTerminals);
   await stack.load();
   reconciler.sync();
+  if (!isHeadless && session.warnings.length > 0) {
+    sendToast(session.warnings.join("\n"));
+  }
 
   openExternalUrlHandler = (url) => {
     if (!isHeadless) {
