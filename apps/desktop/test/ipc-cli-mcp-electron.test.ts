@@ -338,6 +338,15 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         </body></html>`);
         return;
       }
+      if (req.url === "/broken") {
+        res.destroy();
+        return;
+      }
+      if (req.url === "/with-frame.html") {
+        res.writeHead(200, { "content-type": "text/html" });
+        res.end('<title>Parent</title><iframe src="/broken"></iframe>');
+        return;
+      }
       if (req.url === "/fast.html") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(
@@ -587,15 +596,24 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
 
       // Navigation cancellation: start slow wait, then supersede with fast navigate.
       const baseUrlA = `http://127.0.0.1:${portA}`;
-      const slowArgs = ["--json", "web", "navigate", "--koma", webId, "--wait"];
-      const slowNavPromise = runCli(komaBin, [...slowArgs, `${baseUrlA}/slow.html`], alphaEnv).then(
+      const navigate = (path: string) =>
+        runCli(
+          komaBin,
+          ["--json", "web", "navigate", "--koma", webId, "--wait", baseUrlA + path],
+          alphaEnv,
+        );
+      const slowNavPromise = navigate("/slow.html").then(
         () => ({ ok: true }),
         (err: unknown) => ({ ok: false, msg: err instanceof Error ? err.message : String(err) }),
       );
       await new Promise((r) => setTimeout(r, 150));
-      await runCli(komaBin, [...slowArgs, `${baseUrlA}/fast.html`], alphaEnv);
+      await navigate("/fast.html");
       const slowNavResult = await slowNavPromise;
       assert.equal(slowNavResult.ok, false);
+
+      // The same network error only fails --wait when it affects the main frame.
+      await navigate("/with-frame.html");
+      await assert.rejects(navigate("/broken"), /Load failed/);
 
       // Closed Koma ID returns error promptly.
       await runCli(komaBin, ["--json", "close", "--koma", webId], alphaEnv);

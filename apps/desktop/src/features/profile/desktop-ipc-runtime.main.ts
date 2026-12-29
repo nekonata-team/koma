@@ -570,8 +570,10 @@ export class DesktopIpcRuntime {
         _event: unknown,
         errorCode: number,
         errorDescription: string,
-        validatedURL?: string,
+        validatedURL: string,
+        isMainFrame: boolean,
       ): void => {
+        if (!isMainFrame) return;
         // -3 (ERR_ABORTED) fires for the superseded previous navigation when a new loadURL starts.
         if (errorCode === -3 && expectedUrl && validatedURL && validatedURL !== expectedUrl) {
           return;
