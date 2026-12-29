@@ -130,6 +130,8 @@ impl Pty {
                         Ok(0) => break,
                         Ok(n) => {
                             if output.send(buf[..n].to_vec()).is_err() {
+                                // Drain pending PTY output so the child can finish exiting (observed on macOS).
+                                let _ = io::copy(&mut reader, &mut io::sink());
                                 return;
                             }
                             if let Some(wake) = on_wake.as_ref() {

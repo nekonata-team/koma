@@ -173,8 +173,9 @@ pub struct GhosttySession {
     pub key_encoder: key::Encoder<'static>,
     pub mouse_encoder: mouse::Encoder<'static>,
     osc99: Osc99Scanner,
-    pub pty: Rc<Pty>,
+    // Disconnect a blocked sender before Pty::drop waits for the child.
     rx: Receiver<Vec<u8>>,
+    pub pty: Rc<Pty>,
     on_wake: Option<WakeCallback>,
     pending_actions: Rc<RefCell<Vec<KomaTermAction>>>,
     reported_size: Rc<Cell<SizeReportSize>>,
@@ -215,8 +216,10 @@ impl GhosttySession {
         let cols = cols.max(2);
         let rows = rows.max(2);
 
+        // Locals drop in reverse order on initialization errors: disconnect rx first.
+        let pty;
         let (tx, rx) = mpsc::sync_channel(BACKLOG_CHUNKS);
-        let pty = Pty::spawn(
+        pty = Pty::spawn(
             (cols, rows),
             shell,
             command,
@@ -371,8 +374,8 @@ impl GhosttySession {
             mouse_encoder: mouse::Encoder::new()
                 .map_err(|e| format!("mouse::Encoder::new: {e}"))?,
             osc99: Osc99Scanner::default(),
-            pty,
             rx,
+            pty,
             on_wake,
             pending_actions,
             reported_size,
@@ -840,6 +843,42 @@ fn decode_osc7_pwd(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_with_a_full_output_queue_does_not_block() {
+        use std::time::Duration;
+
+        // Keep the timeout off the thread that may block in child.wait().
+        let (done, closed) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let (wake, output) = mpsc::channel();
+            let session = GhosttySession::spawn(
+                SessionGrid {
+                    cols: 80,
+                    rows: 24,
+                    cell_px_w: 8,
+                    cell_px_h: 16,
+                },
+                None,
+                Some("/bin/sh"),
+                Some("exec yes abcdefghijklmnopqrstuvwxyz"),
+                &[],
+                &TerminalColors::default(),
+                Some(std::sync::Arc::new(move || {
+                    let _ = wake.send(());
+                })),
+            )
+            .unwrap();
+            for _ in 0..BACKLOG_CHUNKS {
+                output.recv().unwrap();
+            }
+            drop(session);
+            done.send(()).unwrap();
+        });
+        closed.recv_timeout(Duration::from_secs(5)).unwrap();
+        worker.join().unwrap();
+    }
 
     #[test]
     fn osc99_scanner_handles_st_bel_and_split_chunks() {
