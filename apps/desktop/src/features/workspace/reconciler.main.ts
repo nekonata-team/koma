@@ -158,7 +158,9 @@ export class WorkspaceReconciler<Group = View> {
           activeSheet !== undefined &&
           old.id !== activeSheet.id
         ) {
-          overview.captureBackground([...old.contentBoundsByKomaId.keys()]);
+          overview.captureBackground(
+            [...old.contentBoundsByKomaId.keys()].filter((id) => validKomaIds.has(id)),
+          );
         }
         const webHeaders: StripSnapshot["webHeaders"] = {};
         for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {

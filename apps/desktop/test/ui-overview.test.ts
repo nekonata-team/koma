@@ -452,6 +452,49 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     assert.equal(res4.snapshots.k2?.dataUrl, "data:image/png;base64,k2-45000");
   });
 
+  void it("discards a first background capture pruned before it finishes", async () => {
+    const saved: string[] = [];
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: () => true,
+      captureView: async () => "data:image/jpeg;base64,YQ==",
+      setNativeViewsHidden: () => {},
+      diskCache: {
+        load: () => new Map(),
+        save: async (id) => {
+          saved.push(id);
+        },
+        remove: async () => {},
+        clear: async () => {},
+      },
+    });
+
+    coordinator.captureBackground(["closed", "live"]);
+    coordinator.prune(new Set(["live"]));
+    await Promise.resolve();
+    assert.equal(coordinator.getCachedSnapshot("closed"), undefined);
+    assert.deepEqual(saved, ["live"]);
+  });
+
+  void it("restores only the last requested thumbnail after overlapping saves and removals", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "koma-overview-cache-"));
+    const old = "data:image/jpeg;base64,YQ==";
+    const fresh = "data:image/jpeg;base64,Yg==";
+    try {
+      const store = createOverviewDiskCache(dir);
+      await Promise.all([
+        store.save("closed", old),
+        store.remove("closed"),
+        store.save("live", old),
+        store.remove("live"),
+        store.save("live", fresh),
+      ]);
+      const restored = createOverviewDiskCache(dir).load(new Set(["closed", "live"]));
+      assert.deepEqual(restored, new Map([["live", fresh]]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   void it("persists snapshots to disk, restores on restart without cooldown, prunes orphans, and clears when opted out", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "koma-overview-cache-"));
     const cacheDir = join(tempDir, "thumbnails");
@@ -474,6 +517,7 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
       // Restart with a fresh coordinator: k1 and k2 exist, orphan is pruned.
       const captured: string[] = [];
       const store2 = createOverviewDiskCache(cacheDir);
+      const removals: Promise<void>[] = [];
       const coordinator = new OverviewCaptureCoordinator({
         isViewVisible: (id) => id === "k1",
         captureView: async (id) => {
@@ -481,7 +525,14 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
           return jpegFresh;
         },
         setNativeViewsHidden: () => {},
-        diskCache: store2,
+        diskCache: {
+          ...store2,
+          remove(id) {
+            const removal = store2.remove(id);
+            removals.push(removal);
+            return removal;
+          },
+        },
         diskCacheEnabled: true,
       });
 
@@ -497,12 +548,13 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
 
       // Pruning removes closed komas (e.g. terminals or deferred webs) from memory and disk.
       coordinator.prune(new Set(["k1"]));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await Promise.all(removals);
       assert.equal(coordinator.getCachedSnapshot("k2"), undefined);
       assert.equal(existsSync(join(cacheDir, "k2.jpg")), false);
 
       // Opting out clears the entire disk cache directory and skips subsequent writes.
-      coordinator.setDiskCacheEnabled(false);
+      const saving = store2.save("k1", jpegFresh);
+      await Promise.all([saving, coordinator.setDiskCacheEnabled(false)]);
       assert.equal(existsSync(cacheDir), false);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });

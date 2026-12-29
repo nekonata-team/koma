@@ -756,7 +756,7 @@ async function bootstrap(): Promise<void> {
       ignoredHosts: cfg.vimiumIgnoredHosts,
       hintCharacters: cfg.vimiumHintCharacters,
     });
-    overview.setDiskCacheEnabled(cfg.cacheThumbnails);
+    void overview.setDiskCacheEnabled(cfg.cacheThumbnails);
     terminals.copyOnSelect = cfg.terminalCopyOnSelect;
     terminals.defaultShell = cfg.terminalShell;
     terminals.reloadSettings(resolveDark(cfg));

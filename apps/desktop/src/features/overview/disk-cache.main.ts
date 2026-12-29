@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
@@ -9,11 +9,22 @@ export interface OverviewDiskCacheStore {
   load(validKomaIds: ReadonlySet<string>): Map<string, string>;
   save(komaId: string, dataUrl: string): Promise<void>;
   remove(komaId: string): Promise<void>;
-  clear(): void;
+  clear(): Promise<void>;
 }
 
 export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
   let writeSeq = 0;
+  const pending = new Map<string, Promise<void>>();
+  let clearing = Promise.resolve();
+
+  // Serialize mutations per Koma, with clear as a barrier across all Komas.
+  function enqueue(komaId: string, mutate: () => Promise<void>): Promise<void> {
+    const operation = (pending.get(komaId) ?? clearing).then(mutate).finally(() => {
+      if (pending.get(komaId) === operation) pending.delete(komaId);
+    });
+    pending.set(komaId, operation);
+    return operation;
+  }
 
   const filePathFor = (komaId: string): string | null => {
     if (!SAFE_KOMA_ID_RE.test(komaId)) return null;
@@ -69,32 +80,30 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
       const base64 = dataUrl.slice(JPEG_DATA_URL_PREFIX.length);
       if (base64.length === 0) return;
 
-      const tmp = join(dir, `.${komaId}.${String(process.pid)}.${String(++writeSeq)}.tmp`);
-      try {
-        await mkdir(dir, { recursive: true, mode: 0o700 });
-        await writeFile(tmp, Buffer.from(base64, "base64"), { mode: 0o600 });
-        await rename(tmp, target);
-      } catch {
-        await unlink(tmp).catch(() => {});
-      }
+      return enqueue(komaId, async () => {
+        const tmp = join(dir, `.${komaId}.${String(process.pid)}.${String(++writeSeq)}.tmp`);
+        try {
+          await mkdir(dir, { recursive: true, mode: 0o700 });
+          await writeFile(tmp, Buffer.from(base64, "base64"), { mode: 0o600 });
+          await rename(tmp, target);
+        } catch {
+          await unlink(tmp).catch(() => {});
+        }
+      });
     },
 
     async remove(komaId) {
       const target = filePathFor(komaId);
       if (!target) return;
-      try {
-        await unlink(target);
-      } catch {
-        // Ignore ENOENT or transient removal errors.
-      }
+      return enqueue(komaId, () => unlink(target).catch(() => {}));
     },
 
     clear() {
-      try {
-        rmSync(dir, { recursive: true, force: true });
-      } catch {
-        // Ignore cleanup errors.
-      }
+      clearing = Promise.all([clearing, ...pending.values()])
+        .then(() => rm(dir, { recursive: true, force: true }))
+        .catch(() => {});
+      pending.clear();
+      return clearing;
     },
   };
 }

@@ -42,8 +42,8 @@ class OverviewSnapshotCache {
     return result;
   }
 
-  keys(): string[] {
-    return [...this.entries.keys()];
+  keys(): Iterable<string> {
+    return this.entries.keys();
   }
 
   set(komaId: string, revision: number, dataUrl: string | null, capturedAt?: number): boolean {
@@ -113,7 +113,7 @@ export class OverviewCaptureCoordinator {
   restoreFromDisk(validKomaIds: ReadonlySet<string>): void {
     if (!this.diskCache) return;
     if (!this.diskCacheEnabled) {
-      this.diskCache.clear();
+      void this.diskCache.clear();
       return;
     }
     for (const [komaId, dataUrl] of this.diskCache.load(validKomaIds).entries()) {
@@ -122,10 +122,10 @@ export class OverviewCaptureCoordinator {
     }
   }
 
-  setDiskCacheEnabled(enabled: boolean): void {
+  async setDiskCacheEnabled(enabled: boolean): Promise<void> {
     this.diskCacheEnabled = enabled;
     if (!enabled) {
-      this.diskCache?.clear();
+      await this.diskCache?.clear();
     }
   }
 
@@ -136,7 +136,7 @@ export class OverviewCaptureCoordinator {
   }
 
   prune(validKomaIds: ReadonlySet<string>): void {
-    for (const komaId of this.cache.keys()) {
+    for (const komaId of new Set([...this.cache.keys(), ...this.inFlight])) {
       if (!validKomaIds.has(komaId)) {
         this.invalidate(komaId, "disposed");
       }
