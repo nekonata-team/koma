@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "koma-app"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "koma-core",
  "koma-ipc",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "koma-cli"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "axum",
  "base64",
@@ -795,14 +795,14 @@ dependencies = [
 
 [[package]]
 name = "koma-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "koma-desktop"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "base64",
  "koma-app",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "koma-ipc"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "koma-terminal"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "libc",
  "libghostty-vt",
@@ -1978,7 +1978,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.13.0"
+version = "0.14.0"
 
 [[package]]
 name = "zlib-rs"
