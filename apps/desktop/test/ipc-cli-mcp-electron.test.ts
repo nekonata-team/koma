@@ -275,6 +275,13 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
     let app = start();
     try {
       await ready();
+      const before = await cli(["list"]);
+      await assert.rejects(
+        cli(["terminal", "new", join(tempRoot, "missing")]),
+        /Invalid terminal cwd/,
+      );
+      assert.equal((await cli(["list"])).stdout, before.stdout);
+
       const { stdout } = await cli(["terminal", "new", tempRoot, "--run", runCmd]);
       const id = readStringField(stdout, "koma_id");
       await waitText(id, "CREATED");

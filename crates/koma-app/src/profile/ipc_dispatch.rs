@@ -640,6 +640,13 @@ impl Session {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(|p| expand_tilde(p, home_dir()));
+                if let Some(dir) = expanded_cwd
+                    .as_deref()
+                    .filter(|dir| !std::path::Path::new(dir).is_dir())
+                {
+                    let _ = reply.send(IpcResponse::err(format!("Invalid terminal cwd: {dir}")));
+                    return;
+                }
                 let opts = InsertKomaOptions {
                     placement: placement.map(core_placement),
                     width,
