@@ -7,7 +7,7 @@ import type {
   ToastStackUI,
   WebPromptUI,
 } from "../../platform/ipc.js";
-import type { DesktopConfirmCloseSheet, SheetId } from "../../shared/contract.js";
+import type { DesktopConfirmCloseSheet } from "../../shared/contract.js";
 
 export function hasActiveDialog(): boolean {
   return document.querySelector('.koma-confirm-backdrop[aria-modal="true"]') !== null;
@@ -104,7 +104,7 @@ export function ConfirmCloseSheetDialog({
   active: boolean;
   confirm: DesktopConfirmCloseSheet;
   onCancel: () => void;
-  onConfirm: (sheetId: SheetId) => void;
+  onConfirm: () => void;
 }) {
   const title = `Close sheet "${confirm.label}"?`;
 
@@ -119,11 +119,7 @@ export function ConfirmCloseSheetDialog({
           <button type="button" class="koma-btn" data-initial-focus onClick={onCancel}>
             Cancel
           </button>
-          <button
-            type="button"
-            class="koma-btn koma-btn-danger"
-            onClick={() => onConfirm(confirm.sheetId)}
-          >
+          <button type="button" class="koma-btn koma-btn-danger" onClick={onConfirm}>
             Close Sheet
           </button>
         </div>

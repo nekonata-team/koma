@@ -770,7 +770,6 @@ pub enum DesktopCommand {
         name: String,
     },
     RequestCloseCurrentSheet,
-    CloseCurrentSheet,
     CloseSheet {
         #[serde(with = "sheet_id_serde")]
         #[ts(type = "SheetId")]

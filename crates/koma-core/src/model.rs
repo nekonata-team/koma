@@ -999,15 +999,6 @@ impl WorkspaceState {
         index
     }
 
-    pub fn remove_current_sheet(&mut self) -> Result<SheetState, String> {
-        if self.sheets.len() <= 1 {
-            return Err("Cannot close the last sheet".into());
-        }
-        let removed = self.sheets.remove(self.active_sheet);
-        self.active_sheet = self.active_sheet.min(self.sheets.len() - 1);
-        Ok(removed)
-    }
-
     pub fn remove_sheet_by_id(
         &mut self,
         sheet_id: &SheetId,
@@ -1584,14 +1575,15 @@ mod tests {
     #[test]
     fn sheet_close_rejects_last_sheet_and_adjusts_active_index() {
         let mut state = WorkspaceState::new();
-        assert!(state.remove_current_sheet().is_err());
+        let first = state.current_sheet().id.clone();
+        assert!(state.remove_sheet_by_id(&first, true).is_err());
 
-        let mut multi = WorkspaceState::new();
-        multi.add_sheet(false);
-        let removed = multi.remove_current_sheet().unwrap();
-        assert_eq!(removed.id.as_str(), "sheet-2");
-        assert_eq!(multi.sheets.len(), 1);
-        assert_eq!(multi.active_sheet, 0);
+        state.add_sheet(false);
+        let middle = state.current_sheet().id.clone();
+        state.add_sheet(false);
+        state.switch_sheet(1);
+        state.remove_sheet_by_id(&middle, false).unwrap();
+        assert_eq!(state.current_sheet().id, first);
     }
 
     #[test]

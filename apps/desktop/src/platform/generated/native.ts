@@ -352,7 +352,6 @@ export type DesktopCommand =
   | { op: "move-current-sheet"; delta: number }
   | { op: "rename-sheet"; sheetId: SheetId; name: string }
   | { op: "request-close-current-sheet" }
-  | { op: "close-current-sheet" }
   | { op: "close-sheet"; sheetId: SheetId; force?: boolean | undefined }
   | { op: "save-sheet-preset"; name: string }
   | { op: "apply-sheet-preset"; name: string }

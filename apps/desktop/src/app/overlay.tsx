@@ -43,7 +43,7 @@ import type {
   DesktopConfirmCloseSheet,
   DesktopWorkspaceSnapshot,
   KomaDesktopApi,
-  SheetId,
+  KomaId,
 } from "../shared/contract.js";
 
 declare global {
@@ -56,7 +56,9 @@ function OverlayApp() {
   const [snapshot, setSnapshot] = useState<DesktopWorkspaceSnapshot | null>(null);
   const [activeOverlay, setActiveOverlay] = useState<OverlayKind>("none");
   const [mode, setMode] = useState<InputModeKind>("content-input");
-  const [pendingConfirm, setPendingConfirm] = useState<DesktopConfirmCloseSheet | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    (DesktopConfirmCloseSheet & { komaIds: KomaId[] }) | null
+  >(null);
   const [webPrompt, setWebPrompt] = useState<WebPromptUI | null>(null);
   const [authQueue, setAuthQueue] = useState<AuthPromptUI[]>([]);
   const [displayMediaQueue, setDisplayMediaQueue] = useState<DisplayMediaPromptUI[]>([]);
@@ -121,7 +123,11 @@ function OverlayApp() {
         const result = await window.komaDesktop.executeCommand(req);
         applySnapshot(result.snapshot);
         if (result.toast) showToast(result.toast);
-        if (result.confirmCloseSheet) setPendingConfirm(result.confirmCloseSheet);
+        const confirm = result.confirmCloseSheet;
+        if (confirm) {
+          const sheet = result.snapshot.sheets.find((s) => s.id === confirm.sheetId);
+          if (sheet) setPendingConfirm({ ...confirm, komaIds: sheet.komas.map((k) => k.id) });
+        }
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : String(err));
       }
@@ -434,14 +440,6 @@ function OverlayApp() {
     );
   }, []);
 
-  const handleConfirmCloseSheet = useCallback(
-    (sheetId: SheetId) => {
-      setPendingConfirm(null);
-      void dispatch({ op: "close-sheet", sheetId, force: true });
-    },
-    [dispatch],
-  );
-
   const handleCancelConfirm = useCallback(() => {
     setPendingConfirm(null);
   }, []);
@@ -539,7 +537,11 @@ function OverlayApp() {
           active={frontDialog === pendingConfirm}
           confirm={pendingConfirm}
           onCancel={handleCancelConfirm}
-          onConfirm={handleConfirmCloseSheet}
+          onConfirm={() => {
+            const { sheetId, komaIds } = pendingConfirm;
+            setPendingConfirm(null);
+            void dispatch({ op: "close-sheet", sheetId, komaIds });
+          }}
         />
       )}
       {authPrompt && (

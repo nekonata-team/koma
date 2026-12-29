@@ -19,7 +19,7 @@ enum Op {
     DiscardDrawerItem,
     RestoreDiscardedDrawerItem,
     AddSheet { with_default_terminal: bool },
-    RemoveCurrentSheet,
+    RemoveCurrentSheet { force: bool },
     SwitchSheetRelative { delta: isize, wrap: bool },
     MoveCurrentSheet { delta: isize },
     FocusRelativeKoma { delta: isize },
@@ -56,7 +56,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         any::<bool>().prop_map(|with_default_terminal| Op::AddSheet {
             with_default_terminal,
         }),
-        Just(Op::RemoveCurrentSheet),
+        any::<bool>().prop_map(|force| Op::RemoveCurrentSheet { force }),
         (-3isize..=3, any::<bool>())
             .prop_map(|(delta, wrap)| Op::SwitchSheetRelative { delta, wrap }),
         (-3isize..=3).prop_map(|delta| Op::MoveCurrentSheet { delta }),
@@ -146,8 +146,11 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
         } => {
             let _ = state.add_sheet(with_default_terminal);
         }
-        Op::RemoveCurrentSheet => {
-            let _ = state.remove_current_sheet();
+        Op::RemoveCurrentSheet { force } => {
+            let sheet = state.current_sheet();
+            let allowed = state.sheets().len() > 1 && (force || sheet.komas().is_empty());
+            let id = sheet.id.clone();
+            assert_eq!(state.remove_sheet_by_id(&id, force).is_ok(), allowed);
         }
         Op::SwitchSheetRelative { delta, wrap } => {
             let _ = state.switch_sheet_relative(delta, wrap);

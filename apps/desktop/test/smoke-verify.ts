@@ -383,7 +383,12 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
     await editor.executeJavaScript(guard);
     await live.webContents.executeJavaScript(guard);
     const closing = ui.executeJavaScript(
-      'window.komaDesktop.executeCommand({ op: "close-current-sheet" })',
+      `window.komaDesktop.getWorkspace().then(s => {
+        const sheet = s.sheets[s.activeSheetIndex];
+        return window.komaDesktop.executeCommand({
+          op: "close-sheet", sheetId: sheet.id, komaIds: sheet.komas.map(k => k.id)
+        });
+      })`,
     );
     await waitUntil(
       () => ui.executeJavaScript('!!document.querySelector("[aria-label=beforeunload]")'),

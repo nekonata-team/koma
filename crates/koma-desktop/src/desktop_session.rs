@@ -293,7 +293,6 @@ impl DesktopSession {
                 WorkspaceCommand::RenameSheet { sheet_id, name }
             }
             DesktopCommand::RequestCloseCurrentSheet => WorkspaceCommand::RequestCloseCurrentSheet,
-            DesktopCommand::CloseCurrentSheet => WorkspaceCommand::CloseCurrentSheet,
             DesktopCommand::CloseSheet { sheet_id, force } => WorkspaceCommand::CloseSheetById {
                 sheet_id,
                 force: force.unwrap_or(false),

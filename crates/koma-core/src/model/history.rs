@@ -155,7 +155,8 @@ mod tests {
         state.add_sheet(true);
         state.switch_sheet(0);
         state.close_koma(&id, false).unwrap();
-        state.remove_current_sheet().unwrap();
+        let original = state.current_sheet().id.clone();
+        state.remove_sheet_by_id(&original, false).unwrap();
         let focused_id = state.focused_koma().unwrap().id.clone();
         let restored = state.reopen_closed_koma(&[]).unwrap();
         assert_eq!(state.current_sheet().komas[0].id, focused_id);

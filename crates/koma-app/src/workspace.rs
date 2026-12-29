@@ -266,7 +266,6 @@ pub enum WorkspaceCommand {
         prefer_left: bool,
     },
     RequestCloseCurrentSheet,
-    CloseCurrentSheet,
     CloseSheetById {
         sheet_id: SheetId,
         force: bool,
@@ -676,7 +675,10 @@ pub fn execute_workspace_command(
                 return execute_workspace_command(
                     state,
                     config,
-                    WorkspaceCommand::CloseCurrentSheet,
+                    WorkspaceCommand::CloseSheetById {
+                        sheet_id: sheet.id.clone(),
+                        force: false,
+                    },
                 );
             }
             Ok(WorkspaceOutcome {
@@ -685,15 +687,6 @@ pub fn execute_workspace_command(
                     label: sheet.label.clone(),
                     koma_count: sheet.komas().len(),
                 }],
-                ..Default::default()
-            })
-        }
-        WorkspaceCommand::CloseCurrentSheet => {
-            let removed = state.remove_current_sheet()?;
-            Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: true,
-                effects: close_sheet_effects(&removed),
                 ..Default::default()
             })
         }
@@ -981,12 +974,11 @@ pub fn dispatch_sheet_command(
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
     match cmd {
         SheetCommand::Close(SheetCloseArgs { sheet_id, force }) => {
-            let command = match sheet_id {
-                Some(id) => WorkspaceCommand::CloseSheetById {
-                    sheet_id: SheetId::from(id),
-                    force,
-                },
-                None => WorkspaceCommand::CloseCurrentSheet,
+            let command = WorkspaceCommand::CloseSheetById {
+                sheet_id: sheet_id
+                    .map(SheetId::from)
+                    .unwrap_or_else(|| state.current_sheet().id.clone()),
+                force,
             };
             let outcome = execute_workspace_command(state, config, command)?;
             Ok((IpcPayload::Ack, outcome))
@@ -1102,6 +1094,30 @@ mod tests {
     use super::*;
     use crate::data::persistence;
     use koma_core::model::{KomaSizing, KomaWidth, VimiumOverride, DEFAULT_KOMA_WIDTH};
+
+    #[test]
+    fn sheet_close_requires_force_for_open_komas_with_or_without_an_id() {
+        let config = Config::default();
+        for explicit in [false, true] {
+            for populated in [false, true] {
+                for force in [false, true] {
+                    let mut state = WorkspaceState::new();
+                    state.add_sheet(populated);
+                    let sheet_id = explicit.then(|| state.current_sheet().id.to_string());
+                    let result = dispatch_sheet_command(
+                        &mut state,
+                        &config,
+                        SheetCommand::Close(SheetCloseArgs { sheet_id, force }),
+                        None,
+                        |_| None,
+                    );
+                    let allowed = !populated || force;
+                    assert_eq!(result.is_ok(), allowed);
+                    assert_eq!(state.sheets().len(), if allowed { 1 } else { 2 });
+                }
+            }
+        }
+    }
 
     #[test]
     fn overview_summary_carries_cwd_status_and_unread_count() {

@@ -851,9 +851,9 @@ async function bootstrap(): Promise<void> {
     sessionId: session.sessionId,
     overview,
     executeCommand: async (req) => {
-      if (req.op === "close-sheet" || req.op === "close-current-sheet") {
+      if (req.op === "close-sheet") {
         return executeSheetClose(req, {
-          snapshot: workspace(),
+          workspace,
           confirmBeforeUnload: (ids) => webRegistry.confirmBeforeUnload(ids),
           isActive: workspaceIsActive,
           execute: () => executeWorkspaceCommand(req, "renderer"),

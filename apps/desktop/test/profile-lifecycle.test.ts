@@ -390,6 +390,48 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.deepEqual(fake.shutdownCalls, ["work"]);
   });
 
+  const web = {
+    id: KomaId("web"),
+    kind: "web" as const,
+    label: "",
+    detail: "",
+    headerPrimary: "",
+    headerSecondary: "",
+    widthKind: "proportional" as const,
+    widthValue: 1,
+    maximized: false,
+    komaApiEnabled: false,
+  };
+  const webSheet = { id: SheetId("first"), label: "First", komas: [web] };
+  const closeSheet = { op: "close-sheet" as const, sheetId: webSheet.id, komaIds: [web.id] };
+
+  void it("keeps a Sheet changed during either confirmation and returns the latest snapshot", async () => {
+    const initial = createFakeNativeBridge().bridge.getDesktopWorkspace("work");
+    initial.sheets.push(webSheet);
+    const added = { ...web, id: KomaId("added") };
+    const changed = { ...initial, sheets: [{ ...webSheet, komas: [web, added] }] };
+    let current = initial;
+    const result = await executeSheetClose(closeSheet, {
+      workspace: () => current,
+      confirmBeforeUnload: async () => {
+        current = changed;
+        return true;
+      },
+      isActive: () => true,
+      execute: () => assert.fail("closed an unconfirmed Koma"),
+    });
+    assert.equal(result.snapshot, changed);
+
+    const replaced = { ...initial, sheets: [{ ...webSheet, komas: [added] }] };
+    const stale = await executeSheetClose(closeSheet, {
+      workspace: () => replaced,
+      confirmBeforeUnload: () => assert.fail("prompted for a replacement Koma"),
+      isActive: () => true,
+      execute: () => assert.fail("closed a replacement Koma"),
+    });
+    assert.equal(stale.snapshot, replaced);
+  });
+
   void it("drops a confirmed Sheet close when shutdown happens during the page check", async () => {
     const fake = createFakeNativeBridge();
     const started = fake.bridge.startDesktopSession({});
@@ -409,40 +451,20 @@ void describe("Profile isolation and view lifecycle", () => {
       },
     });
     const snapshot = fake.bridge.getDesktopWorkspace(started.sessionId);
-    snapshot.sheets.push({
-      id: SheetId("first"),
-      label: "First",
-      komas: [
-        {
-          id: KomaId("web"),
-          kind: "web",
-          label: "",
-          detail: "",
-          headerPrimary: "",
-          headerSecondary: "",
-          widthKind: "proportional",
-          widthValue: 1,
-          maximized: false,
-          komaApiEnabled: false,
-        },
-      ],
-    });
+    snapshot.sheets.push(webSheet);
     let confirm!: (allowed: boolean) => void;
     const confirmation = new Promise<boolean>((resolve) => {
       confirm = resolve;
     });
-    const close = executeSheetClose(
-      { op: "close-sheet", sheetId: SheetId("first"), force: true },
-      {
-        snapshot,
-        confirmBeforeUnload: (ids) => {
-          assert.deepEqual(ids, ["web"]);
-          return confirmation;
-        },
-        isActive: () => active,
-        execute: () => assert.fail("a command reached the closed session"),
+    const close = executeSheetClose(closeSheet, {
+      workspace: () => snapshot,
+      confirmBeforeUnload: (ids) => {
+        assert.deepEqual(ids, ["web"]);
+        return confirmation;
       },
-    );
+      isActive: () => active,
+      execute: () => assert.fail("a command reached the closed session"),
+    });
 
     coordinator.shutdown();
     confirm(true);

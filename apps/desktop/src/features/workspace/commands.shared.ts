@@ -16,7 +16,8 @@ import type {
  * on `focus-koma` and Main-resolved `usableWidth` on `resize-focused-koma`.
  */
 export type WorkspaceCommand =
-  | Exclude<NativeWorkspaceCommand, { op: "focus-koma" } | { op: "resize-focused-koma" }>
+  | Exclude<NativeWorkspaceCommand, { op: "focus-koma" | "resize-focused-koma" | "close-sheet" }>
+  | { op: "close-sheet"; sheetId: SheetId; komaIds: KomaId[] }
   | { op: "focus-koma"; komaId: KomaId; reveal?: boolean | undefined }
   | { op: "resize-focused-koma"; step: number };
 
@@ -70,6 +71,9 @@ export function toNativeCommandRequest(
   cmd: WorkspaceCommand,
   usableWidth = 1200,
 ): NativeWorkspaceCommand {
+  if (cmd.op === "close-sheet") {
+    return { op: cmd.op, sheetId: cmd.sheetId, force: true };
+  }
   if (cmd.op === "focus-koma" && "reveal" in cmd) {
     return { op: cmd.op, komaId: cmd.komaId };
   }
@@ -242,7 +246,6 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
     case "restore-drawer-item":
     case "add-sheet":
     case "request-close-current-sheet":
-    case "close-current-sheet":
     case "toggle-maximize-focused-koma":
     case "cycle-width-preset":
     case "reopen-closed-koma":
@@ -334,10 +337,11 @@ export function parseDesktopCommand(r: unknown): DesktopCommand {
     case "rename-sheet":
       return { op: r.op, sheetId: reqSheetId(r.sheetId, "sheetId"), name: reqStr(r.name, "name") };
     case "close-sheet":
+      if (!Array.isArray(r.komaIds)) throw new Error("komaIds must be an array");
       return {
         op: r.op,
         sheetId: reqSheetId(r.sheetId, "sheetId"),
-        force: optBool(r.force, "force"),
+        komaIds: r.komaIds.map((id: unknown) => reqKomaId(id, "komaIds")),
       };
     case "save-sheet-preset":
     case "apply-sheet-preset":

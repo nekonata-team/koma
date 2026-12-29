@@ -354,28 +354,36 @@ export class DesktopLifecycleCoordinator {
 }
 
 export async function executeSheetClose(
-  command: Extract<DesktopCommandRequest, { op: "close-sheet" | "close-current-sheet" }>,
+  command: Extract<DesktopCommandRequest, { op: "close-sheet" }>,
   options: {
-    snapshot: DesktopWorkspaceSnapshot;
+    workspace: () => DesktopWorkspaceSnapshot;
     confirmBeforeUnload: (komaIds: readonly string[]) => Promise<boolean>;
     isActive: () => boolean;
     execute: () => DesktopCommandResult;
   },
 ): Promise<DesktopCommandResult> {
-  const { snapshot, confirmBeforeUnload, isActive, execute } = options;
-  const sheet =
-    command.op === "close-sheet"
-      ? snapshot.sheets.find((candidate) => candidate.id === command.sheetId)
-      : snapshot.sheets[snapshot.activeSheetIndex];
-  const needsCheck =
-    sheet && (command.op === "close-current-sheet" || command.force || sheet.komas.length <= 1);
-  if (needsCheck) {
-    const webIds = sheet.komas.filter((koma) => koma.kind === "web").map((koma) => koma.id);
-    if (webIds.length > 0 && !(await confirmBeforeUnload(webIds))) {
-      return { snapshot, terminalLaunches: [] };
-    }
+  const { workspace, confirmBeforeUnload, isActive, execute } = options;
+  const expected = new Set(command.komaIds);
+  const target = (snapshot: DesktopWorkspaceSnapshot) =>
+    snapshot.sheets.find(
+      (sheet) =>
+        sheet.id === command.sheetId &&
+        sheet.komas.length === expected.size &&
+        sheet.komas.every((koma) => expected.has(koma.id)),
+    );
+
+  const snapshot = workspace();
+  const sheet = target(snapshot);
+  if (!sheet || !isActive()) return { snapshot, terminalLaunches: [] };
+
+  const webIds = sheet.komas.filter((koma) => koma.kind === "web").map((koma) => koma.id);
+  if (webIds.length > 0) {
+    const allowed = await confirmBeforeUnload(webIds);
+    if (!isActive()) return { snapshot, terminalLaunches: [] };
+    const latest = workspace();
+    if (!allowed || !target(latest)) return { snapshot: latest, terminalLaunches: [] };
   }
-  return isActive() ? execute() : { snapshot, terminalLaunches: [] };
+  return execute();
 }
 
 export interface TerminalSyncTarget {
