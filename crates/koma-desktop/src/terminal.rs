@@ -418,7 +418,7 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
-        let _ = entry.session.drain();
+        entry.needs_full_present |= entry.session.drain().changed;
         let fetch_lines = lines.map(|n| n.saturating_add(80));
         let (mut rows, _, _) = entry
             .session
@@ -477,7 +477,7 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
-        let _ = entry.session.drain();
+        entry.needs_full_present |= entry.session.drain().changed;
         let snap = entry.session.render_snapshot(
             entry.bounds.dpi_scale.max(1.0),
             entry.overlay.focused,
@@ -555,8 +555,10 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
-    #[test]
-    fn registry_produces_frames_at_new_dpi_after_resuming_from_hidden() {
+    fn spawn_test_terminal(
+        command: &str,
+        on_wake: Option<WakeCallback>,
+    ) -> (TerminalRegistry, KomaId, SurfaceBounds) {
         let mut reg = TerminalRegistry::default();
         let id = KomaId::from("term-1");
         let bounds_1x = SurfaceBounds {
@@ -579,14 +581,48 @@ mod tests {
                 bounds: bounds_1x,
                 cwd: None,
                 shell: Some("/bin/sh"),
-                command: Some("printf 'hello'"),
+                command: Some(command),
                 extra_env: &[],
                 settings: &settings,
-                on_wake: None,
+                on_wake,
             },
         )
         .unwrap();
+        (reg, id, bounds_1x)
+    }
 
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_reads_leave_one_frame_for_the_renderer() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (mut reg, id, _) = spawn_test_terminal(
+            "stty -echo; printf r; while read line; do printf x; done",
+            Some(std::sync::Arc::new(move || {
+                let _ = tx.send(());
+            })),
+        );
+        let wait_output = || rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        wait_output();
+        reg.drain_frame(&id).unwrap();
+
+        for png in [false, true] {
+            // Bypass write_input, which itself requests a frame.
+            reg.sessions[&id].session.pty.write(b"\n").unwrap();
+            wait_output();
+            if png {
+                reg.capture_rgba(&id).unwrap();
+            } else {
+                assert!(reg.snapshot_text(&id, None).unwrap().contains('x'));
+            }
+            assert!(reg.drain_frame(&id).unwrap().1.is_some());
+            assert!(reg.drain_frame(&id).unwrap().1.is_none());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_produces_frames_at_new_dpi_after_resuming_from_hidden() {
+        let (mut reg, id, bounds_1x) = spawn_test_terminal("printf 'hello'", None);
         let mut saw_text = false;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while std::time::Instant::now() < deadline {
