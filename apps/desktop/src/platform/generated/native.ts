@@ -124,7 +124,11 @@ export type DesktopStartOptions = {
   hostDark?: boolean | undefined;
 };
 
-export type DesktopWorkspaceShortcut = { chord: string; action: DesktopAction };
+export type DesktopWorkspaceShortcut = {
+  chord: string;
+  action?: DesktopAction | undefined;
+  input?: string | undefined;
+};
 
 export type DesktopConfigSnapshot = {
   defaultGap: number;

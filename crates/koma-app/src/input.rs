@@ -272,12 +272,19 @@ pub enum RouteDecision {
     ToggleSheetMenu,
 }
 
+/// Target of a keybinding: either a built-in action or a `:...` Palette input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeybindingAction {
+    Route(RouteDecision),
+    PaletteInput(String),
+}
+
 /// User-configured keybinding overrides (`None` unbinds a default shortcut).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keybindings {
-    pub global: HashMap<KeyStroke, Option<RouteDecision>>,
-    pub koma: HashMap<KeyStroke, Option<RouteDecision>>,
-    pub overview: HashMap<KeyStroke, Option<RouteDecision>>,
+    pub global: HashMap<KeyStroke, Option<KeybindingAction>>,
+    pub koma: HashMap<KeyStroke, Option<KeybindingAction>>,
+    pub overview: HashMap<KeyStroke, Option<KeybindingAction>>,
 }
 
 pub const PRIMARY_IS_LOGO: bool = cfg!(target_os = "macos");
@@ -327,8 +334,15 @@ pub fn parse_key_stroke_with_primary(
     Ok(stroke)
 }
 
-pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
-    let decision = match name.trim() {
+pub fn parse_action(name: &str) -> Result<Option<KeybindingAction>, String> {
+    let trimmed = name.trim();
+    if let Some(rest) = trimmed.strip_prefix(':') {
+        if rest.trim().is_empty() {
+            return Err("Keybinding command cannot be empty".into());
+        }
+        return Ok(Some(KeybindingAction::PaletteInput(trimmed.to_string())));
+    }
+    let decision = match trimmed {
         "none" => return Ok(None),
         "toggle_mode" => RouteDecision::ToggleMode,
         "enter_content_input" => RouteDecision::EnterContentInput,
@@ -396,7 +410,7 @@ pub fn parse_action(name: &str) -> Result<Option<RouteDecision>, String> {
         "toggle_sheet_menu" => RouteDecision::ToggleSheetMenu,
         other => return Err(format!("Unknown keybinding action '{other}'")),
     };
-    Ok(Some(decision))
+    Ok(Some(KeybindingAction::Route(decision)))
 }
 
 pub const ACTION_LABELS: &[(RouteDecision, &str)] = &[
@@ -528,31 +542,38 @@ fn format_key_stroke(stroke: KeyStroke) -> String {
     parts.join("+").to_ascii_lowercase()
 }
 
+fn keybinding_action_label(action: &KeybindingAction) -> Option<String> {
+    match action {
+        KeybindingAction::Route(decision) => action_label(*decision).map(str::to_owned),
+        KeybindingAction::PaletteInput(input) => Some(input.clone()),
+    }
+}
+
 fn append_scope_entries(
     out: &mut Vec<String>,
     heading: &str,
     defaults: &[DefaultBinding],
-    overrides: &HashMap<KeyStroke, Option<RouteDecision>>,
+    overrides: &HashMap<KeyStroke, Option<KeybindingAction>>,
 ) {
     out.push(format!("# {heading}"));
     for binding in defaults.iter().filter(|b| b.shown) {
-        let action = match overrides.get(&binding.stroke) {
-            Some(Some(custom)) => *custom,
+        let label = match overrides.get(&binding.stroke) {
+            Some(Some(custom)) => keybinding_action_label(custom),
             Some(None) => continue,
-            None => binding.action,
+            None => action_label(binding.action).map(str::to_owned),
         };
-        if let Some(label) = action_label(action) {
+        if let Some(label) = label {
             let chord = format_key_stroke(binding.stroke);
             if !chord.is_empty() {
                 out.push(format!("{label} = {chord}"));
             }
         }
     }
-    let mut extras: Vec<(String, &'static str)> = overrides
+    let mut extras: Vec<(String, String)> = overrides
         .iter()
         .filter(|(stroke, _)| !defaults.iter().any(|d| d.shown && &d.stroke == *stroke))
         .filter_map(|(stroke, action)| {
-            let label = action_label((*action)?)?;
+            let label = keybinding_action_label(action.as_ref()?)?;
             let chord = format_key_stroke(*stroke);
             (!chord.is_empty()).then_some((chord, label))
         })
@@ -565,19 +586,22 @@ fn append_scope_entries(
 
 fn effective_scope_chords(
     defaults: Vec<DefaultBinding>,
-    overrides: &HashMap<KeyStroke, Option<RouteDecision>>,
-) -> Vec<(String, RouteDecision)> {
+    overrides: &HashMap<KeyStroke, Option<KeybindingAction>>,
+) -> Vec<(String, KeybindingAction)> {
     // Sort priority: 0 = user override, 1 = default shown, 2 = default alias.
-    let mut active: HashMap<KeyStroke, (u8, RouteDecision)> = defaults
+    let mut active: HashMap<KeyStroke, (u8, KeybindingAction)> = defaults
         .into_iter()
         .map(|binding| {
             let priority = if binding.shown { 1 } else { 2 };
-            (binding.stroke, (priority, binding.action))
+            (
+                binding.stroke,
+                (priority, KeybindingAction::Route(binding.action)),
+            )
         })
         .collect();
-    for (&stroke, &action) in overrides {
+    for (&stroke, action) in overrides {
         if let Some(action) = action {
-            active.insert(stroke, (0, action));
+            active.insert(stroke, (0, action.clone()));
         } else {
             active.remove(&stroke);
         }
@@ -595,26 +619,26 @@ fn effective_scope_chords(
 
 /// Effective Workspace-wide bindings for native menus and `before-input-event`.
 /// A configured chord replaces the default at that chord; `none` removes it.
-pub fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_global_chords(bindings: &Keybindings) -> Vec<(String, KeybindingAction)> {
     effective_global_chords_with_primary(bindings, PRIMARY_IS_LOGO)
 }
 
 fn effective_global_chords_with_primary(
     bindings: &Keybindings,
     primary_is_logo: bool,
-) -> Vec<(String, RouteDecision)> {
+) -> Vec<(String, KeybindingAction)> {
     effective_scope_chords(default_global_bindings(primary_is_logo), &bindings.global)
 }
 
-pub fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_koma_chords(bindings: &Keybindings) -> Vec<(String, KeybindingAction)> {
     effective_scope_chords(default_koma_bindings(), &bindings.koma)
 }
 
-pub fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, RouteDecision)> {
+pub fn effective_overview_chords(bindings: &Keybindings) -> Vec<(String, KeybindingAction)> {
     effective_scope_chords(default_overview_bindings(), &bindings.overview)
 }
 
-pub fn effective_width_chords() -> Vec<(String, RouteDecision)> {
+pub fn effective_width_chords() -> Vec<(String, KeybindingAction)> {
     effective_scope_chords(default_width_bindings(), &HashMap::new())
 }
 
@@ -653,8 +677,14 @@ pub fn shortcut_help_entries_with_primary(
 mod tests {
     use super::*;
 
-    fn chord_map(chords: Vec<(String, RouteDecision)>) -> HashMap<String, RouteDecision> {
-        chords.into_iter().collect()
+    fn chord_map(chords: Vec<(String, KeybindingAction)>) -> HashMap<String, RouteDecision> {
+        chords
+            .into_iter()
+            .filter_map(|(chord, action)| match action {
+                KeybindingAction::Route(decision) => Some((chord, decision)),
+                KeybindingAction::PaletteInput(_) => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -824,30 +854,57 @@ mod tests {
 
         assert_eq!(
             parse_action("copy_koma_id"),
-            Ok(Some(RouteDecision::CopyFocusedKomaId))
+            Ok(Some(KeybindingAction::Route(
+                RouteDecision::CopyFocusedKomaId
+            )))
         );
         assert_eq!(
             parse_action("copy_sheet_id"),
-            Ok(Some(RouteDecision::CopyCurrentSheetId))
+            Ok(Some(KeybindingAction::Route(
+                RouteDecision::CopyCurrentSheetId
+            )))
         );
         assert_eq!(
             parse_action("toggle_sheet_menu"),
-            Ok(Some(RouteDecision::ToggleSheetMenu))
+            Ok(Some(KeybindingAction::Route(
+                RouteDecision::ToggleSheetMenu
+            )))
         );
+        assert_eq!(
+            parse_action(":zmx-new"),
+            Ok(Some(KeybindingAction::PaletteInput(":zmx-new".into())))
+        );
+        assert_eq!(
+            parse_action(" :terminal ~ zmx attach work "),
+            Ok(Some(KeybindingAction::PaletteInput(
+                ":terminal ~ zmx attach work".into()
+            )))
+        );
+        assert!(parse_action(":").is_err());
+        assert!(parse_action(":   ").is_err());
         assert_eq!(parse_action("none"), Ok(None));
 
         let mut bindings = Keybindings::default();
         let alt_left = parse_key_stroke("alt+left").unwrap();
         let cmd_w = parse_key_stroke_with_primary("mod+w", true).unwrap();
+        let cmd_shift_t = parse_key_stroke_with_primary("mod+shift+t", true).unwrap();
         let key_y = parse_key_stroke("y").unwrap();
         let key_x = parse_key_stroke("x").unwrap();
-        bindings
-            .global
-            .insert(alt_left, Some(RouteDecision::FocusRelativeKoma(-1)));
+        bindings.global.insert(
+            alt_left,
+            Some(KeybindingAction::Route(RouteDecision::FocusRelativeKoma(
+                -1,
+            ))),
+        );
         bindings.global.insert(cmd_w, None);
-        bindings
-            .koma
-            .insert(key_y, Some(RouteDecision::DuplicateFocusedKoma));
+        bindings.global.insert(
+            cmd_shift_t,
+            Some(KeybindingAction::PaletteInput(":zmx-new".into())),
+        );
+        bindings.koma.insert(
+            key_y,
+            Some(KeybindingAction::Route(RouteDecision::DuplicateFocusedKoma)),
+        );
         bindings.koma.insert(key_x, None);
 
         let global = chord_map(effective_global_chords_with_primary(&bindings, true));
@@ -856,14 +913,20 @@ mod tests {
             Some(&RouteDecision::FocusRelativeKoma(-1))
         );
         assert_eq!(global.get("cmd+w"), None);
+        assert_eq!(global.get("shift+cmd+t"), None);
 
         let global_vec = effective_global_chords_with_primary(&bindings, true);
         let focus_prev_chords: Vec<_> = global_vec
             .iter()
-            .filter(|(_, action)| *action == RouteDecision::FocusRelativeKoma(-1))
+            .filter(|(_, action)| {
+                *action == KeybindingAction::Route(RouteDecision::FocusRelativeKoma(-1))
+            })
             .map(|(chord, _)| chord.as_str())
             .collect();
         assert_eq!(focus_prev_chords, ["alt+left", "alt+cmd+left"]);
+        assert!(global_vec.iter().any(|(chord, action)| {
+            chord == "shift+cmd+t" && *action == KeybindingAction::PaletteInput(":zmx-new".into())
+        }));
 
         let koma = chord_map(effective_koma_chords(&bindings));
         assert_eq!(koma.get("y"), Some(&RouteDecision::DuplicateFocusedKoma));
@@ -873,14 +936,20 @@ mod tests {
     #[test]
     fn shortcut_help_reflects_platform_and_overrides() {
         let mut bindings = Keybindings::default();
+        bindings.global.insert(
+            parse_key_stroke_with_primary("mod+shift+t", true).unwrap(),
+            Some(KeybindingAction::PaletteInput(":zmx-new".into())),
+        );
         bindings.koma.insert(parse_key_stroke("?").unwrap(), None);
         bindings.koma.insert(
             parse_key_stroke("y").unwrap(),
-            Some(RouteDecision::ToggleShortcuts),
+            Some(KeybindingAction::Route(RouteDecision::ToggleShortcuts)),
         );
         let mac = shortcut_help_entries_with_primary(&bindings, true);
         assert!(mac.iter().any(|l| l == "# Global"));
         assert!(mac.iter().any(|l| l == "Open Palette = cmd+t"));
+        assert!(mac.iter().any(|l| l == ":zmx-new = shift+cmd+t"));
+        assert!(!mac.iter().any(|l| l == "New Terminal Koma = shift+cmd+t"));
         assert!(mac.iter().any(|l| l == "# Koma Mode"));
         assert!(!mac.iter().any(|l| l == "Show shortcuts = ?"));
         assert!(mac.iter().any(|l| l == "Show shortcuts = y"));

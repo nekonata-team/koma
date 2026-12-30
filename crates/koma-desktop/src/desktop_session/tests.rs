@@ -32,9 +32,13 @@ fn temp_root(name: &str) -> PathBuf {
 fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
     let config = Config::parse(
         r#"
+        [aliases]
+        zmx-new = ":run koma terminal new --focus --run 'zmx attach dev'"
+
         [keybindings.global]
         "mod+shift+o" = "none"
         "mod+shift+y" = "toggle_overview"
+        "mod+shift+t" = ":zmx-new"
         "mod+t" = "toggle_sheet_menu"
 
         [keybindings.koma]
@@ -57,7 +61,7 @@ fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
     };
     fn chords(list: &[DesktopWorkspaceShortcut], action: DesktopAction) -> Vec<&str> {
         list.iter()
-            .filter(|binding| binding.action == action)
+            .filter(|binding| binding.action == Some(action))
             .map(|binding| binding.chord.as_str())
             .collect()
     }
@@ -74,6 +78,12 @@ fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
         chords(bindings, DesktopAction::SheetOverlay),
         [format!("{primary}+t"), format!("{shifted_primary}+s")]
     );
+    assert!(chords(bindings, DesktopAction::CreateTerminal).is_empty());
+    assert!(bindings.iter().any(|binding| {
+        binding.chord == format!("{shifted_primary}+t")
+            && binding.action.is_none()
+            && binding.input.as_deref() == Some(":zmx-new")
+    }));
     assert_eq!(
         chords(&snapshot.koma_shortcuts, DesktopAction::CloseFocusedKoma),
         ["z"]

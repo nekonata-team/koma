@@ -360,7 +360,11 @@ function matchModeBinding(
   const chord = keyEventToChord(ev);
   if (!chord) return null;
   const matched = bindings.find((binding) => binding.chord === chord);
-  return matched ? resolveDesktopAction(matched.action) : null;
+  if (!matched) return null;
+  if (matched.input) {
+    return { kind: "command", command: { op: "palette-open", target: matched.input } };
+  }
+  return matched.action ? resolveDesktopAction(matched.action) : null;
 }
 
 export function routeKeyInput(

@@ -127,6 +127,7 @@ gap = 8
 [aliases]
 repo = ":terminal ~/projects"
 zmx = ":terminal ~ zmx attach {}"
+zmx-new = ':run koma terminal new --focus --run "zmx attach $KOMA_SHEET_ID-$$"'
 copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy" # シート内の全 URL をコピー（macOS）
 resize-all = ":run koma resize --all --width {}"                              # シート内の全 Koma を一括リサイズ
 
@@ -135,6 +136,7 @@ session_prefixes = ["zmx attach "]        # 開き直しで再接続し、複製
 session_list_command = "zmx list --short" # 使用中の外部セッション名を避ける（1行に1件）
 
 [keybindings.global]
+"mod+shift+t" = ":zmx-new"
 "alt+left" = "focus_prev_koma"
 "alt+right" = "focus_next_koma"
 "alt+up" = "prev_sheet"
@@ -148,7 +150,7 @@ session_list_command = "zmx list --short" # 使用中の外部セッション名
 "y" = "duplicate_koma"
 ```
 
-zmx が入っていれば、Palette に `:zmx work` と入力してセッションを開けます。
+zmx が入っていれば、Palette に `:zmx work` と入力してセッションを開け、`Cmd+Shift+T` で新しい zmx セッションを直接開けます。
 Koma Mode の `y` でその端末を複製すると、使用中の名前を避けて `work-2` などの名前を付けます。
 
 設定項目の既定値、有効な値、Ghostty 設定の読み込み方は [設定リファレンス](./docs/configuration.md) を参照してください。

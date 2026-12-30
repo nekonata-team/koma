@@ -14,15 +14,23 @@ use koma_app::data::config::{self, Config};
 use koma_app::koma_header::{format_koma_header, format_koma_summary, home_dir};
 
 fn collect_shortcuts(
-    chords: Vec<(String, koma_app::input::RouteDecision)>,
+    chords: Vec<(String, koma_app::input::KeybindingAction)>,
 ) -> Vec<DesktopWorkspaceShortcut> {
     chords
         .into_iter()
-        .filter_map(|(chord, action)| {
-            Some(DesktopWorkspaceShortcut {
+        .filter_map(|(chord, action)| match action {
+            koma_app::input::KeybindingAction::Route(decision) => Some(DesktopWorkspaceShortcut {
                 chord,
-                action: DesktopAction::from_route_decision(action)?,
-            })
+                action: Some(DesktopAction::from_route_decision(decision)?),
+                input: None,
+            }),
+            koma_app::input::KeybindingAction::PaletteInput(input) => {
+                Some(DesktopWorkspaceShortcut {
+                    chord,
+                    action: None,
+                    input: Some(input),
+                })
+            }
         })
         .collect()
 }

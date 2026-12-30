@@ -46,6 +46,36 @@ void it("routes Ctrl+, through matchWorkspaceShortcut outside IME", () => {
   assert.equal(matchWorkspaceShortcut(remapped, { ...input, isComposing: true }), undefined);
   assert.equal(matchWorkspaceShortcut(remapped, { ...input, shift: true }), undefined);
   assert.equal(matchWorkspaceShortcut(remapped, { ...input, code: "KeyC" }), undefined);
+
+  const paletteInputBindings: WorkspaceShortcutBinding[] = [
+    { chord: "shift+cmd+t", input: ":zmx-new" },
+  ];
+  assert.deepEqual(
+    matchWorkspaceShortcut(paletteInputBindings, {
+      code: "KeyT",
+      control: false,
+      alt: false,
+      shift: true,
+      meta: true,
+      isComposing: false,
+    }),
+    { kind: "palette-input", input: ":zmx-new" },
+  );
+  const triggered: unknown[] = [];
+  const paletteTemplate = buildApplicationMenuTemplate(
+    paletteInputBindings,
+    testActionLabels,
+    (action) => triggered.push(action),
+    "darwin",
+  );
+  const workspaceSection = paletteTemplate.find((menu) => menu.label === "Workspace");
+  assert.ok(workspaceSection && Array.isArray(workspaceSection.submenu));
+  const hiddenCustom = workspaceSection.submenu.find(
+    (item) => item.accelerator === "Shift+Command+T",
+  );
+  assert.equal(hiddenCustom?.visible, false);
+  hiddenCustom?.click?.();
+  assert.deepEqual(triggered, [{ kind: "palette-input", input: ":zmx-new" }]);
 });
 
 void it("splits application menu into Workspace, Sheet, and View with labels from actionLabels", () => {
@@ -115,11 +145,16 @@ void it("routes koma and overview keys through configured bindings and ignores u
   const komaBindings: ModeShortcutBinding[] = [
     { chord: "z", action: "close-focused-koma" },
     { chord: "shift+h", action: "move-koma-left" },
+    { chord: "t", input: ":zmx-new" },
   ];
   const komaState = createInputRouterState("koma-mode");
   assert.deepEqual(
     routeKeyInput(komaState, { key: "z", code: "KeyZ" }, { komaShortcuts: komaBindings }),
     { kind: "command", command: { op: "close-focused-koma" } },
+  );
+  assert.deepEqual(
+    routeKeyInput(komaState, { key: "t", code: "KeyT" }, { komaShortcuts: komaBindings }),
+    { kind: "command", command: { op: "palette-open", target: ":zmx-new" } },
   );
   assert.deepEqual(
     routeKeyInput(
@@ -166,7 +201,7 @@ void it("routes koma and overview keys through configured bindings and ignores u
 });
 
 void it("builds application menu without Electron default close/reload/devtools hijack", () => {
-  const triggered: string[] = [];
+  const triggered: unknown[] = [];
   const template = buildApplicationMenuTemplate(
     [
       { action: "close-focused-koma", chord: "cmd+w" },

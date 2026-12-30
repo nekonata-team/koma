@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use koma_core::input::SearchEngine;
 use koma_core::model::{WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
 
-use crate::input::{parse_action, parse_key_stroke, Keybindings};
+use crate::input::{parse_action, parse_key_stroke, KeybindingAction, Keybindings};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CenterFocused {
@@ -491,7 +491,41 @@ impl Config {
                 other => return Err(format!("Unknown config key '{other}'")),
             }
         }
+        config.validate_keybinding_inputs()?;
         Ok(config)
+    }
+
+    fn validate_keybinding_inputs(&self) -> Result<(), String> {
+        let scopes = [
+            &self.keybindings.global,
+            &self.keybindings.koma,
+            &self.keybindings.overview,
+        ];
+        for map in scopes {
+            for action in map.values().flatten() {
+                let KeybindingAction::PaletteInput(input) = action else {
+                    continue;
+                };
+                let rest = input.strip_prefix(':').unwrap_or("");
+                let mut parts = rest.splitn(2, char::is_whitespace);
+                let head = parts.next().unwrap_or("");
+                let arg = parts.next().map(str::trim).unwrap_or("");
+                match head {
+                    "terminal" | "term" => {}
+                    "run" => {
+                        if arg.is_empty() {
+                            return Err("Keybinding :run requires a command".into());
+                        }
+                    }
+                    _ => {
+                        if self.expand_alias(input)?.is_none() {
+                            return Err(format!("Unknown alias in keybinding: {input}"));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Expands `:<alias> [arg]` against `[aliases]`, following chained aliases.
@@ -732,6 +766,34 @@ b = ":a"
         assert!(Config::parse("[keybindings.invalid]\n\"a\" = \"toggle_overview\"").is_err());
         assert!(Config::parse("[keybindings.koma]\n\"ctrl++\" = \"toggle_overview\"").is_err());
         assert!(Config::parse("[keybindings.koma]\n\"y\" = \"unknown_action\"").is_err());
+
+        // Palette inputs (built-in commands and aliases, regardless of section order).
+        let palette_cfg = Config::parse(
+            r#"
+[keybindings.global]
+"mod+shift+t" = ":zmx-new"
+"mod+shift+y" = ":terminal ~/projects"
+"mod+shift+u" = ":run echo hi"
+
+[keybindings.koma]
+"z" = ":zmx work"
+
+[aliases]
+zmx-new = ":run koma terminal new --focus --run 'zmx attach dev'"
+zmx = ":terminal ~ zmx attach {}"
+"#,
+        )
+        .unwrap();
+        assert_eq!(palette_cfg.keybindings.global.len(), 3);
+        assert_eq!(palette_cfg.keybindings.koma.len(), 1);
+
+        assert!(Config::parse("[keybindings.global]\n\"mod+shift+t\" = \":\"").is_err());
+        assert!(Config::parse("[keybindings.global]\n\"mod+shift+t\" = \":run\"").is_err());
+        assert!(Config::parse("[keybindings.global]\n\"mod+shift+t\" = \":missing\"").is_err());
+        assert!(Config::parse(
+            "[aliases]\nzmx = \":terminal ~ zmx attach {}\"\n[keybindings.global]\n\"mod+shift+t\" = \":zmx\""
+        )
+        .is_err());
     }
 
     #[test]

@@ -59,6 +59,7 @@ import {
 import {
   buildApplicationMenuTemplate,
   matchWorkspaceShortcut,
+  type WorkspaceShortcutMatch,
 } from "../features/workspace/shortcuts.main.js";
 import { createDesktopIpcHandler } from "../platform/ipc-handler.js";
 import { loadNativeBridge, loadTerminalBridge } from "../platform/native.js";
@@ -80,7 +81,6 @@ import {
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type DesktopConfigSnapshot,
-  type WorkspaceShortcut,
 } from "../shared/contract.js";
 
 let native: ReturnType<typeof loadNativeBridge>;
@@ -476,7 +476,7 @@ async function bootstrap(): Promise<void> {
   });
 
   let workspaceShortcuts = session.config.workspaceShortcuts;
-  const runShortcut = (action: WorkspaceShortcut) =>
+  const runShortcut = (action: WorkspaceShortcutMatch) =>
     dispatchWorkspaceShortcut(
       {
         win,
@@ -504,9 +504,10 @@ async function bootstrap(): Promise<void> {
     if (
       input.type === "keyDown" &&
       (!input.isAutoRepeat ||
-        action.startsWith("switch-sheet-") ||
-        action === "focus-prev-koma" ||
-        action === "focus-next-koma")
+        (typeof action === "string" &&
+          (action.startsWith("switch-sheet-") ||
+            action === "focus-prev-koma" ||
+            action === "focus-next-koma")))
     ) {
       runShortcut(action);
     }

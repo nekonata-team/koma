@@ -126,13 +126,17 @@ session_list_command = "zmx list --short"
 
 ## キーバインド
 
-`[keybindings.global]`、`[keybindings.koma]`、`[keybindings.overview]` に、キーとアクションの組を指定します。
+`[keybindings.global]`、`[keybindings.koma]`、`[keybindings.overview]` に、キーとアクション（または `:` で始まる Palette 入力）の組を指定します。
 既定では上書きは空で、組み込みのキーバインドが使われます。
 変更は再読み込み後のキー入力に反映されます。
 
 ```toml
+[aliases]
+zmx-new = ':run koma terminal new --focus --run "zmx attach $KOMA_SHEET_ID-$$"'
+
 [keybindings.global]
 "mod+alt+left" = "focus_prev_koma"
+"mod+shift+t" = ":zmx-new"
 
 [keybindings.koma]
 "y" = "duplicate_koma"
@@ -140,6 +144,9 @@ session_list_command = "zmx list --short"
 [keybindings.overview]
 "space" = "exit_overview"
 ```
+
+`:` で始まる値を指定すると、`:terminal`、`:run`、`[aliases]` で定義したエイリアスをキーから直接実行できます。
+未定義のエイリアスや引数不足は設定の読み込み時にエラーになります。
 
 `global` は通常の入力、Koma Mode、Overview で優先され、`koma` と `overview` はそれぞれのモードで使われます。
 Palette、Drawer、通知一覧、幅調整モードが開いている間は、その画面専用の操作が優先されます。

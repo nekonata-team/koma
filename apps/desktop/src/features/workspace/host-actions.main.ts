@@ -7,8 +7,8 @@ import {
   type DesktopCommandResult,
   type NativeDesktopBridge,
   type NativeTerminalBridge,
-  type WorkspaceShortcut,
 } from "../../shared/contract.js";
+import type { WorkspaceShortcutMatch } from "./shortcuts.main.js";
 import type { OverviewCaptureCoordinator } from "../overview/capture-coordinator.main.js";
 import type { WebPieMenuController } from "../pie-menu/web-pie-menu.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
@@ -158,12 +158,19 @@ export interface WorkspaceShortcutContext {
 
 export function dispatchWorkspaceShortcut(
   ctx: WorkspaceShortcutContext,
-  action: WorkspaceShortcut,
+  action: WorkspaceShortcutMatch,
 ): void {
   if (!ctx.win.isFocused()) return;
   const inOverview =
     ctx.overview.isNativeHidden() ||
     ctx.native.getDesktopWorkspace(ctx.sessionId).mode === "overview";
+
+  if (typeof action !== "string") {
+    if (ctx.stack.modal || inOverview) return;
+    ctx.getPieMenu()?.cancel();
+    ctx.executeCommand({ op: "palette-open", target: action.input });
+    return;
+  }
 
   if (
     ctx.stack.modal &&

@@ -201,16 +201,19 @@ function inputToChord(
 }
 
 export type ShortcutBindingLike = DesktopWorkspaceShortcut;
+export type WorkspaceShortcutMatch = WorkspaceShortcut | { kind: "palette-input"; input: string };
 
 // Electron's menu can bypass or drop non-Command / arrow accelerators on focused WebContents.
 export function matchWorkspaceShortcut(
   bindings: readonly ShortcutBindingLike[],
   input: Pick<Electron.Input, "code" | "control" | "shift" | "alt" | "meta" | "isComposing">,
-): WorkspaceShortcut | undefined {
+): WorkspaceShortcutMatch | undefined {
   const chord = inputToChord(input);
   if (!chord) return undefined;
-  const action = bindings.find((binding) => binding.chord === chord)?.action;
-  return action && isMenuAction(action) ? action : undefined;
+  const binding = bindings.find((item) => item.chord === chord);
+  if (!binding) return undefined;
+  if (binding.input) return { kind: "palette-input", input: binding.input };
+  return binding.action && isMenuAction(binding.action) ? binding.action : undefined;
 }
 
 type ActionLabels = Partial<Record<string, string>>;
@@ -291,7 +294,7 @@ function buildMenuSectionItems(
 export function buildApplicationMenuTemplate(
   bindings: readonly ShortcutBindingLike[],
   actionLabels: ActionLabels,
-  run: (action: WorkspaceShortcut) => void,
+  run: (action: WorkspaceShortcutMatch) => void,
   platform: NodeJS.Platform = process.platform,
 ): MenuSection[] {
   const template: MenuSection[] = [];
@@ -316,6 +319,20 @@ export function buildApplicationMenuTemplate(
     ["View", viewMenuSpec],
   ] as const) {
     const submenu = buildMenuSectionItems(specs, bindings, actionLabels, run);
+    if (label === "Workspace") {
+      for (const binding of bindings) {
+        if (!binding.input) continue;
+        const accelerator = menuAccelerator(binding.chord);
+        if (!accelerator) continue;
+        const input = binding.input;
+        submenu.push({
+          label: input,
+          accelerator,
+          visible: false,
+          click: () => run({ kind: "palette-input", input }),
+        });
+      }
+    }
     if (submenu.length > 0) {
       template.push({ label, submenu });
     }
