@@ -118,7 +118,11 @@ export function createDesktopIpcHandler(ctx: DesktopIpcContext) {
             invalidatedIds: [],
           };
         }
-        return ctx.overview.prepareOverview(req.visibleKomaIds, req.transitionSeq);
+        return ctx.overview.prepareOverview(
+          req.visibleKomaIds,
+          req.transitionSeq,
+          req.knownRevisions,
+        );
       }
       case "set-overview-native-hidden": {
         if (!ctx.overview) {

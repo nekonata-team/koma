@@ -45,7 +45,11 @@ export interface OverviewDropTarget {
 }
 
 interface OverviewBridge {
-  prepareOverview(visibleKomaIds: string[], transitionSeq: number): Promise<OverviewPrepareResult>;
+  prepareOverview(
+    visibleKomaIds: string[],
+    transitionSeq: number,
+    knownRevisions?: Record<string, number>,
+  ): Promise<OverviewPrepareResult>;
   setOverviewNativeHidden(
     hidden: boolean,
     transitionSeq: number,
@@ -382,7 +386,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
   let animFrameId: number | null = null;
   let lastFrameMs = 0;
 
-  const snapshotImages = new Map<string, string>();
+  const cachedSnapshots = new Map<string, { dataUrl: string; revision: number }>();
   const rowLayouts = new Map<SheetId, StripLayout>();
 
   let drag: {
@@ -483,7 +487,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
         const body = document.createElement("div");
         body.className = "overview-koma-body";
 
-        const cachedImage = snapshotImages.get(item.id);
+        const cachedImage = cachedSnapshots.get(item.id)?.dataUrl;
         if (cachedImage) {
           const img = document.createElement("img");
           img.className = "overview-koma-still";
@@ -603,14 +607,20 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
       snapshot.config.defaultGap,
     );
 
+    const knownRevisions: Record<string, number> = {};
+    for (const [komaId, entry] of cachedSnapshots.entries()) {
+      knownRevisions[komaId] = entry.revision;
+    }
+    const visibleSet = new Set(visibleIds);
+
     renderWorld();
     void bridge
-      .prepareOverview(visibleIds, seq)
+      .prepareOverview(visibleIds, seq, knownRevisions)
       .then(async (res) => {
-        // Decode the stills before hiding the live views, then animate from their original size.
+        // Decode visible stills before hiding the live views so offscreen komas don't block entry.
         await Promise.all(
-          Object.values(res.snapshots).map(async ({ dataUrl }) => {
-            if (!dataUrl) return;
+          Object.entries(res.snapshots).map(async ([komaId, { dataUrl }]) => {
+            if (!dataUrl || !visibleSet.has(komaId)) return;
             const image = new Image();
             image.src = dataUrl;
             await image.decode().catch(() => {});
@@ -620,13 +630,13 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
           return undefined;
         }
         for (const id of res.invalidatedIds) {
-          snapshotImages.delete(id);
+          cachedSnapshots.delete(id);
         }
         for (const [komaId, entry] of Object.entries(res.snapshots)) {
           if (entry.dataUrl) {
-            snapshotImages.set(komaId, entry.dataUrl);
+            cachedSnapshots.set(komaId, { dataUrl: entry.dataUrl, revision: entry.revision });
           } else {
-            snapshotImages.delete(komaId);
+            cachedSnapshots.delete(komaId);
           }
         }
         return renderWorld();
@@ -823,9 +833,9 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
           validIds.add(koma.id);
         }
       }
-      for (const cachedId of snapshotImages.keys()) {
+      for (const cachedId of cachedSnapshots.keys()) {
         if (!validIds.has(cachedId)) {
-          snapshotImages.delete(cachedId);
+          cachedSnapshots.delete(cachedId);
         }
       }
 

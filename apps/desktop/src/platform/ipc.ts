@@ -152,7 +152,11 @@ interface DesktopInvokeMap {
     result: "pointer" | void;
   };
   "prepare-overview": {
-    args: [visibleKomaIds: string[], transitionSeq: number];
+    args: [
+      visibleKomaIds: string[],
+      transitionSeq: number,
+      knownRevisions?: Record<string, number>,
+    ];
     result: OverviewPrepareResult;
   };
   "set-overview-native-hidden": {
@@ -310,7 +314,12 @@ export type ValidatedIpcRequest =
   | { op: "palette-candidates"; query: string }
   | { op: "profile-candidates"; query: string }
   | { op: "execute-command"; req: DesktopCommand }
-  | { op: "prepare-overview"; visibleKomaIds: string[]; transitionSeq: number }
+  | {
+      op: "prepare-overview";
+      visibleKomaIds: string[];
+      transitionSeq: number;
+      knownRevisions?: Record<string, number>;
+    }
   | { op: "set-overview-native-hidden"; hidden: boolean; transitionSeq: number }
   | { op: "set-overlay"; state: OverlayStateUI }
   | { op: "terminal-surface"; komaId: string; action: TerminalSurfaceAction };
@@ -505,9 +514,13 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
       return { op, req: parseDesktopCommand(args[0]) };
     }
     case "prepare-overview": {
-      if (args.length !== 2 || !Array.isArray(args[0]) || typeof args[1] !== "number") {
+      if (
+        (args.length !== 2 && args.length !== 3) ||
+        !Array.isArray(args[0]) ||
+        typeof args[1] !== "number"
+      ) {
         throw new Error(
-          "prepare-overview expects (visibleKomaIds: string[], transitionSeq: number)",
+          "prepare-overview expects (visibleKomaIds: string[], transitionSeq: number, knownRevisions?: Record<string, number>)",
         );
       }
       if (!Number.isInteger(args[1]) || args[1] < 0) {
@@ -531,7 +544,33 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
         }
         visibleKomaIds.push(trimmed);
       }
-      return { op, visibleKomaIds, transitionSeq: args[1] };
+      let knownRevisions: Record<string, number> | undefined;
+      if (args.length === 3 && args[2] !== undefined) {
+        if (!isObjectRecord(args[2])) {
+          throw new Error("prepare-overview knownRevisions must be a plain object");
+        }
+        const entries = Object.entries(args[2]);
+        if (entries.length > 4096) {
+          throw new Error("prepare-overview knownRevisions exceeds limit");
+        }
+        knownRevisions = {};
+        for (const [rawId, rawRev] of entries) {
+          if (
+            rawId.length === 0 ||
+            rawId.length > MAX_KOMA_ID_LEN ||
+            !KOMA_ID_PATTERN.test(rawId)
+          ) {
+            throw new Error("invalid KomaId format in prepare-overview knownRevisions");
+          }
+          if (typeof rawRev !== "number" || !Number.isInteger(rawRev) || rawRev < 0) {
+            throw new Error("prepare-overview knownRevisions values must be non-negative integers");
+          }
+          knownRevisions[rawId] = rawRev;
+        }
+      }
+      return knownRevisions
+        ? { op, visibleKomaIds, transitionSeq: args[1], knownRevisions }
+        : { op, visibleKomaIds, transitionSeq: args[1] };
     }
     case "terminal-surface": {
       if (args.length !== 2) throw new Error("terminal-surface expects a Koma ID and an action");

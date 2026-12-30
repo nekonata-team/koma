@@ -320,11 +320,19 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     const okPrep = validateIpcRequest("prepare-overview", [["k1", "k2"], 3]);
     assert.equal(okPrep.op, "prepare-overview");
 
+    const okPrepRevs = validateIpcRequest("prepare-overview", [["k1"], 4, { k1: 0, k2: 2 }]);
+    assert.equal(okPrepRevs.op, "prepare-overview");
+    assert.deepEqual(okPrepRevs.knownRevisions, { k1: 0, k2: 2 });
+
     const okHide = validateIpcRequest("set-overview-native-hidden", [true, 3]);
     assert.equal(okHide.op, "set-overview-native-hidden");
 
     assert.throws(() => validateIpcRequest("prepare-overview", [["bad id!"], 1]));
     assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], -1]));
+    assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], 1, "bad"]));
+    assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], 1, { "bad id!": 0 }]));
+    assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], 1, { k1: -1 }]));
+    assert.throws(() => validateIpcRequest("prepare-overview", [["k1"], 1, { k1: 1.5 }]));
     assert.throws(() => validateIpcRequest("set-overview-native-hidden", ["true", 1]));
   });
 
@@ -559,5 +567,52 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+
+  void it("omits unchanged cached snapshots when knownRevisions matches and resyncs when empty or invalidated", async () => {
+    let clock = 1_000;
+    const coordinator = new OverviewCaptureCoordinator({
+      isViewVisible: (id) => id === "k1" || id === "k2",
+      captureView: async (id) => `data:image/jpeg;base64,${id}-${String(clock)}`,
+      setNativeViewsHidden: () => {},
+      now: () => clock,
+      cooldownMs: 30_000,
+    });
+
+    const first = await coordinator.prepareOverview(["k1", "k2"], 1);
+    assert.equal(first.snapshots.k1?.revision, 0);
+    assert.equal(first.snapshots.k2?.revision, 0);
+
+    // Re-entry with matching revisions omits both unchanged snapshots.
+    const known = {
+      k1: first.snapshots.k1.revision,
+      k2: first.snapshots.k2.revision,
+    };
+    const unchanged = await coordinator.prepareOverview(["k1", "k2"], 2, known);
+    assert.deepEqual(Object.keys(unchanged.snapshots), []);
+    assert.deepEqual(unchanged.invalidatedIds, []);
+
+    // Recreated renderer (empty knownRevisions) receives the full snapshot set again.
+    const resync = await coordinator.prepareOverview([], 3, {});
+    assert.equal(resync.snapshots.k1?.dataUrl, first.snapshots.k1?.dataUrl);
+    assert.equal(resync.snapshots.k2?.dataUrl, first.snapshots.k2?.dataUrl);
+
+    // Invalidating k1 emits invalidatedIds and forces a fresh snapshot on recapture.
+    clock += 1_000;
+    coordinator.invalidate("k1", "navigation");
+    const afterInvalidate = await coordinator.prepareOverview(["k1"], 4, known);
+    assert.ok(afterInvalidate.invalidatedIds.includes("k1"));
+    assert.equal(afterInvalidate.snapshots.k1?.revision, 1);
+    assert.equal(afterInvalidate.snapshots.k1?.dataUrl, "data:image/jpeg;base64,k1-2000");
+    assert.equal(afterInvalidate.snapshots.k2, undefined);
+
+    // Disposing k2 reports invalidation even when knownRevisions still holds its old revision.
+    coordinator.invalidate("k2", "disposed");
+    const afterDispose = await coordinator.prepareOverview([], 5, {
+      k1: afterInvalidate.snapshots.k1.revision,
+      k2: known.k2,
+    });
+    assert.ok(afterDispose.invalidatedIds.includes("k2"));
+    assert.deepEqual(Object.keys(afterDispose.snapshots), []);
   });
 });

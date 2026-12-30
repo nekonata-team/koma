@@ -227,6 +227,7 @@ export class OverviewCaptureCoordinator {
   async prepareOverview(
     visibleKomaIds: readonly string[],
     transitionSeq: number,
+    knownRevisions?: Readonly<Record<string, number>>,
   ): Promise<OverviewPrepareResult> {
     if (transitionSeq > this.latestSeq) {
       this.latestSeq = transitionSeq;
@@ -234,6 +235,13 @@ export class OverviewCaptureCoordinator {
 
     const snapshots: Record<string, OverviewCapturedSnapshot> = {};
     for (const [komaId, cached] of this.cache.getAllCached().entries()) {
+      if (
+        knownRevisions &&
+        Object.hasOwn(knownRevisions, komaId) &&
+        knownRevisions[komaId] === cached.revision
+      ) {
+        continue;
+      }
       snapshots[komaId] = {
         komaId,
         dataUrl: cached.dataUrl,

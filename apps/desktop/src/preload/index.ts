@@ -106,8 +106,12 @@ const api: KomaDesktopApi = {
   openProfile: (raw, create) =>
     ipcRenderer.invoke(CHANNEL, create ? "new-profile" : "switch-profile", raw),
   executeCommand: (req: DesktopCommand) => ipcRenderer.invoke(CHANNEL, "execute-command", req),
-  prepareOverview: (visibleKomaIds: string[], transitionSeq: number) =>
-    ipcRenderer.invoke(CHANNEL, "prepare-overview", visibleKomaIds, transitionSeq),
+  prepareOverview: (
+    visibleKomaIds: string[],
+    transitionSeq: number,
+    knownRevisions?: Record<string, number>,
+  ) =>
+    ipcRenderer.invoke(CHANNEL, "prepare-overview", visibleKomaIds, transitionSeq, knownRevisions),
   setOverviewNativeHidden: (hidden: boolean, transitionSeq: number) =>
     ipcRenderer.invoke(CHANNEL, "set-overview-native-hidden", hidden, transitionSeq),
 };
