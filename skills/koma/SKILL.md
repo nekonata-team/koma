@@ -33,7 +33,7 @@ koma close --koma "$koma_id" --json                  # 一時 Koma を閉じる
 
 ## リファレンス
 
-- Web ページの閲覧・操作・スクリプト実行: [Web Koma 操作例](references/web.md)
+- Web ページの閲覧・操作・SPA 条件待機・スクリプト実行: [Web Koma 操作例](references/web.md)
 - 図解・比較表・Mermaid 等の HTML 表示: [一時 HTML の可視化](references/show-html.md)
 - Sheet・Preset・Drawer・Notification・Status・Koma 配置/リサイズ・別 Workspace 接続: [Workspace・CLI リファレンス](references/cli.md)
 

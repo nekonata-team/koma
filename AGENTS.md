@@ -19,6 +19,7 @@
 - 開発環境の準備や起動オプションは `docs/development.md` を参照する。
 - `README.md` はエンドユーザ向けに記述する。
 - テストの追加・変更や `WorkspaceState` の操作変更では `docs/testing.md` を参照する。
+- 配布用スキル（`skills/`）は `npx skills` で導入される。編集時は `writing-for-agents` を参照する。
 
 ## 完了条件
 
