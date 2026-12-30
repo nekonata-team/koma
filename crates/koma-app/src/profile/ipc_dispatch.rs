@@ -293,7 +293,7 @@ impl Session {
     ) {
         let payload = result.map(|(payload, outcome)| {
             self.apply_workspace_effects(&outcome);
-            if outcome.state_dirty {
+            if outcome.profile_changed {
                 batch.workspace_edited();
                 self.cancel_pending_for_missing_komas();
             }
@@ -665,7 +665,8 @@ impl Session {
                 );
                 match outcome {
                     Ok(out) => {
-                        let Some(koma_id) = out.created_koma.map(|k| k.id) else {
+                        let Some(koma_id) = out.created_komas.into_iter().next().map(|k| k.id)
+                        else {
                             let _ =
                                 reply.send(IpcResponse::err("Created terminal Koma missing ID"));
                             return;
@@ -903,7 +904,9 @@ impl Session {
                         },
                     )?;
                     let koma_id = outcome
-                        .created_koma
+                        .created_komas
+                        .into_iter()
+                        .next()
                         .map(|k| k.id)
                         .ok_or_else(|| "Created web Koma missing ID".to_owned())?;
                     if koma_api {

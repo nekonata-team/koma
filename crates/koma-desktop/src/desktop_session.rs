@@ -10,7 +10,7 @@ use koma_app::profile::{
     EventBatch, Session, SessionOptions, StartOutcome, TerminalIpcRequest, TerminalLaunch,
     WebIpcRequest,
 };
-use koma_app::workspace::{now_unix_ms, WorkspaceCommand, WorkspaceEffect, WorkspaceOutcome};
+use koma_app::workspace::{now_unix_ms, WorkspaceCommand, WorkspaceOutcome};
 use koma_core::input::KomaInput;
 use koma_core::model::{
     InputMode, InsertKomaOptions, KomaContent, KomaInsertFocus, NotificationId, ProgramStatusKind,
@@ -160,10 +160,7 @@ impl DesktopSession {
             DesktopCommand::PaletteOpen { target } => return self.app.open_palette_target(&target),
             DesktopCommand::ReloadConfig => {
                 self.reload_config_with_host_dark(None)?;
-                return Ok(WorkspaceOutcome {
-                    toast: Some("Config reloaded".to_owned()),
-                    ..Default::default()
-                });
+                return Ok(WorkspaceOutcome::notice("Config reloaded".to_owned()));
             }
             DesktopCommand::SetInputMode { mode } => {
                 let next = match mode {
@@ -406,32 +403,19 @@ impl DesktopSession {
     ) -> Result<DesktopCommandResult, String> {
         let is_place_drawer = matches!(cmd, DesktopCommand::PlaceDrawerItem { .. });
         let outcome = self.apply(cmd)?;
-        let toast = outcome.toast;
-        let mut confirm_close_sheet = None;
-        let mut launched_komas = Vec::new();
-        launched_komas.extend(outcome.created_koma);
-        launched_komas.extend(outcome.created_komas);
-        for effect in outcome.effects {
-            if let WorkspaceEffect::ConfirmCloseSheet {
-                sheet_id,
-                label,
-                koma_count,
-            } = effect
-            {
-                confirm_close_sheet = Some(DesktopConfirmCloseSheet {
-                    sheet_id,
-                    label,
-                    koma_count,
-                });
-            }
-        }
-
         Ok(DesktopCommandResult {
-            created_koma_id: launched_komas.first().map(|koma| koma.id.clone()),
+            created_koma_id: outcome.created_komas.first().map(|koma| koma.id.clone()),
             snapshot: self.workspace_snapshot(),
-            toast,
-            confirm_close_sheet,
-            terminal_launches: launched_komas
+            toast: outcome.toast,
+            confirm_close_sheet: outcome.confirm_close_sheet.map(|confirm| {
+                DesktopConfirmCloseSheet {
+                    sheet_id: confirm.sheet_id,
+                    label: confirm.label,
+                    koma_count: confirm.koma_count,
+                }
+            }),
+            terminal_launches: outcome
+                .created_komas
                 .into_iter()
                 .filter_map(|koma| match koma.content {
                     // A discarded terminal has lost its PTY. Never replay a one-shot command on undo.

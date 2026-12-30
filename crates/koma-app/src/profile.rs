@@ -33,7 +33,7 @@ use crate::runtime::file_lock;
 use crate::runtime::ipc_server::IpcServer;
 use crate::workspace::{
     duplicate_session_query, execute_workspace_command, now_unix_ms,
-    WorkspaceCommand as AppWorkspaceCommand, WorkspaceEffect, WorkspaceOutcome,
+    WorkspaceCommand as AppWorkspaceCommand, WorkspaceOutcome,
 };
 
 const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
@@ -747,10 +747,8 @@ impl Session {
     }
 
     fn apply_workspace_effects(&mut self, outcome: &WorkspaceOutcome) {
-        for effect in &outcome.effects {
-            if let WorkspaceEffect::CloseKomaView { koma_id, .. } = effect {
-                self.statuses.remove(koma_id);
-            }
+        for id in &outcome.closed_komas {
+            self.statuses.remove(id);
         }
     }
 
@@ -794,7 +792,7 @@ impl Session {
         let outcome =
             execute_workspace_command(&mut self.state, &mut self.mode, &self.config, cmd)?;
         self.apply_workspace_effects(&outcome);
-        if outcome.state_dirty {
+        if outcome.profile_changed {
             self.save_state_logged();
         }
         Ok(outcome)
@@ -838,10 +836,7 @@ impl Session {
                 }
             });
             self.mode = InputMode::ContentInput;
-            Ok(WorkspaceOutcome {
-                toast: Some(format!("Running: {cmd}")),
-                ..Default::default()
-            })
+            Ok(WorkspaceOutcome::notice(format!("Running: {cmd}")))
         } else {
             let input = parse_open_koma_input_with_engine(
                 &expanded,
@@ -865,12 +860,7 @@ impl Session {
             Some(cmd) => {
                 match query_external_sessions(cmd, self.config.terminal.shell.as_deref()) {
                     Ok(names) => names,
-                    Err(err) => {
-                        return Ok(WorkspaceOutcome {
-                            toast: Some(err),
-                            ..Default::default()
-                        })
-                    }
+                    Err(err) => return Ok(WorkspaceOutcome::notice(err)),
                 }
             }
             None => Vec::new(),
@@ -909,7 +899,7 @@ impl Session {
         }
     }
 
-    pub fn save_state(&self) -> Result<(), String> {
+    fn save_state(&self) -> Result<(), String> {
         if self.released || self.state_save_blocked {
             return Ok(());
         }
@@ -1130,7 +1120,9 @@ mod tests {
                 one_shot.id.clone(),
             )))
             .unwrap()
-            .created_koma
+            .created_komas
+            .into_iter()
+            .next()
             .unwrap();
         assert_eq!(session.restored_terminal(&placed).unwrap().command, None);
         drop(session);
@@ -1275,13 +1267,14 @@ mod tests {
             .execute(AppWorkspaceCommand::SwitchSheet { index: 0 })
             .unwrap();
 
-        let moved = session.focus_notification_source(&entry.id).unwrap();
-        assert!(moved.state_dirty);
-        assert!(
-            !session
-                .focus_notification_source(&entry.id)
-                .unwrap()
-                .state_dirty
+        use std::os::unix::fs::MetadataExt;
+        session.focus_notification_source(&entry.id).unwrap();
+        let path = workspaces::profile_dir(root.path(), "default").join("state.json");
+        let saved = fs::File::open(&path).unwrap();
+        session.focus_notification_source(&entry.id).unwrap();
+        assert_eq!(
+            fs::metadata(path).unwrap().ino(),
+            saved.metadata().unwrap().ino()
         );
         drop(session);
 

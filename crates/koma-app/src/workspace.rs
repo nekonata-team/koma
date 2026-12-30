@@ -128,36 +128,36 @@ pub fn duplicate_session_query<'a>(
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum WorkspaceEffect {
-    CloseKomaView {
-        koma_id: KomaId,
-        animate: bool,
-    },
-    RestoreWebSettings {
-        koma: Koma,
-    },
-    ConfirmCloseSheet {
-        sheet_id: SheetId,
-        label: String,
-        koma_count: usize,
-    },
+pub struct CloseSheetConfirmation {
+    pub sheet_id: SheetId,
+    pub label: String,
+    pub koma_count: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorkspaceOutcome {
-    pub state_dirty: bool,
-    pub reveal_focused: bool,
-    pub effects: Vec<WorkspaceEffect>,
+    pub(crate) profile_changed: bool,
+    pub(crate) closed_komas: Vec<KomaId>,
+    pub confirm_close_sheet: Option<CloseSheetConfirmation>,
     pub toast: Option<String>,
-    pub created_koma: Option<Koma>,
     pub created_komas: Vec<Koma>,
 }
 
 impl WorkspaceOutcome {
-    fn mutated(reveal_focused: bool) -> Self {
+    fn edited() -> Self {
+        Self::from_change(true)
+    }
+
+    fn from_change(profile_changed: bool) -> Self {
         Self {
-            state_dirty: true,
-            reveal_focused,
+            profile_changed,
+            ..Default::default()
+        }
+    }
+
+    pub fn notice(message: String) -> Self {
+        Self {
+            toast: Some(message),
             ..Default::default()
         }
     }
@@ -280,6 +280,18 @@ pub enum WorkspaceCommand {
     ToggleMaximizeFocusedKoma,
 }
 
+fn save_sheet_preset(
+    profile: &mut ProfileState,
+    name: &str,
+) -> Result<(String, WorkspaceOutcome), String> {
+    let preset = profile.save_current_sheet_as_preset(name)?;
+    let outcome = WorkspaceOutcome {
+        toast: Some(format!("Saved preset: {}", preset.name)),
+        ..WorkspaceOutcome::edited()
+    };
+    Ok((preset.name, outcome))
+}
+
 fn finish_created_koma(
     state: &mut ProfileState,
     mode: &mut InputMode,
@@ -294,23 +306,9 @@ fn finish_created_koma(
         state.record_recent(input, koma.label.as_str());
     }
     WorkspaceOutcome {
-        state_dirty: true,
-        reveal_focused: focused_active,
-
-        created_koma: Some(koma),
-        ..Default::default()
+        created_komas: vec![koma],
+        ..WorkspaceOutcome::edited()
     }
-}
-
-fn close_sheet_effects(removed: &SheetState) -> Vec<WorkspaceEffect> {
-    removed
-        .komas()
-        .iter()
-        .map(|koma| WorkspaceEffect::CloseKomaView {
-            koma_id: koma.id.clone(),
-            animate: false,
-        })
-        .collect()
 }
 
 pub(crate) fn place_drawer_item(
@@ -338,7 +336,7 @@ fn sheet_index(state: &WorkspaceState, id: &SheetId) -> Result<usize, String> {
         .ok_or_else(|| format!("Sheet not found: {id}"))
 }
 
-pub fn execute_workspace_command(
+pub(crate) fn execute_workspace_command(
     profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
@@ -348,18 +346,16 @@ pub fn execute_workspace_command(
     match cmd {
         WorkspaceCommand::UpdateTerminalCwd { koma_id, target } => {
             let path = std::path::Path::new(&target);
-            let state_dirty = path.is_absolute()
+            let changed = path.is_absolute()
                 && path.is_dir()
                 && state.update_terminal_metadata(&koma_id, None, Some(target));
-            Ok(WorkspaceOutcome {
-                state_dirty,
-                ..Default::default()
-            })
+            Ok(WorkspaceOutcome::from_change(changed))
         }
-        WorkspaceCommand::UpdateTerminalTitle { koma_id, label } => Ok(WorkspaceOutcome {
-            state_dirty: state.update_terminal_metadata(&koma_id, Some(label), None),
-            ..Default::default()
-        }),
+        WorkspaceCommand::UpdateTerminalTitle { koma_id, label } => {
+            Ok(WorkspaceOutcome::from_change(
+                state.update_terminal_metadata(&koma_id, Some(label), None),
+            ))
+        }
         WorkspaceCommand::MoveToPosition {
             koma_id,
             target_sheet_id,
@@ -369,10 +365,11 @@ pub fn execute_workspace_command(
                 Some(id) => sheet_index(state, &id)?,
                 None => state.active_sheet_index(),
             };
-            Ok(WorkspaceOutcome {
-                state_dirty: state.move_koma_to_position(&koma_id, sheet_idx, target_index),
-                ..Default::default()
-            })
+            Ok(WorkspaceOutcome::from_change(state.move_koma_to_position(
+                &koma_id,
+                sheet_idx,
+                target_index,
+            )))
         }
         WorkspaceCommand::ExitOverview {
             sheet_id,
@@ -391,38 +388,34 @@ pub fn execute_workspace_command(
             if *mode == InputMode::Overview {
                 *mode = InputMode::ContentInput;
             }
-            Ok(WorkspaceOutcome {
-                state_dirty: changed,
-
-                ..Default::default()
-            })
+            Ok(WorkspaceOutcome::from_change(changed))
         }
         WorkspaceCommand::StowFocusedToDrawer => {
             let koma = state.stow_focused_koma_to_drawer()?;
             Ok(WorkspaceOutcome {
                 toast: Some(format!("Stowed {} to Drawer", koma.label)),
-                ..WorkspaceOutcome::mutated(true)
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::PlaceDrawerItem(id) => {
             let item = place_drawer_item(state, mode, id.as_ref())?;
             Ok(WorkspaceOutcome {
-                created_koma: Some(item),
-                ..WorkspaceOutcome::mutated(true)
+                created_komas: vec![item],
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::DiscardDrawerItem(id) => {
             let item = state.discard_drawer_item(id.as_ref())?;
             Ok(WorkspaceOutcome {
                 toast: Some(format!("Discarded {}", item.label)),
-                ..WorkspaceOutcome::mutated(false)
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::RestoreDrawerItem => {
             let item = state.restore_discarded_drawer_item()?;
             Ok(WorkspaceOutcome {
                 toast: Some(format!("Restored {} to Drawer", item.label)),
-                ..WorkspaceOutcome::mutated(false)
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::CreateKoma {
@@ -446,11 +439,11 @@ pub fn execute_workspace_command(
         }
         WorkspaceCommand::AddSheet => {
             state.add_sheet(false);
-            Ok(WorkspaceOutcome::mutated(true))
+            Ok(WorkspaceOutcome::edited())
         }
         WorkspaceCommand::AddNamedSheet { label, focus } => {
             state.add_named_sheet(&label, focus)?;
-            Ok(WorkspaceOutcome::mutated(focus))
+            Ok(WorkspaceOutcome::edited())
         }
         WorkspaceCommand::ApplySheetPreset { name, home_dir } => {
             let (preset_name, komas) =
@@ -458,85 +451,47 @@ pub fn execute_workspace_command(
                     .find(|p| p.name.eq_ignore_ascii_case(&name))
                     .map(|p| (p.name.to_owned(), p.komas.to_vec()))
                     .ok_or_else(|| format!("Unknown sheet preset: {name}"))?;
-            let (sheet_idx, _) =
-                state.apply_sheet_preset(&preset_name, &komas, home_dir.as_deref(), true)?;
-            let created_komas = state
-                .sheets()
-                .get(sheet_idx)
-                .map(|sheet| sheet.komas().to_vec())
-                .unwrap_or_default();
+            state.apply_sheet_preset(&preset_name, &komas, home_dir.as_deref(), true)?;
+            let created_komas = state.current_sheet().komas().to_vec();
             *mode = InputMode::ContentInput;
             Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: true,
-
                 created_komas,
-                ..Default::default()
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::SaveSheetPreset { name } => {
-            let preset = profile.save_current_sheet_as_preset(&name)?;
-            Ok(WorkspaceOutcome {
-                state_dirty: true,
-                toast: Some(format!("Saved preset: {}", preset.name)),
-                ..Default::default()
-            })
+            save_sheet_preset(profile, &name).map(|(_, outcome)| outcome)
         }
-        WorkspaceCommand::MoveFocusedKoma { delta } => Ok(if state.move_focused_koma(delta) {
-            WorkspaceOutcome::mutated(true)
-        } else {
-            WorkspaceOutcome::default()
-        }),
-        WorkspaceCommand::MoveFocusedKomaToSheet { delta } => {
-            Ok(if state.move_focused_koma_to_sheet(delta) {
-                WorkspaceOutcome::mutated(true)
-            } else {
-                WorkspaceOutcome::default()
-            })
-        }
+        WorkspaceCommand::MoveFocusedKoma { delta } => Ok(WorkspaceOutcome::from_change(
+            state.move_focused_koma(delta),
+        )),
+        WorkspaceCommand::MoveFocusedKomaToSheet { delta } => Ok(WorkspaceOutcome::from_change(
+            state.move_focused_koma_to_sheet(delta),
+        )),
         WorkspaceCommand::MoveKoma { koma_id, placement } => {
             let moved = state.move_koma_without_focusing(&koma_id, &placement)?;
-            Ok(if moved {
-                WorkspaceOutcome::mutated(false)
-            } else {
-                WorkspaceOutcome::default()
-            })
+            Ok(WorkspaceOutcome::from_change(moved))
         }
-        WorkspaceCommand::MoveCurrentSheet { delta } => Ok(if state.move_current_sheet(delta) {
-            WorkspaceOutcome::mutated(false)
-        } else {
-            WorkspaceOutcome::default()
-        }),
-        WorkspaceCommand::FocusRelativeKoma { delta } => Ok(if state.focus_relative_koma(delta) {
-            WorkspaceOutcome::mutated(true)
-        } else {
-            WorkspaceOutcome::default()
-        }),
+        WorkspaceCommand::MoveCurrentSheet { delta } => Ok(WorkspaceOutcome::from_change(
+            state.move_current_sheet(delta),
+        )),
+        WorkspaceCommand::FocusRelativeKoma { delta } => Ok(WorkspaceOutcome::from_change(
+            state.focus_relative_koma(delta),
+        )),
         WorkspaceCommand::FocusKoma { koma_id } => {
             if state.koma_by_id(&koma_id).is_none() {
                 return Err(format!("Koma not found: {koma_id}"));
             }
             let focus_changed = state.focus_koma_by_id(&koma_id);
             *mode = InputMode::ContentInput;
-            Ok(WorkspaceOutcome {
-                state_dirty: focus_changed,
-                reveal_focused: true,
-
-                ..Default::default()
-            })
+            Ok(WorkspaceOutcome::from_change(focus_changed))
         }
-        WorkspaceCommand::SwitchSheet { index } => Ok(if state.switch_sheet(index) {
-            WorkspaceOutcome::mutated(true)
-        } else {
-            WorkspaceOutcome::default()
-        }),
-        WorkspaceCommand::SwitchSheetRelative { delta, wrap } => {
-            Ok(if state.switch_sheet_relative(delta, wrap) {
-                WorkspaceOutcome::mutated(true)
-            } else {
-                WorkspaceOutcome::default()
-            })
+        WorkspaceCommand::SwitchSheet { index } => {
+            Ok(WorkspaceOutcome::from_change(state.switch_sheet(index)))
         }
+        WorkspaceCommand::SwitchSheetRelative { delta, wrap } => Ok(WorkspaceOutcome::from_change(
+            state.switch_sheet_relative(delta, wrap),
+        )),
         WorkspaceCommand::CloseKoma {
             koma_id,
             prefer_left,
@@ -545,21 +500,13 @@ pub fn execute_workspace_command(
                 .close_koma(&koma_id, prefer_left)
                 .ok_or_else(|| format!("Koma not found: {koma_id}"))?;
             Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: true,
-                effects: vec![WorkspaceEffect::CloseKomaView {
-                    koma_id: removed.id,
-                    animate: true,
-                }],
-                ..Default::default()
+                closed_komas: vec![removed.id],
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::CloseFocusedKoma { prefer_left } => {
             let Some(id) = state.focused_koma().map(|k| k.id.clone()) else {
-                return Ok(WorkspaceOutcome {
-                    toast: Some("No koma to close".into()),
-                    ..Default::default()
-                });
+                return Ok(WorkspaceOutcome::notice("No koma to close".into()));
             };
             execute_workspace_command(
                 profile,
@@ -589,38 +536,30 @@ pub fn execute_workspace_command(
                 );
             }
             Ok(WorkspaceOutcome {
-                effects: vec![WorkspaceEffect::ConfirmCloseSheet {
+                confirm_close_sheet: Some(CloseSheetConfirmation {
                     sheet_id: sheet.id.clone(),
                     label: sheet.label.clone(),
                     koma_count: sheet.komas().len(),
-                }],
+                }),
                 ..Default::default()
             })
         }
         WorkspaceCommand::CloseSheetById { sheet_id, force } => {
-            let (removed, was_active) = state.remove_sheet_by_id(&sheet_id, force)?;
+            let (removed, _) = state.remove_sheet_by_id(&sheet_id, force)?;
             Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: was_active,
-                effects: close_sheet_effects(&removed),
-                ..Default::default()
+                closed_komas: removed.komas().iter().map(|k| k.id.clone()).collect(),
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::ReopenClosedKoma => {
             let Some(koma) = state.reopen_closed_koma(&config.terminal.session_prefixes) else {
-                return Ok(WorkspaceOutcome {
-                    toast: Some("No closed Koma to reopen".into()),
-                    ..Default::default()
-                });
+                return Ok(WorkspaceOutcome::notice("No closed Koma to reopen".into()));
             };
             let label = koma.label.clone();
             Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: true,
-                effects: vec![WorkspaceEffect::RestoreWebSettings { koma: koma.clone() }],
                 toast: Some(format!("Reopened {label}")),
-                created_koma: Some(koma),
-                ..Default::default()
+                created_komas: vec![koma],
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::DuplicateFocusedKoma {
@@ -635,16 +574,14 @@ pub fn execute_workspace_command(
             )?;
             let toast = shell_notice.filter(|_| duplicated.command().is_none());
             Ok(WorkspaceOutcome {
-                state_dirty: true,
-                reveal_focused: true,
                 toast,
-                created_koma: Some(duplicated),
-                ..Default::default()
+                created_komas: vec![duplicated],
+                ..WorkspaceOutcome::edited()
             })
         }
         WorkspaceCommand::RenameKoma { koma_id, name } => {
             state.rename_koma(&koma_id, &name)?;
-            Ok(WorkspaceOutcome::mutated(false))
+            Ok(WorkspaceOutcome::edited())
         }
         WorkspaceCommand::SetWebVimiumOverride { koma_id, value } => {
             let override_value = match value {
@@ -653,70 +590,45 @@ pub fn execute_workspace_command(
                 Some(false) => VimiumOverride::Disabled,
             };
             state.set_vimium_override(&koma_id, override_value);
-            Ok(WorkspaceOutcome::mutated(false))
+            Ok(WorkspaceOutcome::edited())
         }
         WorkspaceCommand::RenameSheet { sheet_id, name } => {
             state.rename_sheet(&sheet_id, &name)?;
-            Ok(WorkspaceOutcome::mutated(false))
+            Ok(WorkspaceOutcome::edited())
         }
-        WorkspaceCommand::ResizeFocusedKoma { step, usable_width } => Ok(
-            if state.resize_focused_koma(
+        WorkspaceCommand::ResizeFocusedKoma { step, usable_width } => {
+            Ok(WorkspaceOutcome::from_change(state.resize_focused_koma(
                 step as f64 * config.width_step,
                 usable_width,
                 config.koma_gap,
-            ) {
-                WorkspaceOutcome::mutated(true)
-            } else {
-                WorkspaceOutcome::default()
-            },
-        ),
+            )))
+        }
         WorkspaceCommand::SetKomaWidth { koma_id, width } => {
             state.set_koma_width(&koma_id, width)?;
-            Ok(WorkspaceOutcome::mutated(false))
+            Ok(WorkspaceOutcome::edited())
         }
         WorkspaceCommand::SetSheetKomasWidth { sheet_id, width } => {
             let (_, count) = state.set_sheet_komas_width(&sheet_id, width)?;
-            Ok(if count > 0 {
-                WorkspaceOutcome::mutated(false)
-            } else {
-                WorkspaceOutcome::default()
-            })
+            Ok(WorkspaceOutcome::from_change(count > 0))
         }
-        WorkspaceCommand::CycleWidthPreset => {
-            Ok(if state.cycle_width_preset(&config.width_presets) {
-                WorkspaceOutcome::mutated(true)
-            } else {
-                WorkspaceOutcome::default()
-            })
-        }
+        WorkspaceCommand::CycleWidthPreset => Ok(WorkspaceOutcome::from_change(
+            state.cycle_width_preset(&config.width_presets),
+        )),
         WorkspaceCommand::ApplyWidthPreset { index } => {
-            if state.apply_width_preset(&config.width_presets, index) {
-                *mode = InputMode::ContentInput;
-                Ok(WorkspaceOutcome {
-                    state_dirty: true,
-                    reveal_focused: true,
-
-                    ..Default::default()
-                })
+            *mode = InputMode::ContentInput;
+            Ok(if state.apply_width_preset(&config.width_presets, index) {
+                WorkspaceOutcome::edited()
             } else {
-                *mode = InputMode::ContentInput;
-                Ok(WorkspaceOutcome {
-                    toast: Some(format!("No width preset #{}", index + 1)),
-                    ..Default::default()
-                })
-            }
-        }
-        WorkspaceCommand::ToggleMaximizeFocusedKoma => {
-            Ok(if state.toggle_maximize_focused_koma() {
-                WorkspaceOutcome::mutated(true)
-            } else {
-                WorkspaceOutcome::default()
+                WorkspaceOutcome::notice(format!("No width preset #{}", index + 1))
             })
         }
+        WorkspaceCommand::ToggleMaximizeFocusedKoma => Ok(WorkspaceOutcome::from_change(
+            state.toggle_maximize_focused_koma(),
+        )),
     }
 }
 
-pub fn dispatch_koma_command(
+pub(crate) fn dispatch_koma_command(
     profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
@@ -817,7 +729,7 @@ pub fn dispatch_koma_command(
                     koma_id: koma_id.into_string(),
                     width,
                 },
-                WorkspaceOutcome::mutated(false),
+                WorkspaceOutcome::edited(),
             ))
         }
         KomaCommand::ResizeAll(args) => {
@@ -830,11 +742,7 @@ pub fn dispatch_koma_command(
                     .clone(),
             };
             let (width, count) = state.set_sheet_komas_width(&sheet_id, args.width)?;
-            let outcome = if count > 0 {
-                WorkspaceOutcome::mutated(false)
-            } else {
-                WorkspaceOutcome::default()
-            };
+            let outcome = WorkspaceOutcome::from_change(count > 0);
             Ok((
                 IpcPayload::KomaResizedAll {
                     sheet_id: sheet_id.into_string(),
@@ -865,7 +773,7 @@ pub fn dispatch_koma_command(
     }
 }
 
-pub fn dispatch_sheet_command(
+pub(crate) fn dispatch_sheet_command(
     profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
@@ -906,10 +814,7 @@ pub fn dispatch_sheet_command(
         SheetCommand::New { label, focus } => {
             let sheet = state.add_named_sheet(&label, focus)?;
             let sheet_id = sheet.id.to_string();
-            Ok((
-                IpcPayload::SheetId { sheet_id },
-                WorkspaceOutcome::mutated(focus),
-            ))
+            Ok((IpcPayload::SheetId { sheet_id }, WorkspaceOutcome::edited()))
         }
         SheetCommand::Focus { sheet_index } => {
             let idx = sheet_index
@@ -943,13 +848,8 @@ pub fn dispatch_sheet_command(
             ))
         }
         SheetCommand::PresetSave { name } => {
-            let preset = profile.save_current_sheet_as_preset(&name)?;
-            let outcome = WorkspaceOutcome {
-                state_dirty: true,
-                toast: Some(format!("Saved preset: {}", preset.name)),
-                ..Default::default()
-            };
-            Ok((IpcPayload::PresetSaved { name: preset.name }, outcome))
+            let (name, outcome) = save_sheet_preset(profile, &name)?;
+            Ok((IpcPayload::PresetSaved { name }, outcome))
         }
         SheetCommand::PresetApply { name } => {
             let outcome = execute_workspace_command(
@@ -1050,7 +950,7 @@ mod tests {
             },
         )
         .unwrap();
-        let koma_id = created.created_koma.unwrap().id;
+        let koma_id = created.created_komas.into_iter().next().unwrap().id;
         let mut statuses = ProgramStatuses::default();
         statuses.apply(
             &koma_id,
@@ -1114,7 +1014,7 @@ mod tests {
             },
         )
         .unwrap();
-        let first_id = created.created_koma.unwrap().id;
+        let first_id = created.created_komas.into_iter().next().unwrap().id;
         assert_eq!(state.workspace.current_sheet().komas().len(), 1);
         assert_eq!(
             state.workspace.current_sheet().komas()[0].label,
@@ -1136,7 +1036,9 @@ mod tests {
             },
         )
         .unwrap()
-        .created_koma
+        .created_komas
+        .into_iter()
+        .next()
         .unwrap();
         assert_eq!(state.workspace.current_sheet().komas().len(), 2);
 
@@ -1230,7 +1132,9 @@ mod tests {
             },
         )
         .unwrap()
-        .created_koma
+        .created_komas
+        .into_iter()
+        .next()
         .unwrap();
         assert_ne!(dup.id, first_id);
         assert_eq!(state.workspace.current_sheet().komas().len(), 3);
@@ -1246,13 +1150,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(
-            close_out.effects,
-            vec![WorkspaceEffect::CloseKomaView {
-                koma_id: second.id,
-                animate: true,
-            }]
-        );
+        assert_eq!(close_out.closed_komas, std::slice::from_ref(&second.id));
         assert_eq!(state.workspace.current_sheet().komas().len(), 2);
 
         let reopen_out = execute_workspace_command(
@@ -1262,10 +1160,7 @@ mod tests {
             WorkspaceCommand::ReopenClosedKoma,
         )
         .unwrap();
-        assert!(matches!(
-            reopen_out.effects.as_slice(),
-            [WorkspaceEffect::RestoreWebSettings { .. }]
-        ));
+        assert_eq!(reopen_out.created_komas[0].id, second.id);
         assert_eq!(state.workspace.current_sheet().komas().len(), 3);
 
         // Sheet add / rename / move / switch / close
