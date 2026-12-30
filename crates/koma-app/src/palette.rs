@@ -4,7 +4,7 @@ use crate::data::config::Config;
 use crate::data::sheet_presets::available_sheet_presets;
 use crate::input::RouteDecision;
 use koma_core::input::parse_run_command;
-use koma_core::model::{KomaId, ProfileId, WorkspaceState};
+use koma_core::model::{KomaId, ProfileId, ProfileState};
 
 pub const MAX_CANDIDATES: usize = 10;
 
@@ -76,7 +76,7 @@ pub const COMMANDS: &[(&str, RouteDecision)] = &[
 
 /// Typed text first (when present), then Aliases / Recents / Sheet Presets / Komas / Commands.
 /// A leading `>` restricts candidates to commands.
-pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<PaletteItem> {
+pub fn candidates(query: &str, state: &ProfileState, config: &Config) -> Vec<PaletteItem> {
     let query = query.trim();
     if let Some(cmd_query) = query.strip_prefix('>') {
         let needle = cmd_query.trim().to_lowercase();
@@ -147,7 +147,7 @@ pub fn candidates(query: &str, state: &WorkspaceState, config: &Config) -> Vec<P
             });
         }
     }
-    for sheet in state.sheets() {
+    for sheet in state.workspace.sheets() {
         for koma in sheet.komas() {
             let label = format!("{} / {} [{}]", sheet.label, koma.label, koma.kind_str());
             if matches(&label) {
@@ -180,18 +180,20 @@ mod tests {
 
     #[test]
     fn empty_query_lists_items_without_open_item() {
-        let items = candidates("", &WorkspaceState::new(), &Config::default());
+        let items = candidates("", &ProfileState::default(), &Config::default());
         assert_eq!(items.len(), MAX_CANDIDATES);
         assert!(items.iter().all(|i| i.action != PaletteAction::Open));
     }
 
     #[test]
     fn typed_text_comes_first_then_matching_commands_and_komas() {
-        let mut state = WorkspaceState::new();
-        let term =
-            state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        let web =
-            state.insert_koma_after_focused("Web".into(), KomaContent::web("https://example.com"));
+        let mut state = ProfileState::default();
+        let term = state
+            .workspace
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        let web = state
+            .workspace
+            .insert_koma_after_focused("Web".into(), KomaContent::web("https://example.com"));
         let items = candidates("term", &state, &Config::default());
         assert_eq!(items[0].action, PaletteAction::Open);
         assert!(items
@@ -207,7 +209,10 @@ mod tests {
 
     #[test]
     fn leading_gt_restricts_to_commands_only() {
-        let mut state = WorkspaceState::new();
+        let mut state = ProfileState {
+            profile_id: Some(ProfileId::default()),
+            ..Default::default()
+        };
         state.record_recent("https://private.example", "Private");
         let items = candidates("> priv", &state, &Config::default());
         assert_eq!(items.len(), 1);
@@ -221,7 +226,7 @@ mod tests {
     fn default_browser_commands_are_only_offered_on_macos() {
         let items = candidates(
             "> default browser",
-            &WorkspaceState::new(),
+            &ProfileState::default(),
             &Config::default(),
         );
         assert_eq!(items.len(), if cfg!(target_os = "macos") { 2 } else { 0 });
@@ -229,9 +234,13 @@ mod tests {
 
     #[test]
     fn lists_only_available_presets_in_precedence_order() {
-        let mut state = WorkspaceState::new();
-        state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        state.insert_koma_after_focused("Web".into(), KomaContent::web("https://example.com"));
+        let mut state = ProfileState::default();
+        state
+            .workspace
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        state
+            .workspace
+            .insert_koma_after_focused("Web".into(), KomaContent::web("https://example.com"));
         state.save_current_sheet_as_preset("Personal").unwrap();
         let config = Config::parse(
             r#"
@@ -265,7 +274,10 @@ komas = [":terminal", ":terminal /tmp"]
 
     #[test]
     fn includes_aliases_recents_and_presets() {
-        let mut state = WorkspaceState::new();
+        let mut state = ProfileState {
+            profile_id: Some(ProfileId::default()),
+            ..Default::default()
+        };
         state.record_recent("https://docs.rs", "Docs");
         let mut aliases = BTreeMap::new();
         aliases.insert("gh".into(), "https://github.com".into());
@@ -296,7 +308,7 @@ komas = [":terminal", ":terminal /tmp"]
 
     #[test]
     fn open_overlay_commands_match_notifications_and_drawer() {
-        let notif = candidates("> open notif", &WorkspaceState::new(), &Config::default());
+        let notif = candidates("> open notif", &ProfileState::default(), &Config::default());
         assert_eq!(notif.len(), 1);
         assert_eq!(notif[0].label, "> Open notifications");
         assert_eq!(
@@ -304,7 +316,11 @@ komas = [":terminal", ":terminal /tmp"]
             PaletteAction::Run(RouteDecision::ToggleNotifications)
         );
 
-        let drawer = candidates("> open drawer", &WorkspaceState::new(), &Config::default());
+        let drawer = candidates(
+            "> open drawer",
+            &ProfileState::default(),
+            &Config::default(),
+        );
         assert_eq!(drawer.len(), 1);
         assert_eq!(drawer[0].label, "> Open drawer");
         assert_eq!(
@@ -312,7 +328,7 @@ komas = [":terminal", ":terminal /tmp"]
             PaletteAction::Run(RouteDecision::ToggleDrawer)
         );
 
-        let sheet_menu = candidates("> open sheet", &WorkspaceState::new(), &Config::default());
+        let sheet_menu = candidates("> open sheet", &ProfileState::default(), &Config::default());
         assert_eq!(sheet_menu.len(), 1);
         assert_eq!(sheet_menu[0].label, "> Open sheet menu");
         assert_eq!(
@@ -320,7 +336,7 @@ komas = [":terminal", ":terminal /tmp"]
             PaletteAction::Run(RouteDecision::ToggleSheetMenu)
         );
 
-        let move_sheet = candidates("> move sheet", &WorkspaceState::new(), &Config::default());
+        let move_sheet = candidates("> move sheet", &ProfileState::default(), &Config::default());
         assert_eq!(move_sheet.len(), 2);
         assert_eq!(
             move_sheet[0].action,
@@ -336,7 +352,7 @@ komas = [":terminal", ":terminal /tmp"]
     fn install_koma_skill_command_is_offered_in_palette() {
         let items = candidates(
             "> install koma skill",
-            &WorkspaceState::new(),
+            &ProfileState::default(),
             &Config::default(),
         );
         assert_eq!(items.len(), 1);
@@ -349,7 +365,7 @@ komas = [":terminal", ":terminal /tmp"]
 
     #[test]
     fn run_query_shows_run_label() {
-        let items = candidates(":run echo hi", &WorkspaceState::new(), &Config::default());
+        let items = candidates(":run echo hi", &ProfileState::default(), &Config::default());
         assert_eq!(items[0].label, "Run: echo hi");
         assert_eq!(items[0].action, PaletteAction::Open);
     }

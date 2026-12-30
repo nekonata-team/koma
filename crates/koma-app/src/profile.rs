@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use koma_core::input::{parse_open_koma_input_with_engine, parse_run_command};
 use koma_core::model::{
     InputMode, Koma, KomaContent, KomaId, NotificationEntry, NotificationId, NotificationState,
-    ProfileId, ProgramStatusUpdate, ProgramStatuses, TerminalLaunch as LaunchKind, WorkspaceKind,
+    ProfileId, ProfileState, ProgramStatusUpdate, ProgramStatuses, TerminalLaunch as LaunchKind,
     WorkspaceState,
 };
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
@@ -416,7 +416,7 @@ pub struct Session {
     ipc: Option<IpcServer>,
     config_path: Option<PathBuf>,
     config: Config,
-    state: WorkspaceState,
+    state: ProfileState,
     mode: InputMode,
     notifications: NotificationState,
     statuses: ProgramStatuses,
@@ -487,8 +487,7 @@ impl Session {
                 warnings.push(err);
             }
 
-            let mut state = WorkspaceState::default();
-            state.kind = WorkspaceKind::Private;
+            let state = ProfileState::default();
 
             let info = SessionInfo {
                 session_id,
@@ -574,18 +573,18 @@ impl Session {
         let mut state_save_blocked = false;
         let (mut state, should_save_initial) = match persistence::load(&profile.dir) {
             Ok(Some(loaded)) => (loaded, false),
-            Ok(None) => (WorkspaceState::default(), true),
+            Ok(None) => (ProfileState::default(), true),
             Err(persistence::LoadError::Quarantined(err)) => {
                 warnings.insert(0, format!("Workspace reset. Changes will be saved.\n{err}"));
-                (WorkspaceState::default(), false)
+                (ProfileState::default(), false)
             }
             Err(persistence::LoadError::SaveBlocked(err)) => {
                 warnings.insert(0, format!("Workspace changes will not be saved.\n{err}"));
                 state_save_blocked = true;
-                (WorkspaceState::default(), false)
+                (ProfileState::default(), false)
             }
         };
-        state.kind = WorkspaceKind::Profile(profile.id.clone());
+        state.profile_id = Some(profile.id.clone());
         if should_save_initial {
             if let Err(err) = persistence::save(&profile.dir, &state) {
                 warnings.insert(0, format!("Could not save the initial workspace.\n{err}"));
@@ -629,10 +628,11 @@ impl Session {
     /// Launch plan for the saved terminal Komas, before accepting new IPC requests.
     pub fn restored_terminals(&self) -> Vec<TerminalLaunch> {
         self.state
+            .workspace
             .sheets()
             .iter()
             .flat_map(|sheet| sheet.komas())
-            .chain(self.state.drawer().items())
+            .chain(self.state.workspace.drawer().items())
             .filter_map(|koma| self.restored_terminal(koma))
             .collect()
     }
@@ -655,6 +655,10 @@ impl Session {
     }
 
     pub fn workspace(&self) -> &WorkspaceState {
+        &self.state.workspace
+    }
+
+    pub fn profile_state(&self) -> &ProfileState {
         &self.state
     }
 
@@ -689,7 +693,7 @@ impl Session {
         body: String,
     ) -> NotificationEntry {
         let source = source
-            .or_else(|| self.state.focused_koma().map(|k| k.id.clone()))
+            .or_else(|| self.state.workspace.focused_koma().map(|k| k.id.clone()))
             .unwrap_or_else(|| "system".into());
         self.notifications.push(
             source,
@@ -713,7 +717,7 @@ impl Session {
         id: &NotificationId,
     ) -> Result<WorkspaceOutcome, String> {
         let koma_id = self.notifications.set_unread(id, false)?.clone();
-        if self.state.koma_by_id(&koma_id).is_none() {
+        if self.state.workspace.koma_by_id(&koma_id).is_none() {
             return Err(format!("Source koma no longer exists: {koma_id}"));
         }
         self.execute(AppWorkspaceCommand::FocusKoma { koma_id })
@@ -728,14 +732,15 @@ impl Session {
         if matches!(
             update,
             ProgramStatusUpdate::ClearActive | ProgramStatusUpdate::ClearCompleted
-        ) || self.state.koma_by_id(id).is_some()
+        ) || self.state.workspace.koma_by_id(id).is_some()
         {
             self.statuses.apply(id, update);
         }
     }
 
     pub fn focus_status_source(&mut self, id: KomaId) -> Result<WorkspaceOutcome, String> {
-        if self.statuses.effective(&id).is_none() || self.state.koma_by_id(&id).is_none() {
+        if self.statuses.effective(&id).is_none() || self.state.workspace.koma_by_id(&id).is_none()
+        {
             return Err(format!("Status source koma no longer exists: {id}"));
         }
         self.execute(AppWorkspaceCommand::FocusKoma { koma_id: id })
@@ -811,10 +816,15 @@ impl Session {
                 ("KOMA_SOCKET".to_owned(), self.info.socket_path.clone()),
                 (
                     "KOMA_SHEET_ID".to_owned(),
-                    self.state.current_sheet().id.to_string(),
+                    self.state.workspace.current_sheet().id.to_string(),
                 ),
             ];
-            if let Some(koma_id) = self.state.focused_koma().map(|k| k.id.to_string()) {
+            if let Some(koma_id) = self
+                .state
+                .workspace
+                .focused_koma()
+                .map(|k| k.id.to_string())
+            {
                 envs.push(("KOMA_KOMA_ID".to_owned(), koma_id));
             }
             if let Some(profile_id) = self.info.profile_id.clone() {
@@ -850,7 +860,7 @@ impl Session {
     }
 
     pub fn duplicate_focused(&mut self) -> Result<WorkspaceOutcome, String> {
-        let (command, notice) = duplicate_session_query(&self.state, &self.config);
+        let (command, notice) = duplicate_session_query(&self.state.workspace, &self.config);
         let sessions = match command {
             Some(cmd) => {
                 match query_external_sessions(cmd, self.config.terminal.shell.as_deref()) {
@@ -882,9 +892,11 @@ impl Session {
             }
         };
         let label = koma_core::input::derive_url_label(&normalized_url);
-        let changed =
-            self.state
-                .update_koma_url(&KomaId::from(koma_id), normalized_url, Some(label));
+        let changed = self.state.workspace.update_koma_url(
+            &KomaId::from(koma_id),
+            normalized_url,
+            Some(label),
+        );
         if changed {
             self.save_state()?;
         }
@@ -1074,11 +1086,11 @@ mod tests {
             panic!("fresh Profile should start");
         };
         let saved_cwd = root.to_string_lossy().into_owned();
-        let one_shot = session.state.insert_koma_after_focused(
+        let one_shot = session.state.workspace.insert_koma_after_focused(
             "Shell".into(),
             KomaContent::terminal(None, Some("echo once".into())),
         );
-        let attach = session.state.keep_koma_in_drawer(
+        let attach = session.state.workspace.keep_koma_in_drawer(
             "Session".into(),
             KomaContent::terminal(
                 Some(root.join("gone").to_string_lossy().into_owned()),
@@ -1087,6 +1099,7 @@ mod tests {
         );
         session
             .state
+            .workspace
             .insert_koma_after_focused("Web".into(), KomaContent::web("about:blank"));
         for path in [saved_cwd.clone(), "relative-dir".into()] {
             session
@@ -1096,13 +1109,22 @@ mod tests {
                 })
                 .unwrap();
         }
-        session.state.focus_koma_by_id(&one_shot.id);
-        session.state.stow_focused_koma_to_drawer().unwrap();
+        session.state.workspace.focus_koma_by_id(&one_shot.id);
         session
             .state
+            .workspace
+            .stow_focused_koma_to_drawer()
+            .unwrap();
+        session
+            .state
+            .workspace
             .discard_drawer_item(Some(&one_shot.id))
             .unwrap();
-        session.state.restore_discarded_drawer_item().unwrap();
+        session
+            .state
+            .workspace
+            .restore_discarded_drawer_item()
+            .unwrap();
         let placed = session
             .execute(AppWorkspaceCommand::PlaceDrawerItem(Some(
                 one_shot.id.clone(),
@@ -1210,8 +1232,8 @@ mod tests {
 
         let root = tempfile::tempdir().unwrap();
         let mut session = start_test_session(root.path(), true);
-        session.state.add_sheet(true);
-        let id = session.state.focused_koma().unwrap().id.clone();
+        session.state.workspace.add_sheet(true);
+        let id = session.state.workspace.focused_koma().unwrap().id.clone();
         let report = ProgramStatusUpdate::Report(ProgramStatusRecord {
             id: "job".into(),
             state: ProgramStatusState::Working,
@@ -1233,7 +1255,7 @@ mod tests {
         assert!(session.statuses.effective(&id).is_some());
         session
             .execute(AppWorkspaceCommand::CloseSheetById {
-                sheet_id: session.state.current_sheet().id.clone(),
+                sheet_id: session.state.workspace.current_sheet().id.clone(),
                 force: true,
             })
             .unwrap();
@@ -1247,7 +1269,7 @@ mod tests {
     fn notification_jump_only_saves_a_changed_selection() {
         let root = tempfile::tempdir().unwrap();
         let mut session = start_test_session(root.path(), false);
-        session.state.add_sheet(true);
+        session.state.workspace.add_sheet(true);
         let entry = session.push_notification(None, None, "Done".into());
         session
             .execute(AppWorkspaceCommand::SwitchSheet { index: 0 })
@@ -1287,7 +1309,7 @@ mod tests {
         drop(session);
 
         let restored = start_test_session(root.path(), false);
-        assert_eq!(restored.state.sheets().len(), 2);
+        assert_eq!(restored.state.workspace.sheets().len(), 2);
     }
 
     #[cfg(unix)]

@@ -2,12 +2,11 @@
 
 use std::collections::HashMap;
 
-use super::{DrawerState, Koma, ProfileId, SheetId, SheetState, WorkspaceKind, WorkspaceState};
+use super::{DrawerState, Koma, SheetId, SheetState, WorkspaceState};
 
 impl WorkspaceState {
     /// Restore Sheets and Drawer while initializing transient state as for a new Workspace.
     pub fn restore_layout(
-        profile_id: ProfileId,
         sheets: Vec<SheetState>,
         active_sheet_index: usize,
         drawer: Vec<Koma>,
@@ -53,7 +52,6 @@ impl WorkspaceState {
         }
 
         Ok(Self {
-            kind: WorkspaceKind::Profile(profile_id),
             sheets,
             active_sheet: active_sheet_index,
             drawer: DrawerState::from_items(drawer),
@@ -70,13 +68,9 @@ mod tests {
 
     #[test]
     fn restore_layout_requires_a_valid_active_sheet() {
-        assert!(
-            WorkspaceState::restore_layout(ProfileId::default(), Vec::new(), 0, vec![]).is_err()
-        );
+        assert!(WorkspaceState::restore_layout(Vec::new(), 0, vec![]).is_err());
         let state = WorkspaceState::new();
-        assert!(
-            WorkspaceState::restore_layout(ProfileId::default(), state.sheets, 1, vec![]).is_err()
-        );
+        assert!(WorkspaceState::restore_layout(state.sheets, 1, vec![]).is_err());
     }
 
     #[test]

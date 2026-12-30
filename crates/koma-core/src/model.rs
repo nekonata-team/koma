@@ -336,23 +336,23 @@ struct ClosedKoma {
     original_index: usize,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum WorkspaceKind {
-    Profile(ProfileId),
-    Private,
+/// State restored together for a Profile. A Private session has no Profile ID.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProfileState {
+    pub profile_id: Option<ProfileId>,
+    pub workspace: WorkspaceState,
+    pub recents: Vec<RecentEntry>,
+    pub personal_presets: Vec<PersonalSheetPreset>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceState {
-    pub kind: WorkspaceKind,
     active_sheet: usize,
     sheets: Vec<SheetState>,
     pub next_koma_seq: usize,
     pub next_sheet_seq: usize,
     drawer: DrawerState,
     closed_komas: Vec<ClosedKoma>,
-    pub recents: Vec<RecentEntry>,
-    pub personal_presets: Vec<PersonalSheetPreset>,
 }
 
 impl Default for WorkspaceState {
@@ -389,7 +389,6 @@ impl WorkspaceState {
     /// Clean initial state with one empty Sheet.
     pub fn new() -> Self {
         Self {
-            kind: WorkspaceKind::Profile(ProfileId::default()),
             active_sheet: 0,
             next_koma_seq: 1,
             next_sheet_seq: 2,
@@ -401,20 +400,7 @@ impl WorkspaceState {
             )],
             drawer: DrawerState::default(),
             closed_komas: Vec::new(),
-            recents: Vec::new(),
-            personal_presets: Vec::new(),
         }
-    }
-
-    pub fn profile_id(&self) -> Option<&ProfileId> {
-        match &self.kind {
-            WorkspaceKind::Profile(id) => Some(id),
-            WorkspaceKind::Private => None,
-        }
-    }
-
-    pub fn is_private(&self) -> bool {
-        matches!(self.kind, WorkspaceKind::Private)
     }
 
     pub fn sheets(&self) -> &[SheetState] {

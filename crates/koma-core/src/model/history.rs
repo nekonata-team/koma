@@ -1,7 +1,8 @@
-//! Closed Koma reopen stack and recently opened input history for `WorkspaceState`.
+//! Closed Koma recovery and recently opened inputs.
 
 use super::{
-    ClosedKoma, Koma, KomaContent, KomaId, RecentEntry, TerminalLaunch, WorkspaceState, MAX_RECENTS,
+    ClosedKoma, Koma, KomaContent, KomaId, ProfileState, RecentEntry, TerminalLaunch,
+    WorkspaceState, MAX_RECENTS,
 };
 
 const MAX_CLOSED_KOMAS: usize = 20;
@@ -48,9 +49,11 @@ impl WorkspaceState {
         sheet.focused_koma_id = Some(koma.id.clone());
         Some(koma)
     }
+}
 
+impl ProfileState {
     pub fn record_recent(&mut self, input: impl Into<String>, label: impl Into<String>) {
-        if self.is_private() {
+        if self.profile_id.is_none() {
             return;
         }
         let input = input.into();
@@ -198,7 +201,10 @@ mod tests {
 
     #[test]
     fn recents_dedup_cap_and_skip_when_private() {
-        let mut state = WorkspaceState::new();
+        let mut state = ProfileState {
+            profile_id: Some(Default::default()),
+            ..Default::default()
+        };
         for i in 0..(MAX_RECENTS + 3) {
             state.record_recent(format!("https://ex{i}.com"), format!("Ex {i}"));
         }
@@ -213,8 +219,7 @@ mod tests {
         assert_eq!(state.recents[0].input, "https://ex5.com");
         assert_eq!(state.recents[0].label, "Ex 5 Updated");
 
-        let mut priv_state = WorkspaceState::new();
-        priv_state.kind = crate::model::WorkspaceKind::Private;
+        let mut priv_state = ProfileState::default();
         priv_state.record_recent("https://secret.example", "Secret");
         assert!(priv_state.recents.is_empty());
     }

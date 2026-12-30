@@ -118,10 +118,11 @@ impl Session {
                     let url = value.filter(|u| !u.is_empty()).or(fallback_url);
                     if let Some(ref resolved_url) = url {
                         let title = secondary.filter(|t| !t.is_empty());
-                        if self
-                            .state
-                            .update_koma_url(&koma_id, resolved_url.clone(), title)
-                        {
+                        if self.state.workspace.update_koma_url(
+                            &koma_id,
+                            resolved_url.clone(),
+                            title,
+                        ) {
                             self.save_state_logged();
                         }
                     }
@@ -202,7 +203,7 @@ impl Session {
         let missing: Vec<u64> = self
             .pending_replies
             .iter()
-            .filter(|(_, p)| self.state.koma_by_id(&p.koma_id).is_none())
+            .filter(|(_, p)| self.state.workspace.koma_by_id(&p.koma_id).is_none())
             .map(|(id, _)| *id)
             .collect();
         for id in missing {
@@ -323,6 +324,7 @@ impl Session {
             DrawerCommand::List => {
                 let items = self
                     .state
+                    .workspace
                     .drawer()
                     .items()
                     .iter()
@@ -356,6 +358,7 @@ impl Session {
                         let label = title.unwrap_or_else(|| derive_cwd_label(cwd.as_deref()));
                         let item = self
                             .state
+                            .workspace
                             .keep_koma_in_drawer(label, KomaContent::terminal(cwd, None));
                         batch.workspace_edited();
                         IpcPayload::KomaId {
@@ -364,7 +367,7 @@ impl Session {
                     }
                     KomaInput::Web { url, label } => {
                         validate_koma_api_url(koma_api, &url)?;
-                        let item = self.state.keep_koma_in_drawer(
+                        let item = self.state.workspace.keep_koma_in_drawer(
                             title.unwrap_or(label),
                             KomaContent::Web {
                                 url: url.clone(),
@@ -382,7 +385,7 @@ impl Session {
             }
             DrawerCommand::Place(KomaTarget { koma_id }) => {
                 let koma = crate::workspace::place_drawer_item(
-                    &mut self.state,
+                    &mut self.state.workspace,
                     &mut self.mode,
                     koma_id.map(KomaId::from).as_ref(),
                 )?;
@@ -415,6 +418,7 @@ impl Session {
             DrawerCommand::Discard(KomaTarget { koma_id }) => {
                 let item = self
                     .state
+                    .workspace
                     .discard_drawer_item(koma_id.map(KomaId::from).as_ref())?;
                 batch.workspace_edited();
                 batch.toast = Some(format!("Discarded {}", item.label));
@@ -423,7 +427,7 @@ impl Session {
                 }
             }
             DrawerCommand::Restore => {
-                let item = self.state.restore_discarded_drawer_item()?;
+                let item = self.state.workspace.restore_discarded_drawer_item()?;
                 batch.workspace_edited();
                 batch.toast = Some(format!("Restored {} to Drawer", item.label));
                 IpcPayload::KomaId {
@@ -504,7 +508,7 @@ impl Session {
                 let state_filter = state.as_deref().map(parse_status_state).transpose()?;
                 let iter = self
                     .statuses
-                    .entries(self.state.sheets())
+                    .entries(self.state.workspace.sheets())
                     .into_iter()
                     .filter(|(_, _, rec)| state_filter.is_none_or(|wanted| rec.state == wanted))
                     .filter(|(_, koma, _)| {
@@ -694,6 +698,7 @@ impl Session {
             TerminalCommand::Text(TerminalTextArgs { koma_id, lines }) => {
                 let resolved = self
                     .state
+                    .workspace
                     .resolve_terminal(koma_id.map(KomaId::from).as_ref(), caller);
                 match resolved {
                     Ok(koma) => {
@@ -725,6 +730,7 @@ impl Session {
             TerminalCommand::Screenshot(TerminalScreenshotArgs { koma_id, path }) => {
                 let resolved = self
                     .state
+                    .workspace
                     .resolve_terminal(koma_id.map(KomaId::from).as_ref(), caller);
                 match resolved {
                     Ok(koma) => {
@@ -766,6 +772,7 @@ impl Session {
             TerminalCommand::ScreenshotPng(KomaTarget { koma_id }) => {
                 let resolved = self
                     .state
+                    .workspace
                     .resolve_terminal(koma_id.map(KomaId::from).as_ref(), caller);
                 match resolved {
                     Ok(koma) => {
@@ -819,6 +826,7 @@ impl Session {
     ) {
         let resolved = self
             .state
+            .workspace
             .resolve_terminal(args.koma_id.map(KomaId::from).as_ref(), caller);
         match resolved {
             Ok(koma) => {
@@ -899,7 +907,7 @@ impl Session {
                         .map(|k| k.id)
                         .ok_or_else(|| "Created web Koma missing ID".to_owned())?;
                     if koma_api {
-                        self.state.set_koma_api_enabled(&koma_id, true);
+                        self.state.workspace.set_koma_api_enabled(&koma_id, true);
                     }
                     Ok((koma_id, url))
                 })();
@@ -948,7 +956,9 @@ impl Session {
                         home_dir(),
                         self.config.search_engine,
                     )?;
-                    self.state.update_koma_url(&id, url.clone(), Some(label));
+                    self.state
+                        .workspace
+                        .update_koma_url(&id, url.clone(), Some(label));
                     Ok((id, url))
                 })();
                 match resolved {
@@ -1038,11 +1048,12 @@ impl Session {
                     if let Some(enable) = koma_api {
                         let current_url = self
                             .state
+                            .workspace
                             .koma_by_id(&id)
                             .and_then(|k| k.url())
                             .unwrap_or("");
                         validate_koma_api_url(enable, current_url)?;
-                        self.state.set_koma_api_enabled(&id, enable);
+                        self.state.workspace.set_koma_api_enabled(&id, enable);
                         batch.workspace_edited();
                     }
                     Ok(id)
@@ -1247,6 +1258,7 @@ impl Session {
         caller: Option<&KomaId>,
     ) -> Result<KomaId, String> {
         self.state
+            .workspace
             .resolve_web(koma_id.map(KomaId::from).as_ref(), caller)
             .map(|b| b.id.clone())
     }

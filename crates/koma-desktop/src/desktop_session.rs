@@ -128,7 +128,7 @@ impl DesktopSession {
     }
 
     pub fn palette_candidates(&self, query: &str) -> Vec<DesktopPaletteCandidate> {
-        desktop_candidates(query, self.app.workspace(), self.app.config())
+        desktop_candidates(query, self.app.profile_state(), self.app.config())
     }
 
     fn apply(&mut self, cmd: DesktopCommand) -> Result<WorkspaceOutcome, String> {

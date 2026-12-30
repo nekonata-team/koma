@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use koma_core::input::KomaInput;
 use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationState,
-    ProgramStatusKind, ProgramStatusState, ProgramStatuses, SheetId, SheetState, TerminalLaunch,
-    VimiumOverride, WorkspaceState,
+    ProfileState, ProgramStatusKind, ProgramStatusState, ProgramStatuses, SheetId, SheetState,
+    TerminalLaunch, VimiumOverride, WorkspaceState,
 };
 use koma_ipc::protocol::{
     IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaStatusSummary,
@@ -281,7 +281,7 @@ pub enum WorkspaceCommand {
 }
 
 fn finish_created_koma(
-    state: &mut WorkspaceState,
+    state: &mut ProfileState,
     mode: &mut InputMode,
     koma: Koma,
     focused_active: bool,
@@ -339,11 +339,12 @@ fn sheet_index(state: &WorkspaceState, id: &SheetId) -> Result<usize, String> {
 }
 
 pub fn execute_workspace_command(
-    state: &mut WorkspaceState,
+    profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
     cmd: WorkspaceCommand,
 ) -> Result<WorkspaceOutcome, String> {
+    let state = &mut profile.workspace;
     match cmd {
         WorkspaceCommand::UpdateTerminalCwd { koma_id, target } => {
             let path = std::path::Path::new(&target);
@@ -436,7 +437,7 @@ pub fn execute_workspace_command(
                 None => state.insert_koma_after(label, spec, caller.as_ref()),
             };
             Ok(finish_created_koma(
-                state,
+                profile,
                 mode,
                 koma,
                 focused_active,
@@ -453,7 +454,7 @@ pub fn execute_workspace_command(
         }
         WorkspaceCommand::ApplySheetPreset { name, home_dir } => {
             let (preset_name, komas) =
-                available_sheet_presets(&state.personal_presets, &config.sheet_presets)
+                available_sheet_presets(&profile.personal_presets, &config.sheet_presets)
                     .find(|p| p.name.eq_ignore_ascii_case(&name))
                     .map(|p| (p.name.to_owned(), p.komas.to_vec()))
                     .ok_or_else(|| format!("Unknown sheet preset: {name}"))?;
@@ -474,7 +475,7 @@ pub fn execute_workspace_command(
             })
         }
         WorkspaceCommand::SaveSheetPreset { name } => {
-            let preset = state.save_current_sheet_as_preset(&name)?;
+            let preset = profile.save_current_sheet_as_preset(&name)?;
             Ok(WorkspaceOutcome {
                 state_dirty: true,
                 toast: Some(format!("Saved preset: {}", preset.name)),
@@ -561,7 +562,7 @@ pub fn execute_workspace_command(
                 });
             };
             execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::CloseKoma {
@@ -576,12 +577,13 @@ pub fn execute_workspace_command(
             }
             let sheet = state.current_sheet();
             if sheet.komas().is_empty() {
+                let sheet_id = sheet.id.clone();
                 return execute_workspace_command(
-                    state,
+                    profile,
                     mode,
                     config,
                     WorkspaceCommand::CloseSheetById {
-                        sheet_id: sheet.id.clone(),
+                        sheet_id,
                         force: false,
                     },
                 );
@@ -715,7 +717,7 @@ pub fn execute_workspace_command(
 }
 
 pub fn dispatch_koma_command(
-    state: &mut WorkspaceState,
+    profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
     cmd: KomaCommand,
@@ -723,6 +725,7 @@ pub fn dispatch_koma_command(
     notifications: &NotificationState,
     statuses: &ProgramStatuses,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
+    let state = &mut profile.workspace;
     match cmd {
         KomaCommand::List(args) => {
             let sheet = match args.sheet_id.as_deref().map(SheetId::from) {
@@ -774,7 +777,7 @@ pub fn dispatch_koma_command(
         KomaCommand::Focus { koma_id } => {
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::FocusKoma {
@@ -791,7 +794,7 @@ pub fn dispatch_koma_command(
         KomaCommand::Move { koma_id, placement } => {
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::MoveKoma {
@@ -844,7 +847,7 @@ pub fn dispatch_koma_command(
         KomaCommand::Close { koma_id } => {
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::CloseKoma {
@@ -863,7 +866,7 @@ pub fn dispatch_koma_command(
 }
 
 pub fn dispatch_sheet_command(
-    state: &mut WorkspaceState,
+    profile: &mut ProfileState,
     mode: &mut InputMode,
     config: &Config,
     cmd: SheetCommand,
@@ -871,6 +874,7 @@ pub fn dispatch_sheet_command(
     notifications: &NotificationState,
     statuses: &ProgramStatuses,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
+    let state = &mut profile.workspace;
     match cmd {
         SheetCommand::Close(SheetCloseArgs { sheet_id, force }) => {
             let command = WorkspaceCommand::CloseSheetById {
@@ -879,7 +883,7 @@ pub fn dispatch_sheet_command(
                     .unwrap_or_else(|| state.current_sheet().id.clone()),
                 force,
             };
-            let outcome = execute_workspace_command(state, mode, config, command)?;
+            let outcome = execute_workspace_command(profile, mode, config, command)?;
             Ok((IpcPayload::Ack, outcome))
         }
         SheetCommand::List => {
@@ -918,7 +922,7 @@ pub fn dispatch_sheet_command(
                     )
                 })?;
             let outcome = execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::SwitchSheet { index: idx },
@@ -926,7 +930,7 @@ pub fn dispatch_sheet_command(
             Ok((IpcPayload::Ack, outcome))
         }
         SheetCommand::PresetList => {
-            let presets = available_sheet_presets(&state.personal_presets, &config.sheet_presets)
+            let presets = available_sheet_presets(&profile.personal_presets, &config.sheet_presets)
                 .map(|p| PresetSummary {
                     name: p.name.to_owned(),
                     komas: p.komas.to_vec(),
@@ -939,7 +943,7 @@ pub fn dispatch_sheet_command(
             ))
         }
         SheetCommand::PresetSave { name } => {
-            let preset = state.save_current_sheet_as_preset(&name)?;
+            let preset = profile.save_current_sheet_as_preset(&name)?;
             let outcome = WorkspaceOutcome {
                 state_dirty: true,
                 toast: Some(format!("Saved preset: {}", preset.name)),
@@ -949,7 +953,7 @@ pub fn dispatch_sheet_command(
         }
         SheetCommand::PresetApply { name } => {
             let outcome = execute_workspace_command(
-                state,
+                profile,
                 mode,
                 config,
                 WorkspaceCommand::ApplySheetPreset {
@@ -959,7 +963,7 @@ pub fn dispatch_sheet_command(
             )?;
             Ok((
                 IpcPayload::PresetApplied {
-                    sheet_index: state.active_sheet_index() + 1,
+                    sheet_index: profile.workspace.active_sheet_index() + 1,
                 },
                 outcome,
             ))
@@ -1001,10 +1005,10 @@ mod tests {
         for explicit in [false, true] {
             for populated in [false, true] {
                 for force in [false, true] {
-                    let mut state = WorkspaceState::new();
+                    let mut state = ProfileState::default();
                     let mut mode = InputMode::ContentInput;
-                    state.add_sheet(populated);
-                    let sheet_id = explicit.then(|| state.current_sheet().id.to_string());
+                    state.workspace.add_sheet(populated);
+                    let sheet_id = explicit.then(|| state.workspace.current_sheet().id.to_string());
                     let result = dispatch_sheet_command(
                         &mut state,
                         &mut mode,
@@ -1016,7 +1020,7 @@ mod tests {
                     );
                     let allowed = !populated || force;
                     assert_eq!(result.is_ok(), allowed);
-                    assert_eq!(state.sheets().len(), if allowed { 1 } else { 2 });
+                    assert_eq!(state.workspace.sheets().len(), if allowed { 1 } else { 2 });
                 }
             }
         }
@@ -1028,7 +1032,7 @@ mod tests {
             ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
         };
 
-        let mut state = WorkspaceState::new();
+        let mut state = ProfileState::default();
         let mut mode = InputMode::ContentInput;
         let config = Config::default();
         let created = execute_workspace_command(
@@ -1090,7 +1094,7 @@ mod tests {
 
     #[test]
     fn workspace_commands_cover_all_operations_without_ui() {
-        let mut state = WorkspaceState::new();
+        let mut state = ProfileState::default();
         let mut mode = InputMode::ContentInput;
         let config = Config::default();
 
@@ -1111,8 +1115,11 @@ mod tests {
         )
         .unwrap();
         let first_id = created.created_koma.unwrap().id;
-        assert_eq!(state.current_sheet().komas().len(), 1);
-        assert_eq!(state.current_sheet().komas()[0].label, "Shell (proj)");
+        assert_eq!(state.workspace.current_sheet().komas().len(), 1);
+        assert_eq!(
+            state.workspace.current_sheet().komas()[0].label,
+            "Shell (proj)"
+        );
 
         let second = execute_workspace_command(
             &mut state,
@@ -1131,7 +1138,7 @@ mod tests {
         .unwrap()
         .created_koma
         .unwrap();
-        assert_eq!(state.current_sheet().komas().len(), 2);
+        assert_eq!(state.workspace.current_sheet().komas().len(), 2);
 
         // Select / reorder / rename
         execute_workspace_command(
@@ -1143,7 +1150,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(state.focused_koma().map(|k| &k.id), Some(&first_id));
+        assert_eq!(
+            state.workspace.focused_koma().map(|k| &k.id),
+            Some(&first_id)
+        );
 
         execute_workspace_command(
             &mut state,
@@ -1152,7 +1162,7 @@ mod tests {
             WorkspaceCommand::MoveFocusedKoma { delta: 1 },
         )
         .unwrap();
-        assert_eq!(state.current_sheet().komas()[1].id, first_id);
+        assert_eq!(state.workspace.current_sheet().komas()[1].id, first_id);
 
         execute_workspace_command(
             &mut state,
@@ -1164,7 +1174,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(state.koma_by_id(&first_id).unwrap().label, "Dev Shell");
+        assert_eq!(
+            state.workspace.koma_by_id(&first_id).unwrap().label,
+            "Dev Shell"
+        );
 
         // Width & maximize
         execute_workspace_command(
@@ -1178,7 +1191,7 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            state.koma_by_id(&first_id).unwrap().sizing.display_width(),
+            state.workspace.koma_by_id(&first_id).unwrap().sizing.display_width(),
             KomaWidth::Fixed(w) if w.pixels() > DEFAULT_KOMA_WIDTH
         ));
 
@@ -1190,7 +1203,7 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            state.koma_by_id(&first_id).unwrap().sizing,
+            state.workspace.koma_by_id(&first_id).unwrap().sizing,
             KomaSizing::Maximized { .. }
         ));
         execute_workspace_command(
@@ -1201,7 +1214,7 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            state.koma_by_id(&first_id).unwrap().sizing,
+            state.workspace.koma_by_id(&first_id).unwrap().sizing,
             KomaSizing::Normal(_)
         ));
 
@@ -1220,7 +1233,7 @@ mod tests {
         .created_koma
         .unwrap();
         assert_ne!(dup.id, first_id);
-        assert_eq!(state.current_sheet().komas().len(), 3);
+        assert_eq!(state.workspace.current_sheet().komas().len(), 3);
 
         // Close & reopen
         let close_out = execute_workspace_command(
@@ -1240,7 +1253,7 @@ mod tests {
                 animate: true,
             }]
         );
-        assert_eq!(state.current_sheet().komas().len(), 2);
+        assert_eq!(state.workspace.current_sheet().komas().len(), 2);
 
         let reopen_out = execute_workspace_command(
             &mut state,
@@ -1253,7 +1266,7 @@ mod tests {
             reopen_out.effects.as_slice(),
             [WorkspaceEffect::RestoreWebSettings { .. }]
         ));
-        assert_eq!(state.current_sheet().komas().len(), 3);
+        assert_eq!(state.workspace.current_sheet().komas().len(), 3);
 
         // Sheet add / rename / move / switch / close
         execute_workspace_command(
@@ -1266,9 +1279,9 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(state.sheets().len(), 2);
-        assert_eq!(state.current_sheet().label, "Docs");
-        let docs_id = state.current_sheet().id.clone();
+        assert_eq!(state.workspace.sheets().len(), 2);
+        assert_eq!(state.workspace.current_sheet().label, "Docs");
+        let docs_id = state.workspace.current_sheet().id.clone();
 
         execute_workspace_command(
             &mut state,
@@ -1280,7 +1293,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(state.current_sheet().label, "Reference");
+        assert_eq!(state.workspace.current_sheet().label, "Reference");
 
         execute_workspace_command(
             &mut state,
@@ -1289,7 +1302,7 @@ mod tests {
             WorkspaceCommand::MoveCurrentSheet { delta: -1 },
         )
         .unwrap();
-        assert_eq!(state.sheets()[0].id, docs_id);
+        assert_eq!(state.workspace.sheets()[0].id, docs_id);
 
         execute_workspace_command(
             &mut state,
@@ -1301,7 +1314,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(state.sheets().len(), 1);
+        assert_eq!(state.workspace.sheets().len(), 1);
     }
 
     #[test]
@@ -1389,21 +1402,25 @@ mod tests {
         // Load from copied directory
         let mut state = persistence::load(&work_dir).unwrap().unwrap();
         let mut mode = InputMode::ContentInput;
-        assert_eq!(state.profile_id().unwrap().as_str(), "work");
-        assert_eq!(state.sheets().len(), 2);
-        assert_eq!(state.drawer().items().len(), 1);
+        assert_eq!(state.profile_id.as_ref().unwrap().as_str(), "work");
+        assert_eq!(state.workspace.sheets().len(), 2);
+        assert_eq!(state.workspace.drawer().items().len(), 1);
         assert_eq!(state.recents.len(), 1);
         assert_eq!(state.personal_presets.len(), 1);
         assert_eq!(
-            state.koma_by_id(&"koma-1".into()).unwrap().cwd(),
+            state.workspace.koma_by_id(&"koma-1".into()).unwrap().cwd(),
             Some("/tmp/repo")
         );
         assert_eq!(
-            state.koma_by_id(&"koma-2".into()).unwrap().url(),
+            state.workspace.koma_by_id(&"koma-2".into()).unwrap().url(),
             Some("https://example.org/docs")
         );
         assert!(matches!(
-            state.koma_by_id(&"koma-2".into()).unwrap().content,
+            state
+                .workspace
+                .koma_by_id(&"koma-2".into())
+                .unwrap()
+                .content,
             KomaContent::Web {
                 koma_api_enabled: true,
                 vimium_override: VimiumOverride::Disabled,
@@ -1443,11 +1460,15 @@ mod tests {
         persistence::save(&work_dir, &state).unwrap();
         let reloaded = persistence::load(&work_dir).unwrap().unwrap();
         assert_eq!(
-            reloaded.koma_by_id(&"koma-2".into()).unwrap().label,
+            reloaded
+                .workspace
+                .koma_by_id(&"koma-2".into())
+                .unwrap()
+                .label,
             "Updated Docs"
         );
-        assert_eq!(reloaded.sheets()[0].komas().len(), 3);
-        assert_eq!(reloaded.drawer().items().len(), 1);
+        assert_eq!(reloaded.workspace.sheets()[0].komas().len(), 3);
+        assert_eq!(reloaded.workspace.drawer().items().len(), 1);
         assert_eq!(reloaded.personal_presets[0].name, "dev");
 
         // Verify source data remained completely unchanged

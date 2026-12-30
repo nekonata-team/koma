@@ -1,7 +1,7 @@
 use koma_app::data::config::Config;
 use koma_app::input::RouteDecision;
 use koma_app::palette::{candidates, PaletteAction};
-use koma_core::model::WorkspaceState;
+use koma_core::model::ProfileState;
 
 use crate::desktop_types::{DesktopAction, DesktopPaletteCandidate};
 
@@ -103,7 +103,7 @@ impl DesktopAction {
 
 pub(crate) fn desktop_candidates(
     query: &str,
-    state: &WorkspaceState,
+    state: &ProfileState,
     config: &Config,
 ) -> Vec<DesktopPaletteCandidate> {
     let trimmed = query.trim().to_owned();
@@ -154,9 +154,10 @@ mod tests {
 
     #[test]
     fn desktop_candidates_maps_actions_to_wire_kinds() {
-        let mut state = WorkspaceState::new();
-        let term =
-            state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        let mut state = ProfileState::default();
+        let term = state
+            .workspace
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
         let items = desktop_candidates("term", &state, &Config::default());
         assert!(matches!(
             &items[0],

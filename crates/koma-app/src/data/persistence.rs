@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use koma_core::model::{
     FixedWidth, Koma, KomaContent, KomaId, KomaSizing, KomaWidth, PersonalSheetPreset, ProfileId,
-    RecentEntry, SheetId, SheetState, VimiumOverride, WidthRatio, WorkspaceState,
+    ProfileState, RecentEntry, SheetId, SheetState, VimiumOverride, WidthRatio, WorkspaceState,
     DEFAULT_KOMA_WIDTH,
 };
 pub use koma_ipc::workspaces::state_dir;
@@ -135,18 +135,20 @@ struct SavedState {
 
 const VERSION: usize = 2;
 
-pub fn to_json(state: &WorkspaceState) -> Result<String, String> {
+pub fn to_json(state: &ProfileState) -> Result<String, String> {
     let profile_id = state
-        .profile_id()
+        .profile_id
+        .as_ref()
         .ok_or("Cannot save a Private Workspace")?;
-    let drawer = state.drawer().items();
+    let drawer = state.workspace.drawer().items();
     serde_json::to_string_pretty(&SavedState {
         version: VERSION,
         profile_id: profile_id.to_string(),
-        active_sheet: state.active_sheet_index(),
-        next_koma_seq: state.next_koma_seq,
-        next_sheet_seq: state.next_sheet_seq,
+        active_sheet: state.workspace.active_sheet_index(),
+        next_koma_seq: state.workspace.next_koma_seq,
+        next_sheet_seq: state.workspace.next_sheet_seq,
         sheets: state
+            .workspace
             .sheets()
             .iter()
             .map(|d| SavedSheet {
@@ -195,7 +197,7 @@ impl ParseStateError {
     }
 }
 
-fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
+fn parse_state(text: &str) -> Result<ProfileState, ParseStateError> {
     // A newer schema may not have any of the other fields in SavedState.
     #[derive(Deserialize)]
     struct Header {
@@ -243,16 +245,19 @@ fn parse_state(text: &str) -> Result<WorkspaceState, ParseStateError> {
             komas: p.komas,
         })
         .collect();
-    let mut state = WorkspaceState::restore_layout(profile_id, sheets, saved.active_sheet, drawer)
+    let mut workspace = WorkspaceState::restore_layout(sheets, saved.active_sheet, drawer)
         .map_err(ParseStateError::Corrupt)?;
-    state.next_koma_seq = saved.next_koma_seq;
-    state.next_sheet_seq = saved.next_sheet_seq;
-    state.recents = recents;
-    state.personal_presets = personal_presets;
-    Ok(state)
+    workspace.next_koma_seq = saved.next_koma_seq;
+    workspace.next_sheet_seq = saved.next_sheet_seq;
+    Ok(ProfileState {
+        profile_id: Some(profile_id),
+        workspace,
+        recents,
+        personal_presets,
+    })
 }
 
-pub fn from_json(text: &str) -> Result<WorkspaceState, String> {
+pub fn from_json(text: &str) -> Result<ProfileState, String> {
     parse_state(text).map_err(ParseStateError::into_message)
 }
 
@@ -263,7 +268,7 @@ pub enum LoadError {
 }
 
 /// Only a missing file or a successful quarantine permits starting fresh on disk.
-pub fn load(dir: &Path) -> Result<Option<WorkspaceState>, LoadError> {
+pub fn load(dir: &Path) -> Result<Option<ProfileState>, LoadError> {
     use LoadError::{Quarantined, SaveBlocked};
     let path = dir.join("state.json");
     let text = match std::fs::read_to_string(&path) {
@@ -293,7 +298,7 @@ pub fn load(dir: &Path) -> Result<Option<WorkspaceState>, LoadError> {
 }
 
 /// Writes `state.json` atomically (temp file + rename).
-pub fn save(dir: &Path, state: &WorkspaceState) -> Result<(), String> {
+pub fn save(dir: &Path, state: &ProfileState) -> Result<(), String> {
     let json = to_json(state)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join("state.json.tmp");
@@ -304,7 +309,6 @@ pub fn save(dir: &Path, state: &WorkspaceState) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use koma_core::model::WorkspaceKind;
     use std::path::PathBuf;
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -313,13 +317,20 @@ mod tests {
         dir
     }
 
-    fn saved_state(state: &WorkspaceState) -> SavedState {
+    fn test_profile() -> ProfileState {
+        ProfileState {
+            profile_id: Some(ProfileId::default()),
+            ..Default::default()
+        }
+    }
+
+    fn saved_state(state: &ProfileState) -> SavedState {
         serde_json::from_str(&to_json(state).unwrap()).unwrap()
     }
 
     #[test]
     fn rejects_invalid_profile_id_on_restore() {
-        let mut saved = saved_state(&WorkspaceState::new());
+        let mut saved = saved_state(&test_profile());
         saved.profile_id = "private".into();
         assert!(from_json(&serde_json::to_string(&saved).unwrap()).is_err());
     }
@@ -327,8 +338,7 @@ mod tests {
     #[test]
     fn private_workspace_cannot_be_saved() {
         let dir = temp_dir("private");
-        let mut state = WorkspaceState::new();
-        state.kind = WorkspaceKind::Private;
+        let state = ProfileState::default();
         assert!(save(&dir, &state).is_err());
         assert!(!dir.exists());
     }
@@ -336,46 +346,56 @@ mod tests {
     #[test]
     fn save_and_load_round_trip_keeps_layout() {
         let dir = temp_dir("roundtrip");
-        let empty = WorkspaceState::default();
-        assert_eq!(empty.sheets().len(), 1);
-        assert!(empty.current_sheet().komas().is_empty());
+        let empty = test_profile();
+        assert_eq!(empty.workspace.sheets().len(), 1);
+        assert!(empty.workspace.current_sheet().komas().is_empty());
         save(&dir, &empty).unwrap();
         let saved = std::fs::read_to_string(dir.join("state.json")).unwrap();
         assert!(saved.lines().count() > 1);
         assert_eq!(load(&dir).unwrap().unwrap(), empty);
 
-        let mut state = WorkspaceState::new();
-        state.kind = WorkspaceKind::Profile(ProfileId::parse("work").unwrap());
+        let mut state = test_profile();
+        state.profile_id = Some(ProfileId::parse("work").unwrap());
         let web = state
+            .workspace
             .insert_koma_after_focused("Local".into(), KomaContent::web("file:///tmp/index.html"));
-        state.set_koma_api_enabled(&web.id, true);
-        state.set_vimium_override(&web.id, VimiumOverride::Disabled);
-        assert!(state.koma_by_id(&web.id).unwrap().koma_api_enabled());
-        state.cycle_width_preset(&[WidthRatio::new(0.5).unwrap()]);
-        state.add_sheet(true);
-        state.keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
+        state.workspace.set_koma_api_enabled(&web.id, true);
+        state
+            .workspace
+            .set_vimium_override(&web.id, VimiumOverride::Disabled);
+        assert!(state
+            .workspace
+            .koma_by_id(&web.id)
+            .unwrap()
+            .koma_api_enabled());
+        state
+            .workspace
+            .cycle_width_preset(&[WidthRatio::new(0.5).unwrap()]);
+        state.workspace.add_sheet(true);
+        state
+            .workspace
+            .keep_koma_in_drawer("Docs".into(), KomaContent::web("https://docs.rs"));
         state.record_recent("https://docs.rs", "Docs");
         state.save_current_sheet_as_preset("Coding").unwrap();
         save(&dir, &state).unwrap();
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(loaded, state);
 
-        assert!(state.focus_koma_by_id(&web.id));
-        assert!(state.toggle_maximize_focused_koma());
+        assert!(state.workspace.focus_koma_by_id(&web.id));
+        assert!(state.workspace.toggle_maximize_focused_koma());
         save(&dir, &state).unwrap();
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(
-            loaded.koma_by_id(&web.id).unwrap().sizing,
+            loaded.workspace.koma_by_id(&web.id).unwrap().sizing,
             KomaSizing::Normal(KomaWidth::Proportional(WidthRatio::FULL))
         );
 
         // Unique IDs that do not follow the current allocation format are still valid.
-        let mut custom = WorkspaceState::new();
+        let mut custom = WorkspaceState::default();
         let mut koma = custom
             .insert_koma_after_focused("Custom".into(), KomaContent::web("https://example.com"));
         koma.id = "custom-web".into();
         let custom = WorkspaceState::restore_layout(
-            ProfileId::default(),
             vec![SheetState::from_layout(
                 "custom-sheet".into(),
                 "Custom".into(),
@@ -386,10 +406,18 @@ mod tests {
             vec![],
         )
         .unwrap();
-        save(&dir, &custom).unwrap();
+        save(
+            &dir,
+            &ProfileState {
+                workspace: custom,
+                ..test_profile()
+            },
+        )
+        .unwrap();
         let loaded = load(&dir).unwrap().unwrap();
         assert_eq!(
             loaded
+                .workspace
                 .sheet_containing_koma(&"custom-web".into())
                 .unwrap()
                 .id,
@@ -414,7 +442,7 @@ mod tests {
     fn unsupported_version_is_not_quarantined() {
         let dir = temp_dir("unsupported-version");
         std::fs::create_dir_all(&dir).unwrap();
-        let mut saved = saved_state(&WorkspaceState::new());
+        let mut saved = saved_state(&test_profile());
         saved.version = VERSION + 1;
         let json = serde_json::to_string_pretty(&saved).unwrap();
         let path = dir.join("state.json");
@@ -434,23 +462,31 @@ mod tests {
 
     #[test]
     fn restored_selection_can_be_stowed_to_drawer() {
-        let mut state = WorkspaceState::new();
-        let first =
-            state.insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
-        let second =
-            state.insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
+        let mut state = test_profile();
+        let first = state
+            .workspace
+            .insert_koma_after_focused("First".into(), KomaContent::terminal(None, None));
+        let second = state
+            .workspace
+            .insert_koma_after_focused("Second".into(), KomaContent::terminal(None, None));
         let mut saved = saved_state(&state);
         saved.sheets[0].focused_koma_id = Some("missing".into());
 
         let mut restored = from_json(&serde_json::to_string(&saved).unwrap()).unwrap();
-        assert_eq!(restored.stow_focused_koma_to_drawer().unwrap().id, first.id);
-        assert_eq!(restored.current_sheet().focused_koma_id(), Some(&second.id));
+        assert_eq!(
+            restored.workspace.stow_focused_koma_to_drawer().unwrap().id,
+            first.id
+        );
+        assert_eq!(
+            restored.workspace.current_sheet().focused_koma_id(),
+            Some(&second.id)
+        );
     }
 
     #[test]
     fn rejects_duplicate_sheet_ids() {
-        let mut state = WorkspaceState::new();
-        state.add_sheet(false);
+        let mut state = test_profile();
+        state.workspace.add_sheet(false);
         let mut saved = saved_state(&state);
         saved.sheets[1].id = saved.sheets[0].id.clone();
         assert_eq!(
@@ -464,9 +500,11 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_koma_ids_across_sheets_and_drawer() {
-        let mut state = WorkspaceState::new();
-        state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        state.add_sheet(true);
+        let mut state = test_profile();
+        state
+            .workspace
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        state.workspace.add_sheet(true);
         let mut saved = saved_state(&state);
         let koma = saved.sheets[0].komas[0].clone();
         let first_sheet = saved.sheets[0].id.clone();
@@ -491,7 +529,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_active_sheet() {
-        let mut saved = saved_state(&WorkspaceState::new());
+        let mut saved = saved_state(&test_profile());
         saved.active_sheet = saved.sheets.len();
         assert_eq!(
             from_json(&serde_json::to_string(&saved).unwrap()).unwrap_err(),

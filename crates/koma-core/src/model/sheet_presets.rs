@@ -1,6 +1,6 @@
-use super::{Koma, KomaContent, PersonalSheetPreset, WorkspaceState};
+use super::{Koma, KomaContent, PersonalSheetPreset, ProfileState, WorkspaceState};
 
-impl WorkspaceState {
+impl ProfileState {
     pub fn save_current_sheet_as_preset(
         &mut self,
         name: impl Into<String>,
@@ -9,7 +9,7 @@ impl WorkspaceState {
         if name.is_empty() {
             return Err("Preset name cannot be empty".into());
         }
-        let sheet = self.current_sheet();
+        let sheet = self.workspace.current_sheet();
         if sheet.komas.is_empty() {
             return Err("Cannot save an empty sheet as a preset".into());
         }
@@ -55,7 +55,9 @@ impl WorkspaceState {
         }
         Ok(preset)
     }
+}
 
+impl WorkspaceState {
     pub fn apply_sheet_preset(
         &mut self,
         name: &str,
@@ -122,9 +124,13 @@ mod tests {
 
     #[test]
     fn sheet_preset_saves_applies_and_stays_atomic_on_invalid_input() {
-        let mut state = WorkspaceState::new();
-        state.insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
-        state.insert_koma_after_focused("Example".into(), KomaContent::web("https://example.com"));
+        let mut state = ProfileState::default();
+        state
+            .workspace
+            .insert_koma_after_focused("Shell".into(), KomaContent::terminal(None, None));
+        state
+            .workspace
+            .insert_koma_after_focused("Example".into(), KomaContent::web("https://example.com"));
         let preset = state.save_current_sheet_as_preset("Work").unwrap();
         assert_eq!(preset.name, "Work");
         assert_eq!(
@@ -134,29 +140,34 @@ mod tests {
 
         let before = state.clone();
         assert!(state
+            .workspace
             .apply_sheet_preset("Bad", &[":terminal".into(), "".into()], None, true)
             .is_err());
         assert_eq!(state, before);
 
         let (idx, removed) = state
+            .workspace
             .apply_sheet_preset("Work", &preset.komas, None, true)
             .unwrap();
         assert_eq!(idx, 1);
         assert!(removed.is_empty());
-        assert_eq!(state.sheets[1].label, "Work");
-        assert_eq!(state.sheets[1].komas.len(), 2);
-        assert!(state.sheets[1].komas[0].is_terminal());
-        assert_eq!(state.sheets[1].komas[1].url(), Some("https://example.com"));
+        assert_eq!(state.workspace.sheets[1].label, "Work");
+        assert_eq!(state.workspace.sheets[1].komas.len(), 2);
+        assert!(state.workspace.sheets[1].komas[0].is_terminal());
+        assert_eq!(
+            state.workspace.sheets[1].komas[1].url(),
+            Some("https://example.com")
+        );
     }
 
     #[test]
     fn sheet_preset_round_trips_terminal_cwd_with_whitespace() {
-        let mut state = WorkspaceState::new();
-        state.insert_koma_after_focused(
+        let mut state = ProfileState::default();
+        state.workspace.insert_koma_after_focused(
             "Spaces".into(),
             KomaContent::terminal(Some("/Users/test/My Projects".into()), None),
         );
-        state.insert_koma_after_focused(
+        state.workspace.insert_koma_after_focused(
             "SpacesCmd".into(),
             KomaContent::terminal(
                 Some("/Users/test/My Projects".into()),
@@ -174,9 +185,10 @@ mod tests {
         );
 
         let (idx, _) = state
+            .workspace
             .apply_sheet_preset("Spaces", &preset.komas, None, true)
             .unwrap();
-        let komas = &state.sheets[idx].komas;
+        let komas = &state.workspace.sheets[idx].komas;
         assert_eq!(komas.len(), 2);
         assert_eq!(komas[0].cwd(), Some("/Users/test/My Projects"));
         assert_eq!(komas[0].command(), None);
