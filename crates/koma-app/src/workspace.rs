@@ -4,9 +4,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use koma_core::input::KomaInput;
 use koma_core::model::{
-    InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationEntry,
-    NotificationId, ProgramStatusKind, ProgramStatusState, ProgramStatusUpdate, SheetId,
-    SheetState, TerminalLaunch, VimiumOverride, WorkspaceState,
+    InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationState,
+    ProgramStatusKind, ProgramStatusState, ProgramStatusUpdate, SheetId, SheetState,
+    TerminalLaunch, VimiumOverride, WorkspaceState,
 };
 use koma_ipc::protocol::{
     IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaStatusSummary,
@@ -76,19 +76,17 @@ pub(crate) fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
     }
 }
 
-pub fn summarize_koma(
+fn summarize_koma(
     state: &WorkspaceState,
+    notifications: &NotificationState,
     sheet: &SheetState,
     koma: &Koma,
-    live_url: Option<String>,
 ) -> KomaSummary {
     let content = match &koma.content {
         KomaContent::Terminal { .. } => KomaSummaryContent::Terminal {
             cwd: koma.cwd().map(str::to_owned),
         },
-        KomaContent::Web { url, .. } => KomaSummaryContent::Web {
-            url: live_url.unwrap_or_else(|| url.clone()),
-        },
+        KomaContent::Web { url, .. } => KomaSummaryContent::Web { url: url.clone() },
     };
     KomaSummary {
         id: koma.id.to_string(),
@@ -104,12 +102,7 @@ pub fn summarize_koma(
                 message: record.message.clone(),
             })
         }),
-        unread_count: state
-            .notifications()
-            .entries()
-            .iter()
-            .filter(|entry| entry.koma_id == koma.id && entry.unread)
-            .count(),
+        unread_count: notifications.unread_count(&koma.id),
     }
 }
 
@@ -197,16 +190,6 @@ pub enum WorkspaceCommand {
     PlaceDrawerItem(Option<KomaId>),
     DiscardDrawerItem(Option<KomaId>),
     RestoreDrawerItem,
-    PushNotification {
-        source: Option<KomaId>,
-        title: Option<String>,
-        body: String,
-    },
-    MarkNotificationRead {
-        id: NotificationId,
-        unread: bool,
-    },
-    FocusNotificationSource(NotificationId),
     ApplyProgramStatus {
         koma_id: KomaId,
         update: ProgramStatusUpdate,
@@ -356,23 +339,6 @@ pub fn now_unix_ms() -> u64 {
         .as_millis() as u64
 }
 
-pub(crate) fn push_notification(
-    state: &mut WorkspaceState,
-    source: Option<KomaId>,
-    title: Option<String>,
-    body: String,
-) -> NotificationEntry {
-    let source = source
-        .or_else(|| state.focused_koma().map(|k| k.id.clone()))
-        .unwrap_or_else(|| "system".into());
-    state.push_notification(
-        source,
-        title.unwrap_or_else(|| "Koma".into()),
-        body,
-        now_unix_ms(),
-    )
-}
-
 fn sheet_index(state: &WorkspaceState, id: &SheetId) -> Result<usize, String> {
     state
         .sheets()
@@ -485,23 +451,6 @@ pub fn execute_workspace_command(
                 toast: Some(format!("Restored {} to Drawer", item.label)),
                 ..WorkspaceOutcome::mutated(false)
             })
-        }
-        WorkspaceCommand::PushNotification {
-            source,
-            title,
-            body,
-        } => {
-            push_notification(state, source, title, body);
-            Ok(WorkspaceOutcome::mutated(false))
-        }
-        WorkspaceCommand::MarkNotificationRead { id, unread } => {
-            state.mark_notification_read(&id, unread)?;
-            Ok(WorkspaceOutcome::mutated(false))
-        }
-        WorkspaceCommand::FocusNotificationSource(id) => {
-            state.focus_notification_source(&id)?;
-            state.mode = InputMode::ContentInput;
-            Ok(WorkspaceOutcome::mutated(true))
         }
         WorkspaceCommand::ApplyProgramStatus { koma_id, update } => {
             if state.koma_by_id(&koma_id).is_some() {
@@ -827,7 +776,7 @@ pub fn dispatch_koma_command(
     config: &Config,
     cmd: KomaCommand,
     caller: Option<&KomaId>,
-    live_url_fn: impl Fn(&Koma) -> Option<String>,
+    notifications: &NotificationState,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
     match cmd {
         KomaCommand::List(args) => {
@@ -843,7 +792,7 @@ pub fn dispatch_koma_command(
             let komas = sheet
                 .komas()
                 .iter()
-                .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)))
+                .map(|koma| summarize_koma(state, notifications, sheet, koma))
                 .collect();
             Ok((
                 IpcPayload::KomaList {
@@ -857,7 +806,7 @@ pub fn dispatch_koma_command(
             let sheet = state.current_sheet();
             let koma = sheet
                 .focused_koma()
-                .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)));
+                .map(|koma| summarize_koma(state, notifications, sheet, koma));
             Ok((
                 IpcPayload::KomaFocused(KomaFocusedData {
                     sheet_id: sheet.id.to_string(),
@@ -970,7 +919,7 @@ pub fn dispatch_sheet_command(
     config: &Config,
     cmd: SheetCommand,
     home_dir: Option<&str>,
-    live_url_fn: impl Fn(&Koma) -> Option<String>,
+    notifications: &NotificationState,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
     match cmd {
         SheetCommand::Close(SheetCloseArgs { sheet_id, force }) => {
@@ -1075,7 +1024,7 @@ pub fn dispatch_sheet_command(
                     komas: sheet
                         .komas()
                         .iter()
-                        .map(|koma| summarize_koma(state, sheet, koma, live_url_fn(koma)))
+                        .map(|koma| summarize_koma(state, notifications, sheet, koma))
                         .collect(),
                 })
                 .collect();
@@ -1109,7 +1058,7 @@ mod tests {
                         &config,
                         SheetCommand::Close(SheetCloseArgs { sheet_id, force }),
                         None,
-                        |_| None,
+                        &NotificationState::default(),
                     );
                     let allowed = !populated || force;
                     assert_eq!(result.is_ok(), allowed);
@@ -1155,11 +1104,17 @@ mod tests {
                 updated_at_ms: 1_700_000_000_000,
             }),
         );
-        state.push_notification(koma_id.clone(), "Done", "Finished", 1_700_000_000_000);
+        let mut notifications = NotificationState::default();
+        notifications.push(koma_id.clone(), "Done", "Finished", 1_700_000_000_000);
 
-        let (payload, _) =
-            dispatch_sheet_command(&mut state, &config, SheetCommand::Overview, None, |_| None)
-                .unwrap();
+        let (payload, _) = dispatch_sheet_command(
+            &mut state,
+            &config,
+            SheetCommand::Overview,
+            None,
+            &notifications,
+        )
+        .unwrap();
         let IpcPayload::Overview { sheets } = payload else {
             panic!("expected Overview payload");
         };

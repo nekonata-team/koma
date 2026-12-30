@@ -1,4 +1,4 @@
-use super::{KomaId, NotificationEntry, NotificationId, WorkspaceState, MAX_NOTIFICATIONS};
+use super::{KomaId, NotificationEntry, NotificationId, MAX_NOTIFICATIONS};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NotificationState {
@@ -11,19 +11,19 @@ impl NotificationState {
         &self.entries
     }
 
-    fn push(
+    pub fn push(
         &mut self,
         koma_id: KomaId,
-        title: String,
-        body: String,
+        title: impl Into<String>,
+        body: impl Into<String>,
         created_at_ms: u64,
     ) -> NotificationEntry {
         self.last_seq += 1;
         let entry = NotificationEntry {
             id: NotificationId::from(format!("notif-{}", self.last_seq)),
             koma_id,
-            title,
-            body,
+            title: title.into(),
+            body: body.into(),
             unread: true,
             created_at_ms,
         };
@@ -34,48 +34,21 @@ impl NotificationState {
         entry
     }
 
-    fn entry_mut(&mut self, id: &NotificationId) -> Result<&mut NotificationEntry, String> {
-        self.entries
+    pub fn set_unread(&mut self, id: &NotificationId, unread: bool) -> Result<&KomaId, String> {
+        let entry = self
+            .entries
             .iter_mut()
             .find(|n| &n.id == id)
-            .ok_or_else(|| format!("Notification not found: {id}"))
-    }
-}
-
-impl WorkspaceState {
-    pub fn notifications(&self) -> &NotificationState {
-        &self.notifications
+            .ok_or_else(|| format!("Notification not found: {id}"))?;
+        entry.unread = unread;
+        Ok(&entry.koma_id)
     }
 
-    pub fn push_notification(
-        &mut self,
-        koma_id: KomaId,
-        title: impl Into<String>,
-        body: impl Into<String>,
-        created_at_ms: u64,
-    ) -> NotificationEntry {
-        self.notifications
-            .push(koma_id, title.into(), body.into(), created_at_ms)
-    }
-
-    pub fn mark_notification_read(
-        &mut self,
-        id: &NotificationId,
-        unread: bool,
-    ) -> Result<(), String> {
-        self.notifications.entry_mut(id)?.unread = unread;
-        Ok(())
-    }
-
-    pub fn focus_notification_source(&mut self, id: &NotificationId) -> Result<(), String> {
-        let entry = self.notifications.entry_mut(id)?;
-        let koma_id = entry.koma_id.clone();
-        entry.unread = false;
-        if self.koma_by_id(&koma_id).is_none() {
-            return Err(format!("Source koma no longer exists: {koma_id}"));
-        }
-        self.focus_koma_by_id(&koma_id);
-        Ok(())
+    pub fn unread_count(&self, source: &KomaId) -> usize {
+        self.entries
+            .iter()
+            .filter(|n| &n.koma_id == source && n.unread)
+            .count()
     }
 }
 
@@ -85,13 +58,12 @@ mod tests {
 
     #[test]
     fn notification_limit_evicts_the_oldest_and_keeps_newest_first() {
-        let mut state = WorkspaceState::new();
-        let first = state.push_notification("system".into(), "First", "", 1_000);
+        let mut notifications = NotificationState::default();
+        let first = notifications.push("system".into(), "First", "", 1_000);
         for i in 1..MAX_NOTIFICATIONS {
-            state.push_notification("system".into(), "Other", "", 1_000 + i as u64);
+            notifications.push("system".into(), "Other", "", 1_000 + i as u64);
         }
-        let latest = state.push_notification("system".into(), "Latest", "", 99_999);
-        let notifications = state.notifications();
+        let latest = notifications.push("system".into(), "Latest", "", 99_999);
         assert_eq!(notifications.entries().len(), MAX_NOTIFICATIONS);
         assert!(!notifications.entries().iter().any(|n| n.id == first.id));
         assert_eq!(notifications.entries()[0], latest);
@@ -99,25 +71,16 @@ mod tests {
     }
 
     #[test]
-    fn notifications_track_unread_and_focus_source_across_sheets() {
-        let mut state = WorkspaceState::new();
-        state.add_sheet(true);
-        let target = state.focused_koma().unwrap().id.clone();
-        state.switch_sheet(0);
-
-        let n1 = state.push_notification(target.clone(), "Build", "Done", 2_000);
-        assert!(state.notifications().entries()[0].unread);
-
-        state.mark_notification_read(&n1.id, false).unwrap();
-        assert!(!state.notifications().entries()[0].unread);
-        state.mark_notification_read(&n1.id, true).unwrap();
-        assert!(state.notifications().entries()[0].unread);
-
-        let newer = state.push_notification("system".into(), "Other", "", 3_000);
-        state.focus_notification_source(&n1.id).unwrap();
-        assert_eq!(state.notifications().entries()[0], newer);
-        assert!(!state.notifications().entries()[1].unread);
-        assert_eq!(state.active_sheet, 1);
-        assert_eq!(state.focused_koma().unwrap().id, target);
+    fn changing_unread_returns_the_source_without_reordering_notifications() {
+        let mut notifications = NotificationState::default();
+        let target = KomaId::from("koma-1");
+        let first = notifications.push(target.clone(), "Build", "Done", 2_000);
+        let newer = notifications.push("system".into(), "Other", "", 3_000);
+        assert_eq!(notifications.unread_count(&target), 1);
+        assert_eq!(notifications.set_unread(&first.id, false).unwrap(), &target);
+        assert_eq!(notifications.unread_count(&target), 0);
+        notifications.set_unread(&first.id, true).unwrap();
+        assert_eq!(notifications.unread_count(&target), 1);
+        assert_eq!(notifications.entries()[0], newer);
     }
 }

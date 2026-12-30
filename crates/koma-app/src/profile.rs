@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use koma_core::input::{parse_open_koma_input_with_engine, parse_run_command};
 use koma_core::model::{
-    InputMode, Koma, KomaContent, KomaId, ProfileId, TerminalLaunch as LaunchKind, WorkspaceKind,
-    WorkspaceState,
+    InputMode, Koma, KomaContent, KomaId, NotificationEntry, NotificationId, NotificationState,
+    ProfileId, TerminalLaunch as LaunchKind, WorkspaceKind, WorkspaceState,
 };
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
 use koma_ipc::transport::{resolve_socket_path, send_request, send_request_with_timeout};
@@ -31,8 +31,8 @@ use crate::koma_header::home_dir;
 use crate::runtime::file_lock;
 use crate::runtime::ipc_server::IpcServer;
 use crate::workspace::{
-    duplicate_session_query, execute_workspace_command, WorkspaceCommand as AppWorkspaceCommand,
-    WorkspaceOutcome,
+    duplicate_session_query, execute_workspace_command, now_unix_ms,
+    WorkspaceCommand as AppWorkspaceCommand, WorkspaceOutcome,
 };
 
 const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
@@ -416,6 +416,7 @@ pub struct Session {
     config_path: Option<PathBuf>,
     config: Config,
     state: WorkspaceState,
+    notifications: NotificationState,
     state_save_blocked: bool,
     released: bool,
     next_request_id: u64,
@@ -505,6 +506,7 @@ impl Session {
                 config_path,
                 config: cfg,
                 state,
+                notifications: NotificationState::default(),
                 state_save_blocked: false,
                 released: false,
                 next_request_id: 1,
@@ -604,6 +606,7 @@ impl Session {
             config_path,
             config: cfg,
             state,
+            notifications: NotificationState::default(),
             state_save_blocked,
             released: false,
             next_request_id: 1,
@@ -646,6 +649,47 @@ impl Session {
 
     pub fn workspace(&self) -> &WorkspaceState {
         &self.state
+    }
+
+    pub fn notifications(&self) -> &NotificationState {
+        &self.notifications
+    }
+
+    pub fn push_notification(
+        &mut self,
+        source: Option<KomaId>,
+        title: Option<String>,
+        body: String,
+    ) -> NotificationEntry {
+        let source = source
+            .or_else(|| self.state.focused_koma().map(|k| k.id.clone()))
+            .unwrap_or_else(|| "system".into());
+        self.notifications.push(
+            source,
+            title.unwrap_or_else(|| "Koma".into()),
+            body,
+            now_unix_ms(),
+        )
+    }
+
+    pub fn mark_notification_read(
+        &mut self,
+        id: &NotificationId,
+        unread: bool,
+    ) -> Result<(), String> {
+        self.notifications.set_unread(id, unread)?;
+        Ok(())
+    }
+
+    pub fn focus_notification_source(
+        &mut self,
+        id: &NotificationId,
+    ) -> Result<WorkspaceOutcome, String> {
+        let koma_id = self.notifications.set_unread(id, false)?.clone();
+        if self.state.koma_by_id(&koma_id).is_none() {
+            return Err(format!("Source koma no longer exists: {koma_id}"));
+        }
+        self.execute(AppWorkspaceCommand::FocusKoma { koma_id })
     }
 
     pub fn config(&self) -> &Config {
@@ -1098,6 +1142,35 @@ mod tests {
             panic!("expected a new session");
         };
         session
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn notification_jump_only_saves_a_changed_selection() {
+        let root = tempfile::tempdir().unwrap();
+        let mut session = start_test_session(root.path(), false);
+        session.state.add_sheet(true);
+        let entry = session.push_notification(None, None, "Done".into());
+        session
+            .execute(AppWorkspaceCommand::SwitchSheet { index: 0 })
+            .unwrap();
+
+        let moved = session.focus_notification_source(&entry.id).unwrap();
+        assert!(moved.state_dirty);
+        assert!(
+            !session
+                .focus_notification_source(&entry.id)
+                .unwrap()
+                .state_dirty
+        );
+        drop(session);
+
+        let restored = start_test_session(root.path(), false);
+        assert_eq!(
+            restored.workspace().focused_koma().unwrap().id,
+            entry.koma_id
+        );
+        assert!(restored.notifications().entries().is_empty());
     }
 
     #[cfg(unix)]

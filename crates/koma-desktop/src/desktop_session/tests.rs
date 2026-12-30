@@ -558,21 +558,54 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
         .unwrap(),
         IpcPayload::DrawerList { .. }
     ));
-    assert!(matches!(
-        round_trip(
-            &mut session,
-            IpcRequest::new(IpcCommand::Notification(NotificationCommand::Send(
-                NotificationSendArgs {
-                    koma_id: None,
-                    title: Some("Done".into()),
-                    body: "OK".into(),
-                }
-            )))
-        )
-        .into_result()
-        .unwrap(),
-        IpcPayload::NotificationSent { .. }
-    ));
+    // Keep the original file open so an atomic replacement cannot reuse its inode.
+    use std::os::unix::fs::MetadataExt;
+    let path = PathBuf::from(session.app.info().state_dir.as_ref().unwrap()).join("state.json");
+    let original = fs::File::open(&path).unwrap();
+    let notify = |session: &mut DesktopSession, cmd| {
+        let (response, batch) =
+            round_trip_with_batch(session, IpcRequest::new(IpcCommand::Notification(cmd)));
+        assert!(batch.state_changed);
+        response.into_result().unwrap()
+    };
+    let IpcPayload::NotificationSent {
+        notification_id: id,
+        ..
+    } = notify(
+        &mut session,
+        NotificationCommand::Send(NotificationSendArgs {
+            koma_id: None,
+            title: Some("Done".into()),
+            body: "OK".into(),
+        }),
+    )
+    else {
+        panic!("expected notification");
+    };
+    notify(&mut session, NotificationCommand::Read { id: id.clone() });
+    notify(&mut session, NotificationCommand::Unread { id });
+    assert_eq!(
+        fs::metadata(&path).unwrap().ino(),
+        original.metadata().unwrap().ino()
+    );
+
+    let result = session
+        .execute_workspace_command(DesktopCommand::PushNotification {
+            koma_id: None,
+            label: Some("Build".into()),
+            target: Some("Ready".into()),
+        })
+        .unwrap();
+    session
+        .execute_workspace_command(DesktopCommand::MarkNotificationRead {
+            notification_id: result.snapshot.notifications[0].id.clone(),
+            unread: Some(false),
+        })
+        .unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().ino(),
+        original.metadata().unwrap().ino()
+    );
 
     // 3. Terminal & Web runtime forwarding + resolve_ipc_request.
     let sock_term = sock.clone();

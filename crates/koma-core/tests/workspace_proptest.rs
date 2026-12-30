@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use koma_core::model::{
     InsertKomaOptions, KomaContent, KomaInsertFocus, KomaPlacement, KomaSizing, KomaWidth,
-    WorkspaceKind, WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH, MIN_KOMA_WIDTH,
+    NotificationState, WorkspaceKind, WorkspaceState, DEFAULT_WIDTH_PRESETS, MAX_KOMA_WIDTH,
+    MIN_KOMA_WIDTH,
 };
 use proptest::prelude::*;
 
@@ -72,7 +73,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
     ]
 }
 
-fn apply_op(state: &mut WorkspaceState, op: &Op) {
+fn apply_op(state: &mut WorkspaceState, notifications: &mut NotificationState, op: &Op) {
     let prefixes = vec!["tmux new -As ".to_string()];
     match *op {
         Op::InsertTerminal => {
@@ -116,17 +117,17 @@ fn apply_op(state: &mut WorkspaceState, op: &Op) {
                 .focused_koma()
                 .map(|k| k.id.clone())
                 .unwrap_or_else(|| "system".into());
-            state.push_notification(source, "Notice", "", 0);
+            notifications.push(source, "Notice", "", 0);
         }
         Op::FocusNotification => {
-            if let Some(entry) = state.notifications().entries().first() {
+            if let Some(entry) = notifications.entries().first() {
                 let id = entry.id.clone();
                 let source = entry.koma_id.clone();
-                let exists = state.koma_by_id(&source).is_some();
-                assert_eq!(state.focus_notification_source(&id).is_ok(), exists);
-                if exists {
-                    assert_eq!(state.focused_koma().map(|k| &k.id), Some(&source));
-                }
+                let before = state.focused_koma().map(|k| k.id.clone());
+                assert_eq!(notifications.set_unread(&id, false), Ok(&source));
+                let expected = state.koma_by_id(&source).map(|k| &k.id).cloned().or(before);
+                state.focus_koma_by_id(&source);
+                assert_eq!(state.focused_koma().map(|k| &k.id), expected.as_ref());
             }
         }
         Op::StowToDrawer => {
@@ -212,7 +213,7 @@ fn assert_width_valid(width: KomaWidth) {
     }
 }
 
-fn assert_invariants(state: &WorkspaceState) {
+fn assert_invariants(state: &WorkspaceState, notifications: &NotificationState) {
     let sheets = state.sheets();
     assert!(!sheets.is_empty(), "workspace must always have >= 1 sheet");
     assert!(
@@ -255,7 +256,6 @@ fn assert_invariants(state: &WorkspaceState) {
         }
     }
 
-    let notifications = state.notifications();
     let ids: HashSet<_> = notifications
         .entries()
         .iter()
@@ -285,11 +285,12 @@ proptest! {
             state.kind = WorkspaceKind::Private;
         }
         let kind = state.kind.clone();
-        assert_invariants(&state);
+        let mut notifications = NotificationState::default();
+        assert_invariants(&state, &notifications);
         for op in &ops {
-            apply_op(&mut state, op);
+            apply_op(&mut state, &mut notifications, op);
             prop_assert_eq!(&state.kind, &kind);
-            assert_invariants(&state);
+            assert_invariants(&state, &notifications);
         }
     }
 }

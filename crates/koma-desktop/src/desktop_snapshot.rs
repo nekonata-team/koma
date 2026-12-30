@@ -267,7 +267,6 @@ impl DesktopSession {
 
         let notifications = self
             .app
-            .workspace()
             .notifications()
             .entries()
             .iter()

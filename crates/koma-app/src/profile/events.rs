@@ -39,10 +39,18 @@ pub struct WebIpcRequest {
 pub struct EventBatch {
     pub focus_window: bool,
     pub state_changed: bool,
+    pub(super) save_requested: bool,
     pub config_reloaded: bool,
     pub toast: Option<String>,
     pub handled_requests: usize,
     pub terminal_launches: Vec<TerminalLaunch>,
     pub terminal_requests: Vec<TerminalIpcRequest>,
     pub web_requests: Vec<WebIpcRequest>,
+}
+
+impl EventBatch {
+    pub(super) fn workspace_edited(&mut self) {
+        self.state_changed = true;
+        self.save_requested = true;
+    }
 }

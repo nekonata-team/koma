@@ -16,7 +16,7 @@ use crate::web_bridge::{
 };
 use crate::workspace::{
     core_placement, dispatch_koma_command, dispatch_sheet_command, execute_workspace_command,
-    status_kind_str, status_state_str, WorkspaceCommand as AppWorkspaceCommand,
+    status_kind_str, status_state_str, WorkspaceCommand as AppWorkspaceCommand, WorkspaceOutcome,
 };
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine, KomaInput};
 use koma_core::model::{
@@ -75,7 +75,7 @@ impl Session {
             self.dispatch_pending_ipc(pending, &mut batch);
         }
 
-        if batch.state_changed {
+        if batch.save_requested {
             self.save_state_logged();
         }
         if batch.toast.is_none() {
@@ -233,34 +233,14 @@ impl Session {
 
         match req.command {
             IpcCommand::Koma(cmd) => {
-                let result =
-                    dispatch_koma_command(&mut self.state, &self.config, cmd, caller, |koma| {
-                        koma.url().map(str::to_owned)
-                    });
-                match result {
-                    Ok((payload, outcome)) => {
-                        batch.state_changed |= outcome.state_dirty || outcome.mode_changed;
-                        if outcome.state_dirty {
-                            self.cancel_pending_for_missing_komas();
-                        }
-                        if outcome.toast.is_some() {
-                            batch.toast = outcome.toast;
-                        }
-                        for koma in outcome.created_komas {
-                            if let KomaContent::Terminal { cwd, command } = koma.content {
-                                batch.terminal_launches.push(TerminalLaunch {
-                                    koma_id: koma.id,
-                                    cwd,
-                                    command,
-                                });
-                            }
-                        }
-                        let _ = reply.send(IpcResponse::Ok(payload));
-                    }
-                    Err(err) => {
-                        let _ = reply.send(IpcResponse::err(err));
-                    }
-                }
+                let result = dispatch_koma_command(
+                    &mut self.state,
+                    &self.config,
+                    cmd,
+                    caller,
+                    &self.notifications,
+                );
+                self.finish_workspace_ipc(result, &reply, batch);
             }
             IpcCommand::Sheet(cmd) => {
                 let home = home_dir().map(str::to_owned);
@@ -269,32 +249,9 @@ impl Session {
                     &self.config,
                     cmd,
                     home.as_deref(),
-                    |koma| koma.url().map(str::to_owned),
+                    &self.notifications,
                 );
-                match result {
-                    Ok((payload, outcome)) => {
-                        batch.state_changed |= outcome.state_dirty || outcome.mode_changed;
-                        if outcome.state_dirty {
-                            self.cancel_pending_for_missing_komas();
-                        }
-                        if outcome.toast.is_some() {
-                            batch.toast = outcome.toast;
-                        }
-                        for koma in outcome.created_komas {
-                            if let KomaContent::Terminal { cwd, command } = koma.content {
-                                batch.terminal_launches.push(TerminalLaunch {
-                                    koma_id: koma.id,
-                                    cwd,
-                                    command,
-                                });
-                            }
-                        }
-                        let _ = reply.send(IpcResponse::Ok(payload));
-                    }
-                    Err(err) => {
-                        let _ = reply.send(IpcResponse::err(err));
-                    }
-                }
+                self.finish_workspace_ipc(result, &reply, batch);
             }
             IpcCommand::Drawer(cmd) => {
                 if let Err(err) = self.dispatch_ipc_drawer(cmd, &reply, batch) {
@@ -319,6 +276,35 @@ impl Session {
                 self.dispatch_ipc_web(cmd, caller, reply, batch);
             }
         }
+    }
+
+    fn finish_workspace_ipc(
+        &mut self,
+        result: Result<(IpcPayload, WorkspaceOutcome), String>,
+        reply: &mpsc::SyncSender<IpcResponse>,
+        batch: &mut EventBatch,
+    ) {
+        let payload = result.map(|(payload, outcome)| {
+            if outcome.state_dirty {
+                batch.workspace_edited();
+                self.cancel_pending_for_missing_komas();
+            }
+            batch.state_changed |= outcome.mode_changed;
+            if outcome.toast.is_some() {
+                batch.toast = outcome.toast;
+            }
+            for koma in outcome.created_komas {
+                if let KomaContent::Terminal { cwd, command } = koma.content {
+                    batch.terminal_launches.push(TerminalLaunch {
+                        koma_id: koma.id,
+                        cwd,
+                        command,
+                    });
+                }
+            }
+            payload
+        });
+        send_ipc_result(reply, payload);
     }
 
     fn dispatch_ipc_drawer(
@@ -365,7 +351,7 @@ impl Session {
                         let item = self
                             .state
                             .keep_koma_in_drawer(label, KomaContent::terminal(cwd, None));
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                         IpcPayload::KomaId {
                             koma_id: item.id.into_string(),
                         }
@@ -380,7 +366,7 @@ impl Session {
                                 vimium_override: VimiumOverride::Inherit,
                             },
                         );
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                         IpcPayload::WebKoma(WebKomaData {
                             koma_id: item.id.into_string(),
                             url: Some(url),
@@ -393,7 +379,7 @@ impl Session {
                     &mut self.state,
                     koma_id.map(KomaId::from).as_ref(),
                 )?;
-                batch.state_changed = true;
+                batch.workspace_edited();
                 if let Some(launch) = self.restored_terminal(&koma) {
                     let request_id = self.alloc_request_id();
                     self.pending_replies.insert(
@@ -423,7 +409,7 @@ impl Session {
                 let item = self
                     .state
                     .discard_drawer_item(koma_id.map(KomaId::from).as_ref())?;
-                batch.state_changed = true;
+                batch.workspace_edited();
                 batch.toast = Some(format!("Discarded {}", item.label));
                 IpcPayload::KomaId {
                     koma_id: item.id.into_string(),
@@ -431,7 +417,7 @@ impl Session {
             }
             DrawerCommand::Restore => {
                 let item = self.state.restore_discarded_drawer_item()?;
-                batch.state_changed = true;
+                batch.workspace_edited();
                 batch.toast = Some(format!("Restored {} to Drawer", item.label));
                 IpcPayload::KomaId {
                     koma_id: item.id.into_string(),
@@ -455,8 +441,7 @@ impl Session {
                 body,
             }) => {
                 let source = koma_id.map(KomaId::from).or_else(|| caller.cloned());
-                let entry =
-                    crate::workspace::push_notification(&mut self.state, source, title, body);
+                let entry = self.push_notification(source, title, body);
                 batch.state_changed = true;
                 batch.toast = Some(format!("{}: {}", entry.title, entry.body));
                 Ok(IpcPayload::NotificationSent {
@@ -470,8 +455,7 @@ impl Session {
                 limit,
             }) => {
                 let iter = self
-                    .state
-                    .notifications()
+                    .notifications
                     .entries()
                     .iter()
                     .filter(|n| !unread_only || n.unread)
@@ -491,14 +475,12 @@ impl Session {
                 Ok(IpcPayload::NotificationList { notifications })
             }
             NotificationCommand::Read { id } => {
-                self.state
-                    .mark_notification_read(&NotificationId::from(id), false)?;
+                self.mark_notification_read(&NotificationId::from(id), false)?;
                 batch.state_changed = true;
                 Ok(IpcPayload::Ack)
             }
             NotificationCommand::Unread { id } => {
-                self.state
-                    .mark_notification_read(&NotificationId::from(id), true)?;
+                self.mark_notification_read(&NotificationId::from(id), true)?;
                 batch.state_changed = true;
                 Ok(IpcPayload::Ack)
             }
@@ -676,7 +658,7 @@ impl Session {
                                 reply.send(IpcResponse::err("Created terminal Koma missing ID"));
                             return;
                         };
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                         let request_id = self.alloc_request_id();
                         self.pending_replies.insert(
                             request_id,
@@ -914,7 +896,7 @@ impl Session {
                 })();
                 match created {
                     Ok((koma_id, url)) => {
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                         let request_id = self.alloc_request_id();
                         self.pending_replies.insert(
                             request_id,
@@ -962,7 +944,7 @@ impl Session {
                 })();
                 match resolved {
                     Ok((id, url)) => {
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                         let request_id = self.alloc_request_id();
                         self.pending_replies.insert(
                             request_id,
@@ -1052,7 +1034,7 @@ impl Session {
                             .unwrap_or("");
                         validate_koma_api_url(enable, current_url)?;
                         self.state.set_koma_api_enabled(&id, enable);
-                        batch.state_changed = true;
+                        batch.workspace_edited();
                     }
                     Ok(id)
                 })();

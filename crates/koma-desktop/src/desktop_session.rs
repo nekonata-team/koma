@@ -194,20 +194,26 @@ impl DesktopSession {
                 koma_id,
                 label,
                 target,
-            } => WorkspaceCommand::PushNotification {
-                source: koma_id.filter(|id| !id.as_str().is_empty()),
-                title: label.filter(|s| !s.is_empty()),
-                body: target.unwrap_or_default(),
-            },
+            } => {
+                self.app.push_notification(
+                    koma_id.filter(|id| !id.as_str().is_empty()),
+                    label.filter(|s| !s.is_empty()),
+                    target.unwrap_or_default(),
+                );
+                return Ok(WorkspaceOutcome::default());
+            }
             DesktopCommand::MarkNotificationRead {
                 notification_id,
                 unread,
-            } => WorkspaceCommand::MarkNotificationRead {
-                id: notification_id.into(),
-                unread: unread.unwrap_or(false),
-            },
+            } => {
+                self.app
+                    .mark_notification_read(&notification_id.into(), unread.unwrap_or(false))?;
+                return Ok(WorkspaceOutcome::default());
+            }
             DesktopCommand::FocusNotificationSource { notification_id } => {
-                WorkspaceCommand::FocusNotificationSource(NotificationId::from(notification_id))
+                return self
+                    .app
+                    .focus_notification_source(&NotificationId::from(notification_id));
             }
             DesktopCommand::ApplyProgramStatus {
                 koma_id,
