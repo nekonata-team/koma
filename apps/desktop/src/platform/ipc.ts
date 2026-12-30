@@ -1,4 +1,5 @@
 import { isObjectRecord } from "../shared/record.js";
+import { isValidKomaId, parseKomaId, type KomaId } from "../shared/ids.js";
 import type {
   DesktopCommandResult,
   DesktopInfo,
@@ -37,10 +38,7 @@ export const PROTOCOL_VERSION = 1 as const;
 const MAX_PING_LEN = 1024;
 export const MAX_CANDIDATE_QUERY_LEN = 1024;
 const MAX_PROFILE_ID_LEN = 64;
-const MAX_KOMA_ID_LEN = 64;
 export const MAX_KOMA_WIDTH = 4096;
-
-const KOMA_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
 export type KeyActionKind = "press" | "repeat" | "release";
 
@@ -61,16 +59,18 @@ export type TerminalSurfaceAction =
   | { kind: "select-all" | "copy" | "paste" };
 
 export interface OverviewCapturedSnapshot {
-  komaId: string;
+  komaId: KomaId;
   dataUrl: string | null;
   revision: number;
   error?: string | undefined;
 }
 
+export type OverviewRevisions = Record<KomaId, number>;
+
 export interface OverviewPrepareResult {
   transitionSeq: number;
-  snapshots: Record<string, OverviewCapturedSnapshot>;
-  invalidatedIds: string[];
+  snapshots: Record<KomaId, OverviewCapturedSnapshot>;
+  invalidatedIds: KomaId[];
 }
 
 export interface OverviewVisibilityResult {
@@ -152,11 +152,7 @@ interface DesktopInvokeMap {
     result: "pointer" | void;
   };
   "prepare-overview": {
-    args: [
-      visibleKomaIds: string[],
-      transitionSeq: number,
-      knownRevisions?: Record<string, number>,
-    ];
+    args: [visibleKomaIds: KomaId[], transitionSeq: number, knownRevisions?: OverviewRevisions];
     result: OverviewPrepareResult;
   };
   "set-overview-native-hidden": {
@@ -306,7 +302,7 @@ export type ValidatedIpcRequest =
   | { op: "get-info" }
   | { op: "ping"; message: string }
   | { op: "validate-profile-id"; raw: string }
-  | { op: "validate-koma-id"; raw: string }
+  | { op: "validate-koma-id"; raw: KomaId }
   | { op: "get-workspace" }
   | { op: "open-private-workspace" }
   | { op: "new-profile"; raw: string }
@@ -316,13 +312,13 @@ export type ValidatedIpcRequest =
   | { op: "execute-command"; req: DesktopCommand }
   | {
       op: "prepare-overview";
-      visibleKomaIds: string[];
+      visibleKomaIds: KomaId[];
       transitionSeq: number;
-      knownRevisions?: Record<string, number>;
+      knownRevisions?: OverviewRevisions;
     }
   | { op: "set-overview-native-hidden"; hidden: boolean; transitionSeq: number }
   | { op: "set-overlay"; state: OverlayStateUI }
-  | { op: "terminal-surface"; komaId: string; action: TerminalSurfaceAction };
+  | { op: "terminal-surface"; komaId: KomaId; action: TerminalSurfaceAction };
 
 function isIntInRange(n: unknown, min: number, max: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
@@ -488,11 +484,7 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
       if (args.length !== 1 || typeof args[0] !== "string") {
         throw new Error("validate-koma-id expects 1 string argument");
       }
-      const raw = args[0].trim();
-      if (raw.length === 0 || raw.length > MAX_KOMA_ID_LEN || !KOMA_ID_PATTERN.test(raw)) {
-        throw new Error("invalid KomaId format");
-      }
-      return { op, raw };
+      return { op, raw: parseKomaId(args[0]) };
     }
     case "get-workspace":
     case "open-private-workspace": {
@@ -529,22 +521,14 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
       if (args[0].length > 64) {
         throw new Error("prepare-overview visibleKomaIds exceeds limit");
       }
-      const visibleKomaIds: string[] = [];
+      const visibleKomaIds: KomaId[] = [];
       for (const item of args[0]) {
         if (typeof item !== "string") {
           throw new Error("prepare-overview visibleKomaIds must contain strings");
         }
-        const trimmed = item.trim();
-        if (
-          trimmed.length === 0 ||
-          trimmed.length > MAX_KOMA_ID_LEN ||
-          !KOMA_ID_PATTERN.test(trimmed)
-        ) {
-          throw new Error("invalid KomaId format in prepare-overview");
-        }
-        visibleKomaIds.push(trimmed);
+        visibleKomaIds.push(parseKomaId(item, "prepare-overview"));
       }
-      let knownRevisions: Record<string, number> | undefined;
+      let knownRevisions: OverviewRevisions | undefined;
       if (args.length === 3 && args[2] !== undefined) {
         if (!isObjectRecord(args[2])) {
           throw new Error("prepare-overview knownRevisions must be a plain object");
@@ -555,11 +539,7 @@ export function validateIpcRequest(op: unknown, args: unknown[]): ValidatedIpcRe
         }
         knownRevisions = {};
         for (const [rawId, rawRev] of entries) {
-          if (
-            rawId.length === 0 ||
-            rawId.length > MAX_KOMA_ID_LEN ||
-            !KOMA_ID_PATTERN.test(rawId)
-          ) {
+          if (!isValidKomaId(rawId)) {
             throw new Error("invalid KomaId format in prepare-overview knownRevisions");
           }
           if (typeof rawRev !== "number" || !Number.isInteger(rawRev) || rawRev < 0) {

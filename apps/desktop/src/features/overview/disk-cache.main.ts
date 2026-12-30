@@ -1,24 +1,24 @@
 import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isValidKomaId, type KomaId } from "../../shared/ids.js";
 
 const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
-const SAFE_KOMA_ID_RE = /^[A-Za-z0-9_-]+$/;
 
 export interface OverviewDiskCacheStore {
-  load(validKomaIds: ReadonlySet<string>): Map<string, string>;
-  save(komaId: string, dataUrl: string): Promise<void>;
-  remove(komaId: string): Promise<void>;
+  load(validKomaIds: ReadonlySet<KomaId>): Map<KomaId, string>;
+  save(komaId: KomaId, dataUrl: string): Promise<void>;
+  remove(komaId: KomaId): Promise<void>;
   clear(): Promise<void>;
 }
 
 export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
   let writeSeq = 0;
-  const pending = new Map<string, Promise<void>>();
+  const pending = new Map<KomaId, Promise<void>>();
   let clearing = Promise.resolve();
 
   // Serialize mutations per Koma, with clear as a barrier across all Komas.
-  function enqueue(komaId: string, mutate: () => Promise<void>): Promise<void> {
+  function enqueue(komaId: KomaId, mutate: () => Promise<void>): Promise<void> {
     const operation = (pending.get(komaId) ?? clearing).then(mutate).finally(() => {
       if (pending.get(komaId) === operation) pending.delete(komaId);
     });
@@ -26,14 +26,14 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
     return operation;
   }
 
-  const filePathFor = (komaId: string): string | null => {
-    if (!SAFE_KOMA_ID_RE.test(komaId)) return null;
+  const filePathFor = (komaId: KomaId): string | null => {
+    if (!isValidKomaId(komaId)) return null;
     return join(dir, `${komaId}.jpg`);
   };
 
   return {
     load(validKomaIds) {
-      const restored = new Map<string, string>();
+      const restored = new Map<KomaId, string>();
       let entries: string[];
       try {
         entries = readdirSync(dir);
@@ -53,7 +53,7 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
         }
         if (!entry.endsWith(".jpg")) continue;
         const komaId = entry.slice(0, -".jpg".length);
-        if (!SAFE_KOMA_ID_RE.test(komaId) || !validKomaIds.has(komaId)) {
+        if (!isValidKomaId(komaId) || !validKomaIds.has(komaId)) {
           try {
             unlinkSync(fullPath);
           } catch {

@@ -5,11 +5,13 @@ import {
   PIE_MENU_IPC_CHANNEL,
   type KomaDesktopApi,
   type KomaPieMenuApi,
+  type OverviewRevisions,
   type PieMenuCancelReason,
   type PieMenuOpenPayload,
 } from "../platform/ipc.js";
 import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
 import type { TerminalFrame } from "../platform/generated/native.js";
+import type { KomaId } from "../shared/ids.js";
 
 const CHANNEL = DESKTOP_IPC_CHANNEL;
 const PIE_MENU_CHANNEL = PIE_MENU_IPC_CHANNEL;
@@ -107,9 +109,9 @@ const api: KomaDesktopApi = {
     ipcRenderer.invoke(CHANNEL, create ? "new-profile" : "switch-profile", raw),
   executeCommand: (req: DesktopCommand) => ipcRenderer.invoke(CHANNEL, "execute-command", req),
   prepareOverview: (
-    visibleKomaIds: string[],
+    visibleKomaIds: KomaId[],
     transitionSeq: number,
-    knownRevisions?: Record<string, number>,
+    knownRevisions?: OverviewRevisions,
   ) =>
     ipcRenderer.invoke(CHANNEL, "prepare-overview", visibleKomaIds, transitionSeq, knownRevisions),
   setOverviewNativeHidden: (hidden: boolean, transitionSeq: number) =>

@@ -59,6 +59,7 @@ export {
   type OverlayStateUI,
   type OverviewCapturedSnapshot,
   type OverviewPrepareResult,
+  type OverviewRevisions,
   type OverviewVisibilityResult,
   type PieMenuCancelReason,
   type PieMenuNode,

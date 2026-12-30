@@ -249,10 +249,12 @@ export async function runSmokeEndToEnd(ctx: SmokeContext): Promise<void> {
   await live.webContents.executeJavaScript('window.login = window.open("", "login"); true');
   const popup = webRegistry.webManager.listStates().find((state) => state.openerKomaId === webId);
   assert.ok(popup);
-  await waitFor(() => first.contentBoundsByKomaId.has(popup.komaId), "login popup");
+  await waitFor(() => first.contentBoundsByKomaId.has(KomaId(popup.komaId)), "login popup");
   await live.webContents.executeJavaScript("window.login.close()");
   await waitFor(
-    () => !first.contentBoundsByKomaId.has(popup.komaId) && !webRegistry.hasRawView(popup.komaId),
+    () =>
+      !first.contentBoundsByKomaId.has(KomaId(popup.komaId)) &&
+      !webRegistry.hasRawView(popup.komaId),
     "popup closed",
   );
   assert.equal(webRegistry.webManager.getState(popup.komaId), undefined);

@@ -404,7 +404,7 @@ async function run(): Promise<void> {
     );
     assert.ok(typeof k1Id === "string");
     assert.deepEqual(
-      stack.active.contentBoundsByKomaId.get(k1Id),
+      stack.active.contentBoundsByKomaId.get(KomaId(k1Id)),
       body,
       "native Web bounds must match the visible card body",
     );

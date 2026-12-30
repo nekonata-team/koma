@@ -38,7 +38,7 @@ interface Layer {
   index: number;
   scrollX: number;
   y: number;
-  contentBoundsByKomaId: Map<string, SurfaceBounds>;
+  contentBoundsByKomaId: Map<KomaId, SurfaceBounds>;
 }
 
 function sheetLayer(): Layer {
@@ -53,7 +53,7 @@ function sheetLayer(): Layer {
     index: 0,
     scrollX: 0,
     y: 0,
-    contentBoundsByKomaId: new Map<string, SurfaceBounds>(),
+    contentBoundsByKomaId: new Map<KomaId, SurfaceBounds>(),
   };
 }
 

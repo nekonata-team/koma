@@ -5,6 +5,7 @@ import {
   type DesktopSheetSnapshot,
   type DesktopWorkspaceSnapshot,
   type OverviewPrepareResult,
+  type OverviewRevisions,
   type OverviewVisibilityResult,
 } from "../../shared/contract.js";
 import {
@@ -46,9 +47,9 @@ export interface OverviewDropTarget {
 
 interface OverviewBridge {
   prepareOverview(
-    visibleKomaIds: string[],
+    visibleKomaIds: KomaId[],
     transitionSeq: number,
-    knownRevisions?: Record<string, number>,
+    knownRevisions?: OverviewRevisions,
   ): Promise<OverviewPrepareResult>;
   setOverviewNativeHidden(
     hidden: boolean,
@@ -298,7 +299,7 @@ export function collectVisibleKomaIds(
   viewportWidth: number,
   scrollLeft: number,
   gap: number,
-): string[] {
+): KomaId[] {
   if (!sheet || viewportWidth <= 1) {
     return [];
   }
@@ -386,7 +387,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
   let animFrameId: number | null = null;
   let lastFrameMs = 0;
 
-  const cachedSnapshots = new Map<string, { dataUrl: string; revision: number }>();
+  const cachedSnapshots = new Map<KomaId, { dataUrl: string; revision: number }>();
   const rowLayouts = new Map<SheetId, StripLayout>();
 
   let drag: {
@@ -607,22 +608,23 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
       snapshot.config.defaultGap,
     );
 
-    const knownRevisions: Record<string, number> = {};
+    const knownRevisions: OverviewRevisions = {};
     for (const [komaId, entry] of cachedSnapshots.entries()) {
       knownRevisions[komaId] = entry.revision;
     }
-    const visibleSet = new Set(visibleIds);
+    const visibleSet = new Set<KomaId>(visibleIds);
 
     renderWorld();
     void bridge
       .prepareOverview(visibleIds, seq, knownRevisions)
       .then(async (res) => {
+        const snapshotEntries = Object.values(res.snapshots);
         // Decode visible stills before hiding the live views so offscreen komas don't block entry.
         await Promise.all(
-          Object.entries(res.snapshots).map(async ([komaId, { dataUrl }]) => {
-            if (!dataUrl || !visibleSet.has(komaId)) return;
+          snapshotEntries.map(async (entry) => {
+            if (!entry.dataUrl || !visibleSet.has(entry.komaId)) return;
             const image = new Image();
-            image.src = dataUrl;
+            image.src = entry.dataUrl;
             await image.decode().catch(() => {});
           }),
         );
@@ -632,11 +634,14 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
         for (const id of res.invalidatedIds) {
           cachedSnapshots.delete(id);
         }
-        for (const [komaId, entry] of Object.entries(res.snapshots)) {
+        for (const entry of snapshotEntries) {
           if (entry.dataUrl) {
-            cachedSnapshots.set(komaId, { dataUrl: entry.dataUrl, revision: entry.revision });
+            cachedSnapshots.set(entry.komaId, {
+              dataUrl: entry.dataUrl,
+              revision: entry.revision,
+            });
           } else {
-            cachedSnapshots.delete(komaId);
+            cachedSnapshots.delete(entry.komaId);
           }
         }
         return renderWorld();
@@ -827,7 +832,7 @@ export function createOverviewController(options: OverviewControllerOptions): Ov
       inOverview = snapshot.mode === "overview";
 
       // Prune images for komas that no longer exist in any sheet.
-      const validIds = new Set<string>();
+      const validIds = new Set<KomaId>();
       for (const sheet of snapshot.sheets) {
         for (const koma of sheet.komas) {
           validIds.add(koma.id);

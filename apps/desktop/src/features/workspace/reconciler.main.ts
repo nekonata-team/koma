@@ -128,7 +128,7 @@ export class WorkspaceReconciler<Group = View> {
       }
       const bounds = this.deps.getDefaultBounds();
 
-      const validKomaIds = new Set<string>();
+      const validKomaIds = new Set<KomaId>();
       const deferred = new Map<string, DesktopKomaSnapshot>();
       for (const sheet of snap.sheets) {
         for (const koma of sheet.komas) {
@@ -194,7 +194,7 @@ export class WorkspaceReconciler<Group = View> {
       let frames = stack.contentBoundsByKomaId();
       if (webRegistry.failedWebUrls.size) {
         frames = new Map(frames);
-        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(id);
+        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(KomaId(id));
       }
       syncWebViewsAndTerminals(
         snap,

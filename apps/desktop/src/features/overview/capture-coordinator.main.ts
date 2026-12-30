@@ -1,6 +1,8 @@
 import type {
+  KomaId,
   OverviewCapturedSnapshot,
   OverviewPrepareResult,
+  OverviewRevisions,
   OverviewVisibilityResult,
 } from "../../shared/contract.js";
 import type { OverviewDiskCacheStore } from "./disk-cache.main.js";
@@ -17,14 +19,14 @@ interface CacheEntry {
 }
 
 class OverviewSnapshotCache {
-  private readonly entries = new Map<string, CacheEntry>();
-  private readonly revisions = new Map<string, number>();
+  private readonly entries = new Map<KomaId, CacheEntry>();
+  private readonly revisions = new Map<KomaId, number>();
 
-  getRevision(komaId: string): number {
+  getRevision(komaId: KomaId): number {
     return this.revisions.get(komaId) ?? 0;
   }
 
-  get(komaId: string): CacheEntry | undefined {
+  get(komaId: KomaId): CacheEntry | undefined {
     const entry = this.entries.get(komaId);
     if (!entry) {
       return undefined;
@@ -32,8 +34,8 @@ class OverviewSnapshotCache {
     return { ...entry };
   }
 
-  getAllCached(): Map<string, { dataUrl: string; revision: number }> {
-    const result = new Map<string, { dataUrl: string; revision: number }>();
+  getAllCached(): Map<KomaId, { dataUrl: string; revision: number }> {
+    const result = new Map<KomaId, { dataUrl: string; revision: number }>();
     for (const [komaId, entry] of this.entries.entries()) {
       if (entry.dataUrl !== null) {
         result.set(komaId, { dataUrl: entry.dataUrl, revision: entry.revision });
@@ -42,11 +44,11 @@ class OverviewSnapshotCache {
     return result;
   }
 
-  keys(): Iterable<string> {
+  keys(): Iterable<KomaId> {
     return this.entries.keys();
   }
 
-  set(komaId: string, revision: number, dataUrl: string | null, capturedAt?: number): boolean {
+  set(komaId: KomaId, revision: number, dataUrl: string | null, capturedAt?: number): boolean {
     const currentRevision = this.getRevision(komaId);
     if (revision !== currentRevision) {
       return false;
@@ -55,7 +57,7 @@ class OverviewSnapshotCache {
     return true;
   }
 
-  invalidate(komaId: string, reason: OverviewInvalidationReason): number {
+  invalidate(komaId: KomaId, reason: OverviewInvalidationReason): number {
     const nextRevision = this.getRevision(komaId) + 1;
     this.revisions.set(komaId, nextRevision);
     if (reason === "disposed") {
@@ -77,8 +79,8 @@ class OverviewSnapshotCache {
 }
 
 export interface OverviewCaptureCoordinatorOptions {
-  isViewVisible: (komaId: string) => boolean;
-  captureView: (komaId: string) => Promise<string | null>;
+  isViewVisible: (komaId: KomaId) => boolean;
+  captureView: (komaId: KomaId) => Promise<string | null>;
   setNativeViewsHidden: (hidden: boolean) => void;
   diskCache?: OverviewDiskCacheStore | undefined;
   diskCacheEnabled?: boolean | undefined;
@@ -88,14 +90,14 @@ export interface OverviewCaptureCoordinatorOptions {
 
 export class OverviewCaptureCoordinator {
   private readonly cache = new OverviewSnapshotCache();
-  private readonly isViewVisible: (komaId: string) => boolean;
-  private readonly captureView: (komaId: string) => Promise<string | null>;
+  private readonly isViewVisible: (komaId: KomaId) => boolean;
+  private readonly captureView: (komaId: KomaId) => Promise<string | null>;
   private readonly setNativeViewsHidden: (hidden: boolean) => void;
   private readonly diskCache: OverviewDiskCacheStore | undefined;
   private readonly now: () => number;
   private readonly cooldownMs: number;
-  private readonly pendingInvalidations = new Set<string>();
-  private readonly inFlight = new Set<string>();
+  private readonly pendingInvalidations = new Set<KomaId>();
+  private readonly inFlight = new Set<KomaId>();
   private diskCacheEnabled: boolean;
   private latestSeq = 0;
   private nativeHidden = false;
@@ -110,7 +112,7 @@ export class OverviewCaptureCoordinator {
     this.cooldownMs = options.cooldownMs ?? OVERVIEW_CAPTURE_COOLDOWN_MS;
   }
 
-  restoreFromDisk(validKomaIds: ReadonlySet<string>): void {
+  restoreFromDisk(validKomaIds: ReadonlySet<KomaId>): void {
     if (!this.diskCache) return;
     if (!this.diskCacheEnabled) {
       void this.diskCache.clear();
@@ -129,13 +131,13 @@ export class OverviewCaptureCoordinator {
     }
   }
 
-  invalidate(komaId: string, reason: OverviewInvalidationReason): void {
+  invalidate(komaId: KomaId, reason: OverviewInvalidationReason): void {
     this.cache.invalidate(komaId, reason);
     this.pendingInvalidations.add(komaId);
     void this.diskCache?.remove(komaId);
   }
 
-  prune(validKomaIds: ReadonlySet<string>): void {
+  prune(validKomaIds: ReadonlySet<KomaId>): void {
     for (const komaId of new Set([...this.cache.keys(), ...this.inFlight])) {
       if (!validKomaIds.has(komaId)) {
         this.invalidate(komaId, "disposed");
@@ -143,7 +145,7 @@ export class OverviewCaptureCoordinator {
     }
   }
 
-  getCachedSnapshot(komaId: string): { dataUrl: string | null; revision: number } | undefined {
+  getCachedSnapshot(komaId: KomaId): { dataUrl: string | null; revision: number } | undefined {
     const entry = this.cache.get(komaId);
     if (!entry) return undefined;
     return { dataUrl: entry.dataUrl, revision: entry.revision };
@@ -153,7 +155,7 @@ export class OverviewCaptureCoordinator {
     return this.nativeHidden;
   }
 
-  private shouldSkipRecapture(komaId: string): boolean {
+  private shouldSkipRecapture(komaId: KomaId): boolean {
     if (this.inFlight.has(komaId)) return true;
     const entry = this.cache.get(komaId);
     if (!entry || entry.dataUrl === null || entry.capturedAt === undefined) return false;
@@ -161,9 +163,9 @@ export class OverviewCaptureCoordinator {
   }
 
   private async captureOne(
-    komaId: string,
-    snapshots?: Record<string, OverviewCapturedSnapshot>,
-    invalidatedIds?: Set<string>,
+    komaId: KomaId,
+    snapshots?: Record<KomaId, OverviewCapturedSnapshot>,
+    invalidatedIds?: Set<KomaId>,
   ): Promise<void> {
     // Only capture komas that are actually visible in the active sheet viewport.
     // Hidden/offscreen/unvisited komas must never be captured (avoids surface errors).
@@ -217,7 +219,7 @@ export class OverviewCaptureCoordinator {
     }
   }
 
-  captureBackground(komaIds: readonly string[]): void {
+  captureBackground(komaIds: readonly KomaId[]): void {
     if (this.nativeHidden) return;
     for (const komaId of new Set(komaIds)) {
       void this.captureOne(komaId);
@@ -225,15 +227,15 @@ export class OverviewCaptureCoordinator {
   }
 
   async prepareOverview(
-    visibleKomaIds: readonly string[],
+    visibleKomaIds: readonly KomaId[],
     transitionSeq: number,
-    knownRevisions?: Readonly<Record<string, number>>,
+    knownRevisions?: Readonly<OverviewRevisions>,
   ): Promise<OverviewPrepareResult> {
     if (transitionSeq > this.latestSeq) {
       this.latestSeq = transitionSeq;
     }
 
-    const snapshots: Record<string, OverviewCapturedSnapshot> = {};
+    const snapshots: Record<KomaId, OverviewCapturedSnapshot> = {};
     for (const [komaId, cached] of this.cache.getAllCached().entries()) {
       if (
         knownRevisions &&
@@ -249,7 +251,7 @@ export class OverviewCaptureCoordinator {
       };
     }
 
-    const invalidatedIds = new Set<string>(this.pendingInvalidations);
+    const invalidatedIds = new Set<KomaId>(this.pendingInvalidations);
     this.pendingInvalidations.clear();
 
     const uniqueIds = [...new Set(visibleKomaIds)];

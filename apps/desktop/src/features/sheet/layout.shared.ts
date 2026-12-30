@@ -21,7 +21,7 @@ export function computeVisibleContentBounds(
   gap: number,
   bounds: SurfaceBounds,
 ) {
-  const result = new Map<string, SurfaceBounds>();
+  const result = new Map<KomaId, SurfaceBounds>();
   const y = gap + KOMA_BORDER_WIDTH + HEADER_HEIGHT;
   const height = bounds.height - y - gap - KOMA_BORDER_WIDTH;
   for (const item of layout.items) {

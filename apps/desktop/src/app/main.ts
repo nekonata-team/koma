@@ -323,7 +323,7 @@ async function bootstrap(): Promise<void> {
     if (raw) {
       image = await raw.webContents.capturePage();
     } else {
-      const frame = stack.active.contentBoundsByKomaId.get(komaId);
+      const frame = stack.active.contentBoundsByKomaId.get(KomaId(komaId));
       if (!frame) return null;
       image = await stack.active.strip.webContents.capturePage({
         x: Math.round(frame.x),
@@ -565,7 +565,7 @@ async function bootstrap(): Promise<void> {
         // Ignore if session is shutting down or KomaId is not in Rust state yet.
       }
     },
-    onSnapshotInvalidated: (komaId, reason) => overview.invalidate(komaId, reason),
+    onSnapshotInvalidated: (komaId, reason) => overview.invalidate(KomaId(komaId), reason),
     onContextMenu: (event) => {
       activeTerminalPieMenu?.cancel(undefined, "blur");
       activePieMenu?.handleContextMenu(event, stack.active.group.getBounds());
@@ -1046,7 +1046,7 @@ async function bootstrap(): Promise<void> {
 
   applyDesktopConfig(session.config);
   const initialWorkspace = workspace();
-  const validOverviewKomaIds = new Set<string>();
+  const validOverviewKomaIds = new Set<KomaId>();
   for (const sheet of initialWorkspace.sheets) {
     for (const koma of sheet.komas) validOverviewKomaIds.add(koma.id);
   }
@@ -1075,7 +1075,7 @@ async function bootstrap(): Promise<void> {
     coordinator.pollOnce();
     for (const [id, { frame }] of terminals.pollAll(true)) {
       if (frame && !ui.isDestroyed()) {
-        const layer = stack.layers.find((l) => l.contentBoundsByKomaId.has(id));
+        const layer = stack.layers.find((l) => l.contentBoundsByKomaId.has(KomaId(id)));
         layer?.strip.webContents.send(`${DESKTOP_IPC_CHANNEL}:terminal-frame`, id, frame);
       }
     }

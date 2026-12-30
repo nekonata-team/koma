@@ -343,6 +343,6 @@ void it("keeps partially visible native surfaces in Sheet coordinates", () => {
   const moving = computeVisibleContentBounds(layout, 300, 10, bounds);
   assert.deepEqual([...first.keys()], ["a"]);
   assert.deepEqual([...moving.keys()], ["a", "b"]);
-  assert.deepEqual(moving.get("a"), first.get("a"));
+  assert.deepEqual(moving.get(KomaId("a")), first.get(KomaId("a")));
   assert.deepEqual([...computeVisibleContentBounds(layout, 650, 10, bounds).keys()], ["b"]);
 });
