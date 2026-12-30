@@ -263,16 +263,21 @@ impl DesktopSession {
                         })
                     }
                 };
-                WorkspaceCommand::ApplyProgramStatus { koma_id, update }
+                self.app.apply_program_status(&koma_id, update);
+                return Ok(WorkspaceOutcome::default());
             }
             DesktopCommand::ClearCompletedStatus { koma_id } => {
-                WorkspaceCommand::ClearCompletedStatus(koma_id)
+                self.app
+                    .apply_program_status(&koma_id, ProgramStatusUpdate::ClearCompleted);
+                return Ok(WorkspaceOutcome::default());
             }
             DesktopCommand::ClearActiveStatus { koma_id } => {
-                WorkspaceCommand::ClearActiveStatus(koma_id)
+                self.app
+                    .apply_program_status(&koma_id, ProgramStatusUpdate::ClearActive);
+                return Ok(WorkspaceOutcome::default());
             }
             DesktopCommand::FocusStatusSource { koma_id } => {
-                WorkspaceCommand::FocusStatusSource(koma_id)
+                return self.app.focus_status_source(koma_id);
             }
             DesktopCommand::SwitchSheet { index } => WorkspaceCommand::SwitchSheet { index },
             DesktopCommand::SwitchSheetRelative { delta, wrap } => {

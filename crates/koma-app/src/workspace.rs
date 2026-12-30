@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use koma_core::input::KomaInput;
 use koma_core::model::{
     InputMode, InsertKomaOptions, Koma, KomaContent, KomaId, KomaPlacement, NotificationState,
-    ProgramStatusKind, ProgramStatusState, ProgramStatusUpdate, SheetId, SheetState,
-    TerminalLaunch, VimiumOverride, WorkspaceState,
+    ProgramStatusKind, ProgramStatusState, ProgramStatuses, SheetId, SheetState, TerminalLaunch,
+    VimiumOverride, WorkspaceState,
 };
 use koma_ipc::protocol::{
     IpcPayload, KomaCommand, KomaFocusedData, KomaPlacement as IpcPlacement, KomaStatusSummary,
@@ -77,7 +77,7 @@ pub(crate) fn status_kind_str(kind: ProgramStatusKind) -> Option<&'static str> {
 }
 
 fn summarize_koma(
-    state: &WorkspaceState,
+    statuses: &ProgramStatuses,
     notifications: &NotificationState,
     sheet: &SheetState,
     koma: &Koma,
@@ -93,7 +93,7 @@ fn summarize_koma(
         label: koma.label.clone(),
         content,
         is_focused: sheet.focused_koma_id() == Some(&koma.id),
-        status: state.effective_program_status(&koma.id).map(|record| {
+        status: statuses.effective(&koma.id).map(|record| {
             Box::new(KomaStatusSummary {
                 state: status_state_str(record.state).to_owned(),
                 kind: status_kind_str(record.kind).map(str::to_owned),
@@ -190,13 +190,6 @@ pub enum WorkspaceCommand {
     PlaceDrawerItem(Option<KomaId>),
     DiscardDrawerItem(Option<KomaId>),
     RestoreDrawerItem,
-    ApplyProgramStatus {
-        koma_id: KomaId,
-        update: ProgramStatusUpdate,
-    },
-    ClearCompletedStatus(KomaId),
-    ClearActiveStatus(KomaId),
-    FocusStatusSource(KomaId),
     CreateKoma {
         input: KomaInput,
         recent: Option<String>,
@@ -451,25 +444,6 @@ pub fn execute_workspace_command(
                 toast: Some(format!("Restored {} to Drawer", item.label)),
                 ..WorkspaceOutcome::mutated(false)
             })
-        }
-        WorkspaceCommand::ApplyProgramStatus { koma_id, update } => {
-            if state.koma_by_id(&koma_id).is_some() {
-                state.apply_program_status(&koma_id, update);
-            }
-            Ok(WorkspaceOutcome::default())
-        }
-        WorkspaceCommand::ClearCompletedStatus(id) => {
-            state.clear_completed_program_statuses(&id);
-            Ok(WorkspaceOutcome::default())
-        }
-        WorkspaceCommand::ClearActiveStatus(id) => {
-            state.clear_active_program_statuses(&id);
-            Ok(WorkspaceOutcome::default())
-        }
-        WorkspaceCommand::FocusStatusSource(id) => {
-            state.focus_status_source(&id)?;
-            state.mode = InputMode::ContentInput;
-            Ok(WorkspaceOutcome::mutated(true))
         }
         WorkspaceCommand::CreateKoma {
             input,
@@ -777,6 +751,7 @@ pub fn dispatch_koma_command(
     cmd: KomaCommand,
     caller: Option<&KomaId>,
     notifications: &NotificationState,
+    statuses: &ProgramStatuses,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
     match cmd {
         KomaCommand::List(args) => {
@@ -792,7 +767,7 @@ pub fn dispatch_koma_command(
             let komas = sheet
                 .komas()
                 .iter()
-                .map(|koma| summarize_koma(state, notifications, sheet, koma))
+                .map(|koma| summarize_koma(statuses, notifications, sheet, koma))
                 .collect();
             Ok((
                 IpcPayload::KomaList {
@@ -806,7 +781,7 @@ pub fn dispatch_koma_command(
             let sheet = state.current_sheet();
             let koma = sheet
                 .focused_koma()
-                .map(|koma| summarize_koma(state, notifications, sheet, koma));
+                .map(|koma| summarize_koma(statuses, notifications, sheet, koma));
             Ok((
                 IpcPayload::KomaFocused(KomaFocusedData {
                     sheet_id: sheet.id.to_string(),
@@ -920,6 +895,7 @@ pub fn dispatch_sheet_command(
     cmd: SheetCommand,
     home_dir: Option<&str>,
     notifications: &NotificationState,
+    statuses: &ProgramStatuses,
 ) -> Result<(IpcPayload, WorkspaceOutcome), String> {
     match cmd {
         SheetCommand::Close(SheetCloseArgs { sheet_id, force }) => {
@@ -1024,7 +1000,7 @@ pub fn dispatch_sheet_command(
                     komas: sheet
                         .komas()
                         .iter()
-                        .map(|koma| summarize_koma(state, notifications, sheet, koma))
+                        .map(|koma| summarize_koma(statuses, notifications, sheet, koma))
                         .collect(),
                 })
                 .collect();
@@ -1059,6 +1035,7 @@ mod tests {
                         SheetCommand::Close(SheetCloseArgs { sheet_id, force }),
                         None,
                         &NotificationState::default(),
+                        &ProgramStatuses::default(),
                     );
                     let allowed = !populated || force;
                     assert_eq!(result.is_ok(), allowed);
@@ -1091,7 +1068,8 @@ mod tests {
         )
         .unwrap();
         let koma_id = created.created_koma.unwrap().id;
-        state.apply_program_status(
+        let mut statuses = ProgramStatuses::default();
+        statuses.apply(
             &koma_id,
             ProgramStatusUpdate::Report(ProgramStatusRecord {
                 id: "agent".into(),
@@ -1113,6 +1091,7 @@ mod tests {
             SheetCommand::Overview,
             None,
             &notifications,
+            &statuses,
         )
         .unwrap();
         let IpcPayload::Overview { sheets } = payload else {

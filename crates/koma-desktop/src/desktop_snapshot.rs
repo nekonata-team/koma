@@ -284,8 +284,8 @@ impl DesktopSession {
 
         let statuses = self
             .app
-            .workspace()
-            .status_entries()
+            .statuses()
+            .entries(self.app.workspace().sheets())
             .into_iter()
             .map(|(sheet, koma, rec)| {
                 let state = match rec.state {

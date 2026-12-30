@@ -9,7 +9,6 @@ const MAX_CLOSED_KOMAS: usize = 20;
 impl WorkspaceState {
     pub fn close_koma(&mut self, id: &KomaId, prefer_left: bool) -> Option<Koma> {
         let (original_sheet_id, original_index, koma) = self.take_koma(id, prefer_left)?;
-        self.remove_program_statuses(id);
         if self.closed_komas.len() == MAX_CLOSED_KOMAS {
             self.closed_komas.remove(0);
         }

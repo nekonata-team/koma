@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 use koma_core::input::{parse_open_koma_input_with_engine, parse_run_command};
 use koma_core::model::{
     InputMode, Koma, KomaContent, KomaId, NotificationEntry, NotificationId, NotificationState,
-    ProfileId, TerminalLaunch as LaunchKind, WorkspaceKind, WorkspaceState,
+    ProfileId, ProgramStatusUpdate, ProgramStatuses, TerminalLaunch as LaunchKind, WorkspaceKind,
+    WorkspaceState,
 };
 use koma_ipc::protocol::{IpcCommand, IpcPayload, IpcRequest, WorkspaceCommand, WorkspaceEndpoint};
 use koma_ipc::transport::{resolve_socket_path, send_request, send_request_with_timeout};
@@ -32,7 +33,7 @@ use crate::runtime::file_lock;
 use crate::runtime::ipc_server::IpcServer;
 use crate::workspace::{
     duplicate_session_query, execute_workspace_command, now_unix_ms,
-    WorkspaceCommand as AppWorkspaceCommand, WorkspaceOutcome,
+    WorkspaceCommand as AppWorkspaceCommand, WorkspaceEffect, WorkspaceOutcome,
 };
 
 const ACTIVATE_RETRY_ATTEMPTS: usize = 20;
@@ -417,6 +418,7 @@ pub struct Session {
     config: Config,
     state: WorkspaceState,
     notifications: NotificationState,
+    statuses: ProgramStatuses,
     state_save_blocked: bool,
     released: bool,
     next_request_id: u64,
@@ -507,6 +509,7 @@ impl Session {
                 config: cfg,
                 state,
                 notifications: NotificationState::default(),
+                statuses: ProgramStatuses::default(),
                 state_save_blocked: false,
                 released: false,
                 next_request_id: 1,
@@ -607,6 +610,7 @@ impl Session {
             config: cfg,
             state,
             notifications: NotificationState::default(),
+            statuses: ProgramStatuses::default(),
             state_save_blocked,
             released: false,
             next_request_id: 1,
@@ -692,6 +696,36 @@ impl Session {
         self.execute(AppWorkspaceCommand::FocusKoma { koma_id })
     }
 
+    pub fn statuses(&self) -> &ProgramStatuses {
+        &self.statuses
+    }
+
+    pub fn apply_program_status(&mut self, id: &KomaId, update: ProgramStatusUpdate) {
+        // Prompt events can clear an existing status while the terminal is in the Drawer.
+        if matches!(
+            update,
+            ProgramStatusUpdate::ClearActive | ProgramStatusUpdate::ClearCompleted
+        ) || self.state.koma_by_id(id).is_some()
+        {
+            self.statuses.apply(id, update);
+        }
+    }
+
+    pub fn focus_status_source(&mut self, id: KomaId) -> Result<WorkspaceOutcome, String> {
+        if self.statuses.effective(&id).is_none() || self.state.koma_by_id(&id).is_none() {
+            return Err(format!("Status source koma no longer exists: {id}"));
+        }
+        self.execute(AppWorkspaceCommand::FocusKoma { koma_id: id })
+    }
+
+    fn apply_workspace_effects(&mut self, outcome: &WorkspaceOutcome) {
+        for effect in &outcome.effects {
+            if let WorkspaceEffect::CloseKomaView { koma_id, .. } = effect {
+                self.statuses.remove(koma_id);
+            }
+        }
+    }
+
     pub fn config(&self) -> &Config {
         &self.config
     }
@@ -730,6 +764,7 @@ impl Session {
 
     pub fn execute(&mut self, cmd: AppWorkspaceCommand) -> Result<WorkspaceOutcome, String> {
         let outcome = execute_workspace_command(&mut self.state, &self.config, cmd)?;
+        self.apply_workspace_effects(&outcome);
         if outcome.state_dirty {
             self.save_state_logged();
         }
@@ -1142,6 +1177,45 @@ mod tests {
             panic!("expected a new session");
         };
         session
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn status_survives_stowing_but_not_closing_its_sheet() {
+        use koma_core::model::{ProgramStatusKind, ProgramStatusRecord, ProgramStatusState};
+
+        let root = tempfile::tempdir().unwrap();
+        let mut session = start_test_session(root.path(), true);
+        session.state.add_sheet(true);
+        let id = session.state.focused_koma().unwrap().id.clone();
+        let report = ProgramStatusUpdate::Report(ProgramStatusRecord {
+            id: "job".into(),
+            state: ProgramStatusState::Working,
+            kind: ProgramStatusKind::None,
+            progress: None,
+            app: String::new(),
+            title: String::new(),
+            message: String::new(),
+            updated_at_ms: 0,
+        });
+        session.apply_program_status(&id, report.clone());
+        session
+            .execute(AppWorkspaceCommand::StowFocusedToDrawer)
+            .unwrap();
+        assert!(session.focus_status_source(id.clone()).is_err());
+        session
+            .execute(AppWorkspaceCommand::PlaceDrawerItem(Some(id.clone())))
+            .unwrap();
+        assert!(session.statuses.effective(&id).is_some());
+        session
+            .execute(AppWorkspaceCommand::CloseSheetById {
+                sheet_id: session.state.current_sheet().id.clone(),
+                force: true,
+            })
+            .unwrap();
+        assert!(session.statuses.effective(&id).is_none());
+        session.apply_program_status(&id, report);
+        assert!(session.statuses.effective(&id).is_none());
     }
 
     #[cfg(unix)]

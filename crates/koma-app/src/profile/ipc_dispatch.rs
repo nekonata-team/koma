@@ -239,6 +239,7 @@ impl Session {
                     cmd,
                     caller,
                     &self.notifications,
+                    &self.statuses,
                 );
                 self.finish_workspace_ipc(result, &reply, batch);
             }
@@ -250,6 +251,7 @@ impl Session {
                     cmd,
                     home.as_deref(),
                     &self.notifications,
+                    &self.statuses,
                 );
                 self.finish_workspace_ipc(result, &reply, batch);
             }
@@ -285,6 +287,7 @@ impl Session {
         batch: &mut EventBatch,
     ) {
         let payload = result.map(|(payload, outcome)| {
+            self.apply_workspace_effects(&outcome);
             if outcome.state_dirty {
                 batch.workspace_edited();
                 self.cancel_pending_for_missing_komas();
@@ -496,8 +499,8 @@ impl Session {
             }) => {
                 let state_filter = state.as_deref().map(parse_status_state).transpose()?;
                 let iter = self
-                    .state
-                    .status_entries()
+                    .statuses
+                    .entries(self.state.sheets())
                     .into_iter()
                     .filter(|(_, _, rec)| state_filter.is_none_or(|wanted| rec.state == wanted))
                     .filter(|(_, koma, _)| {

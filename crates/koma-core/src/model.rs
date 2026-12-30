@@ -1,7 +1,5 @@
 //! Core Koma domain model (UI-independent).
 
-use std::collections::HashMap;
-
 mod drawer;
 mod history;
 mod ids;
@@ -15,6 +13,7 @@ pub use ids::{KomaId, NotificationId, ProfileId, SheetId};
 pub use notifications::NotificationState;
 pub use program_status::{
     ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
+    ProgramStatuses,
 };
 
 pub const DEFAULT_KOMA_WIDTH: f64 = 640.0;
@@ -345,7 +344,6 @@ pub struct WorkspaceState {
     closed_komas: Vec<ClosedKoma>,
     pub recents: Vec<RecentEntry>,
     pub personal_presets: Vec<PersonalSheetPreset>,
-    program_statuses: HashMap<KomaId, Vec<ProgramStatusRecord>>,
 }
 
 impl Default for WorkspaceState {
@@ -397,7 +395,6 @@ impl WorkspaceState {
             closed_komas: Vec::new(),
             recents: Vec::new(),
             personal_presets: Vec::new(),
-            program_statuses: HashMap::new(),
         }
     }
 
@@ -1017,9 +1014,6 @@ impl WorkspaceState {
             ));
         }
         let removed = self.sheets.remove(idx);
-        for koma in &removed.komas {
-            self.remove_program_statuses(&koma.id);
-        }
         let was_active = idx == self.active_sheet;
         if idx < self.active_sheet {
             self.active_sheet -= 1;
@@ -1741,27 +1735,11 @@ mod tests {
             KomaSizing::Normal(KomaWidth::Fixed(FixedWidth(880.0)))
         );
         assert_eq!(state.sheets[1].komas[0].id, placed.id);
-        state.apply_program_status(
-            &placed.id,
-            ProgramStatusUpdate::Report(ProgramStatusRecord {
-                id: "job-1".into(),
-                state: ProgramStatusState::Done,
-                kind: ProgramStatusKind::None,
-                progress: None,
-                app: "codex".into(),
-                title: String::new(),
-                message: String::new(),
-                updated_at_ms: 0,
-            }),
-        );
-        assert_eq!(state.program_statuses(&placed.id).len(), 1);
-
         // Removing a non-empty sheet by ID requires force.
         assert!(state.remove_sheet_by_id(&sheet2_id, false).is_err());
         let (removed, was_active) = state.remove_sheet_by_id(&sheet2_id, true).unwrap();
         assert_eq!(removed.id, sheet2_id);
         assert!(!was_active);
-        assert!(state.program_statuses(&placed.id).is_empty());
         assert_eq!(state.active_sheet_index(), 0);
         assert!(state.remove_sheet_by_id(&sheet1_id, true).is_err());
     }
