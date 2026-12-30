@@ -480,19 +480,6 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
         .unwrap_err();
     assert!(err.contains("different Profile"), "unexpected error: {err}");
 
-    for expected in [DesktopInputMode::Overview, DesktopInputMode::ContentInput] {
-        let (response, batch) = round_trip_with_batch(
-            &mut session,
-            IpcRequest::new(IpcCommand::Sheet(SheetCommand::OverviewToggle)),
-        );
-        assert!(matches!(response.into_result().unwrap(), IpcPayload::Ack));
-        assert!(
-            batch.state_changed,
-            "a mode-only change must reach the window"
-        );
-        assert_eq!(session.workspace_snapshot().mode, expected);
-    }
-
     // An IPC reload must refresh the Desktop projection, not just the app's Config.
     fs::write(&cfg_path, "[layout]\ngap = 23\n").unwrap();
     let (response, batch) = round_trip_with_batch(
@@ -562,6 +549,19 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
     use std::os::unix::fs::MetadataExt;
     let path = PathBuf::from(session.app.info().state_dir.as_ref().unwrap()).join("state.json");
     let original = fs::File::open(&path).unwrap();
+    for expected in [DesktopInputMode::Overview, DesktopInputMode::ContentInput] {
+        let (response, batch) = round_trip_with_batch(
+            &mut session,
+            IpcRequest::new(IpcCommand::Sheet(SheetCommand::OverviewToggle)),
+        );
+        assert!(matches!(response.into_result().unwrap(), IpcPayload::Ack));
+        assert!(
+            batch.state_changed,
+            "a mode-only change must reach the window"
+        );
+        assert_eq!(session.workspace_snapshot().mode, expected);
+    }
+
     let notify = |session: &mut DesktopSession, cmd| {
         let (response, batch) =
             round_trip_with_batch(session, IpcRequest::new(IpcCommand::Notification(cmd)));

@@ -147,7 +147,6 @@ pub enum WorkspaceEffect {
 pub struct WorkspaceOutcome {
     pub state_dirty: bool,
     pub reveal_focused: bool,
-    pub mode_changed: bool,
     pub effects: Vec<WorkspaceEffect>,
     pub toast: Option<String>,
     pub created_koma: Option<Koma>,
@@ -184,8 +183,6 @@ pub enum WorkspaceCommand {
         index: Option<usize>,
         koma_id: Option<KomaId>,
     },
-    SetInputMode(InputMode),
-    ToggleInputMode,
     StowFocusedToDrawer,
     PlaceDrawerItem(Option<KomaId>),
     DiscardDrawerItem(Option<KomaId>),
@@ -281,17 +278,17 @@ pub enum WorkspaceCommand {
         index: usize,
     },
     ToggleMaximizeFocusedKoma,
-    ToggleOverview,
 }
 
 fn finish_created_koma(
     state: &mut WorkspaceState,
+    mode: &mut InputMode,
     koma: Koma,
     focused_active: bool,
     recent: Option<&str>,
 ) -> WorkspaceOutcome {
     if focused_active {
-        state.mode = InputMode::ContentInput;
+        *mode = InputMode::ContentInput;
     }
     if let Some(input) = recent {
         state.record_recent(input, koma.label.as_str());
@@ -299,7 +296,7 @@ fn finish_created_koma(
     WorkspaceOutcome {
         state_dirty: true,
         reveal_focused: focused_active,
-        mode_changed: focused_active,
+
         created_koma: Some(koma),
         ..Default::default()
     }
@@ -318,10 +315,11 @@ fn close_sheet_effects(removed: &SheetState) -> Vec<WorkspaceEffect> {
 
 pub(crate) fn place_drawer_item(
     state: &mut WorkspaceState,
+    mode: &mut InputMode,
     id: Option<&KomaId>,
 ) -> Result<Koma, String> {
     let koma = state.place_drawer_item(id)?;
-    state.mode = InputMode::ContentInput;
+    *mode = InputMode::ContentInput;
     Ok(koma)
 }
 
@@ -342,6 +340,7 @@ fn sheet_index(state: &WorkspaceState, id: &SheetId) -> Result<usize, String> {
 
 pub fn execute_workspace_command(
     state: &mut WorkspaceState,
+    mode: &mut InputMode,
     config: &Config,
     cmd: WorkspaceCommand,
 ) -> Result<WorkspaceOutcome, String> {
@@ -388,32 +387,12 @@ pub fn execute_workspace_command(
             if let Some(id) = koma_id {
                 changed |= state.focus_koma_by_id(&id);
             }
-            let mode_changed = state.mode == InputMode::Overview;
-            if mode_changed {
-                state.mode = InputMode::ContentInput;
+            if *mode == InputMode::Overview {
+                *mode = InputMode::ContentInput;
             }
             Ok(WorkspaceOutcome {
                 state_dirty: changed,
-                mode_changed,
-                ..Default::default()
-            })
-        }
-        WorkspaceCommand::SetInputMode(mode) => {
-            let mode_changed = state.mode != mode;
-            state.mode = mode;
-            Ok(WorkspaceOutcome {
-                mode_changed,
-                ..Default::default()
-            })
-        }
-        WorkspaceCommand::ToggleInputMode => {
-            state.mode = if state.mode == InputMode::ContentInput {
-                InputMode::KomaMode
-            } else {
-                InputMode::ContentInput
-            };
-            Ok(WorkspaceOutcome {
-                mode_changed: true,
+
                 ..Default::default()
             })
         }
@@ -425,7 +404,7 @@ pub fn execute_workspace_command(
             })
         }
         WorkspaceCommand::PlaceDrawerItem(id) => {
-            let item = place_drawer_item(state, id.as_ref())?;
+            let item = place_drawer_item(state, mode, id.as_ref())?;
             Ok(WorkspaceOutcome {
                 created_koma: Some(item),
                 ..WorkspaceOutcome::mutated(true)
@@ -458,6 +437,7 @@ pub fn execute_workspace_command(
             };
             Ok(finish_created_koma(
                 state,
+                mode,
                 koma,
                 focused_active,
                 recent.as_deref(),
@@ -484,11 +464,11 @@ pub fn execute_workspace_command(
                 .get(sheet_idx)
                 .map(|sheet| sheet.komas().to_vec())
                 .unwrap_or_default();
-            state.mode = InputMode::ContentInput;
+            *mode = InputMode::ContentInput;
             Ok(WorkspaceOutcome {
                 state_dirty: true,
                 reveal_focused: true,
-                mode_changed: true,
+
                 created_komas,
                 ..Default::default()
             })
@@ -536,11 +516,11 @@ pub fn execute_workspace_command(
                 return Err(format!("Koma not found: {koma_id}"));
             }
             let focus_changed = state.focus_koma_by_id(&koma_id);
-            state.mode = InputMode::ContentInput;
+            *mode = InputMode::ContentInput;
             Ok(WorkspaceOutcome {
                 state_dirty: focus_changed,
                 reveal_focused: true,
-                mode_changed: true,
+
                 ..Default::default()
             })
         }
@@ -582,6 +562,7 @@ pub fn execute_workspace_command(
             };
             execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::CloseKoma {
                     koma_id: id,
@@ -597,6 +578,7 @@ pub fn execute_workspace_command(
             if sheet.komas().is_empty() {
                 return execute_workspace_command(
                     state,
+                    mode,
                     config,
                     WorkspaceCommand::CloseSheetById {
                         sheet_id: sheet.id.clone(),
@@ -707,17 +689,16 @@ pub fn execute_workspace_command(
         }
         WorkspaceCommand::ApplyWidthPreset { index } => {
             if state.apply_width_preset(&config.width_presets, index) {
-                state.mode = InputMode::ContentInput;
+                *mode = InputMode::ContentInput;
                 Ok(WorkspaceOutcome {
                     state_dirty: true,
                     reveal_focused: true,
-                    mode_changed: true,
+
                     ..Default::default()
                 })
             } else {
-                state.mode = InputMode::ContentInput;
+                *mode = InputMode::ContentInput;
                 Ok(WorkspaceOutcome {
-                    mode_changed: true,
                     toast: Some(format!("No width preset #{}", index + 1)),
                     ..Default::default()
                 })
@@ -730,23 +711,12 @@ pub fn execute_workspace_command(
                 WorkspaceOutcome::default()
             })
         }
-        WorkspaceCommand::ToggleOverview => {
-            state.mode = if state.mode == InputMode::Overview {
-                InputMode::ContentInput
-            } else {
-                InputMode::Overview
-            };
-            Ok(WorkspaceOutcome {
-                reveal_focused: true,
-                mode_changed: true,
-                ..Default::default()
-            })
-        }
     }
 }
 
 pub fn dispatch_koma_command(
     state: &mut WorkspaceState,
+    mode: &mut InputMode,
     config: &Config,
     cmd: KomaCommand,
     caller: Option<&KomaId>,
@@ -805,6 +775,7 @@ pub fn dispatch_koma_command(
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::FocusKoma {
                     koma_id: koma_id.clone(),
@@ -821,6 +792,7 @@ pub fn dispatch_koma_command(
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::MoveKoma {
                     koma_id: koma_id.clone(),
@@ -873,6 +845,7 @@ pub fn dispatch_koma_command(
             let koma_id = KomaId::from(koma_id);
             let outcome = execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::CloseKoma {
                     koma_id: koma_id.clone(),
@@ -891,6 +864,7 @@ pub fn dispatch_koma_command(
 
 pub fn dispatch_sheet_command(
     state: &mut WorkspaceState,
+    mode: &mut InputMode,
     config: &Config,
     cmd: SheetCommand,
     home_dir: Option<&str>,
@@ -905,7 +879,7 @@ pub fn dispatch_sheet_command(
                     .unwrap_or_else(|| state.current_sheet().id.clone()),
                 force,
             };
-            let outcome = execute_workspace_command(state, config, command)?;
+            let outcome = execute_workspace_command(state, mode, config, command)?;
             Ok((IpcPayload::Ack, outcome))
         }
         SheetCommand::List => {
@@ -945,6 +919,7 @@ pub fn dispatch_sheet_command(
                 })?;
             let outcome = execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::SwitchSheet { index: idx },
             )?;
@@ -975,6 +950,7 @@ pub fn dispatch_sheet_command(
         SheetCommand::PresetApply { name } => {
             let outcome = execute_workspace_command(
                 state,
+                mode,
                 config,
                 WorkspaceCommand::ApplySheetPreset {
                     name,
@@ -1007,9 +983,8 @@ pub fn dispatch_sheet_command(
             Ok((IpcPayload::Overview { sheets }, WorkspaceOutcome::default()))
         }
         SheetCommand::OverviewToggle => {
-            let outcome =
-                execute_workspace_command(state, config, WorkspaceCommand::ToggleOverview)?;
-            Ok((IpcPayload::Ack, outcome))
+            mode.toggle_overview();
+            Ok((IpcPayload::Ack, WorkspaceOutcome::default()))
         }
     }
 }
@@ -1027,10 +1002,12 @@ mod tests {
             for populated in [false, true] {
                 for force in [false, true] {
                     let mut state = WorkspaceState::new();
+                    let mut mode = InputMode::ContentInput;
                     state.add_sheet(populated);
                     let sheet_id = explicit.then(|| state.current_sheet().id.to_string());
                     let result = dispatch_sheet_command(
                         &mut state,
+                        &mut mode,
                         &config,
                         SheetCommand::Close(SheetCloseArgs { sheet_id, force }),
                         None,
@@ -1052,9 +1029,11 @@ mod tests {
         };
 
         let mut state = WorkspaceState::new();
+        let mut mode = InputMode::ContentInput;
         let config = Config::default();
         let created = execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CreateKoma {
                 input: KomaInput::Terminal {
@@ -1087,6 +1066,7 @@ mod tests {
 
         let (payload, _) = dispatch_sheet_command(
             &mut state,
+            &mut mode,
             &config,
             SheetCommand::Overview,
             None,
@@ -1111,11 +1091,13 @@ mod tests {
     #[test]
     fn workspace_commands_cover_all_operations_without_ui() {
         let mut state = WorkspaceState::new();
+        let mut mode = InputMode::ContentInput;
         let config = Config::default();
 
         // Add koma & sheet
         let created = execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CreateKoma {
                 input: KomaInput::Terminal {
@@ -1134,6 +1116,7 @@ mod tests {
 
         let second = execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CreateKoma {
                 input: KomaInput::Web {
@@ -1153,6 +1136,7 @@ mod tests {
         // Select / reorder / rename
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::FocusKoma {
                 koma_id: first_id.clone(),
@@ -1163,6 +1147,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::MoveFocusedKoma { delta: 1 },
         )
@@ -1171,6 +1156,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::RenameKoma {
                 koma_id: first_id.clone(),
@@ -1183,6 +1169,7 @@ mod tests {
         // Width & maximize
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::ResizeFocusedKoma {
                 step: 1,
@@ -1197,6 +1184,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::ToggleMaximizeFocusedKoma,
         )
@@ -1207,6 +1195,7 @@ mod tests {
         ));
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::ToggleMaximizeFocusedKoma,
         )
@@ -1219,6 +1208,7 @@ mod tests {
         // Duplicate
         let dup = execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::DuplicateFocusedKoma {
                 live_url: None,
@@ -1235,6 +1225,7 @@ mod tests {
         // Close & reopen
         let close_out = execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CloseKoma {
                 koma_id: second.id.clone(),
@@ -1251,9 +1242,13 @@ mod tests {
         );
         assert_eq!(state.current_sheet().komas().len(), 2);
 
-        let reopen_out =
-            execute_workspace_command(&mut state, &config, WorkspaceCommand::ReopenClosedKoma)
-                .unwrap();
+        let reopen_out = execute_workspace_command(
+            &mut state,
+            &mut mode,
+            &config,
+            WorkspaceCommand::ReopenClosedKoma,
+        )
+        .unwrap();
         assert!(matches!(
             reopen_out.effects.as_slice(),
             [WorkspaceEffect::RestoreWebSettings { .. }]
@@ -1263,6 +1258,7 @@ mod tests {
         // Sheet add / rename / move / switch / close
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::AddNamedSheet {
                 label: "Docs".into(),
@@ -1276,6 +1272,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::RenameSheet {
                 sheet_id: docs_id.clone(),
@@ -1287,6 +1284,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::MoveCurrentSheet { delta: -1 },
         )
@@ -1295,6 +1293,7 @@ mod tests {
 
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CloseSheetById {
                 sheet_id: docs_id,
@@ -1389,6 +1388,7 @@ mod tests {
 
         // Load from copied directory
         let mut state = persistence::load(&work_dir).unwrap().unwrap();
+        let mut mode = InputMode::ContentInput;
         assert_eq!(state.profile_id().unwrap().as_str(), "work");
         assert_eq!(state.sheets().len(), 2);
         assert_eq!(state.drawer().items().len(), 1);
@@ -1415,6 +1415,7 @@ mod tests {
         let config = Config::default();
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::RenameKoma {
                 koma_id: "koma-2".into(),
@@ -1424,6 +1425,7 @@ mod tests {
         .unwrap();
         execute_workspace_command(
             &mut state,
+            &mut mode,
             &config,
             WorkspaceCommand::CreateKoma {
                 input: KomaInput::Terminal {

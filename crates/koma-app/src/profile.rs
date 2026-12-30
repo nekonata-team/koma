@@ -417,6 +417,7 @@ pub struct Session {
     config_path: Option<PathBuf>,
     config: Config,
     state: WorkspaceState,
+    mode: InputMode,
     notifications: NotificationState,
     statuses: ProgramStatuses,
     state_save_blocked: bool,
@@ -508,6 +509,7 @@ impl Session {
                 config_path,
                 config: cfg,
                 state,
+                mode: InputMode::ContentInput,
                 notifications: NotificationState::default(),
                 statuses: ProgramStatuses::default(),
                 state_save_blocked: false,
@@ -609,6 +611,7 @@ impl Session {
             config_path,
             config: cfg,
             state,
+            mode: InputMode::ContentInput,
             notifications: NotificationState::default(),
             statuses: ProgramStatuses::default(),
             state_save_blocked,
@@ -653,6 +656,26 @@ impl Session {
 
     pub fn workspace(&self) -> &WorkspaceState {
         &self.state
+    }
+
+    pub fn mode(&self) -> InputMode {
+        self.mode
+    }
+
+    pub fn set_mode(&mut self, mode: InputMode) -> bool {
+        std::mem::replace(&mut self.mode, mode) != mode
+    }
+
+    pub fn toggle_input_mode(&mut self) {
+        self.mode = if self.mode == InputMode::ContentInput {
+            InputMode::KomaMode
+        } else {
+            InputMode::ContentInput
+        };
+    }
+
+    pub fn toggle_overview(&mut self) {
+        self.mode.toggle_overview();
     }
 
     pub fn notifications(&self) -> &NotificationState {
@@ -763,7 +786,8 @@ impl Session {
     }
 
     pub fn execute(&mut self, cmd: AppWorkspaceCommand) -> Result<WorkspaceOutcome, String> {
-        let outcome = execute_workspace_command(&mut self.state, &self.config, cmd)?;
+        let outcome =
+            execute_workspace_command(&mut self.state, &mut self.mode, &self.config, cmd)?;
         self.apply_workspace_effects(&outcome);
         if outcome.state_dirty {
             self.save_state_logged();
@@ -803,7 +827,7 @@ impl Session {
                     queue.push_back(msg);
                 }
             });
-            self.state.mode = InputMode::ContentInput;
+            self.mode = InputMode::ContentInput;
             Ok(WorkspaceOutcome {
                 toast: Some(format!("Running: {cmd}")),
                 ..Default::default()
@@ -820,7 +844,7 @@ impl Session {
                 caller: None,
                 options: None,
             })?;
-            self.state.mode = InputMode::ContentInput;
+            self.mode = InputMode::ContentInput;
             Ok(outcome)
         }
     }

@@ -128,6 +128,16 @@ pub enum InputMode {
     Overview,
 }
 
+impl InputMode {
+    pub fn toggle_overview(&mut self) {
+        *self = if *self == Self::Overview {
+            Self::ContentInput
+        } else {
+            Self::Overview
+        };
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Koma {
     pub id: KomaId,
@@ -335,7 +345,6 @@ pub enum WorkspaceKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceState {
     pub kind: WorkspaceKind,
-    pub mode: InputMode,
     active_sheet: usize,
     sheets: Vec<SheetState>,
     pub next_koma_seq: usize,
@@ -381,7 +390,6 @@ impl WorkspaceState {
     pub fn new() -> Self {
         Self {
             kind: WorkspaceKind::Profile(ProfileId::default()),
-            mode: InputMode::ContentInput,
             active_sheet: 0,
             next_koma_seq: 1,
             next_sheet_seq: 2,

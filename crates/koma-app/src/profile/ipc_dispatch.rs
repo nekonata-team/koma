@@ -56,6 +56,7 @@ pub(super) struct PendingRuntimeReply {
 impl Session {
     pub fn poll_events(&mut self) -> EventBatch {
         let mut batch = EventBatch::default();
+        let previous_mode = self.mode;
 
         let mut pending_items = Vec::new();
         if let Some(ipc) = self.ipc.as_ref() {
@@ -75,6 +76,7 @@ impl Session {
             self.dispatch_pending_ipc(pending, &mut batch);
         }
 
+        batch.state_changed |= self.mode != previous_mode;
         if batch.save_requested {
             self.save_state_logged();
         }
@@ -235,6 +237,7 @@ impl Session {
             IpcCommand::Koma(cmd) => {
                 let result = dispatch_koma_command(
                     &mut self.state,
+                    &mut self.mode,
                     &self.config,
                     cmd,
                     caller,
@@ -247,6 +250,7 @@ impl Session {
                 let home = home_dir().map(str::to_owned);
                 let result = dispatch_sheet_command(
                     &mut self.state,
+                    &mut self.mode,
                     &self.config,
                     cmd,
                     home.as_deref(),
@@ -292,7 +296,6 @@ impl Session {
                 batch.workspace_edited();
                 self.cancel_pending_for_missing_komas();
             }
-            batch.state_changed |= outcome.mode_changed;
             if outcome.toast.is_some() {
                 batch.toast = outcome.toast;
             }
@@ -380,6 +383,7 @@ impl Session {
             DrawerCommand::Place(KomaTarget { koma_id }) => {
                 let koma = crate::workspace::place_drawer_item(
                     &mut self.state,
+                    &mut self.mode,
                     koma_id.map(KomaId::from).as_ref(),
                 )?;
                 batch.workspace_edited();
@@ -643,6 +647,7 @@ impl Session {
                 };
                 let outcome = execute_workspace_command(
                     &mut self.state,
+                    &mut self.mode,
                     &self.config,
                     AppWorkspaceCommand::CreateKoma {
                         input: KomaInput::Terminal {
@@ -877,6 +882,7 @@ impl Session {
                     };
                     let outcome = execute_workspace_command(
                         &mut self.state,
+                        &mut self.mode,
                         &self.config,
                         AppWorkspaceCommand::CreateKoma {
                             input: KomaInput::Web {

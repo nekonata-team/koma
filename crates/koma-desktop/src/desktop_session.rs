@@ -172,15 +172,19 @@ impl DesktopSession {
                     DesktopInputMode::WidthMode => InputMode::WidthMode,
                     DesktopInputMode::Overview => InputMode::Overview,
                 };
-                let mut outcome = self.app.execute(WorkspaceCommand::SetInputMode(next))?;
-                if next == InputMode::WidthMode && outcome.mode_changed {
+                let changed = self.app.set_mode(next);
+                let mut outcome = WorkspaceOutcome::default();
+                if next == InputMode::WidthMode && changed {
                     outcome.toast = Some(
                         "Width Mode: 1-9 preset, +/- resize, f max, c center, Esc exit".to_owned(),
                     );
                 }
                 return Ok(outcome);
             }
-            DesktopCommand::ToggleInputMode => WorkspaceCommand::ToggleInputMode,
+            DesktopCommand::ToggleInputMode => {
+                self.app.toggle_input_mode();
+                return Ok(WorkspaceOutcome::default());
+            }
             DesktopCommand::StowFocusedToDrawer => WorkspaceCommand::StowFocusedToDrawer,
             DesktopCommand::DuplicateFocusedKoma => return self.app.duplicate_focused(),
             DesktopCommand::PlaceDrawerItem { koma_id } => {
@@ -388,7 +392,10 @@ impl DesktopSession {
                 }
             }
             DesktopCommand::ReopenClosedKoma => WorkspaceCommand::ReopenClosedKoma,
-            DesktopCommand::ToggleOverview => WorkspaceCommand::ToggleOverview,
+            DesktopCommand::ToggleOverview => {
+                self.app.toggle_overview();
+                return Ok(WorkspaceOutcome::default());
+            }
         };
         self.app.execute(command)
     }

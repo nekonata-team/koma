@@ -170,7 +170,7 @@ impl DesktopSession {
 
     pub fn workspace_snapshot(&self) -> DesktopWorkspaceSnapshot {
         let home = home_dir();
-        let mode = match self.app.workspace().mode {
+        let mode = match self.app.mode() {
             InputMode::ContentInput => DesktopInputMode::ContentInput,
             InputMode::KomaMode => DesktopInputMode::KomaMode,
             InputMode::WidthMode => DesktopInputMode::WidthMode,
