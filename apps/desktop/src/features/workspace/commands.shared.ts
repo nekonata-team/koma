@@ -1,5 +1,5 @@
 import { isObjectRecord } from "../../shared/record.js";
-import { KomaId, SheetId } from "../../shared/ids.js";
+import { KomaId, SheetId, parseKomaId } from "../../shared/ids.js";
 import type {
   DesktopAction,
   DesktopCommand as NativeWorkspaceCommand,
@@ -164,10 +164,10 @@ const reqStr = (v: unknown, name: string): string => {
 
 const optKomaId = (v: unknown, name: string): KomaId | undefined => {
   const s = optStr(v, name);
-  return s === undefined ? undefined : KomaId(s);
+  return s === undefined ? undefined : parseKomaId(s, name);
 };
 
-const reqKomaId = (v: unknown, name: string): KomaId => KomaId(reqStr(v, name));
+const reqKomaId = (v: unknown, name: string): KomaId => parseKomaId(reqStr(v, name), name);
 
 const optSheetId = (v: unknown, name: string): SheetId | undefined => {
   const s = optStr(v, name);

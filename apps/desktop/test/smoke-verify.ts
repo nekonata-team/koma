@@ -53,8 +53,9 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
     assert.equal(search.searchParams.get("q"), query);
   }
   const { views, webManager } = webRegistry;
-  views.createView("smoke-web-1", "about:blank", { x: 0, y: 0, width: 320, height: 240 });
-  const rawView = webRegistry.getRawView("smoke-web-1");
+  const smokeWeb1 = KomaId("smoke-web-1");
+  views.createView(smokeWeb1, "about:blank", { x: 0, y: 0, width: 320, height: 240 });
+  const rawView = webRegistry.getRawView(smokeWeb1);
   if (!rawView) {
     throw new Error("Smoke check failed: WebContentsView was not created");
   }
@@ -87,26 +88,26 @@ export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): 
     await wc.debugger.sendCommand("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
     const scale = () => wc.executeJavaScript("visualViewport.scale");
     await waitUntil(async () => (await scale()) > 1, 2000, "pinch zoom enabled");
-    webManager.resetZoom("smoke-web-1");
+    webManager.resetZoom(smokeWeb1);
     await waitUntil(async () => (await scale()) === 1, 2000, "reset pinch zoom");
   } finally {
     wc.debugger.detach();
   }
 
-  const stowed = views.setPlacement("smoke-web-1", "drawer");
+  const stowed = views.setPlacement(smokeWeb1, "drawer");
   if (!stowed || stowed.state !== "stowed" || stowed.disposed) {
     throw new Error("Smoke check failed: drawer stow did not preserve view");
   }
-  const restored = views.setPlacement("smoke-web-1", "sheet", {
+  const restored = views.setPlacement(smokeWeb1, "sheet", {
     bounds: { x: 0, y: 0, width: 320, height: 240 },
   });
   if (!restored || restored.state !== "active" || restored.visibility !== "visible") {
     throw new Error("Smoke check failed: sheet restore did not reactivate view");
   }
-  if (!views.closeView("smoke-web-1") || views.closeView("smoke-web-1")) {
+  if (!views.closeView(smokeWeb1) || views.closeView(smokeWeb1)) {
     throw new Error("Smoke check failed: closeView did not enforce single-release");
   }
-  if (webRegistry.hasRawView("smoke-web-1") || webManager.getState("smoke-web-1")) {
+  if (webRegistry.hasRawView(smokeWeb1) || webManager.getState(smokeWeb1)) {
     throw new Error("Smoke check failed: closed Web Koma still registered");
   }
 }

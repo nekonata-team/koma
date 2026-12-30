@@ -10,9 +10,9 @@ import { View, WebContentsView, type BrowserWindow } from "electron";
 import { localPreloadPath, overlayUiPath, stripUiPath } from "../../platform/paths.js";
 import {
   DESKTOP_IPC_CHANNEL,
-  KomaId,
   WEB_CONTENT_PREFERENCES,
   type DesktopWorkspaceSnapshot,
+  type KomaId,
   type OverlayStateUI,
   type SheetId,
   type SurfaceBounds,
@@ -114,11 +114,11 @@ export class SheetStack {
     this.pan(this.active.scrollX + delta);
   }
 
-  previewResize(komaId: string, width: number | null) {
+  previewResize(komaId: KomaId, width: number | null) {
     if (!this.currentStrip || !this.bounds) return;
     const sheet = this.currentStrip.sheets[this.currentStrip.activeSheetIndex];
     if (!sheet) return;
-    const preview = width === null ? null : { komaId: KomaId(komaId), width };
+    const preview = width === null ? null : { komaId, width };
     const layout = computeStripLayout(sheet.komas, this.bounds.width, this.gap, preview);
     const stripWidth = Math.max(this.bounds.width, Math.ceil(layout.totalWidth));
     const layer = this.active;
@@ -344,7 +344,7 @@ export class SheetStack {
     if (target !== null && Math.round(target) !== layer.scrollX) this.animateTo(target);
   }
 
-  setWebLoading(komaId: string, loading: boolean) {
+  setWebLoading(komaId: KomaId, loading: boolean) {
     const header = this.currentStrip?.webHeaders[komaId];
     if (!header || header.loading === loading) return;
     header.loading = loading;

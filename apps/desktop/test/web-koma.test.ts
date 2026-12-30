@@ -15,6 +15,15 @@ import {
   type WindowOpenDetailsLike,
   type WindowOpenResultLike,
 } from "../src/features/web/web-koma-manager.main.js";
+import { KomaId } from "../src/shared/contract.js";
+
+const web1 = KomaId("web-1");
+const webA = KomaId("web-a");
+const webB = KomaId("web-b");
+const koma2 = KomaId("koma-2");
+const dt1 = KomaId("dt-1");
+const dt2 = KomaId("dt-2");
+const dtX = KomaId("dt-x");
 
 class FakeWebContents extends EventEmitter implements WebContentsLike {
   url = "about:blank";
@@ -180,20 +189,20 @@ void describe("WebKomaManager", () => {
       onUrlCommitted: (komaId, url) => committed.push({ komaId, url }),
     });
     const { view, wc } = createFakeView();
-    const initial = manager.registerView("web-1", view, { initialUrl: "" });
+    const initial = manager.registerView(web1, view, { initialUrl: "" });
     assert.equal(initial.url, "about:blank");
 
-    await manager.navigate("web-1", "http://127.0.0.1:8080/page");
-    assert.equal(manager.getState("web-1")?.url, "http://127.0.0.1:8080/page");
-    assert.equal(manager.getState("web-1")?.canGoBack, true);
+    await manager.navigate(web1, "http://127.0.0.1:8080/page");
+    assert.equal(manager.getState(web1)?.url, "http://127.0.0.1:8080/page");
+    assert.equal(manager.getState(web1)?.canGoBack, true);
 
     // Subframe navigation must NOT overwrite parent URL.
     wc.emit("did-start-navigation", {}, "http://127.0.0.1:8080/iframe", false, false);
     wc.emit("did-navigate-in-page", {}, "http://127.0.0.1:8080/iframe#hash", false);
-    assert.equal(manager.getState("web-1")?.url, "http://127.0.0.1:8080/page");
+    assert.equal(manager.getState(web1)?.url, "http://127.0.0.1:8080/page");
 
-    assert.equal(manager.goBack("web-1"), true);
-    assert.equal(manager.getState("web-1")?.url, "about:blank");
+    assert.equal(manager.goBack(web1), true);
+    assert.equal(manager.getState(web1)?.url, "about:blank");
     assert.deepEqual(committed, [
       { komaId: "web-1", url: "http://127.0.0.1:8080/page" },
       { komaId: "web-1", url: "about:blank" },
@@ -207,21 +216,21 @@ void describe("WebKomaManager", () => {
 
     const manager = new WebKomaManager<FakeWebContents>();
     const { view, wc } = createFakeView();
-    manager.registerView("web-1", view);
+    manager.registerView(web1, view);
 
     // Subframe failure should be ignored.
     wc.emit("did-fail-load", {}, -102, "ERR_CONNECTION_REFUSED", "http://127.0.0.1:1/sub", false);
-    assert.equal(manager.getState("web-1")?.lastError, null);
+    assert.equal(manager.getState(web1)?.lastError, null);
 
     // Main-frame failure should record failed URL and kind.
     wc.emit("did-fail-load", {}, -107, "ERR_SSL_PROTOCOL_ERROR", "https://127.0.0.1:8443/", true);
-    const failedState = manager.getState("web-1");
+    const failedState = manager.getState(web1);
     assert.equal(failedState?.lastError?.kind, "tls-handshake");
     assert.equal(failedState?.lastError?.validatedURL, "https://127.0.0.1:8443/");
     assert.equal(failedState?.url, "https://127.0.0.1:8443/");
 
     // Reload retries the failed URL via loadURL instead of reloading chrome-error://.
-    manager.reload("web-1");
+    manager.reload(web1);
     assert.equal(wc.lastLoadUrl, "https://127.0.0.1:8443/");
   });
 
@@ -238,7 +247,7 @@ void describe("WebKomaManager", () => {
         assert.equal(openerKomaId, "web-1");
         assert.equal(url, "http://127.0.0.1:8080/next");
         assert.equal(foreground, false);
-        return { komaId: "koma-2", view: createFakeView().view };
+        return { komaId: koma2, view: createFakeView().view };
       },
       onChildWindowCreated: (ev) =>
         children.push({
@@ -249,7 +258,7 @@ void describe("WebKomaManager", () => {
       onExternalUrl: (komaId, url) => external.push({ komaId, url }),
     });
     const { view, wc } = createFakeView();
-    manager.registerView("web-1", view);
+    manager.registerView(web1, view);
 
     // Unsupported scheme is denied and not converted to loadURL.
     const denied = wc.triggerWindowOpen({
@@ -300,7 +309,7 @@ void describe("WebKomaManager", () => {
       bg.createWindow({});
     }
     assert.deepEqual(children, [{ komaId: "koma-2", openerKomaId: "web-1", foreground: false }]);
-    assert.equal(manager.getState("koma-2")?.openerKomaId, "web-1");
+    assert.equal(manager.getState(koma2)?.openerKomaId, "web-1");
   });
 
   void it("routes approved app callbacks from top-level redirects only", () => {
@@ -309,7 +318,7 @@ void describe("WebKomaManager", () => {
       onExternalUrl: (_, url) => external.push(url),
     });
     const { view, wc } = createFakeView();
-    manager.registerView("web-1", view);
+    manager.registerView(web1, view);
     const url = "slack://open?team=test";
     for (const isMainFrame of [false, true]) {
       let cancelled = false;
@@ -344,29 +353,29 @@ void describe("WebKomaManager", () => {
     });
     const a = createFakeView();
     const b = createFakeView();
-    manager.registerView("web-a", a.view, { initialUrl: "http://127.0.0.1:8080/one" });
-    manager.registerView("web-b", b.view, { initialUrl: "http://127.0.0.1:8080/two" });
+    manager.registerView(webA, a.view, { initialUrl: "http://127.0.0.1:8080/one" });
+    manager.registerView(webB, b.view, { initialUrl: "http://127.0.0.1:8080/two" });
 
-    manager.setZoomFactor("web-a", 1.5);
-    manager.setZoomFactor("web-b", 0.75);
+    manager.setZoomFactor(webA, 1.5);
+    manager.setZoomFactor(webB, 0.75);
     assert.equal(a.wc.getZoomFactor(), 1.5);
     assert.equal(b.wc.getZoomFactor(), 0.75);
 
     // Simulate Chromium resetting zoom on navigation; manager must re-apply per-Koma zoom.
     a.wc.zoomFactor = 1.0;
-    await manager.navigate("web-a", "http://127.0.0.1:8080/other");
+    await manager.navigate(webA, "http://127.0.0.1:8080/other");
     assert.equal(a.wc.getZoomFactor(), 1.5);
     assert.equal(b.wc.getZoomFactor(), 0.75);
 
-    manager.findInPage("web-a", "hello");
-    assert.equal(manager.getState("web-a")?.findState?.matches, 3);
-    manager.stopFindInPage("web-a");
-    assert.equal(manager.getState("web-a")?.findState, null);
+    manager.findInPage(webA, "hello");
+    assert.equal(manager.getState(webA)?.findState?.matches, 3);
+    manager.stopFindInPage(webA);
+    assert.equal(manager.getState(webA)?.findState, null);
 
-    assert.equal(manager.toggleDevTools("web-a"), true);
-    assert.equal(manager.getState("web-a")?.devToolsOpen, true);
-    assert.equal(manager.toggleDevTools("web-a"), false);
-    assert.equal(manager.getState("web-a")?.devToolsOpen, false);
+    assert.equal(manager.toggleDevTools(webA), true);
+    assert.equal(manager.getState(webA)?.devToolsOpen, true);
+    assert.equal(manager.toggleDevTools(webA), false);
+    assert.equal(manager.getState(webA)?.devToolsOpen, false);
     assert.ok(states.length > 0);
   });
 
@@ -385,15 +394,15 @@ void describe("WebKomaManager", () => {
 
     const manager = new WebKomaManager<FakeWebContents>();
     const { view, wc } = createFakeView();
-    manager.registerView("web-1", view, { initialUrl: "https://example.com/start" });
+    manager.registerView(web1, view, { initialUrl: "https://example.com/start" });
     wc.navigateCommit("https://example.com/start");
 
     // Aborted navigation (ERR_ABORTED = -3) must not replace the committed URL.
     wc.emit("did-start-navigation", {}, "https://example.com/download", false, true);
     wc.emit("did-redirect-navigation", {}, "https://example.com/redirect", false, true);
     wc.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.com/redirect", true);
-    assert.equal(manager.getState("web-1")?.url, "https://example.com/start");
-    assert.equal(manager.getState("web-1")?.lastError, null);
+    assert.equal(manager.getState(web1)?.url, "https://example.com/start");
+    assert.equal(manager.getState(web1)?.lastError, null);
   });
 
   void it("opens, reuses, toggles, and cleans up DevTools as a dedicated Web Koma", () => {
@@ -425,7 +434,7 @@ void describe("WebKomaManager", () => {
       getWebContents: (id) => views.get(id),
       getTargetLabel: () => "App",
       createDevToolsKoma: (targetId, label) => {
-        const id = `dt-${String(++seq)}`;
+        const id = KomaId(`dt-${String(++seq)}`);
         events.push(`create:${targetId}:${id}:${label}`);
         return id;
       },
@@ -446,7 +455,7 @@ void describe("WebKomaManager", () => {
     });
 
     // Open with inspect point: setDevToolsWebContents must run before openDevTools/inspectElement.
-    assert.equal(ctrl.open("web-1", { x: 12.6, y: 34.2 }), "dt-1");
+    assert.equal(ctrl.open(web1, { x: 12.6, y: 34.2 }), "dt-1");
     assert.deepEqual(events, [
       "create:web-1:dt-1:DevTools: App",
       "ensure:dt-1",
@@ -455,26 +464,26 @@ void describe("WebKomaManager", () => {
       "openDevTools",
       "inspect:13,34",
     ]);
-    assert.equal(ctrl.isDevToolsKoma("dt-1"), true);
+    assert.equal(ctrl.isDevToolsKoma(dt1), true);
 
     // Re-inspect reuses existing DevTools Koma without creating a duplicate.
     events.length = 0;
-    assert.equal(ctrl.open("web-1", { x: 5, y: 6 }), "dt-1");
+    assert.equal(ctrl.open(web1, { x: 5, y: 6 }), "dt-1");
     assert.deepEqual(events, ["focus:dt-1", "inspect:5,6"]);
 
     // Toggle closes DevTools Koma and target DevTools session.
     events.length = 0;
-    assert.equal(ctrl.toggle("web-1"), false);
+    assert.equal(ctrl.toggle(web1), false);
     assert.deepEqual(events, ["closeDevTools", "close:dt-1"]);
-    assert.equal(ctrl.getDevToolsKomaId("web-1"), undefined);
+    assert.equal(ctrl.getDevToolsKomaId(web1), undefined);
 
     // Closing the DevTools Koma directly calls closeDevTools on target.
-    assert.equal(ctrl.open("web-1"), "dt-2");
+    assert.equal(ctrl.open(web1), "dt-2");
     events.length = 0;
     views.delete("dt-2");
-    ctrl.handleViewClosed("dt-2");
+    ctrl.handleViewClosed(dt2);
     assert.deepEqual(events, ["closeDevTools"]);
-    assert.equal(ctrl.getDevToolsKomaId("web-1"), undefined);
+    assert.equal(ctrl.getDevToolsKomaId(web1), undefined);
 
     // Mark DevTools view suppresses onUrlCommitted and external URL forwarding for devtools:.
     const committed: string[] = [];
@@ -484,8 +493,8 @@ void describe("WebKomaManager", () => {
       onExternalUrl: (_id, url) => external.push(url),
     });
     const dt = createFakeView();
-    manager.registerView("dt-x", dt.view);
-    manager.markDevToolsView("dt-x");
+    manager.registerView(dtX, dt.view);
+    manager.markDevToolsView(dtX);
     const prevent = {
       count: 0,
       preventDefault() {

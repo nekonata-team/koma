@@ -31,16 +31,16 @@ export interface DesktopIpcRuntimeDeps {
   native: NativeDesktopBridge;
   terminalNative?: NativeTerminalBridge | null | undefined;
   views: ViewLifecycleManager;
-  rawWebViews: Map<string, WebContentsView>;
-  prepareDeferredWeb: (komaId: string) => string | undefined;
+  rawWebViews: Map<KomaId, WebContentsView>;
+  prepareDeferredWeb: (komaId: KomaId) => string | undefined;
   webManager: WebKomaManager;
   webBridges?: WebBridgeManager | null | undefined;
   terminals?: TerminalManager | null | undefined;
   getDefaultBounds: () => SurfaceBounds;
   syncWorkspace: () => void;
-  captureTerminalPng?: ((komaId: string) => Promise<Buffer | null>) | undefined;
+  captureTerminalPng?: ((komaId: KomaId) => Promise<Buffer | null>) | undefined;
   remoteDebuggingPort?: () => number | null;
-  openDevToolsKoma?: ((komaId: string) => string | null) | undefined;
+  openDevToolsKoma?: ((komaId: KomaId) => KomaId | null) | undefined;
 }
 
 export class DesktopIpcRuntime {
@@ -311,7 +311,7 @@ export class DesktopIpcRuntime {
     }
   }
 
-  private getWebView(komaId: string): WebContentsView {
+  private getWebView(komaId: KomaId): WebContentsView {
     const raw = this.deps.rawWebViews.get(komaId);
     if (!raw || raw.webContents.isDestroyed()) {
       throw new Error(`Web view not open: ${komaId}`);

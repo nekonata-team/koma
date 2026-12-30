@@ -1,5 +1,5 @@
 import { getNativeBridge } from "../../platform/native.js";
-import { validateIpcRequest } from "../../shared/contract.js";
+import { isValidKomaId, type KomaId } from "../../shared/ids.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
 
 const MIN_ZOOM_FACTOR = 0.25;
@@ -24,7 +24,7 @@ interface WebFindState {
 }
 
 export interface WebKomaState {
-  komaId: string;
+  komaId: KomaId;
   url: string;
   title: string;
   loading: boolean;
@@ -34,7 +34,7 @@ export interface WebKomaState {
   lastError: WebLoadError | null;
   findState: WebFindState | null;
   devToolsOpen: boolean;
-  openerKomaId?: string;
+  openerKomaId?: KomaId;
 }
 
 interface WebNavigationHistoryLike {
@@ -183,15 +183,15 @@ export interface WebContextMenuParamsLike {
 }
 
 export interface WebContextMenuEvent {
-  komaId: string;
+  komaId: KomaId;
   view: WebViewInstanceLike;
   webContents: WebContentsLike;
   params: WebContextMenuParamsLike;
 }
 
 export interface ChildWindowCreatedEvent {
-  komaId: string;
-  openerKomaId: string;
+  komaId: KomaId;
+  openerKomaId: KomaId;
   url: string;
   foreground: boolean;
   disposition: string;
@@ -201,17 +201,17 @@ export interface ChildWindowCreatedEvent {
 export interface WebKomaManagerOptions<Contents = Electron.WebContents> {
   defaultZoomFactor?: number;
   createChildView?: (
-    openerKomaId: string,
+    openerKomaId: KomaId,
     url: string,
     foreground: boolean,
     createOptions: Electron.WebContentsViewConstructorOptions,
-  ) => { komaId: string; view: WebViewInstanceLike<Contents> };
+  ) => { komaId: KomaId; view: WebViewInstanceLike<Contents> };
   onStateChange?: (state: WebKomaState) => void;
-  onUrlCommitted?: (komaId: string, url: string) => void;
+  onUrlCommitted?: (komaId: KomaId, url: string) => void;
   onChildWindowCreated?: (event: ChildWindowCreatedEvent) => void;
-  onExternalUrl?: (komaId: string, url: string) => void;
+  onExternalUrl?: (komaId: KomaId, url: string) => void;
   onSnapshotInvalidated?: (
-    komaId: string,
+    komaId: KomaId,
     reason: "navigation" | "spa-navigation" | "disposed",
   ) => void;
   onContextMenu?: (event: WebContextMenuEvent) => void;
@@ -303,15 +303,15 @@ function isErrorPageUrl(url: string): boolean {
 }
 
 export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Electron.WebContents> {
-  private readonly entries = new Map<string, ManagedWebEntry>();
+  private readonly entries = new Map<KomaId, ManagedWebEntry>();
   private defaultZoomFactor: number;
   private readonly createChildView: WebKomaManagerOptions<Contents>["createChildView"];
   private readonly onStateChange: ((state: WebKomaState) => void) | undefined;
   private readonly onUrlCommitted: WebKomaManagerOptions<Contents>["onUrlCommitted"];
   private readonly onChildWindowCreated: ((event: ChildWindowCreatedEvent) => void) | undefined;
-  private readonly onExternalUrl: ((komaId: string, url: string) => void) | undefined;
+  private readonly onExternalUrl: ((komaId: KomaId, url: string) => void) | undefined;
   private readonly onSnapshotInvalidated:
-    | ((komaId: string, reason: "navigation" | "spa-navigation" | "disposed") => void)
+    | ((komaId: KomaId, reason: "navigation" | "spa-navigation" | "disposed") => void)
     | undefined;
   private readonly onContextMenu: ((event: WebContextMenuEvent) => void) | undefined;
 
@@ -327,11 +327,13 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
   }
 
   registerView(
-    komaId: string,
+    komaId: KomaId,
     view: WebViewInstanceLike<Contents>,
-    options?: { initialUrl?: string | null; zoomFactor?: number; openerKomaId?: string },
+    options?: { initialUrl?: string | null; zoomFactor?: number; openerKomaId?: KomaId },
   ): WebKomaState {
-    validateIpcRequest("validate-koma-id", [komaId]);
+    if (!isValidKomaId(komaId)) {
+      throw new Error("invalid KomaId format");
+    }
     if (this.entries.has(komaId)) {
       throw new Error(`WebKoma already registered for KomaId: ${komaId}`);
     }
@@ -369,14 +371,14 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return this.cloneState(state);
   }
 
-  markDevToolsView(komaId: string): void {
+  markDevToolsView(komaId: KomaId): void {
     const entry = this.entries.get(komaId);
     if (entry) {
       entry.isDevTools = true;
     }
   }
 
-  unregisterView(komaId: string): boolean {
+  unregisterView(komaId: KomaId): boolean {
     const deleted = this.entries.delete(komaId);
     if (deleted) {
       this.onSnapshotInvalidated?.(komaId, "disposed");
@@ -384,7 +386,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return deleted;
   }
 
-  getState(komaId: string): WebKomaState | undefined {
+  getState(komaId: KomaId): WebKomaState | undefined {
     const entry = this.entries.get(komaId);
     return entry ? this.cloneState(entry.state) : undefined;
   }
@@ -393,7 +395,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return [...this.entries.values()].map((entry) => this.cloneState(entry.state));
   }
 
-  async navigate(komaId: string, rawUrl: string): Promise<boolean> {
+  async navigate(komaId: KomaId, rawUrl: string): Promise<boolean> {
     const entry = this.requireEntry(komaId);
     const url = normalizeStartUrl(rawUrl);
     if (!isSupportedNavigationScheme(url)) {
@@ -406,14 +408,14 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return true;
   }
 
-  clearError(komaId: string): void {
+  clearError(komaId: KomaId): void {
     const entry = this.entries.get(komaId);
     if (!entry || !entry.state.lastError) return;
     entry.state.lastError = null;
     this.emitStateChange(entry);
   }
 
-  goBack(komaId: string): boolean {
+  goBack(komaId: KomaId): boolean {
     const entry = this.requireEntry(komaId);
     if (!entry.view.webContents.navigationHistory.canGoBack()) {
       return false;
@@ -422,7 +424,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return true;
   }
 
-  goForward(komaId: string): boolean {
+  goForward(komaId: KomaId): boolean {
     const entry = this.requireEntry(komaId);
     if (!entry.view.webContents.navigationHistory.canGoForward()) {
       return false;
@@ -431,7 +433,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return true;
   }
 
-  reload(komaId: string, options?: { ignoreCache?: boolean }): boolean {
+  reload(komaId: KomaId, options?: { ignoreCache?: boolean }): boolean {
     const entry = this.requireEntry(komaId);
     const failed = entry.state.lastError;
     if (failed && failed.validatedURL && isSupportedNavigationScheme(failed.validatedURL)) {
@@ -451,12 +453,12 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return true;
   }
 
-  stop(komaId: string): void {
+  stop(komaId: KomaId): void {
     const entry = this.requireEntry(komaId);
     entry.view.webContents.stop();
   }
 
-  setZoomFactor(komaId: string, factor: number): number {
+  setZoomFactor(komaId: KomaId, factor: number): number {
     const entry = this.requireEntry(komaId);
     const clamped = clampZoomFactor(factor);
     entry.state.zoomFactor = clamped;
@@ -465,12 +467,12 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return clamped;
   }
 
-  zoomIn(komaId: string): number {
+  zoomIn(komaId: KomaId): number {
     const entry = this.requireEntry(komaId);
     return this.setZoomFactor(komaId, entry.state.zoomFactor + ZOOM_STEP);
   }
 
-  zoomOut(komaId: string): number {
+  zoomOut(komaId: KomaId): number {
     const entry = this.requireEntry(komaId);
     return this.setZoomFactor(komaId, entry.state.zoomFactor - ZOOM_STEP);
   }
@@ -483,7 +485,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     return this.defaultZoomFactor;
   }
 
-  resetZoom(komaId: string): number {
+  resetZoom(komaId: KomaId): number {
     const wc = this.requireEntry(komaId).view.webContents;
     void wc
       .setVisualZoomLevelLimits(1, 1)
@@ -493,7 +495,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
   }
 
   findInPage(
-    komaId: string,
+    komaId: KomaId,
     text: string,
     options?: { forward?: boolean; findNext?: boolean; matchCase?: boolean },
   ): number | null {
@@ -519,7 +521,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
   }
 
   stopFindInPage(
-    komaId: string,
+    komaId: KomaId,
     action: "clearSelection" | "keepSelection" | "activateSelection" = "clearSelection",
   ): void {
     const entry = this.requireEntry(komaId);
@@ -528,14 +530,14 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     this.emitStateChange(entry);
   }
 
-  openDevTools(komaId: string, mode: "right" | "bottom" | "undocked" | "detach" = "detach"): void {
+  openDevTools(komaId: KomaId, mode: "right" | "bottom" | "undocked" | "detach" = "detach"): void {
     const entry = this.requireEntry(komaId);
     entry.view.webContents.openDevTools({ mode });
     entry.state.devToolsOpen = entry.view.webContents.isDevToolsOpened();
     this.emitStateChange(entry);
   }
 
-  closeDevTools(komaId: string): void {
+  closeDevTools(komaId: KomaId): void {
     const entry = this.requireEntry(komaId);
     entry.view.webContents.closeDevTools();
     entry.state.devToolsOpen = entry.view.webContents.isDevToolsOpened();
@@ -543,7 +545,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
   }
 
   toggleDevTools(
-    komaId: string,
+    komaId: KomaId,
     mode: "right" | "bottom" | "undocked" | "detach" = "detach",
   ): boolean {
     const entry = this.requireEntry(komaId);
@@ -789,7 +791,7 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
     this.onStateChange?.(this.cloneState(entry.state));
   }
 
-  private requireEntry(komaId: string): ManagedWebEntry {
+  private requireEntry(komaId: KomaId): ManagedWebEntry {
     const entry = this.entries.get(komaId);
     if (!entry) {
       throw new Error(`Unknown WebKoma: ${komaId}`);
@@ -807,31 +809,31 @@ export class WebKomaManager<Contents extends ManagedWebContents<Contents> = Elec
 }
 
 export interface DevToolsKomaHost {
-  getWebContents(komaId: string): WebContentsLike | undefined;
-  getTargetLabel(komaId: string): string;
-  createDevToolsKoma(targetKomaId: string, label: string): string;
-  ensureView(komaId: string): void;
-  markDevToolsView(komaId: string): void;
-  focusKoma(komaId: string): void;
-  closeKoma(komaId: string): void;
+  getWebContents(komaId: KomaId): WebContentsLike | undefined;
+  getTargetLabel(komaId: KomaId): string;
+  createDevToolsKoma(targetKomaId: KomaId, label: string): KomaId;
+  ensureView(komaId: KomaId): void;
+  markDevToolsView(komaId: KomaId): void;
+  focusKoma(komaId: KomaId): void;
+  closeKoma(komaId: KomaId): void;
 }
 
 /** Pairs target Web Komas with dedicated DevTools Web Komas via `setDevToolsWebContents`. */
 export class DevToolsKomaController {
-  private readonly devToolsByTarget = new Map<string, string>();
-  private readonly targetByDevTools = new Map<string, string>();
+  private readonly devToolsByTarget = new Map<KomaId, KomaId>();
+  private readonly targetByDevTools = new Map<KomaId, KomaId>();
 
   constructor(private readonly host: DevToolsKomaHost) {}
 
-  getDevToolsKomaId(targetKomaId: string): string | undefined {
+  getDevToolsKomaId(targetKomaId: KomaId): KomaId | undefined {
     return this.devToolsByTarget.get(targetKomaId);
   }
 
-  isDevToolsKoma(komaId: string): boolean {
+  isDevToolsKoma(komaId: KomaId): boolean {
     return this.targetByDevTools.has(komaId);
   }
 
-  open(targetKomaId: string, inspectPoint?: { x: number; y: number }): string | null {
+  open(targetKomaId: KomaId, inspectPoint?: { x: number; y: number }): KomaId | null {
     const targetWc = this.host.getWebContents(targetKomaId);
     if (!targetWc || targetWc.isDestroyed?.()) {
       return null;
@@ -883,7 +885,7 @@ export class DevToolsKomaController {
     return devToolsKomaId;
   }
 
-  toggle(targetKomaId: string): boolean {
+  toggle(targetKomaId: KomaId): boolean {
     const existingId = this.devToolsByTarget.get(targetKomaId);
     if (existingId && this.host.getWebContents(existingId)) {
       this.closeForTarget(targetKomaId);
@@ -892,7 +894,7 @@ export class DevToolsKomaController {
     return this.open(targetKomaId) !== null;
   }
 
-  closeForTarget(targetKomaId: string): void {
+  closeForTarget(targetKomaId: KomaId): void {
     const devToolsKomaId = this.devToolsByTarget.get(targetKomaId);
     if (!devToolsKomaId) {
       return;
@@ -908,7 +910,7 @@ export class DevToolsKomaController {
     }
   }
 
-  handleDevToolsClosed(targetKomaId: string): void {
+  handleDevToolsClosed(targetKomaId: KomaId): void {
     const devToolsKomaId = this.devToolsByTarget.get(targetKomaId);
     if (!devToolsKomaId) {
       return;
@@ -920,7 +922,7 @@ export class DevToolsKomaController {
     }
   }
 
-  handleViewClosed(komaId: string): void {
+  handleViewClosed(komaId: KomaId): void {
     const targetKomaId = this.targetByDevTools.get(komaId);
     if (targetKomaId) {
       this.targetByDevTools.delete(komaId);

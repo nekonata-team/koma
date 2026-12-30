@@ -1,12 +1,12 @@
 import { clipboard, ClipboardItem, dialog, type BrowserWindow, type NativeImage } from "electron";
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import type { DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import type { DesktopWorkspaceSnapshot, KomaId } from "../../shared/contract.js";
 
 export async function screenshotFocusedKoma(
   win: BrowserWindow,
   snapshot: DesktopWorkspaceSnapshot,
-  capture: (id: string, kind: "web" | "terminal") => Promise<NativeImage | null>,
+  capture: (id: KomaId, kind: "web" | "terminal") => Promise<NativeImage | null>,
   copy: boolean,
 ) {
   const sheet = snapshot.sheets[snapshot.activeSheetIndex];

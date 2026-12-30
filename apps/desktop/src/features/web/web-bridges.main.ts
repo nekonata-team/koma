@@ -1,4 +1,5 @@
 import { isObjectRecord } from "../../shared/record.js";
+import { isValidKomaId, type KomaId } from "../../shared/ids.js";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { getNativeBridge } from "../../platform/native.js";
@@ -13,7 +14,7 @@ export interface WebNavigationConfig {
 }
 
 export interface WebNavEvent {
-  komaId: string;
+  komaId: KomaId;
   action: string;
   url?: string | undefined;
   title?: string | undefined;
@@ -23,19 +24,19 @@ export interface WebNavEvent {
 export type KomaApiEvent =
   | {
       kind: "focus-koma";
-      callerKomaId: string;
-      targetKomaId: string;
+      callerKomaId: KomaId;
+      targetKomaId: KomaId;
     }
   | {
       kind: "show-toast";
-      callerKomaId: string;
+      callerKomaId: KomaId;
       message: string;
       severity: string;
     };
 
 export interface WebNotification {
   profileKey: string;
-  komaId: string;
+  komaId: KomaId;
   title: string;
   body: string;
 }
@@ -128,7 +129,7 @@ export function isEffectiveVimiumEnabled(
 
 export function parseNotificationConsoleLine(
   profileKey: string,
-  komaId: string,
+  komaId: KomaId,
   token: string,
   currentUrl: string,
   isMainFrame: boolean,
@@ -141,7 +142,7 @@ export function parseNotificationConsoleLine(
     isMainFrame,
     line,
   );
-  return parsed ? { profileKey, ...parsed } : null;
+  return parsed ? { profileKey, komaId, title: parsed.title, body: parsed.body } : null;
 }
 
 function buildWebNavigationConfigureExpr(
@@ -201,9 +202,9 @@ export type WebNavUiActionKind =
 
 export interface WebNavRouteDeps {
   resolveWebUrl(input: string): string;
-  createWebKoma(openerKomaId: string, url: string, foreground: boolean): void;
-  navigateWebKoma(komaId: string, url: string): void;
-  closeKoma(komaId: string): void;
+  createWebKoma(openerKomaId: KomaId, url: string, foreground: boolean): void;
+  navigateWebKoma(komaId: KomaId, url: string): void;
+  closeKoma(komaId: KomaId): void;
   reopenClosedKoma(): void;
   duplicateFocusedKoma(): void;
   focusRelativeKoma(delta: number): void;
@@ -360,7 +361,7 @@ interface BridgeContents {
 }
 
 interface ViewBridgeState {
-  komaId: string;
+  komaId: KomaId;
   wc: BridgeContents;
   token: string;
   currentUrl: string;
@@ -379,7 +380,7 @@ const registeredSessions = new WeakSet<object>();
 export class WebBridgeManager {
   private readonly profileKey: string;
   private vimiumConfig: WebNavigationConfig;
-  private readonly views = new Map<string, ViewBridgeState>();
+  private readonly views = new Map<KomaId, ViewBridgeState>();
   private readonly notifications: WebNotification[] = [];
   private readonly onWebNav: ((event: WebNavEvent) => void) | undefined;
   private readonly onKomaApi: ((event: KomaApiEvent) => void) | undefined;
@@ -423,15 +424,15 @@ export class WebBridgeManager {
     }
   }
 
-  isVimiumEnabled(komaId: string, url: string): boolean {
+  isVimiumEnabled(komaId: KomaId, url: string): boolean {
     return isEffectiveVimiumEnabled(url, this.vimiumConfig, this.getVimiumOverride(komaId));
   }
 
-  getVimiumOverride(komaId: string): VimiumOverride {
+  getVimiumOverride(komaId: KomaId): VimiumOverride {
     return this.views.get(komaId)?.vimiumOverride ?? "inherit";
   }
 
-  setVimiumOverride(komaId: string, override: VimiumOverride): void {
+  setVimiumOverride(komaId: KomaId, override: VimiumOverride): void {
     const view = this.views.get(komaId);
     if (!view) {
       return;
@@ -441,7 +442,7 @@ export class WebBridgeManager {
     void view.wc.executeJavaScript?.(expr)?.catch(() => {});
   }
 
-  enableKomaApi(komaId: string, url: string): void {
+  enableKomaApi(komaId: KomaId, url: string): void {
     validateKomaApiUrl(true, url);
     const view = this.views.get(komaId);
     if (!view) {
@@ -454,7 +455,7 @@ export class WebBridgeManager {
     }
   }
 
-  disableKomaApi(komaId: string): void {
+  disableKomaApi(komaId: KomaId): void {
     const view = this.views.get(komaId);
     if (!view) {
       return;
@@ -463,7 +464,7 @@ export class WebBridgeManager {
     view.komaApiPermittedUrl = null;
   }
 
-  isKomaApiPermitted(komaId: string, url: string, isMainFrame = true): boolean {
+  isKomaApiPermitted(komaId: KomaId, url: string, isMainFrame = true): boolean {
     const view = this.views.get(komaId);
     if (!view || !isMainFrame || !view.komaApiEnabled) {
       return false;
@@ -479,7 +480,7 @@ export class WebBridgeManager {
     this.notifications.length = 0;
   }
 
-  unregisterView(komaId: string): void {
+  unregisterView(komaId: KomaId): void {
     const view = this.views.get(komaId);
     if (view?.wc && typeof view.wc === "object") {
       wcToBridgeManager.delete(view.wc);
@@ -554,7 +555,7 @@ export class WebBridgeManager {
     }
   }
 
-  attachToWebContents(wc: BridgeContents, komaId: string, initialUrl = "about:blank"): void {
+  attachToWebContents(wc: BridgeContents, komaId: KomaId, initialUrl = "about:blank"): void {
     const token = randomBytes(16).toString("hex");
     const state: ViewBridgeState = {
       komaId,
@@ -602,7 +603,7 @@ export class WebBridgeManager {
     });
   }
 
-  handleConsoleLineForTest(komaId: string, message: string, isMainFrame: boolean): boolean {
+  handleConsoleLineForTest(komaId: KomaId, message: string, isMainFrame: boolean): boolean {
     const state = this.views.get(komaId);
     if (!state) {
       return false;
@@ -681,7 +682,7 @@ export class WebBridgeManager {
         if (
           raw.action === "koma.focus" &&
           typeof raw.komaId === "string" &&
-          raw.komaId.length > 0
+          isValidKomaId(raw.komaId)
         ) {
           this.onKomaApi?.({
             kind: "focus-koma",

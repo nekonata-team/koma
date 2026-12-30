@@ -15,9 +15,9 @@ import {
 import { setTimeout as delay } from "node:timers/promises";
 import type { WebPromptUI } from "../../platform/ipc.js";
 import {
-  KomaId,
   type DesktopCommandRequest,
   type DesktopConfigSnapshot,
+  type KomaId,
 } from "../../shared/contract.js";
 import {
   createIsolatedWebView,
@@ -61,18 +61,18 @@ export interface WebKomaRegistryOptions {
   config: DesktopConfigSnapshot;
   resolveWebUrl: (input: string) => string;
   routeWorkspaceInput: (event: Electron.Event, input: Electron.Input) => void;
-  onCreateChildKoma: (openerKomaId: string, url: string, foreground: boolean) => string;
-  onCreateDevToolsKoma?: ((targetKomaId: string, label: string) => string) | undefined;
-  onUrlCommitted: (komaId: string, url: string) => void;
+  onCreateChildKoma: (openerKomaId: KomaId, url: string, foreground: boolean) => KomaId;
+  onCreateDevToolsKoma?: ((targetKomaId: KomaId, label: string) => KomaId) | undefined;
+  onUrlCommitted: (komaId: KomaId, url: string) => void;
   onLoadErrorChanged: () => void;
   onSnapshotInvalidated: (
-    komaId: string,
+    komaId: KomaId,
     reason: "navigation" | "spa-navigation" | "disposed",
   ) => void;
   onContextMenu: (event: WebContextMenuEvent) => void;
-  onFocusKoma: (komaId: string) => void;
-  onNotification: (komaId: string, title: string, body: string) => void;
-  onViewClosed: (komaId: string) => void;
+  onFocusKoma: (komaId: KomaId) => void;
+  onNotification: (komaId: KomaId, title: string, body: string) => void;
+  onViewClosed: (komaId: KomaId) => void;
   onExecuteCommand?: ((req: DesktopCommandRequest) => void) | undefined;
   onWebNavUiAction?: ((action: WebNavUiActionKind, event: WebNavEvent) => void) | undefined;
   onToast?: ((message: string) => void) | undefined;
@@ -139,10 +139,10 @@ async function offerCancel(win: BrowserWindow, signal: AbortSignal): Promise<nul
  * Single owner of Web Koma resources (WebContentsView, navigation, bridges, permissions, lifecycle).
  */
 export class WebKomaRegistry {
-  readonly failedWebUrls = new Map<string, string>();
-  private readonly rawWebViews = new Map<string, WebContentsView>();
-  private readonly closingViews = new Map<string, boolean>();
-  private readonly pendingChildViews = new Map<string, WebContentsView>();
+  readonly failedWebUrls = new Map<KomaId, string>();
+  private readonly rawWebViews = new Map<KomaId, WebContentsView>();
+  private readonly closingViews = new Map<KomaId, boolean>();
+  private readonly pendingChildViews = new Map<KomaId, WebContentsView>();
   readonly permissions: WebPermissionManager;
   readonly bridges: WebBridgeManager;
   readonly webManager: WebKomaManager;
@@ -238,7 +238,7 @@ export class WebKomaRegistry {
           closeKoma: (komaId) => {
             options.onExecuteCommand?.({
               op: "close-koma",
-              komaId: KomaId(komaId),
+              komaId,
               preferLeft: false,
             });
           },
@@ -356,7 +356,7 @@ export class WebKomaRegistry {
       closeKoma: (komaId) => {
         options.onExecuteCommand?.({
           op: "close-koma",
-          komaId: KomaId(komaId),
+          komaId,
           preferLeft: false,
         });
       },
@@ -387,7 +387,7 @@ export class WebKomaRegistry {
           this.views.closeView(komaId);
           options.onExecuteCommand?.({
             op: "close-koma",
-            komaId: KomaId(komaId),
+            komaId,
             preferLeft: preferLeft ?? true,
           });
         });
@@ -440,7 +440,7 @@ export class WebKomaRegistry {
     this.webManager.setDefaultZoomFactor(zoom);
   }
 
-  openDevToolsInKoma(targetKomaId: string, inspectPoint?: { x: number; y: number }): string | null {
+  openDevToolsInKoma(targetKomaId: KomaId, inspectPoint?: { x: number; y: number }): KomaId | null {
     if (!this.hasDevToolsKomaFactory) {
       if (inspectPoint) {
         this.rawWebViews
@@ -453,14 +453,14 @@ export class WebKomaRegistry {
     return this.devTools.open(targetKomaId, inspectPoint);
   }
 
-  toggleDevToolsInKoma(targetKomaId: string): boolean {
+  toggleDevToolsInKoma(targetKomaId: KomaId): boolean {
     if (!this.hasDevToolsKomaFactory) {
       return this.webManager.toggleDevTools(targetKomaId);
     }
     return this.devTools.toggle(targetKomaId);
   }
 
-  requestClose(komaId: string, preferLeft = false): boolean {
+  requestClose(komaId: KomaId, preferLeft = false): boolean {
     const wc = this.rawWebViews.get(komaId)?.webContents;
     if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return false;
     if (!this.closingViews.has(komaId)) {
@@ -487,7 +487,7 @@ export class WebKomaRegistry {
     return true;
   }
 
-  async confirmBeforeUnload(komaIds: readonly string[]): Promise<boolean> {
+  async confirmBeforeUnload(komaIds: readonly KomaId[]): Promise<boolean> {
     const checks = komaIds.map(async (komaId) => {
       const wc = this.rawWebViews.get(komaId)?.webContents;
       if (!wc || wc.isDestroyed() || this.devTools.isDevToolsKoma(komaId)) return null;
@@ -529,25 +529,25 @@ export class WebKomaRegistry {
     return res.response === 0;
   }
 
-  getRawView(komaId: string): WebContentsView | undefined {
+  getRawView(komaId: KomaId): WebContentsView | undefined {
     return this.rawWebViews.get(komaId);
   }
 
-  hasRawView(komaId: string): boolean {
+  hasRawView(komaId: KomaId): boolean {
     return this.rawWebViews.has(komaId);
   }
 
-  get rawViewsMap(): Map<string, WebContentsView> {
+  get rawViewsMap(): Map<KomaId, WebContentsView> {
     return this.rawWebViews;
   }
 
-  ensureView(komaId: string, url: string): void {
+  ensureView(komaId: KomaId, url: string): void {
     if (!this.views.getSnapshot(komaId)) {
       this.views.createView(komaId, url || "about:blank");
     }
   }
 
-  reparentToActiveLayer(oldGroup: View, nextGroup: View, activeFrameIds: Iterable<string>): void {
+  reparentToActiveLayer(oldGroup: View, nextGroup: View, activeFrameIds: Iterable<KomaId>): void {
     for (const id of activeFrameIds) {
       const view = this.rawWebViews.get(id);
       if (view && oldGroup.children.includes(view)) {

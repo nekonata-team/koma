@@ -305,18 +305,18 @@ void describe("UI Overview continuous zoom, capture, and resilience", () => {
       }),
     });
 
-    views.createView("k1", "https://example.com", { x: 0, y: 0, width: 600, height: 700 });
-    views.createView("k2", "https://example.com/2");
-    views.setPlacement("k2", "drawer");
+    views.createView(k1, "https://example.com", { x: 0, y: 0, width: 600, height: 700 });
+    views.createView(k2, "https://example.com/2");
+    views.setPlacement(k2, "drawer");
 
     views.setOverviewHidden(true);
     // Exit updates live bounds before the final animation frame is presented.
-    views.setPlacement("k1", "sheet", { bounds: { x: 0, y: 0, width: 710, height: 700 } });
+    views.setPlacement(k1, "sheet", { bounds: { x: 0, y: 0, width: 710, height: 700 } });
     views.setOverviewHidden(false);
 
     assert.equal(closed.length, 0);
-    assert.equal(views.getSnapshot("k1")?.visibility, "visible");
-    assert.equal(views.getSnapshot("k2")?.state, "stowed");
+    assert.equal(views.getSnapshot(k1)?.visibility, "visible");
+    assert.equal(views.getSnapshot(k2)?.state, "stowed");
     assert.deepEqual(
       visibilityLog.filter((e) => e.id === "k1").map((e) => e.visible),
       [true, false, false, true],

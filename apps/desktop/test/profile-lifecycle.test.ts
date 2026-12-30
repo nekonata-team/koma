@@ -342,11 +342,15 @@ void describe("Profile isolation and view lifecycle", () => {
       },
     });
 
+    const komaFail = KomaId("koma-fail");
+    const koma1 = KomaId("koma-1");
+    const koma2 = KomaId("koma-2");
+
     // Creation failure recovery leaves no orphan entry.
     failNextCreate = true;
     assert.throws(
       () =>
-        views.createView("koma-fail", "https://example.com", {
+        views.createView(komaFail, "https://example.com", {
           x: 0,
           y: 0,
           width: 400,
@@ -354,12 +358,12 @@ void describe("Profile isolation and view lifecycle", () => {
         }),
       /Injected/,
     );
-    assert.equal(views.getSnapshot("koma-fail"), undefined);
+    assert.equal(views.getSnapshot(komaFail), undefined);
     assert.equal(attached.size, 0);
 
     // Normal creation, offscreen scroll, and drawer stow keep session alive.
     failNextCreate = false;
-    const created = views.createView("koma-1", "https://example.com", {
+    const created = views.createView(koma1, "https://example.com", {
       x: 0,
       y: 0,
       width: 400,
@@ -369,19 +373,19 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.equal(created.visibility, "visible");
     assert.equal(attached.size, 1);
 
-    const offscreen = views.setPlacement("koma-1", "sheet", { visibleInViewport: false });
+    const offscreen = views.setPlacement(koma1, "sheet", { visibleInViewport: false });
     assert.equal(offscreen?.visibility, "offscreen");
     assert.equal(offscreen?.disposed, false);
     assert.equal(closeCounts.get("koma-1") ?? 0, 0);
     assert.equal(attached.size, 0);
 
-    const stowed = views.setPlacement("koma-1", "drawer");
+    const stowed = views.setPlacement(koma1, "drawer");
     assert.equal(stowed?.state, "stowed");
     assert.equal(stowed?.visibility, "hidden");
     assert.equal(stowed?.disposed, false);
     assert.equal(closeCounts.get("koma-1") ?? 0, 0);
 
-    const restored = views.setPlacement("koma-1", "sheet", {
+    const restored = views.setPlacement(koma1, "sheet", {
       bounds: { x: 10, y: 0, width: 400, height: 300 },
     });
     assert.equal(restored?.state, "active");
@@ -391,11 +395,11 @@ void describe("Profile isolation and view lifecycle", () => {
     assert.deepEqual(released, []);
 
     // Single-release guarantee on closeView and coordinator.shutdown().
-    assert.equal(views.closeView("koma-1"), true);
-    assert.equal(views.closeView("koma-1"), false);
+    assert.equal(views.closeView(koma1), true);
+    assert.equal(views.closeView(koma1), false);
     assert.equal(closeCounts.get("koma-1"), 1);
 
-    views.createView("koma-2", "https://example.org", { x: 0, y: 0, width: 400, height: 300 });
+    views.createView(koma2, "https://example.org", { x: 0, y: 0, width: 400, height: 300 });
     const fake = createFakeNativeBridge();
     const coordinator = new DesktopLifecycleCoordinator({
       sessionId: "work",

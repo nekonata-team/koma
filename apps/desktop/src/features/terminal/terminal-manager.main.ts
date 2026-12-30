@@ -1,17 +1,17 @@
 import { isAbsolute } from "node:path";
-import {
-  validateIpcRequest,
-  type KeyActionKind,
-  type KeyModifiers,
-  type KomaId,
-  type NativeTerminalBridge,
-  type OverlayState,
-  type SurfaceBounds,
-  type TerminalEnvVar,
-  type TerminalMouseInput,
-  type TerminalPollResult,
-  type TerminalSurfaceAction,
-  type TerminalProgramStatus,
+import { isValidKomaId } from "../../shared/ids.js";
+import type {
+  KeyActionKind,
+  KeyModifiers,
+  KomaId,
+  NativeTerminalBridge,
+  OverlayState,
+  SurfaceBounds,
+  TerminalEnvVar,
+  TerminalMouseInput,
+  TerminalPollResult,
+  TerminalSurfaceAction,
+  TerminalProgramStatus,
 } from "../../shared/contract.js";
 
 export interface ClipboardAdapter {
@@ -141,7 +141,9 @@ export class TerminalManager {
   }
 
   spawnTerminal(req: TerminalSpawnRequest): ManagedTerminalSnapshot {
-    validateIpcRequest("validate-koma-id", [req.komaId]);
+    if (!isValidKomaId(req.komaId)) {
+      throw new Error("invalid KomaId format");
+    }
     if (this.entries.has(req.komaId)) {
       throw new Error(`Terminal session already exists for KomaId: ${req.komaId}`);
     }

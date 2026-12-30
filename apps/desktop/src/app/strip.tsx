@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "prea
 import { SheetStrip } from "../features/sheet/SheetStrip.ui.js";
 import { createTerminalSurfaces } from "../features/terminal/terminal-surface.ui.js";
 import type { KomaDesktopApi, StripSnapshot } from "../platform/ipc.js";
-import type { DesktopCommandRequest, DesktopConfigSnapshot } from "../shared/contract.js";
+import type { DesktopCommandRequest, DesktopConfigSnapshot, KomaId } from "../shared/contract.js";
 
 function applyTheme(config: Pick<DesktopConfigSnapshot, "themeAppearance" | "themeAccent">): void {
   const dark =
@@ -66,7 +66,7 @@ function StripApp() {
   }, []);
 
   const mountTerminal = useCallback(
-    (id: string, host: HTMLElement) => {
+    (id: KomaId, host: HTMLElement) => {
       surfaces.mount(id, host);
     },
     [surfaces],
@@ -76,7 +76,7 @@ function StripApp() {
     window.komaDesktop.scrollStrip(delta);
   }, []);
 
-  const onResizePreview = useCallback((komaId: string, width: number | null) => {
+  const onResizePreview = useCallback((komaId: KomaId, width: number | null) => {
     window.komaDesktop.previewResize(komaId, width);
   }, []);
 

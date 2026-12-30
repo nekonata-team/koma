@@ -21,7 +21,11 @@ import {
   WebPermissionManager,
 } from "../src/features/web/web-permissions.main.js";
 import { createIsolatedWebView } from "../src/platform/window.js";
-import { WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+
+const komaA = KomaId("koma-a");
+const komaB = KomaId("koma-b");
+const komaPriv = KomaId("koma-priv");
 
 const tempRoot = mkdtempSync(join(tmpdir(), "koma-web-perm-"));
 app.setPath("userData", join(tempRoot, "userData"));
@@ -82,7 +86,7 @@ async function checkVimiumKeys(
   assert.equal(hintsWhenIgnored, 0);
 
   // Override enabled -> 'f' opens hint overlay
-  bridgeA.setVimiumOverride("koma-a", "enabled");
+  bridgeA.setVimiumOverride(komaA, "enabled");
   await new Promise((r) => setTimeout(r, 100));
   await viewA.webContents.executeJavaScript(
     `window.__diagKeys = []; document.addEventListener('keydown', (e) => window.__diagKeys.push(e.key + ':' + e.isTrusted), true);`,
@@ -302,7 +306,7 @@ window.addEventListener("beforeunload", (e) => {
     });
 
     const createView = (
-      komaId: string,
+      komaId: KomaId,
       partition: string,
       perm: WebPermissionManager,
       bridge?: WebBridgeManager,
@@ -316,9 +320,9 @@ window.addEventListener("beforeunload", (e) => {
       return view;
     };
 
-    const viewA = createView("koma-a", "persist:web-perm-prof-a", permA, bridgeA);
-    const viewB = createView("koma-b", "persist:web-perm-prof-b", permB, bridgeB);
-    const viewPriv = createView("koma-priv", "web-perm-private", permPriv);
+    const viewA = createView(komaA, "persist:web-perm-prof-a", permA, bridgeA);
+    const viewB = createView(komaB, "persist:web-perm-prof-b", permB, bridgeB);
+    const viewPriv = createView(komaPriv, "web-perm-private", permPriv);
     const close = () => {
       viewA.webContents.close();
       viewB.webContents.close();
@@ -347,7 +351,7 @@ window.addEventListener("beforeunload", (e) => {
 
     // Creating another Web Koma must preserve the Chromium handler for the shared Session.
     step = "geolocation-after-view-creation";
-    const anotherA = createView("koma-a2", "persist:web-perm-prof-a", permA);
+    const anotherA = createView(KomaId("koma-a2"), "persist:web-perm-prof-a", permA);
     await anotherA.webContents.loadURL(`${baseUrl}/notify`);
     assert.equal(
       await anotherA.webContents.executeJavaScript(
@@ -411,7 +415,7 @@ window.addEventListener("beforeunload", (e) => {
     step = "tls-error-not-hidden";
     await viewA.webContents.loadURL(`https://127.0.0.1:${tlsAddr.port}/`).catch(() => {});
     await waitUntil(
-      () => webManager.getState("koma-a")?.lastError?.kind === "tls-handshake",
+      () => webManager.getState(komaA)?.lastError?.kind === "tls-handshake",
       5000,
       "TLS error recorded without hiding",
     );
@@ -521,18 +525,18 @@ window.addEventListener("beforeunload", (e) => {
     const native = getNativeBridge();
     const resolve = (input: string) => native.resolveDesktopWebUrl(input, "brave");
     const textUrl = resolve(uploadFilePath);
-    assert.equal(await webManager.navigate("koma-a", textUrl), true);
+    assert.equal(await webManager.navigate(komaA, textUrl), true);
     assert.equal(
       await viewA.webContents.executeJavaScript("document.body.innerText"),
       "koma-upload-payload",
     );
-    assert.throws(() => bridgeA.enableKomaApi("koma-a", textUrl));
+    assert.throws(() => bridgeA.enableKomaApi(komaA, textUrl));
 
     const permittedUrl = resolve(permittedHtmlPath);
-    await webManager.navigate("koma-a", permittedUrl);
+    await webManager.navigate(komaA, permittedUrl);
     assert.equal(viewA.webContents.getTitle(), "Permitted API");
     assert.equal(await viewA.webContents.executeJavaScript("location.hash"), "");
-    bridgeA.enableKomaApi("koma-a", permittedUrl);
+    bridgeA.enableKomaApi(komaA, permittedUrl);
     await waitUntil(
       async () =>
         (await viewA.webContents.executeJavaScript(`typeof window.koma === "object"`)) === true,
@@ -566,9 +570,9 @@ window.addEventListener("beforeunload", (e) => {
 
     // Post-navigation revocation: navigating to other.html revokes Koma API
     const otherUrl = resolve(pathToFileURL(otherHtmlPath).href + "#section");
-    await webManager.navigate("koma-a", otherUrl);
+    await webManager.navigate(komaA, otherUrl);
     assert.equal(await viewA.webContents.executeJavaScript("location.hash"), "#section");
-    assert.equal(bridgeA.isKomaApiPermitted("koma-a", otherUrl, true), false);
+    assert.equal(bridgeA.isKomaApiPermitted(komaA, otherUrl, true), false);
     assert.equal(
       await viewA.webContents.executeJavaScript(`typeof window.koma === "undefined"`),
       true,

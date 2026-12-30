@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
-import type { PieMenuOpenPayload } from "../src/shared/contract.js";
+import { KomaId, type PieMenuOpenPayload } from "../src/shared/contract.js";
 import type { ViewBounds } from "../src/features/workspace/lifecycle.main.js";
 import {
   WebKomaManager,
@@ -299,11 +299,15 @@ void describe("Web PieMenu items, geometry, and lifecycle", () => {
 
     const komaA = makeView({ x: 0, y: 28, width: 500, height: 700 });
     komaA.wc.url = "https://a.example/";
-    managerWithHook.registerView("koma-a", komaA.view, { initialUrl: "https://a.example/" });
+    managerWithHook.registerView(KomaId("koma-a"), komaA.view, {
+      initialUrl: "https://a.example/",
+    });
 
     const komaC = makeView({ x: 516, y: 28, width: 500, height: 700 });
     komaC.wc.url = "https://top.example/";
-    managerWithHook.registerView("koma-c", komaC.view, { initialUrl: "https://top.example/" });
+    managerWithHook.registerView(KomaId("koma-c"), komaC.view, {
+      initialUrl: "https://top.example/",
+    });
 
     // Right-click inside an iframe of koma-c while another koma was focused
     komaC.wc.emit(

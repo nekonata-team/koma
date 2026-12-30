@@ -11,7 +11,7 @@ import {
 } from "../platform/ipc.js";
 import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
 import type { TerminalFrame } from "../platform/generated/native.js";
-import type { KomaId } from "../shared/ids.js";
+import { isValidKomaId, type KomaId } from "../shared/ids.js";
 
 const CHANNEL = DESKTOP_IPC_CHANNEL;
 const PIE_MENU_CHANNEL = PIE_MENU_IPC_CHANNEL;
@@ -82,7 +82,7 @@ const api: KomaDesktopApi = {
     ipcRenderer.invoke(CHANNEL, "terminal-surface", komaId, action),
   onTerminalFrame: (listener) => {
     const event = `${CHANNEL}:terminal-frame`;
-    const wrapped = (_event: unknown, komaId: string, frame: TerminalFrame) =>
+    const wrapped = (_event: unknown, komaId: KomaId, frame: TerminalFrame) =>
       listener(komaId, frame);
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);
@@ -133,7 +133,7 @@ window.addEventListener("drop", (e) => {
   if (!(e.target instanceof HTMLCanvasElement)) return;
   const id = e.target.dataset.terminalId;
   const files = Array.from(e.dataTransfer?.files ?? []);
-  if (!id || files.length === 0) return;
+  if (!id || !isValidKomaId(id) || files.length === 0) return;
   e.preventDefault();
   const paths = files.map((file) => webUtils.getPathForFile(file)).filter(Boolean);
   if (paths.length === 0) return;

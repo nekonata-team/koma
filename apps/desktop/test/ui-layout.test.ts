@@ -266,7 +266,7 @@ void describe("UI layout and strip calculation", () => {
       onCommand: (req) => commands.push(req),
     });
 
-    reconciler.focusWorkspaceKoma("k2");
+    reconciler.focusWorkspaceKoma(KomaId("k2"));
     assert.deepEqual(commands, [{ op: "focus-koma", komaId: "k2", reveal: false }]);
 
     reconciler.scheduleChange(false);

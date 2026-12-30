@@ -72,6 +72,7 @@ import {
   stripUiUrl,
 } from "../platform/paths.js";
 import { createMainWindow } from "../platform/window.js";
+import { isValidKomaId } from "../shared/ids.js";
 import {
   DESKTOP_IPC_CHANNEL,
   KomaId,
@@ -316,14 +317,14 @@ async function bootstrap(): Promise<void> {
   let webRegistry!: WebKomaRegistry;
   let ipcRuntime!: DesktopIpcRuntime;
 
-  async function captureView(komaId: string, kind?: "web" | "terminal") {
+  async function captureView(komaId: KomaId, kind?: "web" | "terminal") {
     const raw = webRegistry.getRawView(komaId);
     if (kind && kind !== (raw ? "web" : "terminal")) return null;
     let image: Electron.NativeImage;
     if (raw) {
       image = await raw.webContents.capturePage();
     } else {
-      const frame = stack.active.contentBoundsByKomaId.get(KomaId(komaId));
+      const frame = stack.active.contentBoundsByKomaId.get(komaId);
       if (!frame) return null;
       image = await stack.active.strip.webContents.capturePage({
         x: Math.round(frame.x),
@@ -537,7 +538,7 @@ async function bootstrap(): Promise<void> {
         op: "create-koma",
         kind: "web",
         target: url,
-        komaId: KomaId(openerKomaId),
+        komaId: openerKomaId,
         focus: foreground,
       });
       if (!result.createdKomaId) throw new Error("Missing child Koma ID");
@@ -549,7 +550,7 @@ async function bootstrap(): Promise<void> {
         kind: "web",
         target: "about:blank",
         label,
-        komaId: KomaId(targetKomaId),
+        komaId: targetKomaId,
         focus: true,
       });
       if (!result.createdKomaId) throw new Error("Missing DevTools Koma ID");
@@ -565,7 +566,7 @@ async function bootstrap(): Promise<void> {
         // Ignore if session is shutting down or KomaId is not in Rust state yet.
       }
     },
-    onSnapshotInvalidated: (komaId, reason) => overview.invalidate(KomaId(komaId), reason),
+    onSnapshotInvalidated: (komaId, reason) => overview.invalidate(komaId, reason),
     onContextMenu: (event) => {
       activeTerminalPieMenu?.cancel(undefined, "blur");
       activePieMenu?.handleContextMenu(event, stack.active.group.getBounds());
@@ -581,7 +582,7 @@ async function bootstrap(): Promise<void> {
       try {
         const { snapshot } = executeWorkspaceCommand({
           op: "push-notification",
-          komaId: KomaId(komaId),
+          komaId,
           label: title,
           target: body,
         });
@@ -654,7 +655,7 @@ async function bootstrap(): Promise<void> {
               op: "create-koma",
               kind: "web",
               target: event.url,
-              komaId: KomaId(event.komaId),
+              komaId: event.komaId,
               focus: true,
             });
             if (created.createdKomaId) {
@@ -961,6 +962,7 @@ async function bootstrap(): Promise<void> {
       workspaceIsActive() &&
       stripSender(event) &&
       typeof komaId === "string" &&
+      isValidKomaId(komaId) &&
       (width === null || (typeof width === "number" && Number.isFinite(width)))
     ) {
       stack.previewResize(komaId, width);
@@ -1124,14 +1126,14 @@ async function bootstrap(): Promise<void> {
     },
     focusKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
     },
     closeKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
+        executeWorkspaceCommand({ op: "close-koma", komaId });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }

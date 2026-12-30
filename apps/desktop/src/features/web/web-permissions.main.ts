@@ -1,6 +1,7 @@
 import { isObjectRecord } from "../../shared/record.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { KomaId } from "../../shared/contract.js";
 
 export const sitePermissionDetails = {
   camera: { key: "camera", label: "Camera" },
@@ -31,7 +32,7 @@ export interface DisplayMediaPromptRequest {
 }
 
 export interface AuthPromptRequest {
-  komaId: string;
+  komaId: KomaId;
   url: string;
   host: string;
   port: number;
@@ -47,7 +48,7 @@ export interface AuthCredentials {
 
 export interface DownloadUpdateEvent {
   id: number;
-  komaId: string;
+  komaId: KomaId | "unknown";
   url: string;
   filename: string;
   savePath: string;
@@ -70,7 +71,7 @@ export interface WebPermissionManagerOptions {
   onAuthRequest?:
     | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
     | undefined;
-  onBeforeUnload?: ((komaId: string, url: string) => boolean) | undefined;
+  onBeforeUnload?: ((komaId: KomaId, url: string) => boolean) | undefined;
 }
 
 const SITE_PERMISSIONS_FILE = "site_permissions.json";
@@ -150,7 +151,7 @@ export class WebPermissionManager {
   private readonly isPrivate: boolean;
   private readonly records = new Map<string, SitePermissionRecord>();
   private readonly attachedSessions = new WeakSet<object>();
-  private readonly webContentsToKoma = new WeakMap<object, string>();
+  private readonly webContentsToKoma = new WeakMap<object, KomaId>();
   private readonly onPrompt:
     | ((req: PermissionPromptRequest) => Promise<boolean | null> | boolean | null)
     | undefined;
@@ -163,7 +164,7 @@ export class WebPermissionManager {
   private readonly onAuthRequest:
     | ((req: AuthPromptRequest) => Promise<AuthCredentials | null> | AuthCredentials | null)
     | undefined;
-  private readonly onBeforeUnload: ((komaId: string, url: string) => boolean) | undefined;
+  private readonly onBeforeUnload: ((komaId: KomaId, url: string) => boolean) | undefined;
 
   constructor(options: WebPermissionManagerOptions = {}) {
     this.stateDir = options.stateDir;
@@ -465,7 +466,7 @@ export class WebPermissionManager {
       session?: Electron.Session;
       getURL?(): string;
     },
-    komaId: string,
+    komaId: KomaId,
   ): void {
     if (!wc) {
       return;

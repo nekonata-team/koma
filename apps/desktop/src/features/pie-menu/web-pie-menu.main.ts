@@ -2,6 +2,7 @@ import {
   PIE_MENU_IPC_CHANNEL,
   WEB_CONTENT_PREFERENCES,
   isTrustedIpcSender,
+  type KomaId,
   type PieMenuCancelReason,
   type PieMenuNode,
   type PieMenuOpenPayload,
@@ -30,17 +31,17 @@ export interface PieMenuOverlayHost {
 export interface WebPieMenuActions {
   webManager: Pick<WebKomaManager, "goBack" | "goForward" | "reload" | "openDevTools" | "getState">;
   writeClipboard(text: string): void;
-  focusKoma(komaId: string): void;
-  closeKoma(komaId: string): void;
+  focusKoma(komaId: KomaId): void;
+  closeKoma(komaId: KomaId): void;
   openWebKoma(url: string, label?: string): void;
   openExternalUrl?(url: string): void;
-  inspectInKoma?(komaId: string, x: number, y: number): void;
+  inspectInKoma?(komaId: KomaId, x: number, y: number): void;
   getWindowBounds(): ViewBounds;
 }
 
 interface ActivePieMenuSession {
   requestId: number;
-  komaId: string;
+  komaId: KomaId;
   webContents: WebContentsLike;
   params: WebContextMenuParamsLike;
 }
@@ -164,7 +165,7 @@ export class WebPieMenuController {
     return this.active !== null;
   }
 
-  activeKomaId(): string | null {
+  activeKomaId(): KomaId | null {
     return this.active?.komaId ?? null;
   }
 

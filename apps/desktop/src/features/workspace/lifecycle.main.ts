@@ -1,16 +1,15 @@
-import {
-  validateIpcRequest,
-  type DesktopCommandRequest,
-  type DesktopCommandResult,
-  type DesktopConfigSnapshot,
-  type DesktopTerminalLaunch,
-  type DesktopTerminalIpcRequest,
-  type DesktopWebIpcRequest,
-  type DesktopWorkspaceSnapshot,
-  type KomaId,
-  type NativeDesktopBridge,
-  type OverlayState,
-  type SurfaceBounds,
+import { isValidKomaId, type KomaId, type SheetId } from "../../shared/ids.js";
+import type {
+  DesktopCommandRequest,
+  DesktopCommandResult,
+  DesktopConfigSnapshot,
+  DesktopTerminalLaunch,
+  DesktopTerminalIpcRequest,
+  DesktopWebIpcRequest,
+  DesktopWorkspaceSnapshot,
+  NativeDesktopBridge,
+  OverlayState,
+  SurfaceBounds,
 } from "../../shared/contract.js";
 
 export interface ViewBounds {
@@ -35,10 +34,10 @@ export interface ViewContainerLike {
   removeChildView(view: WebViewHandleLike): void;
 }
 
-export type ViewFactory = (komaId: string, partition: string, url: string) => WebViewHandleLike;
+export type ViewFactory = (komaId: KomaId, partition: string, url: string) => WebViewHandleLike;
 
 export interface ViewSnapshot {
-  komaId: string;
+  komaId: KomaId;
   partition: string;
   url: string;
   placement: ViewPlacement;
@@ -49,7 +48,7 @@ export interface ViewSnapshot {
 }
 
 interface ManagedView {
-  komaId: string;
+  komaId: KomaId;
   partition: string;
   url: string;
   view: WebViewHandleLike;
@@ -61,18 +60,18 @@ interface ManagedView {
 }
 
 export class ViewLifecycleManager {
-  private readonly views = new Map<string, ManagedView>();
+  private readonly views = new Map<KomaId, ManagedView>();
   private overviewHidden = false;
   private readonly partition: string;
   private readonly container: ViewContainerLike | null;
   private readonly createViewHandle: ViewFactory;
-  private readonly onViewClosed: ((komaId: string) => void) | undefined;
+  private readonly onViewClosed: ((komaId: KomaId) => void) | undefined;
 
   constructor(options: {
     partition: string;
     container?: ViewContainerLike | null;
     createView: ViewFactory;
-    onViewClosed?: (komaId: string) => void;
+    onViewClosed?: (komaId: KomaId) => void;
   }) {
     this.partition = options.partition;
     this.container = options.container ?? null;
@@ -80,8 +79,10 @@ export class ViewLifecycleManager {
     this.onViewClosed = options.onViewClosed;
   }
 
-  createView(komaId: string, url: string, bounds?: ViewBounds): ViewSnapshot {
-    validateIpcRequest("validate-koma-id", [komaId]);
+  createView(komaId: KomaId, url: string, bounds?: ViewBounds): ViewSnapshot {
+    if (!isValidKomaId(komaId)) {
+      throw new Error("invalid KomaId format");
+    }
     if (this.views.has(komaId)) {
       throw new Error(`View already exists for KomaId: ${komaId}`);
     }
@@ -122,7 +123,7 @@ export class ViewLifecycleManager {
   }
 
   setPlacement(
-    komaId: string,
+    komaId: KomaId,
     placement: ViewPlacement,
     options?: { visibleInViewport?: boolean; bounds?: ViewBounds },
   ): ViewSnapshot | null {
@@ -175,7 +176,7 @@ export class ViewLifecycleManager {
     }
   }
 
-  closeView(komaId: string): boolean {
+  closeView(komaId: KomaId): boolean {
     const entry = this.views.get(komaId);
     if (!entry || entry.disposed) {
       return false;
@@ -211,7 +212,7 @@ export class ViewLifecycleManager {
     return count;
   }
 
-  getSnapshot(komaId: string): ViewSnapshot | undefined {
+  getSnapshot(komaId: KomaId): ViewSnapshot | undefined {
     const entry = this.views.get(komaId);
     return entry ? this.toSnapshot(entry) : undefined;
   }
@@ -364,7 +365,7 @@ export async function executeSheetClose(
   command: Extract<DesktopCommandRequest, { op: "close-sheet" }>,
   options: {
     workspace: () => DesktopWorkspaceSnapshot;
-    confirmBeforeUnload: (komaIds: readonly string[]) => Promise<boolean>;
+    confirmBeforeUnload: (komaIds: readonly KomaId[]) => Promise<boolean>;
     isActive: () => boolean;
     execute: () => DesktopCommandResult;
   },
@@ -404,8 +405,8 @@ export function syncWebViewsAndTerminals(
   views: ViewLifecycleManager,
   terminals: TerminalSyncTarget | null | undefined,
   defaultBounds: SurfaceBounds,
-  komaFrames?: ReadonlyMap<string, SurfaceBounds>,
-  outgoingSheetId?: string,
+  komaFrames?: ReadonlyMap<KomaId, SurfaceBounds>,
+  outgoingSheetId?: SheetId,
   windowFocused = true,
 ): void {
   const activeSheet = snapshot.sheets[snapshot.activeSheetIndex];
@@ -413,13 +414,13 @@ export function syncWebViewsAndTerminals(
     ? snapshot.sheets.find((s) => s.id === outgoingSheetId)
     : undefined;
   const focusedKomaId = activeSheet?.focusedKomaId ?? null;
-  const onSheetKomaIds = new Set<string>();
+  const onSheetKomaIds = new Set<KomaId>();
   for (const sheet of snapshot.sheets) {
     for (const koma of sheet.komas) {
       onSheetKomaIds.add(koma.id);
     }
   }
-  const stowedKomaIds = new Set<string>(snapshot.drawer.map((item) => item.id));
+  const stowedKomaIds = new Set<KomaId>(snapshot.drawer.map((item) => item.id));
 
   for (const snap of views.listSnapshots()) {
     if (stowedKomaIds.has(snap.komaId)) {

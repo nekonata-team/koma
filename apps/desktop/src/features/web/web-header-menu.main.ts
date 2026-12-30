@@ -1,4 +1,5 @@
 import { clipboard, Menu } from "electron";
+import type { KomaId } from "../../shared/contract.js";
 import { menuAccelerator, type ShortcutBindingLike } from "../workspace/shortcuts.main.js";
 import type { WebKomaRegistry } from "./web-koma-registry.main.js";
 
@@ -47,7 +48,7 @@ function sitePermissionsMenu(
 
 export function buildWebHeaderMenu(
   registry: WebKomaRegistry,
-  komaId: string,
+  komaId: KomaId,
   bindings: readonly ShortcutBindingLike[],
   run: (action: WebMenuAction) => void,
   toast: (message: string) => void,

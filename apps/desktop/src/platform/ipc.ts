@@ -148,7 +148,7 @@ interface DesktopInvokeMap {
   "execute-command": { args: [req: DesktopCommand]; result: DesktopCommandResult };
   "set-overlay": { args: [state: OverlayStateUI]; result: void };
   "terminal-surface": {
-    args: [komaId: string, action: TerminalSurfaceAction];
+    args: [komaId: KomaId, action: TerminalSurfaceAction];
     result: "pointer" | void;
   };
   "prepare-overview": {
@@ -172,14 +172,14 @@ interface DesktopEventMap {
   "display-media-prompt-cancelled": [requestId: number];
   strip: [snapshot: StripSnapshot, width: number, mode: string];
   "overview-scroll": [x: number];
-  "terminal-frame": [komaId: string, frame: TerminalFrame];
+  "terminal-frame": [komaId: KomaId, frame: TerminalFrame];
 }
 
 interface DesktopSendMap {
   center: [];
   scroll: [delta: number];
-  "web-menu": [komaId: string];
-  "resize-preview": [komaId: string, width: number | null];
+  "web-menu": [komaId: KomaId];
+  "resize-preview": [komaId: KomaId, width: number | null];
 }
 
 type InvokeFn<K extends keyof DesktopInvokeMap> = (
@@ -247,7 +247,7 @@ export interface PieMenuNode {
 
 export interface PieMenuOpenPayload {
   requestId: number;
-  komaId: string;
+  komaId: KomaId;
   anchorX: number;
   anchorY: number;
   viewportWidth: number;

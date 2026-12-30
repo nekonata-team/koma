@@ -1,3 +1,4 @@
+import { isValidKomaId, type KomaId } from "../../shared/ids.js";
 import type {
   DesktopConfigSnapshot,
   KeyModifiers,
@@ -135,7 +136,7 @@ interface Surface {
 }
 
 export function createTerminalSurfaces(bridge: KomaDesktopApi) {
-  const surfaces = new Map<string, Surface>();
+  const surfaces = new Map<KomaId, Surface>();
   const pendingFrames = new Map<string, TerminalFrame>();
   let compositorReady = false;
   requestAnimationFrame(() => {
@@ -181,14 +182,14 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   input.spellcheck = false;
   input.autocomplete = "off";
   document.body.append(input);
-  let focused: string | undefined;
+  let focused: KomaId | undefined;
   let composing = false;
   let preedit = "";
   const pressed = new Set<string>();
   const onMac = navigator.platform.startsWith("Mac");
-  let lastClick: { id: string; x: number; y: number; time: number; count: number } | null = null;
+  let lastClick: { id: KomaId; x: number; y: number; time: number; count: number } | null = null;
 
-  const send = (id: string, action: TerminalSurfaceAction) => {
+  const send = (id: KomaId, action: TerminalSurfaceAction) => {
     return bridge.terminalSurface(id, action).catch((err: unknown) => console.warn(err));
   };
   let hoverSeq = 0;
@@ -236,7 +237,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     input.scrollLeft = 0;
   };
 
-  const schedule = (id: string, surface: Surface) => {
+  const schedule = (id: KomaId, surface: Surface) => {
     if (surface.queued || !surface.frame) return;
     surface.queued = true;
     requestAnimationFrame(() => {
@@ -348,7 +349,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     }
   });
 
-  const resize = (id: string, s: Surface, force = false) => {
+  const resize = (id: KomaId, s: Surface, force = false) => {
     const width = s.canvas.clientWidth;
     const height = s.canvas.clientHeight;
     if (!width || !height) return;
@@ -377,8 +378,9 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     for (const { target } of entries) {
       if (!(target instanceof HTMLCanvasElement)) continue;
       const id = target.dataset.terminalId;
-      const s = id ? surfaces.get(id) : undefined;
-      if (id && s) resize(id, s);
+      if (!id || !isValidKomaId(id)) continue;
+      const s = surfaces.get(id);
+      if (s) resize(id, s);
     }
   });
 
@@ -396,7 +398,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   };
   watchResolution();
 
-  const applyFrame = (id: string, s: Surface, frame: TerminalFrame) => {
+  const applyFrame = (id: KomaId, s: Surface, frame: TerminalFrame) => {
     const nextZoom =
       typeof frame.zoomFactor === "number" &&
       Number.isFinite(frame.zoomFactor) &&
@@ -446,7 +448,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
         schedule(id, surface);
       }
     },
-    mount(id: string, body: HTMLElement) {
+    mount(id: KomaId, body: HTMLElement) {
       let s = surfaces.get(id);
       if (!s) {
         const canvas = document.createElement("canvas");
@@ -600,7 +602,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
         if (!ids.has(id)) pendingFrames.delete(id);
       }
     },
-    focus(id: string | undefined) {
+    focus(id: KomaId | undefined) {
       const prev = focused;
       focused = id;
       if (id === undefined) {

@@ -1,10 +1,10 @@
 import type { BrowserWindow, View, WebContents } from "electron";
 import {
   DESKTOP_IPC_CHANNEL,
-  KomaId,
   type DesktopCommandRequest,
   type DesktopKomaSnapshot,
   type DesktopWorkspaceSnapshot,
+  type KomaId,
   type NativeDesktopBridge,
   type SurfaceBounds,
 } from "../../shared/contract.js";
@@ -70,7 +70,7 @@ interface WorkspaceReconcilerDeps<Group> {
 export class WorkspaceReconciler<Group = View> {
   // Only Web Komas present at startup are eligible. Never suspend a live page.
   private deferredWeb?: Map<string, DesktopKomaSnapshot>;
-  private focusedWebIdState: string | undefined;
+  private focusedWebIdState: KomaId | undefined;
   private focusTarget: FocusTarget | undefined;
   private lastTitle: string | undefined;
   private workspaceChangeQueued = false;
@@ -78,17 +78,17 @@ export class WorkspaceReconciler<Group = View> {
 
   constructor(private readonly deps: WorkspaceReconcilerDeps<Group>) {}
 
-  get focusedWebId(): string | undefined {
+  get focusedWebId(): KomaId | undefined {
     return this.focusedWebIdState;
   }
 
-  focusWorkspaceKoma(komaId: string): void {
+  focusWorkspaceKoma(komaId: KomaId): void {
     try {
       const snapshot = this.deps.native.getDesktopWorkspace(this.deps.sessionId);
       const sheet = snapshot.sheets[snapshot.activeSheetIndex];
       if (snapshot.mode === "overview" || !sheet?.komas.some((koma) => koma.id === komaId)) return;
       if (snapshot.mode === "content-input" && sheet.focusedKomaId === komaId) return;
-      this.deps.executeCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
+      this.deps.executeCommand({ op: "focus-koma", komaId, reveal: false });
     } catch {
       // The Web Koma may have closed before its focus event was processed.
     }
@@ -194,7 +194,7 @@ export class WorkspaceReconciler<Group = View> {
       let frames = stack.contentBoundsByKomaId();
       if (webRegistry.failedWebUrls.size) {
         frames = new Map(frames);
-        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(KomaId(id));
+        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(id);
       }
       syncWebViewsAndTerminals(
         snap,

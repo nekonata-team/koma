@@ -11,7 +11,12 @@ import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
-import { WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+
+const web1 = KomaId("web-1");
+const zoomA = KomaId("zoom-a");
+const zoomB = KomaId("zoom-b");
+const oopif1 = KomaId("oopif-1");
 
 const tempUserData = mkdtempSync(join(tmpdir(), "koma-web-e2e-"));
 app.setPath("userData", tempUserData);
@@ -202,10 +207,10 @@ async function run(): Promise<void> {
     assert.deepEqual(await browsing.cookies.get({ url }), []);
     const win = new BrowserWindow({ width: 800, height: 600, show: false });
 
-    const childViews = new Map<string, WebContentsView>();
+    const childViews = new Map<KomaId, WebContentsView>();
     const childEvents: Array<{
-      komaId: string;
-      openerKomaId: string;
+      komaId: KomaId;
+      openerKomaId: KomaId;
       foreground: boolean;
       url: string;
     }> = [];
@@ -228,7 +233,7 @@ async function run(): Promise<void> {
 
     const manager = new WebKomaManager({
       createChildView: (openerKomaId, _url, _foreground, createOptions) => {
-        const komaId = `${openerKomaId}-child-${childViews.size + 1}`;
+        const komaId = KomaId(`${openerKomaId}-child-${childViews.size + 1}`);
         const view = createIsolated(createOptions);
         childViews.set(komaId, view);
         return { komaId, view };
@@ -244,63 +249,55 @@ async function run(): Promise<void> {
     });
 
     const view1 = createIsolated();
-    manager.registerView("web-1", view1, { initialUrl: "" });
-    assert.equal(manager.getState("web-1")?.url, "about:blank");
+    manager.registerView(web1, view1, { initialUrl: "" });
+    assert.equal(manager.getState(web1)?.url, "about:blank");
 
     // 1. Blank -> HTTP -> Back
-    await manager.navigate("web-1", "about:blank");
-    await manager.navigate("web-1", `${baseUrl}/page1`);
-    await waitUntil(() => manager.getState("web-1")?.title === "Page One", 5000, "Page One title");
-    assert.equal(manager.getState("web-1")?.url, `${baseUrl}/page1`);
-    assert.equal(manager.getState("web-1")?.canGoBack, true);
+    await manager.navigate(web1, "about:blank");
+    await manager.navigate(web1, `${baseUrl}/page1`);
+    await waitUntil(() => manager.getState(web1)?.title === "Page One", 5000, "Page One title");
+    assert.equal(manager.getState(web1)?.url, `${baseUrl}/page1`);
+    assert.equal(manager.getState(web1)?.canGoBack, true);
 
     // Find in page + DevTools
-    manager.findInPage("web-1", "find-me");
+    manager.findInPage(web1, "find-me");
     await waitUntil(
-      () => (manager.getState("web-1")?.findState?.matches ?? 0) === 2,
+      () => (manager.getState(web1)?.findState?.matches ?? 0) === 2,
       5000,
       "findInPage matches === 2",
     );
-    manager.stopFindInPage("web-1");
-    assert.equal(manager.getState("web-1")?.findState, null);
+    manager.stopFindInPage(web1);
+    assert.equal(manager.getState(web1)?.findState, null);
 
-    assert.equal(manager.toggleDevTools("web-1"), true);
-    await waitUntil(
-      () => manager.getState("web-1")?.devToolsOpen === true,
-      5000,
-      "devtools opened",
-    );
-    assert.equal(manager.toggleDevTools("web-1"), false);
-    await waitUntil(
-      () => manager.getState("web-1")?.devToolsOpen === false,
-      5000,
-      "devtools closed",
-    );
+    assert.equal(manager.toggleDevTools(web1), true);
+    await waitUntil(() => manager.getState(web1)?.devToolsOpen === true, 5000, "devtools opened");
+    assert.equal(manager.toggleDevTools(web1), false);
+    await waitUntil(() => manager.getState(web1)?.devToolsOpen === false, 5000, "devtools closed");
 
-    assert.equal(manager.goBack("web-1"), true);
+    assert.equal(manager.goBack(web1), true);
     await waitUntil(
-      () => manager.getState("web-1")?.url === "about:blank",
+      () => manager.getState(web1)?.url === "about:blank",
       5000,
       "goBack to about:blank",
     );
 
     // 2. Subframe navigation does NOT change parent URL
-    await manager.navigate("web-1", `${baseUrl}/parent-with-iframe`);
-    await waitUntil(() => manager.getState("web-1")?.title === "Parent", 5000, "Parent loaded");
+    await manager.navigate(web1, `${baseUrl}/parent-with-iframe`);
+    await waitUntil(() => manager.getState(web1)?.title === "Parent", 5000, "Parent loaded");
     await view1.webContents.executeJavaScript(
       "document.getElementById('sub').contentWindow.location.href = '/frame2';",
     );
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(manager.getState("web-1")?.url, `${baseUrl}/parent-with-iframe`);
+    assert.equal(manager.getState(web1)?.url, `${baseUrl}/parent-with-iframe`);
 
     // 3. Connection refused -> retry after server starts on that port
     try {
-      await manager.navigate("web-1", `http://127.0.0.1:${closedPort}/recovered`);
+      await manager.navigate(web1, `http://127.0.0.1:${closedPort}/recovered`);
     } catch {
       // loadURL rejects on net error; did-fail-load records lastError.
     }
     await waitUntil(
-      () => manager.getState("web-1")?.lastError?.kind === "connection-refused",
+      () => manager.getState(web1)?.lastError?.kind === "connection-refused",
       5000,
       "connection-refused error",
     );
@@ -309,29 +306,25 @@ async function run(): Promise<void> {
       res.end("<!doctype html><html><title>Recovered</title><body>ok</body></html>");
     });
     await new Promise<void>((resolve) => recoveryServer.listen(closedPort, "127.0.0.1", resolve));
-    manager.reload("web-1");
-    await waitUntil(
-      () => manager.getState("web-1")?.title === "Recovered",
-      5000,
-      "retry recovered",
-    );
+    manager.reload(web1);
+    await waitUntil(() => manager.getState(web1)?.title === "Recovered", 5000, "retry recovered");
     await new Promise<void>((resolve) => recoveryServer.close(() => resolve()));
 
     // TLS handshake failure
     try {
-      await manager.navigate("web-1", `https://127.0.0.1:${badTlsPort}/tls-fail`);
+      await manager.navigate(web1, `https://127.0.0.1:${badTlsPort}/tls-fail`);
     } catch {
       // loadURL rejects on SSL error.
     }
     await waitUntil(
-      () => manager.getState("web-1")?.lastError?.kind === "tls-handshake",
+      () => manager.getState(web1)?.lastError?.kind === "tls-handshake",
       5000,
       "tls-handshake error",
     );
 
     // 4. POST body preserved on target="_blank"
-    await manager.navigate("web-1", `${baseUrl}/post-form`);
-    await waitUntil(() => manager.getState("web-1")?.title === "Form", 5000, "Form loaded");
+    await manager.navigate(web1, `${baseUrl}/post-form`);
+    await waitUntil(() => manager.getState(web1)?.title === "Form", 5000, "Form loaded");
     await view1.webContents.executeJavaScript("document.getElementById('btn').click();");
     await waitUntil(() => receivedPosts.length === 1, 5000, "POST body received");
     assert.equal(receivedPosts[0], "payload=koma-post-body");
@@ -344,8 +337,8 @@ async function run(): Promise<void> {
     );
 
     // 5. about:blank -> navigation + window.opener preserved
-    await manager.navigate("web-1", `${baseUrl}/blank-opener`);
-    await waitUntil(() => manager.getState("web-1")?.title === "Opener", 5000, "Opener loaded");
+    await manager.navigate(web1, `${baseUrl}/blank-opener`);
+    await waitUntil(() => manager.getState(web1)?.title === "Opener", 5000, "Opener loaded");
     const countBeforeBlank = childEvents.length;
     await view1.webContents.executeJavaScript(
       `const c = window.open('about:blank', '_blank'); setTimeout(() => { c.location.href = '${baseUrl}/target'; }, 50);`,
@@ -368,36 +361,32 @@ async function run(): Promise<void> {
     // 6. Independent zoom on same origin across 2 komas + preserved across navigation
     const viewA = createIsolated();
     const viewB = createIsolated();
-    manager.registerView("zoom-a", viewA);
-    manager.registerView("zoom-b", viewB);
-    await manager.navigate("zoom-a", `${baseUrl}/zoom-a`);
-    await manager.navigate("zoom-b", `${baseUrl}/zoom-b`);
+    manager.registerView(zoomA, viewA);
+    manager.registerView(zoomB, viewB);
+    await manager.navigate(zoomA, `${baseUrl}/zoom-a`);
+    await manager.navigate(zoomB, `${baseUrl}/zoom-b`);
     const dprA: unknown = await viewA.webContents.executeJavaScript("devicePixelRatio");
     const dprB: unknown = await viewB.webContents.executeJavaScript("devicePixelRatio");
     assert.ok(typeof dprA === "number" && typeof dprB === "number");
-    manager.setZoomFactor("zoom-a", 1.5);
-    manager.setZoomFactor("zoom-b", 0.75);
+    manager.setZoomFactor(zoomA, 1.5);
+    manager.setZoomFactor(zoomB, 0.75);
     await waitUntil(() => dprMatches(viewA, dprA, 1.5), 5000, "zoom-a page zoom 1.5");
     await waitUntil(() => dprMatches(viewB, dprB, 0.75), 5000, "zoom-b page zoom 0.75");
 
-    await manager.navigate("zoom-a", `${baseUrl}/zoom-a-2`);
-    await waitUntil(
-      () => manager.getState("zoom-a")?.title === "/zoom-a-2",
-      5000,
-      "zoom-a navigated",
-    );
+    await manager.navigate(zoomA, `${baseUrl}/zoom-a-2`);
+    await waitUntil(() => manager.getState(zoomA)?.title === "/zoom-a-2", 5000, "zoom-a navigated");
     await waitUntil(() => dprMatches(viewA, dprA, 1.5), 5000, "zoom-a preserved after navigation");
     assert.ok(await dprMatches(viewB, dprB, 0.75));
 
     step = "oopif";
     // 7. Cross-origin (OOPIF) DOM input
     const viewOopif = createIsolated();
-    manager.registerView("oopif-1", viewOopif);
-    await manager.navigate("oopif-1", `http://127.0.0.1:${parentOopifPort}/oopif-parent`);
+    manager.registerView(oopif1, viewOopif);
+    await manager.navigate(oopif1, `http://127.0.0.1:${parentOopifPort}/oopif-parent`);
     await waitUntil(
       () =>
-        manager.getState("oopif-1")?.title === "OOPIF Parent" &&
-        manager.getState("oopif-1")?.loading === false,
+        manager.getState(oopif1)?.title === "OOPIF Parent" &&
+        manager.getState(oopif1)?.loading === false,
       5000,
       "OOPIF parent loaded",
     );
@@ -440,10 +429,7 @@ async function run(): Promise<void> {
       5000,
       "OOPIF input typed",
     );
-    assert.equal(
-      manager.getState("oopif-1")?.url,
-      `http://127.0.0.1:${parentOopifPort}/oopif-parent`,
-    );
+    assert.equal(manager.getState(oopif1)?.url, `http://127.0.0.1:${parentOopifPort}/oopif-parent`);
 
     win.close();
     server.close();

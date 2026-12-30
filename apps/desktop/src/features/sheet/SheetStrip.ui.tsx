@@ -48,8 +48,8 @@ function TerminalHost({
   komaId,
   mountTerminal,
 }: {
-  komaId: string;
-  mountTerminal: (id: string, body: HTMLElement) => void;
+  komaId: KomaId;
+  mountTerminal: (id: KomaId, body: HTMLElement) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -64,10 +64,10 @@ export interface SheetStripProps {
   snapshot: StripSnapshot | null;
   viewportWidth: number;
   dispatch: (req: DesktopCommandRequest) => Promise<void>;
-  mountTerminal: (id: string, body: HTMLElement) => void;
+  mountTerminal: (id: KomaId, body: HTMLElement) => void;
   onScrollDelta: (delta: number) => void;
-  onWebMenu: (komaId: string) => void;
-  onResizePreview?: (komaId: string, width: number | null) => void;
+  onWebMenu: (komaId: KomaId) => void;
+  onResizePreview?: (komaId: KomaId, width: number | null) => void;
 }
 
 export function SheetStrip({
