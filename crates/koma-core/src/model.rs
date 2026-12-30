@@ -851,15 +851,34 @@ impl WorkspaceState {
         extra_session_names: &[String],
         live_url: Option<String>,
     ) -> Result<Koma, String> {
-        let koma = self
+        let koma_id = self
             .focused_koma()
-            .cloned()
+            .map(|koma| koma.id.clone())
             .ok_or_else(|| "No focused koma to duplicate".to_string())?;
+        self.duplicate_koma(&koma_id, session_prefixes, extra_session_names, live_url)
+            .ok_or_else(|| "No focused koma to duplicate".to_string())
+    }
+
+    /// Duplicates a specific Koma by ID if it is still placed on a Sheet.
+    /// Inserts right after the source Koma and focuses the duplicate only if
+    /// the source Koma is still the active Sheet's focused Koma.
+    pub fn duplicate_koma(
+        &mut self,
+        koma_id: &KomaId,
+        session_prefixes: &[String],
+        extra_session_names: &[String],
+        live_url: Option<String>,
+    ) -> Option<Koma> {
+        let (sheet_idx, idx) = self.koma_position(koma_id)?;
+        let koma = self.sheets[sheet_idx].komas[idx].clone();
         match koma.content {
             KomaContent::Web { url, .. } => {
                 let url = live_url.unwrap_or(url);
                 let label = crate::input::derive_url_label(&url);
-                Ok(self.insert_koma_after_focused(label, KomaContent::web(url)))
+                Some(
+                    self.insert_koma_after(label, KomaContent::web(url), Some(koma_id))
+                        .0,
+                )
             }
             KomaContent::Terminal { cwd, command } => {
                 let command = match TerminalLaunch::classify(command.as_deref(), session_prefixes) {
@@ -876,7 +895,14 @@ impl WorkspaceState {
                 } else {
                     koma.label.clone()
                 };
-                Ok(self.insert_koma_after_focused(label, KomaContent::terminal(cwd, command)))
+                Some(
+                    self.insert_koma_after(
+                        label,
+                        KomaContent::terminal(cwd, command),
+                        Some(koma_id),
+                    )
+                    .0,
+                )
             }
         }
     }
@@ -1619,6 +1645,31 @@ mod tests {
         let plain = state.duplicate_focused_koma(&[], &[], None).unwrap();
         assert_eq!(plain.command(), None);
         assert_eq!(plain.cwd(), Some("/tmp"));
+    }
+
+    #[test]
+    fn duplicate_koma_by_id_keeps_other_focus_and_ignores_missing() {
+        let mut state = WorkspaceState::new();
+        let a = state.insert_koma_after_focused(
+            "work".into(),
+            KomaContent::terminal(Some("/tmp".into()), Some("zmx attach work".into())),
+        );
+        let b = state.insert_koma_after_focused(
+            "other".into(),
+            KomaContent::terminal(Some("/tmp".into()), Some("zmx attach other".into())),
+        );
+        assert_eq!(state.current_sheet().focused_koma_id(), Some(&b.id));
+
+        let prefixes = vec!["zmx attach ".to_string()];
+        let dup = state
+            .duplicate_koma(&a.id, &prefixes, &[], None)
+            .expect("duplicate by id");
+        assert_eq!(dup.command(), Some("zmx attach work-2"));
+        assert_eq!(state.current_sheet().komas()[1].id, dup.id);
+        assert_eq!(state.current_sheet().focused_koma_id(), Some(&b.id));
+
+        assert!(state.close_koma(&a.id, false).is_some());
+        assert!(state.duplicate_koma(&a.id, &prefixes, &[], None).is_none());
     }
 
     #[test]

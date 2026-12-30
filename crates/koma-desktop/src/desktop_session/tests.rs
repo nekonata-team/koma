@@ -830,8 +830,24 @@ fn close_koma_defaults_to_right_and_supports_focus_left() {
 }
 
 #[cfg(unix)]
+fn wait_for_event_batch<F>(session: &mut DesktopSession, mut pred: F) -> DesktopEventBatch
+where
+    F: FnMut(&DesktopEventBatch) -> bool,
+{
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < deadline {
+        let batch = session.poll_events();
+        if pred(&batch) {
+            return batch;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("timed out waiting for desktop event batch");
+}
+
+#[cfg(unix)]
 #[test]
-fn duplicate_focused_koma_queries_session_list_command() {
+fn duplicate_focused_koma_queries_session_list_command_async_and_keeps_plain_sync() {
     let root = temp_root("dup-session-query");
     let config_path = root.join("config.toml");
     fs::create_dir_all(&root).unwrap();
@@ -858,12 +874,174 @@ fn duplicate_focused_koma_queries_session_list_command() {
     let dup = session
         .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
         .unwrap();
+    assert!(dup.terminal_launches.is_empty());
+
+    let batch = wait_for_event_batch(&mut session, |b| !b.terminal_launches.is_empty());
+    assert!(batch.state_changed);
     assert_eq!(
-        dup.terminal_launches
+        batch
+            .terminal_launches
             .first()
             .and_then(|l| l.command.as_deref()),
         Some("zmx attach work-3")
     );
+
+    // Plain shell duplication remains synchronous with no external query.
+    session
+        .execute_workspace_command(DesktopCommand::CreateKoma {
+            kind: Some(DesktopKomaKind::Terminal),
+            target: Some("/tmp".to_owned()),
+            label: Some("plain".to_owned()),
+            koma_id: None,
+            focus: Some(true),
+        })
+        .unwrap();
+    let plain_dup = session
+        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
+        .unwrap();
+    assert_eq!(plain_dup.terminal_launches.len(), 1);
+    assert_eq!(plain_dup.terminal_launches[0].command, None);
+
+    assert!(session.shutdown());
+    let _ = fs::remove_dir_all(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn duplicate_focused_koma_non_blocking_handles_ipc_focus_change_close_and_error() {
+    use koma_ipc::protocol::{IpcCommand, IpcRequest, SheetCommand};
+    use koma_ipc::transport::send_request;
+
+    let root = temp_root("dup-session-async");
+    let config_path = root.join("config.toml");
+    let gate = root.join("gate");
+    let sock = root.join("k.sock").display().to_string();
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        &config_path,
+        format!(
+            "[terminal]\nshell = \"/bin/sh\"\nsession_prefixes = [\"zmx attach \"]\nsession_list_command = \"while [ ! -f '{}' ]; do sleep 0.01; done; printf 'work\\\\nwork-2\\\\n'\"\n",
+            gate.display()
+        ),
+    )
+    .unwrap();
+    let StartOutcome::Started(mut session) = DesktopSession::start(DesktopStartOptions {
+        private: Some(true),
+        state_dir: Some(root.display().to_string()),
+        config_path: Some(config_path.display().to_string()),
+        socket_path: Some(sock.clone()),
+        ..Default::default()
+    })
+    .unwrap() else {
+        panic!("expected started session");
+    };
+
+    let a = session
+        .execute_workspace_command(DesktopCommand::PaletteOpen {
+            target: ":terminal ~ zmx attach work".to_owned(),
+        })
+        .unwrap()
+        .created_koma_id
+        .unwrap();
+    let b = session
+        .execute_workspace_command(DesktopCommand::PaletteOpen {
+            target: ":terminal ~ zmx attach other".to_owned(),
+        })
+        .unwrap()
+        .created_koma_id
+        .unwrap();
+    session
+        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: a.clone() })
+        .unwrap();
+
+    // Starts async query without blocking even though the gate file does not exist yet.
+    let started = session
+        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
+        .unwrap();
+    assert!(started.terminal_launches.is_empty());
+
+    // IPC remains responsive while the external query is waiting.
+    let ipc_handle = std::thread::spawn(move || {
+        send_request(
+            &sock,
+            &IpcRequest::new(IpcCommand::Sheet(SheetCommand::List)),
+        )
+    });
+    let ipc_batch = wait_for_event_batch(&mut session, |b| b.handled_requests > 0);
+    assert_eq!(ipc_batch.handled_requests, 1);
+    assert!(ipc_handle.join().unwrap().unwrap().into_result().is_ok());
+
+    // Change focus to B while A's query is still in flight; A should be duplicated, not B.
+    session
+        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: b.clone() })
+        .unwrap();
+    fs::write(&gate, "go").unwrap();
+    let batch = wait_for_event_batch(&mut session, |b| !b.terminal_launches.is_empty());
+    assert_eq!(batch.terminal_launches.len(), 1);
+    assert_eq!(
+        batch.terminal_launches[0].command.as_deref(),
+        Some("zmx attach work-3")
+    );
+    let snap = session.workspace_snapshot();
+    assert_eq!(snap.sheets[0].focused_koma_id.as_ref(), Some(&b));
+
+    // Close A while A's query is in flight: must not duplicate B or anything else.
+    fs::remove_file(&gate).unwrap();
+    session
+        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: a.clone() })
+        .unwrap();
+    let count_before_close = session.workspace_snapshot().sheets[0].komas.len();
+    session
+        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
+        .unwrap();
+    session
+        .execute_workspace_command(DesktopCommand::CloseKoma {
+            koma_id: a,
+            prefer_left: None,
+        })
+        .unwrap();
+    fs::write(&gate, "go").unwrap();
+    for _ in 0..15 {
+        let batch = session.poll_events();
+        assert!(batch.terminal_launches.is_empty());
+        assert!(!batch.state_changed);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(
+        session.workspace_snapshot().sheets[0].komas.len(),
+        count_before_close - 1
+    );
+
+    // Query failure surfaces as toast and does not duplicate.
+    fs::write(
+        &config_path,
+        "[terminal]\nshell = \"/bin/sh\"\nsession_prefixes = [\"zmx attach \"]\nsession_list_command = \"echo boom >&2; exit 2\"\n",
+    )
+    .unwrap();
+    session.reload_config_with_host_dark(None).unwrap();
+    session
+        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: b })
+        .unwrap();
+    let count_before_err = session.workspace_snapshot().sheets[0].komas.len();
+    session
+        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
+        .unwrap();
+    let err_batch = wait_for_event_batch(&mut session, |b| b.toast.is_some());
+    assert!(
+        err_batch
+            .toast
+            .as_deref()
+            .is_some_and(|t| t.contains("session_list_command failed")),
+        "unexpected toast: {:?}",
+        err_batch.toast
+    );
+    assert!(err_batch.terminal_launches.is_empty());
+    assert!(!err_batch.state_changed);
+    assert_eq!(
+        session.workspace_snapshot().sheets[0].komas.len(),
+        count_before_err
+    );
+
     assert!(session.shutdown());
     let _ = fs::remove_dir_all(root);
 }

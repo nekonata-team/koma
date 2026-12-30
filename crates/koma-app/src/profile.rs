@@ -411,6 +411,12 @@ pub enum StartOutcome<S = Session> {
     DelegatedToExisting { profile_id: String, socket: String },
 }
 
+pub(super) struct PendingDuplicate {
+    pub(super) source_koma_id: KomaId,
+    pub(super) shell_notice: Option<String>,
+    pub(super) result: Result<Vec<String>, String>,
+}
+
 pub struct Session {
     state_root: PathBuf,
     app_path: Option<String>,
@@ -429,6 +435,7 @@ pub struct Session {
     next_request_id: u64,
     pending_replies: HashMap<u64, PendingRuntimeReply>,
     pending_toasts: Arc<Mutex<VecDeque<String>>>,
+    pending_duplicates: Arc<Mutex<VecDeque<PendingDuplicate>>>,
 }
 
 impl Session {
@@ -520,6 +527,7 @@ impl Session {
                 next_request_id: 1,
                 pending_replies: HashMap::new(),
                 pending_toasts: Arc::new(Mutex::new(VecDeque::new())),
+                pending_duplicates: Arc::new(Mutex::new(VecDeque::new())),
             }));
         }
 
@@ -622,6 +630,7 @@ impl Session {
             next_request_id: 1,
             pending_replies: HashMap::new(),
             pending_toasts: Arc::new(Mutex::new(VecDeque::new())),
+            pending_duplicates: Arc::new(Mutex::new(VecDeque::new())),
         }))
     }
 
@@ -869,20 +878,35 @@ impl Session {
 
     pub fn duplicate_focused(&mut self) -> Result<WorkspaceOutcome, String> {
         let (command, notice) = duplicate_session_query(&self.state.workspace, &self.config);
-        let sessions = match command {
-            Some(cmd) => {
-                match query_external_sessions(cmd, self.config.terminal.shell.as_deref()) {
-                    Ok(names) => names,
-                    Err(err) => return Ok(WorkspaceOutcome::notice(err)),
-                }
-            }
-            None => Vec::new(),
+        let Some(cmd) = command else {
+            return self.execute(AppWorkspaceCommand::DuplicateFocusedKoma {
+                target_koma_id: None,
+                live_url: None,
+                extra_sessions: Vec::new(),
+                shell_notice: notice.map(str::to_owned),
+            });
         };
-        self.execute(AppWorkspaceCommand::DuplicateFocusedKoma {
-            live_url: None,
-            extra_sessions: sessions,
-            shell_notice: notice.map(str::to_owned),
-        })
+        let source_koma_id = self
+            .state
+            .workspace
+            .focused_koma()
+            .map(|koma| koma.id.clone())
+            .ok_or_else(|| "No focused koma to duplicate".to_string())?;
+        let cmd_owned = cmd.to_owned();
+        let shell = self.config.terminal.shell.clone();
+        let shell_notice = notice.map(str::to_owned);
+        let pending_duplicates = Arc::clone(&self.pending_duplicates);
+        thread::spawn(move || {
+            let result = query_external_sessions(&cmd_owned, shell.as_deref());
+            if let Ok(mut queue) = pending_duplicates.lock() {
+                queue.push_back(PendingDuplicate {
+                    source_koma_id,
+                    shell_notice,
+                    result,
+                });
+            }
+        });
+        Ok(WorkspaceOutcome::default())
     }
 
     pub fn update_web_url(&mut self, koma_id: &str, url: &str) -> Result<bool, String> {

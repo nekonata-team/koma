@@ -4,8 +4,8 @@ use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    derive_cwd_label, expand_tilde, EventBatch, Profile, Session, TerminalIpcRequest,
-    TerminalLaunch, WebIpcRequest,
+    derive_cwd_label, expand_tilde, EventBatch, PendingDuplicate, Profile, Session,
+    TerminalIpcRequest, TerminalLaunch, WebIpcRequest,
 };
 use crate::koma_header::home_dir;
 use crate::runtime::ipc_server::PendingIpc;
@@ -79,6 +79,8 @@ impl Session {
             self.dispatch_pending_ipc(pending, &mut batch);
         }
 
+        self.drain_pending_duplicates(&mut batch);
+
         batch.state_changed |= self.mode != previous_mode;
         if batch.save_requested {
             self.save_state_logged();
@@ -90,6 +92,66 @@ impl Session {
         }
 
         batch
+    }
+
+    fn push_batch_toast(&self, batch: &mut EventBatch, msg: String) {
+        if batch.toast.is_none() {
+            batch.toast = Some(msg);
+        } else if let Ok(mut queue) = self.pending_toasts.lock() {
+            queue.push_back(msg);
+        }
+    }
+
+    fn drain_pending_duplicates(&mut self, batch: &mut EventBatch) {
+        let items: Vec<PendingDuplicate> = {
+            let Ok(mut queue) = self.pending_duplicates.lock() else {
+                return;
+            };
+            queue.drain(..).collect()
+        };
+        if self.released {
+            return;
+        }
+        for pending in items {
+            let extra_sessions = match pending.result {
+                Ok(names) => names,
+                Err(err) => {
+                    self.push_batch_toast(batch, err);
+                    continue;
+                }
+            };
+            match execute_workspace_command(
+                &mut self.state,
+                &mut self.mode,
+                &self.config,
+                AppWorkspaceCommand::DuplicateFocusedKoma {
+                    target_koma_id: Some(pending.source_koma_id),
+                    live_url: None,
+                    extra_sessions,
+                    shell_notice: pending.shell_notice,
+                },
+            ) {
+                Ok(outcome) => {
+                    self.apply_workspace_effects(&outcome);
+                    if outcome.profile_changed {
+                        batch.workspace_edited();
+                    }
+                    for koma in outcome.created_komas {
+                        if let KomaContent::Terminal { cwd, command } = koma.content {
+                            batch.terminal_launches.push(TerminalLaunch {
+                                koma_id: koma.id,
+                                cwd,
+                                command,
+                            });
+                        }
+                    }
+                    if let Some(toast) = outcome.toast {
+                        self.push_batch_toast(batch, toast);
+                    }
+                }
+                Err(err) => self.push_batch_toast(batch, err),
+            }
+        }
     }
 
     pub fn resolve_ipc_request(

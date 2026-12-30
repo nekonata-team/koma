@@ -245,6 +245,7 @@ pub enum WorkspaceCommand {
     },
     ReopenClosedKoma,
     DuplicateFocusedKoma {
+        target_koma_id: Option<KomaId>,
         live_url: Option<String>,
         extra_sessions: Vec<String>,
         shell_notice: Option<String>,
@@ -563,15 +564,29 @@ pub(crate) fn execute_workspace_command(
             })
         }
         WorkspaceCommand::DuplicateFocusedKoma {
+            target_koma_id,
             live_url,
             extra_sessions,
             shell_notice,
         } => {
-            let duplicated = state.duplicate_focused_koma(
-                &config.terminal.session_prefixes,
-                &extra_sessions,
-                live_url,
-            )?;
+            let duplicated = match target_koma_id {
+                Some(koma_id) => {
+                    let Some(koma) = state.duplicate_koma(
+                        &koma_id,
+                        &config.terminal.session_prefixes,
+                        &extra_sessions,
+                        live_url,
+                    ) else {
+                        return Ok(WorkspaceOutcome::default());
+                    };
+                    koma
+                }
+                None => state.duplicate_focused_koma(
+                    &config.terminal.session_prefixes,
+                    &extra_sessions,
+                    live_url,
+                )?,
+            };
             let toast = shell_notice.filter(|_| duplicated.command().is_none());
             Ok(WorkspaceOutcome {
                 toast,
@@ -1126,6 +1141,7 @@ mod tests {
             &mut mode,
             &config,
             WorkspaceCommand::DuplicateFocusedKoma {
+                target_koma_id: None,
                 live_url: None,
                 extra_sessions: Vec::new(),
                 shell_notice: None,
