@@ -55,9 +55,6 @@ pub(super) struct PendingRuntimeReply {
 
 impl Session {
     pub fn poll_events(&mut self) -> EventBatch {
-        let mut batch = EventBatch::default();
-        let previous_mode = self.mode;
-
         let mut pending_items = Vec::new();
         if let Some(ipc) = self.ipc.as_ref() {
             while let Some(pending) = ipc.try_recv() {
@@ -65,6 +62,12 @@ impl Session {
             }
         }
 
+        self.process_ipc_batch(pending_items)
+    }
+
+    pub(super) fn process_ipc_batch(&mut self, pending_items: Vec<PendingIpc>) -> EventBatch {
+        let mut batch = EventBatch::default();
+        let previous_mode = self.mode;
         for pending in pending_items {
             batch.handled_requests += 1;
             if self.released {

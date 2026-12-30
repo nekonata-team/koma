@@ -35,10 +35,26 @@ GUI・CLI・MCP のどこから操作しても同じ結果になる規則は Rus
 | Web | Koma API の有効化要求の検証、Workspace に保存する URL と設定 | 実行中のフレーム・遷移先の検証、サイト権限の判定と保存 |
 | Terminal | PTY、端末状態、描画用スナップショット | 入力イベントの取得、Canvas への描画 |
 
+### 状態の所有と保存
+
+[Session](crates/koma-app/src/profile.rs) は、同じ Profile で復元する情報を [ProfileState](crates/koma-core/src/model.rs) にまとめる。
+作業空間の配置は `WorkspaceState` が管理し、最近の入力と個人プリセットは配置から独立して持つ。
+閉じた Koma や破棄した Drawer Item の履歴は、復元時に ID が衝突しないように `WorkspaceState` に残すが、[保存対象](crates/koma-app/src/data/persistence.rs) には含めない。
+Private では最近の入力を記録せず、作業状態も保存しない。
+
+入力モード、Notification、Status は `Session` が `ProfileState` とは別に持つ。
+たとえば通知を開く操作は、通知の既読化と通常の Koma 選択を組み合わせる。
+選択が変わったときだけ、その変更を保存する。
+Koma を閉じたときは、その Koma の Status を消すが、通知は残す。
+
+[IPC の処理](crates/koma-app/src/profile/ipc_dispatch.rs)では画面更新と保存を別々に扱う。
+同じバッチに複数の編集があれば、まとめて一度だけ保存する。
+通知や入力モードだけが変わったときも、保存せずに Desktop に画面更新を伝える。
+
 ### 操作を追加するとき
 
 - `koma-core` に状態とその変更規則を置く。たとえば一覧から発生元に移動するときは、表示順が変わっても別の項目を選ばないよう、Notification ID または Koma ID を渡す。
-- `koma-app` の [Session](crates/koma-app/src/profile.rs) は Workspace、設定、永続化、Profile の排他制御と [CLI・MCP の IPC](crates/koma-app/src/profile/ipc_dispatch.rs) を持つ。GUI と IPC で共通の変更規則は [Workspace 操作](crates/koma-app/src/workspace.rs) か Core に置く。Electron の DTO や N-API には依存しない。
+- GUI と IPC で共通の配置操作は `koma-app` の [Workspace 操作](crates/koma-app/src/workspace.rs) に置く。複数の機能にまたがる操作は `Session` で組み合わせる。Electron の DTO や N-API には依存しない。
 - `koma-desktop` の [DesktopSession](crates/koma-desktop/src/desktop_session.rs) は `Session` を所有し、Desktop コマンドをアプリケーションの操作に変換する。Electron の `userData`、Web のパーティション、OS のテーマに依存する設定の反映もここで扱う。
 - Electron と受け渡すオブジェクトは [desktop_types.rs](crates/koma-desktop/src/desktop_types.rs) と [terminal_types.rs](crates/koma-desktop/src/terminal_types.rs) に定義し、同じ Rust 型を `serde` で変換し、`ts-rs` で TypeScript に出力する。状態からの変換は [desktop_snapshot.rs](crates/koma-desktop/src/desktop_snapshot.rs) と [terminal_frame.rs](crates/koma-desktop/src/terminal_frame.rs) に置く。Electron が使わない設定や一覧はスナップショットに含めない。型生成は [DTO 定義だけを読み込むプログラム](crates/koma-desktop/examples/export-ts-types.rs) で行い、N-API をリンクしない。
 - 入力時と実行時の検証は区別する。たとえば Rust が Koma API の有効化を許可した後でも、ページは遷移しうる。Electron は呼び出し時のフレームと URL を検証する。

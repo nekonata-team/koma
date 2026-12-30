@@ -1258,6 +1258,49 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn notifications_do_not_mask_edits_in_the_same_ipc_batch() {
+        use crate::runtime::ipc_server::PendingIpc;
+        use koma_ipc::protocol::{NotificationCommand, NotificationSendArgs, SheetCommand};
+
+        for notification_first in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let mut session = start_test_session(root.path(), false);
+            let mut commands = [
+                IpcCommand::Notification(NotificationCommand::Send(NotificationSendArgs {
+                    koma_id: None,
+                    title: None,
+                    body: "Ready".into(),
+                })),
+                IpcCommand::Sheet(SheetCommand::New {
+                    label: "Work".into(),
+                    focus: true,
+                }),
+            ];
+            if !notification_first {
+                commands.reverse();
+            }
+            let (reply, responses) = std::sync::mpsc::sync_channel(2);
+            let requests = commands
+                .into_iter()
+                .map(|cmd| PendingIpc {
+                    req: IpcRequest::new(cmd),
+                    reply: reply.clone(),
+                })
+                .collect();
+            let batch = session.process_ipc_batch(requests);
+            for _ in 0..2 {
+                responses.try_recv().unwrap().into_result().unwrap();
+            }
+            assert!(batch.state_changed);
+            assert!(batch.toast.is_some());
+            let dir = workspaces::profile_dir(root.path(), "default");
+            let saved = persistence::load(&dir).unwrap().unwrap();
+            assert_eq!(saved.workspace.current_sheet().label, "Work");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn notification_jump_only_saves_a_changed_selection() {
         let root = tempfile::tempdir().unwrap();
         let mut session = start_test_session(root.path(), false);
