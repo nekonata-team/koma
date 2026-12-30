@@ -377,7 +377,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "update-terminal-title",
-            komaId: KomaId(komaId),
+            komaId,
             label: title,
           });
         } catch {
@@ -388,7 +388,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "update-terminal-cwd",
-            komaId: KomaId(komaId),
+            komaId,
             target: cwd,
           });
         } catch {
@@ -397,7 +397,7 @@ async function bootstrap(): Promise<void> {
       },
       onExited: (komaId) => {
         try {
-          executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
+          executeWorkspaceCommand({ op: "close-koma", komaId });
         } catch {
           // Ignore if already closed or shutting down.
         }
@@ -406,7 +406,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "push-notification",
-            komaId: KomaId(komaId),
+            komaId,
             label: "Terminal Bell",
             target: "Attention requested",
           });
@@ -418,7 +418,7 @@ async function bootstrap(): Promise<void> {
       onPromptStarted: (komaId) => {
         try {
           if (workspace().statuses.some((s) => s.komaId === komaId)) {
-            executeWorkspaceCommand({ op: "clear-active-status", komaId: KomaId(komaId) });
+            executeWorkspaceCommand({ op: "clear-active-status", komaId });
           }
         } catch {
           // Ignore if session is shutting down.
@@ -435,7 +435,7 @@ async function bootstrap(): Promise<void> {
               (s) => s.komaId === komaId && (s.state === "done" || s.state === "error"),
             )
           ) {
-            executeWorkspaceCommand({ op: "clear-completed-status", komaId: KomaId(komaId) });
+            executeWorkspaceCommand({ op: "clear-completed-status", komaId });
           }
         } catch {
           // Ignore if session is shutting down.
@@ -445,7 +445,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "push-notification",
-            komaId: KomaId(komaId),
+            komaId,
             label: title,
             target: body,
           });
@@ -459,7 +459,7 @@ async function bootstrap(): Promise<void> {
         try {
           executeWorkspaceCommand({
             op: "apply-program-status",
-            komaId: KomaId(komaId),
+            komaId,
             statusId: status.id,
             statusState: status.state,
             statusKind: status.kind,
@@ -1075,7 +1075,7 @@ async function bootstrap(): Promise<void> {
     coordinator.pollOnce();
     for (const [id, { frame }] of terminals.pollAll(true)) {
       if (frame && !ui.isDestroyed()) {
-        const layer = stack.layers.find((l) => l.contentBoundsByKomaId.has(KomaId(id)));
+        const layer = stack.layers.find((l) => l.contentBoundsByKomaId.has(id));
         layer?.strip.webContents.send(`${DESKTOP_IPC_CHANNEL}:terminal-frame`, id, frame);
       }
     }
@@ -1175,7 +1175,7 @@ async function bootstrap(): Promise<void> {
     },
     searchSelection: (komaId, text) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
         const trimmed = text.trim();
         if (trimmed.length === 0) return;
         const url = searchEngineUrl(workspace().config.webSearchEngine, trimmed);
@@ -1193,7 +1193,7 @@ async function bootstrap(): Promise<void> {
     },
     focusKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
@@ -1203,14 +1203,14 @@ async function bootstrap(): Promise<void> {
     },
     closeKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "close-koma", komaId: KomaId(komaId) });
+        executeWorkspaceCommand({ op: "close-koma", komaId });
       } catch {
         // Ignore if KomaId is not in Rust state.
       }
     },
     duplicateKoma: (komaId) => {
       try {
-        executeWorkspaceCommand({ op: "focus-koma", komaId: KomaId(komaId), reveal: false });
+        executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
         executeWorkspaceCommand({ op: "duplicate-focused-koma" });
       } catch {
         // Ignore if session is shutting down.

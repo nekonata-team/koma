@@ -7,6 +7,7 @@ import {
   type DesktopTerminalIpcRequest,
   type DesktopWebIpcRequest,
   type DesktopWorkspaceSnapshot,
+  type KomaId,
   type NativeDesktopBridge,
   type OverlayState,
   type SurfaceBounds,
@@ -393,9 +394,9 @@ export async function executeSheetClose(
 }
 
 export interface TerminalSyncTarget {
-  listKomaIds(): string[];
-  updateOverlay(komaId: string, bounds: SurfaceBounds, overlay: OverlayState): void;
-  closeTerminal(komaId: string): boolean;
+  listKomaIds(): KomaId[];
+  updateOverlay(komaId: KomaId, bounds: SurfaceBounds, overlay: OverlayState): void;
+  closeTerminal(komaId: KomaId): boolean;
 }
 
 export function syncWebViewsAndTerminals(

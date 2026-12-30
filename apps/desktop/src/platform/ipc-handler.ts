@@ -6,6 +6,7 @@ import {
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type IpcSenderEventLike,
+  type KomaId,
   type MainWebContentsLike,
   type NativeDesktopBridge,
   type OverlayStateUI,
@@ -22,7 +23,7 @@ export interface DesktopIpcContext {
   failedWebUrls?: ReadonlyMap<string, string>;
   overview?: OverviewCaptureCoordinator | undefined;
   onTerminalSurface?: (
-    komaId: string,
+    komaId: KomaId,
     action: TerminalSurfaceAction,
   ) => "pointer" | void | Promise<void>;
   onOverlay?: (state: OverlayStateUI) => void;

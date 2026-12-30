@@ -3,6 +3,7 @@ import {
   validateIpcRequest,
   type KeyActionKind,
   type KeyModifiers,
+  type KomaId,
   type NativeTerminalBridge,
   type OverlayState,
   type SurfaceBounds,
@@ -19,7 +20,7 @@ export interface ClipboardAdapter {
 }
 
 export interface TerminalSpawnRequest {
-  komaId: string;
+  komaId: KomaId;
   cols: number;
   rows: number;
   cellPxW: number;
@@ -37,7 +38,7 @@ export interface TerminalSpawnRequest {
 }
 
 export interface ManagedTerminalSnapshot {
-  komaId: string;
+  komaId: KomaId;
   cwd: string | undefined;
   title: string | undefined;
   exited: boolean;
@@ -47,7 +48,7 @@ export interface ManagedTerminalSnapshot {
 }
 
 export interface TerminalContextMenuEvent {
-  komaId: string;
+  komaId: KomaId;
   clientX: number;
   clientY: number;
   selectedText: string | null;
@@ -55,14 +56,14 @@ export interface TerminalContextMenuEvent {
 }
 
 export interface TerminalEventSink {
-  onTitleChanged?(komaId: string, title: string): void;
-  onPwdChanged?(komaId: string, cwd: string): void;
-  onExited?(komaId: string): void;
-  onBell?(komaId: string): void;
-  onPromptStarted?(komaId: string): void;
-  onPromptSubmitted?(komaId: string): void;
-  onNotification?(komaId: string, title: string, body: string): void;
-  onProgramStatus?(komaId: string, status: TerminalProgramStatus): void;
+  onTitleChanged?(komaId: KomaId, title: string): void;
+  onPwdChanged?(komaId: KomaId, cwd: string): void;
+  onExited?(komaId: KomaId): void;
+  onBell?(komaId: KomaId): void;
+  onPromptStarted?(komaId: KomaId): void;
+  onPromptSubmitted?(komaId: KomaId): void;
+  onNotification?(komaId: KomaId, title: string, body: string): void;
+  onProgramStatus?(komaId: KomaId, status: TerminalProgramStatus): void;
   onContextMenu?(event: TerminalContextMenuEvent): void;
 }
 
@@ -71,7 +72,7 @@ interface ManagedTerminalEntry {
   lastCellWidthPx?: number;
   lastCellHeightPx?: number;
   shell?: string | undefined;
-  komaId: string;
+  komaId: KomaId;
   cwd: string | undefined;
   title: string | undefined;
   exited: boolean;
@@ -109,7 +110,7 @@ export class TerminalManager {
   copyOnSelect = false;
   defaultShell: string | undefined;
   defaultDark: boolean | undefined;
-  private readonly entries = new Map<string, ManagedTerminalEntry>();
+  private readonly entries = new Map<KomaId, ManagedTerminalEntry>();
   private readonly native: NativeTerminalBridge;
   private readonly clipboard: ClipboardAdapter;
   private readonly openExternal: (url: string) => void;
@@ -187,7 +188,7 @@ export class TerminalManager {
     return { ...entry };
   }
 
-  updateOverlay(komaId: string, bounds: SurfaceBounds, overlay: OverlayState): void {
+  updateOverlay(komaId: KomaId, bounds: SurfaceBounds, overlay: OverlayState): void {
     const entry = this.requireEntry(komaId);
     this.native.terminalUpdateOverlay(komaId, bounds, overlay);
     entry.focused = overlay.focused;
@@ -195,47 +196,47 @@ export class TerminalManager {
     if (!entry.visible) entry.selecting = false;
   }
 
-  resize(komaId: string, cols: number, rows: number, cellPxW: number, cellPxH: number): void {
+  resize(komaId: KomaId, cols: number, rows: number, cellPxW: number, cellPxH: number): void {
     this.requireEntry(komaId);
     this.native.terminalResize(komaId, cols, rows, cellPxW, cellPxH);
   }
 
-  sendKey(komaId: string, code: string, mods: KeyModifiers, action: KeyActionKind): boolean {
+  sendKey(komaId: KomaId, code: string, mods: KeyModifiers, action: KeyActionKind): boolean {
     this.requireEntry(komaId);
     return this.native.terminalSendKey(komaId, code, mods, action);
   }
 
-  writeInput(komaId: string, text: string): boolean {
+  writeInput(komaId: KomaId, text: string): boolean {
     this.requireEntry(komaId);
     return this.native.terminalWriteInput(komaId, text);
   }
 
-  beginSelection(komaId: string, col: number, row: number, taps: number): boolean {
+  beginSelection(komaId: KomaId, col: number, row: number, taps: number): boolean {
     this.requireEntry(komaId);
     return this.native.terminalBeginSelection(komaId, col, row, taps);
   }
 
-  extendSelection(komaId: string, col: number, row: number): boolean {
+  extendSelection(komaId: KomaId, col: number, row: number): boolean {
     this.requireEntry(komaId);
     return this.native.terminalExtendSelection(komaId, col, row);
   }
 
-  clearSelection(komaId: string): boolean {
+  clearSelection(komaId: KomaId): boolean {
     this.requireEntry(komaId);
     return this.native.terminalClearSelection(komaId);
   }
 
-  clearScreen(komaId: string): boolean {
+  clearScreen(komaId: KomaId): boolean {
     this.requireEntry(komaId);
     return this.native.terminalClearScreen(komaId);
   }
 
-  pasteText(komaId: string, text: string): boolean {
+  pasteText(komaId: KomaId, text: string): boolean {
     this.requireEntry(komaId);
     return text.length > 0 ? this.native.terminalPaste(komaId, text) : false;
   }
 
-  copySelection(komaId: string): string | null {
+  copySelection(komaId: KomaId): string | null {
     this.requireEntry(komaId);
     const text = this.native.terminalCopySelection(komaId);
     if (text && text.length > 0) {
@@ -251,48 +252,48 @@ export class TerminalManager {
     }
   }
 
-  scroll(komaId: string, delta: number, x?: number, y?: number): void {
+  scroll(komaId: KomaId, delta: number, x?: number, y?: number): void {
     this.requireEntry(komaId);
     this.native.terminalScroll(komaId, delta, x, y);
   }
 
-  scrollToBottom(komaId: string): void {
+  scrollToBottom(komaId: KomaId): void {
     this.requireEntry(komaId);
     this.native.terminalScrollToBottom(komaId);
   }
 
-  private safeLinkAt(komaId: string, col: number, row: number): string | null {
+  private safeLinkAt(komaId: KomaId, col: number, row: number): string | null {
     this.requireEntry(komaId);
     const url = this.native.terminalLinkAt(komaId, col, row);
     return url && isSafeExternalLink(url) ? url : null;
   }
 
-  openLinkAt(komaId: string, col: number, row: number): string | null {
+  openLinkAt(komaId: KomaId, col: number, row: number): string | null {
     const url = this.safeLinkAt(komaId, col, row);
     if (url) this.openExternal(url);
     return url;
   }
 
-  adjustZoom(komaId: string, step: number): number {
+  adjustZoom(komaId: KomaId, step: number): number {
     const entry = this.requireEntry(komaId);
     const next = this.native.terminalAdjustZoom(komaId, step, this.defaultZoom);
     entry.zoomFactor = next;
     return next;
   }
 
-  pinchZoom(komaId: string, scale: number): number {
+  pinchZoom(komaId: KomaId, scale: number): number {
     const entry = this.requireEntry(komaId);
     const next = this.native.terminalPinchZoom(komaId, scale);
     entry.zoomFactor = next;
     return next;
   }
 
-  sendMouse(komaId: string, input: TerminalMouseInput): boolean {
+  sendMouse(komaId: KomaId, input: TerminalMouseInput): boolean {
     this.requireEntry(komaId);
     return this.native.terminalSendMouse(komaId, input);
   }
 
-  surfaceAction(komaId: string, action: TerminalSurfaceAction): "pointer" | void | Promise<void> {
+  surfaceAction(komaId: KomaId, action: TerminalSurfaceAction): "pointer" | void | Promise<void> {
     const entry = this.entries.get(komaId);
     if (!entry) return;
     if (action.kind === "resize") {
@@ -394,8 +395,8 @@ export class TerminalManager {
     return undefined;
   }
 
-  pollAll(includeFrame = false): Map<string, TerminalPollResult> {
-    const results = new Map<string, TerminalPollResult>();
+  pollAll(includeFrame = false): Map<KomaId, TerminalPollResult> {
+    const results = new Map<KomaId, TerminalPollResult>();
     for (const [komaId, entry] of this.entries) {
       const outcome = this.native.terminalPoll(komaId, includeFrame);
       results.set(komaId, outcome);
@@ -433,7 +434,7 @@ export class TerminalManager {
     return results;
   }
 
-  closeTerminal(komaId: string): boolean {
+  closeTerminal(komaId: KomaId): boolean {
     if (!this.entries.delete(komaId)) {
       return false;
     }
@@ -450,16 +451,16 @@ export class TerminalManager {
     return closed;
   }
 
-  getSnapshot(komaId: string): ManagedTerminalSnapshot | undefined {
+  getSnapshot(komaId: KomaId): ManagedTerminalSnapshot | undefined {
     const entry = this.entries.get(komaId);
     return entry ? { ...entry } : undefined;
   }
 
-  listKomaIds(): string[] {
+  listKomaIds(): KomaId[] {
     return [...this.entries.keys()];
   }
 
-  private requireEntry(komaId: string): ManagedTerminalEntry {
+  private requireEntry(komaId: KomaId): ManagedTerminalEntry {
     const entry = this.entries.get(komaId);
     if (!entry) {
       throw new Error(`Unknown terminal KomaId: ${komaId}`);

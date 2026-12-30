@@ -8,6 +8,7 @@ import type {
   DesktopTerminalLaunch,
   DesktopTerminalIpcRequest,
   DesktopWebIpcRequest,
+  KomaId,
   NativeDesktopBridge,
   NativeTerminalBridge,
   SurfaceBounds,
@@ -67,7 +68,7 @@ export class DesktopIpcRuntime {
     if (!this.deps.terminals?.getSnapshot(komaId)) this.spawnTerminal(komaId, cwd, command);
   }
 
-  private spawnTerminal(komaId: string, cwd?: string, command?: string): void {
+  private spawnTerminal(komaId: KomaId, cwd?: string, command?: string): void {
     const { terminals, profileId, socketPath } = this.deps;
     if (!terminals) throw new Error("Terminal runtime unavailable");
     const cliDir = bundledCliDir();

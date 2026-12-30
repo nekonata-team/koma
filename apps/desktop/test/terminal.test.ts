@@ -10,12 +10,21 @@ import {
   resolveTerminalTypography,
 } from "../src/features/terminal/terminal-surface.ui.js";
 import {
+  KomaId,
   validateIpcRequest,
   type NativeTerminalBridge,
   type TerminalMouseInput,
   type TerminalPollResult,
   type TerminalSpawnOptions,
 } from "../src/shared/contract.js";
+
+const term1 = KomaId("term-1");
+const term2 = KomaId("term-2");
+const termSession = KomaId("term-session");
+const termOneshot = KomaId("term-oneshot");
+const termA = KomaId("term-a");
+const termB = KomaId("term-b");
+const termRc = KomaId("term-rc");
 
 function createFakeTerminalBridge() {
   const spawned: TerminalSpawnOptions[] = [];
@@ -197,7 +206,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
 
     const bounds = { x: 0, y: 0, width: 800, height: 600, dpiScale: 2.0 };
     manager.spawnTerminal({
-      komaId: "term-session",
+      komaId: termSession,
       cols: 80,
       rows: 24,
       cellPxW: 16,
@@ -208,7 +217,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
       sessionPrefixes: ["tmux "],
     });
     manager.spawnTerminal({
-      komaId: "term-oneshot",
+      komaId: termOneshot,
       cols: 80,
       rows: 24,
       cellPxW: 16,
@@ -254,7 +263,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
 
     const bounds = { x: 0, y: 0, width: 800, height: 600, dpiScale: 1.0 };
     manager.spawnTerminal({
-      komaId: "term-1",
+      komaId: term1,
       cols: 80,
       rows: 24,
       cellPxW: 10,
@@ -262,7 +271,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
       bounds,
     });
     manager.spawnTerminal({
-      komaId: "term-2",
+      komaId: term2,
       cols: 80,
       rows: 24,
       cellPxW: 10,
@@ -270,9 +279,9 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
       bounds,
     });
 
-    manager.writeInput("term-1", "漢字");
+    manager.writeInput(term1, "漢字");
     manager.sendKey(
-      "term-2",
+      term2,
       "KeyA",
       { shift: false, control: false, alt: false, logo: false },
       "repeat",
@@ -280,17 +289,17 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.deepEqual(fake.writes, [{ komaId: "term-1", text: "漢字" }]);
     assert.deepEqual(fake.keyCalls, [{ komaId: "term-2", code: "KeyA", action: "repeat" }]);
 
-    manager.updateOverlay("term-1", bounds, { visible: true, focused: true, zOrder: 1 });
-    await manager.surfaceAction("term-1", { kind: "paste" });
-    const pendingPaste = manager.surfaceAction("term-1", { kind: "paste" });
-    manager.updateOverlay("term-1", bounds, { visible: true, focused: false, zOrder: 0 });
+    manager.updateOverlay(term1, bounds, { visible: true, focused: true, zOrder: 1 });
+    await manager.surfaceAction(term1, { kind: "paste" });
+    const pendingPaste = manager.surfaceAction(term1, { kind: "paste" });
+    manager.updateOverlay(term1, bounds, { visible: true, focused: false, zOrder: 0 });
     await pendingPaste;
     assert.deepEqual(fake.pasted, [{ komaId: "term-1", text: "clipboard-payload" }]);
     const win = process.platform === "win32";
     const path = win ? "C:\\A B\\it's.txt" : "/tmp/A B/it's.txt";
-    await manager.surfaceAction("term-2", { kind: "drop-file", path: "relative" });
+    await manager.surfaceAction(term2, { kind: "drop-file", path: "relative" });
     assert.equal(fake.pasted.length, 1);
-    await manager.surfaceAction("term-2", { kind: "drop-file", path });
+    await manager.surfaceAction(term2, { kind: "drop-file", path });
     assert.deepEqual(fake.pasted[1], {
       komaId: "term-2",
       text: win ? `"${path}" ` : "'/tmp/A B/it'\\''s.txt' ",
@@ -336,12 +345,12 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
         ]),
       /Invalid terminal pointer input/,
     );
-    assert.equal(manager.copySelection("term-2"), "selected:term-2");
+    assert.equal(manager.copySelection(term2), "selected:term-2");
     assert.equal(clipText, "selected:term-2");
 
     fake.links.set("term-1:4:2", "https://example.com");
     fake.links.set("term-2:4:2", "javascript:alert(1)");
-    const mouse = (action: TerminalMouseInput["action"], modifier = false, id = "term-1") =>
+    const mouse = (action: TerminalMouseInput["action"], modifier = false, id: KomaId = term1) =>
       manager.surfaceAction(id, {
         kind: "mouse",
         taps: 2,
@@ -363,7 +372,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     await mouse("release");
     manager.copyOnSelect = true;
     assert.equal(await mouse("motion"), undefined);
-    assert.equal(await mouse("motion", true, "term-2"), undefined);
+    assert.equal(await mouse("motion", true, term2), undefined);
     assert.equal(await mouse("motion", true), "pointer");
     assert.equal(openedUrls.length, 0);
     await mouse("press", true);
@@ -381,14 +390,14 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.equal(isSafeExternalLink("https://example.com"), true);
     assert.equal(isSafeExternalLink("javascript:alert(1)"), false);
 
-    assert.ok(Math.abs(manager.adjustZoom("term-1", 2) - 1.2) < 1e-6);
-    assert.ok(Math.abs(manager.pinchZoom("term-1", 1.25) - 1.5) < 1e-6);
-    await manager.surfaceAction("term-1", { kind: "pinch-zoom", scale: 0.5 });
-    assert.ok(Math.abs((manager.getSnapshot("term-1")?.zoomFactor ?? 0) - 0.75) < 1e-6);
-    assert.equal(manager.getSnapshot("term-2")?.zoomFactor, 1.0);
+    assert.ok(Math.abs(manager.adjustZoom(term1, 2) - 1.2) < 1e-6);
+    assert.ok(Math.abs(manager.pinchZoom(term1, 1.25) - 1.5) < 1e-6);
+    await manager.surfaceAction(term1, { kind: "pinch-zoom", scale: 0.5 });
+    assert.ok(Math.abs((manager.getSnapshot(term1)?.zoomFactor ?? 0) - 0.75) < 1e-6);
+    assert.equal(manager.getSnapshot(term2)?.zoomFactor, 1.0);
 
-    manager.updateOverlay("term-1", bounds, { visible: true, focused: true, zOrder: 1 });
-    await manager.surfaceAction("term-1", {
+    manager.updateOverlay(term1, bounds, { visible: true, focused: true, zOrder: 1 });
+    await manager.surfaceAction(term1, {
       kind: "key",
       code: "Enter",
       mods: { shift: false, control: false, alt: false, logo: false },
@@ -398,7 +407,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
 
     await mouse("press");
     const beforeScrollExtend = fake.getExtendedSelections();
-    await manager.surfaceAction("term-1", { kind: "scroll", lines: -3, x: 40, y: 40 });
+    await manager.surfaceAction(term1, { kind: "scroll", lines: -3, x: 40, y: 40 });
     assert.equal(fake.getExtendedSelections(), beforeScrollExtend + 1);
     await mouse("release");
 
@@ -426,10 +435,10 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.deepEqual(promptStartedIds, ["term-1"]);
     assert.deepEqual(cwdUpdates, [{ komaId: "term-1", cwd: "/tmp/project" }]);
     assert.deepEqual(exitedIds, ["term-2"]);
-    assert.equal(manager.getSnapshot("term-2")?.exited, true);
+    assert.equal(manager.getSnapshot(term2)?.exited, true);
 
-    assert.equal(manager.closeTerminal("term-1"), true);
-    assert.equal(manager.closeTerminal("term-1"), false);
+    assert.equal(manager.closeTerminal(term1), true);
+    assert.equal(manager.closeTerminal(term1), false);
     assert.equal(manager.disposeAll(), 1);
     assert.deepEqual(fake.closed, ["term-1", "term-2"]);
   });
@@ -488,7 +497,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     manager.defaultShell = "/bin/zsh";
     manager.defaultDark = false;
     manager.spawnTerminal({
-      komaId: "term-a",
+      komaId: termA,
       cols: 80,
       rows: 24,
       cellPxW: 8,
@@ -496,7 +505,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
       bounds: { x: 0, y: 0, width: 640, height: 384, dpiScale: 1 },
     });
     manager.spawnTerminal({
-      komaId: "term-b",
+      komaId: termB,
       cols: 80,
       rows: 24,
       cellPxW: 8,
@@ -533,7 +542,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
       },
     });
     manager.spawnTerminal({
-      komaId: "term-rc",
+      komaId: termRc,
       cols: 80,
       rows: 24,
       cellPxW: 10,
@@ -555,7 +564,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     };
 
     captureMouse = true;
-    await manager.surfaceAction("term-rc", {
+    await manager.surfaceAction(termRc, {
       kind: "mouse",
       input: mouseInput,
       taps: 1,
@@ -565,7 +574,7 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.equal(events.length, 0);
 
     captureMouse = false;
-    await manager.surfaceAction("term-rc", {
+    await manager.surfaceAction(termRc, {
       kind: "mouse",
       input: mouseInput,
       taps: 1,

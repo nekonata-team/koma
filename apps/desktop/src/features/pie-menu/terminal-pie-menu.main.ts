@@ -1,4 +1,4 @@
-import type { PieMenuCancelReason, PieMenuNode } from "../../shared/contract.js";
+import type { KomaId, PieMenuCancelReason, PieMenuNode } from "../../shared/contract.js";
 import type { PieMenuOverlayHost } from "./web-pie-menu.main.js";
 import type { TerminalContextMenuEvent } from "../terminal/terminal-manager.main.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
@@ -6,14 +6,14 @@ import type { ViewBounds } from "../workspace/lifecycle.main.js";
 export interface TerminalPieMenuActions {
   writeClipboard(text: string): void;
   readClipboard(): string | Promise<string>;
-  pasteTerminal(komaId: string, text: string): void;
-  clearTerminal(komaId: string): void;
+  pasteTerminal(komaId: KomaId, text: string): void;
+  clearTerminal(komaId: KomaId): void;
   openExternalUrl(url: string): void;
-  searchSelection(komaId: string, text: string): void;
-  focusKoma(komaId: string): void;
+  searchSelection(komaId: KomaId, text: string): void;
+  focusKoma(komaId: KomaId): void;
   focusTerminalSurface(): void;
-  closeKoma(komaId: string): void;
-  duplicateKoma(komaId: string): void;
+  closeKoma(komaId: KomaId): void;
+  duplicateKoma(komaId: KomaId): void;
   getWindowBounds(): ViewBounds;
 }
 

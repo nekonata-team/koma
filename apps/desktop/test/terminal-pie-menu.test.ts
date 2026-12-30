@@ -6,7 +6,7 @@ import {
   type TerminalPieMenuActions,
 } from "../src/features/pie-menu/terminal-pie-menu.main.js";
 import type { PieMenuOverlayHost } from "../src/features/pie-menu/web-pie-menu.main.js";
-import type { PieMenuOpenPayload } from "../src/shared/contract.js";
+import { KomaId, type PieMenuOpenPayload } from "../src/shared/contract.js";
 
 void describe("terminal pie menu", () => {
   void it("builds nodes dynamically from selection and link context", () => {
@@ -59,11 +59,12 @@ void describe("terminal pie menu", () => {
       getWindowBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }),
     };
 
+    const term1 = KomaId("term-1");
     const controller = new TerminalPieMenuController(overlay, actions);
 
     const req1 = controller.handleContextMenu(
       {
-        komaId: "term-1",
+        komaId: term1,
         clientX: 100,
         clientY: 200,
         selectedText: "rust error",
@@ -79,7 +80,7 @@ void describe("terminal pie menu", () => {
 
     calls.length = 0;
     const req2 = controller.handleContextMenu({
-      komaId: "term-1",
+      komaId: term1,
       clientX: 50,
       clientY: 60,
       selectedText: null,
@@ -91,7 +92,7 @@ void describe("terminal pie menu", () => {
 
     calls.length = 0;
     const req3 = controller.handleContextMenu({
-      komaId: "term-1",
+      komaId: term1,
       clientX: 50,
       clientY: 60,
       selectedText: null,
@@ -102,7 +103,7 @@ void describe("terminal pie menu", () => {
 
     calls.length = 0;
     const req4 = controller.handleContextMenu({
-      komaId: "term-1",
+      komaId: term1,
       clientX: 50,
       clientY: 60,
       selectedText: null,

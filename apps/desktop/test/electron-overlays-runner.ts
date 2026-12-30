@@ -541,10 +541,11 @@ async function run(): Promise<void> {
       3000,
       "terminal koma created",
     );
-    const termId: unknown = await stack.active.strip.webContents.executeJavaScript(
+    const rawTermId: unknown = await stack.active.strip.webContents.executeJavaScript(
       'document.querySelector(".koma-card.is-focused").dataset.komaId',
     );
-    assert.ok(typeof termId === "string");
+    assert.ok(typeof rawTermId === "string");
+    const termId = KomaId(rawTermId);
     assert.ok(terminalManager.getSnapshot(termId)?.visible, "terminal should start visible");
 
     const pressKey = (key: string) =>
