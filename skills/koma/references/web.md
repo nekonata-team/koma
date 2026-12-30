@@ -26,7 +26,7 @@ koma_id="$(koma web new https://example.com --wait --json | jq -er '.koma_id')"
 koma web navigate https://example.com/docs --wait --koma "$koma_id" --json
 ```
 
-`--wait` の待機上限は 8 秒。8 秒を超える非同期レンダリングや特定要素の出現待ちには `koma web script` を使う。
+`--wait` はドキュメント読み込み完了まで（上限 8 秒）を待つ。非同期描画の完了待ちや条件待機には `koma web script` を使う。
 
 ## 範囲を絞った本文・スナップショット取得
 
@@ -56,6 +56,28 @@ koma web scroll down --koma "$koma_id" --json          # down / up / top / botto
 - デフォルトエクスポートの `async ({ page, snapshot }) => ...` を渡す。
 - 関数の戻り値が標準出力に JSON 出力され、`console` 出力は標準エラー出力に出る。
 - タイムアウトの既定は 30 秒（`--timeout <SECONDS>` で変更可）。
+- `snapshot()` は既定で操作要素のみ返す（`full: false`）。本文・見出し・表まで読むなら `snapshot({ within, full: true })` か `page.locator(...).innerText()` を使う。
+
+SPA など読み込み後に描画が変わるページは、`koma web script` で遷移・待機・抽出を 1 回で完結させる。セレクタが不明な初回観測は `waitForFunction` で読み込み状態の解消を待ち、構造が分かったあとの再訪は `waitForSelector` で待つ。
+
+```sh
+koma web script - --koma "$koma_id" << 'EOF'
+export default async ({ page, snapshot }) => {
+  await page.goto('https://example.com/dashboard', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => {
+    const text = document.body?.innerText?.trim() ?? '';
+    return text.length > 0 && !text.includes('Loading...');
+  });
+  return {
+    url: page.url(),
+    snapshot: await snapshot({ within: 'main', full: true }),
+    // プレーンテキストだけ要る場合: text: await page.locator('main').innerText(),
+  };
+};
+EOF
+```
+
+フォーム送信など操作先が分かっている場合:
 
 ```sh
 koma web script - --koma "$koma_id" << 'EOF'
