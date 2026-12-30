@@ -87,6 +87,8 @@ fn shell_command(
     }
     cmd.cwd(dir);
     cmd.env_remove("NO_COLOR");
+    cmd.env_remove("KOMA_PROFILE");
+    cmd.env_remove("KOMA_KOMA_ID");
     // xterm-ghostty is only safe once its terminfo entry is available on every target.
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -302,6 +304,15 @@ mod tests {
         let cmd = shell_command(Some("/bin/zsh"), Some("printf ok"), &env, None)?;
         assert_eq!(cmd.get_argv(), &["/bin/zsh", "-l", "-c", "printf ok"]);
         assert_eq!(cmd.get_env("TERM"), Some(std::ffi::OsStr::new("vt100")));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shell_command_clears_inherited_koma_profile_and_koma_id() -> io::Result<()> {
+        let cmd = shell_command(Some("/bin/sh"), Some("true"), &[], None)?;
+        assert_eq!(cmd.get_env("KOMA_PROFILE"), None);
+        assert_eq!(cmd.get_env("KOMA_KOMA_ID"), None);
         Ok(())
     }
 

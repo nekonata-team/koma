@@ -205,6 +205,8 @@ fn launch_profile(
         .args(["--profile", profile.id.as_str()])
         .env("KOMA_STATE_DIR", root)
         .env_remove("KOMA_SOCKET")
+        .env_remove("KOMA_PROFILE")
+        .env_remove("KOMA_KOMA_ID")
         .env_remove("KOMA_PRIVATE")
         .env_remove("KOMA_PRIVATE_TEMP_ROOT")
         .stdin(Stdio::null())
@@ -242,6 +244,8 @@ fn launch_private_workspace(
         .env("KOMA_STATE_DIR", root)
         .env("KOMA_PRIVATE", "1")
         .env_remove("KOMA_SOCKET")
+        .env_remove("KOMA_PROFILE")
+        .env_remove("KOMA_KOMA_ID")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -798,6 +802,32 @@ impl Session {
         Ok(outcome)
     }
 
+    fn palette_run_envs(&self) -> Vec<(String, String)> {
+        let mut envs = vec![
+            ("KOMA_SOCKET".to_owned(), self.info.socket_path.clone()),
+            (
+                "KOMA_SHEET_ID".to_owned(),
+                self.state.workspace.current_sheet().id.to_string(),
+            ),
+            (
+                "KOMA_PROFILE".to_owned(),
+                self.info
+                    .profile_id
+                    .clone()
+                    .unwrap_or_else(|| self.info.session_id.clone()),
+            ),
+        ];
+        if let Some(koma_id) = self
+            .state
+            .workspace
+            .focused_koma()
+            .map(|k| k.id.to_string())
+        {
+            envs.push(("KOMA_KOMA_ID".to_owned(), koma_id));
+        }
+        envs
+    }
+
     pub fn open_palette_target(&mut self, target: &str) -> Result<WorkspaceOutcome, String> {
         let raw = target.trim();
         if raw.is_empty() {
@@ -810,24 +840,7 @@ impl Session {
         if let Some(cmd) = parse_run_command(&expanded)? {
             let cmd_owned = cmd.to_owned();
             let shell = self.config.terminal.shell.clone();
-            let mut envs = vec![
-                ("KOMA_SOCKET".to_owned(), self.info.socket_path.clone()),
-                (
-                    "KOMA_SHEET_ID".to_owned(),
-                    self.state.workspace.current_sheet().id.to_string(),
-                ),
-            ];
-            if let Some(koma_id) = self
-                .state
-                .workspace
-                .focused_koma()
-                .map(|k| k.id.to_string())
-            {
-                envs.push(("KOMA_KOMA_ID".to_owned(), koma_id));
-            }
-            if let Some(profile_id) = self.info.profile_id.clone() {
-                envs.push(("KOMA_PROFILE".to_owned(), profile_id));
-            }
+            let envs = self.palette_run_envs();
             let pending_toasts = Arc::clone(&self.pending_toasts);
             std::thread::spawn(move || {
                 let msg = run_palette_command(&cmd_owned, shell.as_deref(), &envs);
@@ -925,12 +938,12 @@ impl Session {
     }
 }
 
-fn run_shell_output(
+fn build_shell_command(
     cmd: &str,
     shell: Option<&str>,
     envs: &[(String, String)],
     cwd: Option<PathBuf>,
-) -> io::Result<std::process::Output> {
+) -> Command {
     #[cfg(windows)]
     let mut command = {
         let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
@@ -953,10 +966,21 @@ fn run_shell_output(
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
+    command.env_remove("KOMA_PROFILE");
+    command.env_remove("KOMA_KOMA_ID");
     for (k, v) in envs {
         command.env(k, v);
     }
-    command.output()
+    command
+}
+
+fn run_shell_output(
+    cmd: &str,
+    shell: Option<&str>,
+    envs: &[(String, String)],
+    cwd: Option<PathBuf>,
+) -> io::Result<std::process::Output> {
+    build_shell_command(cmd, shell, envs, cwd).output()
 }
 
 fn query_external_sessions(cmd: &str, shell: Option<&str>) -> Result<Vec<String>, String> {
@@ -1467,5 +1491,38 @@ mod tests {
         let err =
             query_external_sessions("echo boom 1>&2 & exit /b 2", Some("cmd.exe")).unwrap_err();
         assert!(err.contains("session_list_command failed"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_palette_run_sets_session_profile_and_clears_inherited_ids() {
+        let root = tempfile::tempdir().unwrap();
+        let session = start_test_session(root.path(), true);
+        let envs = session.palette_run_envs();
+        let profile = envs
+            .iter()
+            .find(|(k, _)| k == "KOMA_PROFILE")
+            .map(|(_, v)| v.as_str());
+        assert_eq!(profile, Some(session.info().session_id.as_str()));
+
+        let cmd = build_shell_command("true", Some("/bin/sh"), &[], None);
+        let configured: std::collections::HashMap<_, _> = cmd.get_envs().collect();
+        assert_eq!(
+            configured.get(std::ffi::OsStr::new("KOMA_PROFILE")),
+            Some(&None)
+        );
+        assert_eq!(
+            configured.get(std::ffi::OsStr::new("KOMA_KOMA_ID")),
+            Some(&None)
+        );
+
+        let private_cmd = build_shell_command("true", Some("/bin/sh"), &envs, None);
+        let private_configured: std::collections::HashMap<_, _> = private_cmd.get_envs().collect();
+        assert_eq!(
+            private_configured.get(std::ffi::OsStr::new("KOMA_PROFILE")),
+            Some(&Some(std::ffi::OsStr::new(
+                session.info().session_id.as_str()
+            )))
+        );
     }
 }
