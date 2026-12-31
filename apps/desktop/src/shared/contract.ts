@@ -50,7 +50,6 @@ export {
   PROTOCOL_VERSION,
   WEB_CONTENT_PREFERENCES,
   isTrustedIpcSender,
-  validateIpcRequest,
   type IpcSenderEventLike,
   type KeyActionKind,
   type KomaDesktopApi,

@@ -9,9 +9,9 @@ import {
   resolveTerminalImeRect,
   resolveTerminalTypography,
 } from "../src/features/terminal/terminal-surface.ui.js";
+import { validateIpcRequest } from "../src/platform/ipc-validators.js";
 import {
   KomaId,
-  validateIpcRequest,
   type NativeTerminalBridge,
   type TerminalMouseInput,
   type TerminalPollResult,

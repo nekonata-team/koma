@@ -22,10 +22,10 @@ import {
   zoomOverviewAtPoint,
 } from "../src/features/overview/overview.ui.js";
 import { computeStripLayout } from "../src/features/sheet/layout.shared.js";
+import { validateIpcRequest } from "../src/platform/ipc-validators.js";
 import {
   KomaId,
   SheetId,
-  validateIpcRequest,
   type DesktopKomaSnapshot,
   type DesktopSheetSnapshot,
   type OverviewRevisions,

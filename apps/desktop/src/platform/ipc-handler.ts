@@ -2,7 +2,6 @@ import {
   isHostAction,
   isTrustedIpcSender,
   toNativeCommandRequest,
-  validateIpcRequest,
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type IpcSenderEventLike,
@@ -12,6 +11,7 @@ import {
   type OverlayStateUI,
   type TerminalSurfaceAction,
 } from "../shared/contract.js";
+import { validateIpcRequest } from "./ipc-validators.js";
 import type { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
 
 export interface DesktopIpcContext {

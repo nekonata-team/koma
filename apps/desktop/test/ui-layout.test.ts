@@ -21,7 +21,7 @@ import {
   toNativeCommandRequest,
   type DesktopKomaSnapshot,
 } from "../src/shared/contract.js";
-import { parseDesktopCommand } from "../src/features/workspace/commands.shared.js";
+import { parseDesktopCommand } from "../src/platform/ipc-validators.js";
 import { ViewLifecycleManager } from "../src/features/workspace/lifecycle.main.js";
 import {
   WorkspaceReconciler,
@@ -237,6 +237,8 @@ void describe("UI layout and strip calculation", () => {
     assert.throws(() => parseDesktopCommand({ op: "focus-status-source", index: 0 }), /komaId/);
     assert.throws(() => parseDesktopCommand({ op: "clear-active-status" }), /komaId/);
     assert.throws(() => parseDesktopCommand({ op: "clear-completed-status" }), /komaId/);
+    assert.throws(() => parseDesktopCommand({ op: "focus-koma", komaId: "bad id!" }), /komaId/);
+    assert.throws(() => parseDesktopCommand({ op: "focus-koma", komaId: "k1", extra: 1 }));
   });
 
   void it("preserves client-only reveal: false on focus-koma and resolves resize usableWidth on N-API conversion", () => {

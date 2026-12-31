@@ -8,5 +8,5 @@
     "types": [],
     "plugins": [{ "transform": "typia/lib/transform", "finite": true }]
   },
-  "include": ["src/platform/generated/native.ts"]
+  "include": ["src/platform/generated/native.ts", "src/platform/ipc-validators.ts"]
 }
