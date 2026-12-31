@@ -133,6 +133,7 @@ impl Default for AltScrollChannel {
 }
 
 impl AltScrollChannel {
+    #[cfg(any(target_os = "macos", test))]
     fn push_delta(&mut self, delta: f64) -> Option<(DeltaWaiter, Option<f64>)> {
         if self.closed {
             return None;
