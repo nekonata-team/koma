@@ -236,6 +236,69 @@ mod tests {
     }
 
     #[test]
+    fn readme_terminal_shortcut_restores_the_same_zmx_session_after_restart() {
+        let root = tempfile::tempdir().unwrap();
+        let config = include_str!("../../../README.md")
+            .split("```toml\n")
+            .skip(1)
+            .filter_map(|block| block.split_once("```").map(|(toml, _)| toml))
+            .find(|toml| toml.contains("[keybindings.global]"))
+            .expect("README shortcut example");
+        let path = root.path().join("config.toml");
+        fs::write(&path, config).unwrap();
+        let options = DesktopStartOptions {
+            profile: Some("shortcut".into()),
+            state_dir: Some(root.path().display().to_string()),
+            config_path: Some(path.display().to_string()),
+            socket_path: Some(root.path().join("k.sock").display().to_string()),
+            ..Default::default()
+        };
+        let started = start_session(DesktopStartOptions {
+            create_profile: Some(true),
+            ..options.clone()
+        })
+        .unwrap();
+        let chord = if koma_app::input::PRIMARY_IS_LOGO {
+            "shift+cmd+t"
+        } else {
+            "ctrl+shift+t"
+        };
+        let target = started
+            .config
+            .workspace_shortcuts
+            .iter()
+            .find(|binding| binding.chord == chord)
+            .and_then(|binding| binding.input.clone())
+            .expect("terminal shortcut should open a Palette input");
+        // Reject a regression to :run before it can spawn an external command.
+        let expanded = koma_app::data::config::Config::parse(config)
+            .unwrap()
+            .expand_alias(&target)
+            .unwrap();
+        assert!(
+            koma_core::input::parse_run_command(expanded.as_deref().unwrap_or(&target))
+                .unwrap()
+                .is_none()
+        );
+        let opened =
+            execute_command(&started.session_id, DesktopCommand::PaletteOpen { target }).unwrap();
+        let sheet = &opened.snapshot.sheets[opened.snapshot.active_sheet_index];
+        let id = sheet.focused_koma_id.as_ref().unwrap();
+        let expected = format!("zmx attach shortcut-{}-{id}", sheet.id);
+        let launch = opened
+            .terminal_launches
+            .iter()
+            .find(|launch| &launch.koma_id == id)
+            .unwrap();
+        assert_eq!(launch.command.as_deref(), Some(expected.as_str()));
+        assert!(shutdown_session(&started.session_id));
+
+        let restarted = start_session(options).unwrap();
+        assert!(restarted.restored_terminals.contains(launch));
+        assert!(shutdown_session(&restarted.session_id));
+    }
+
+    #[test]
     fn workspace_commands_preserve_focus_order_and_restore_presets_on_restart() {
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!("ku01-{}-{seq}", std::process::id()));
