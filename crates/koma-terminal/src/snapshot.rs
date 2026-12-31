@@ -489,7 +489,7 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut snap = None;
         while std::time::Instant::now() < deadline {
-            let _ = session.drain();
+            session.drain().unwrap();
             let s = session.render_snapshot(2.0, true, &HashSet::new()).unwrap();
             if s.glyphs.iter().any(|g| g.text == "飾") {
                 snap = Some(s);
@@ -536,7 +536,7 @@ mod tests {
         let mut known = HashSet::new();
         let mut found = None;
         while std::time::Instant::now() < deadline {
-            let _ = session.drain();
+            session.drain().unwrap();
             let s = session.render_snapshot(2.0, true, &known).unwrap();
             if !s.image_placements.is_empty() {
                 found = Some(s);

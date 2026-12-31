@@ -1,6 +1,7 @@
 //! PTY + `libghostty-vt` session lifecycle and OSC 99 notification scanning.
 
-use std::cell::{Cell, RefCell};
+mod effects;
+use effects::SessionEffects;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -10,12 +11,6 @@ use crate::input::{encode_key, encode_mouse, KeyAction, KeyCode, KeyModifiers, M
 use crate::links::link_at as detect_link_at;
 use crate::pty::{Pty, WakeCallback};
 use libghostty_vt::color::Palette;
-use libghostty_vt::effect::{
-    ClipboardLocation, ClipboardWriteError, ConformanceLevel, DeviceAttributeFeature,
-    DeviceAttributes, DeviceType, PrimaryDeviceAttributes,
-    ProgramStatusKind as VtProgramStatusKind, ProgramStatusState as VtProgramStatusState,
-    SecondaryDeviceAttributes, SemanticPromptKind, TertiaryDeviceAttributes,
-};
 use libghostty_vt::fmt::{Format as FmtFormat, Formatter};
 use libghostty_vt::grid_ref::TrackedGridRef;
 use libghostty_vt::mode::Mode;
@@ -25,10 +20,7 @@ use libghostty_vt::report::{SizeReport, SizeReportSize};
 use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::{key, mouse, RenderState, Terminal};
 
-use crate::{
-    init_png_decoder, KomaTermAction, Rgb, TermProgramStatusEvent, TermProgramStatusKind,
-    TermProgramStatusState, TerminalColors,
-};
+use crate::{init_png_decoder, KomaTermAction, Rgb, TerminalColors};
 
 const DRAIN_BUDGET: Duration = Duration::from_millis(4);
 const BACKLOG_CHUNKS: usize = 32;
@@ -165,7 +157,7 @@ pub struct DrainResult {
 }
 
 pub struct GhosttySession {
-    pub terminal: Terminal<'static, 'static>,
+    pub terminal: Terminal<'static>,
     pub render_state: RenderState<'static>,
     pub row_iter: RowIterator<'static>,
     pub cell_iter: CellIterator<'static>,
@@ -177,15 +169,13 @@ pub struct GhosttySession {
     rx: Receiver<Vec<u8>>,
     pub pty: Rc<Pty>,
     on_wake: Option<WakeCallback>,
-    pending_actions: Rc<RefCell<Vec<KomaTermAction>>>,
-    reported_size: Rc<Cell<SizeReportSize>>,
     focused: Option<bool>,
     pub cols: u16,
     pub rows: u16,
     pub cell_px_w: u32,
     pub cell_px_h: u32,
     pub exited: bool,
-    selection_anchor: Option<(TrackedGridRef, u32)>,
+    selection_anchor: Option<(TrackedGridRef<'static>, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -241,128 +231,16 @@ impl GhosttySession {
 
         apply_colors_to_terminal(&mut terminal, colors);
 
-        let pending_actions = Rc::new(RefCell::new(Vec::new()));
-        terminal
-            .on_pty_write(move |_, data| {
-                let _ = reply_writer.write(data);
-            })
-            .map_err(|e| format!("on_pty_write: {e}"))?;
-
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_bell(move |_| {
-                actions.borrow_mut().push(KomaTermAction::Bell);
-            });
-        }
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_title_changed(move |term| {
-                if let Ok(title) = term.title() {
-                    let s = String::from_utf8_lossy(title).into_owned();
-                    actions.borrow_mut().push(KomaTermAction::TitleChanged(s));
-                }
-            });
-        }
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_pwd_changed(move |term| {
-                if let Ok(pwd) = term.pwd() {
-                    let raw = String::from_utf8_lossy(pwd);
-                    let decoded = decode_osc7_pwd(&raw);
-                    if !decoded.is_empty() {
-                        actions
-                            .borrow_mut()
-                            .push(KomaTermAction::PwdChanged(decoded));
-                    }
-                }
-            });
-        }
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_desktop_notification(move |_, notif| {
-                let title = String::from_utf8_lossy(notif.title()).into_owned();
-                let body = String::from_utf8_lossy(notif.body()).into_owned();
-                actions
-                    .borrow_mut()
-                    .push(KomaTermAction::Notification { title, body });
-            });
-        }
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_program_status(move |_, report| {
-                let Ok(state) = report.state() else {
-                    return;
-                };
-                let state = match state {
-                    VtProgramStatusState::Idle => TermProgramStatusState::Idle,
-                    VtProgramStatusState::Working => TermProgramStatusState::Working,
-                    VtProgramStatusState::Blocked => TermProgramStatusState::Blocked,
-                    VtProgramStatusState::Done => TermProgramStatusState::Done,
-                    VtProgramStatusState::Error => TermProgramStatusState::Error,
-                    VtProgramStatusState::Clear => TermProgramStatusState::Clear,
-                    _ => return,
-                };
-                let kind = match report.kind().unwrap_or(VtProgramStatusKind::None) {
-                    VtProgramStatusKind::Permission => TermProgramStatusKind::Permission,
-                    VtProgramStatusKind::Question => TermProgramStatusKind::Question,
-                    VtProgramStatusKind::Auth => TermProgramStatusKind::Auth,
-                    _ => TermProgramStatusKind::None,
-                };
-                actions
-                    .borrow_mut()
-                    .push(KomaTermAction::ProgramStatus(TermProgramStatusEvent {
-                        state,
-                        kind,
-                        progress: report.progress(),
-                        id: String::from_utf8_lossy(report.id()).into_owned(),
-                        app: String::from_utf8_lossy(report.app()).into_owned(),
-                        title: String::from_utf8_lossy(report.title()).into_owned(),
-                        message: String::from_utf8_lossy(report.message()).into_owned(),
-                    }));
-            });
-        }
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_semantic_prompt(move |_, event| {
-                if matches!(event.kind(), Ok(SemanticPromptKind::PromptStart)) {
-                    actions.borrow_mut().push(KomaTermAction::PromptStarted);
-                }
-            });
-        }
-        let reported_size = Rc::new(Cell::new(SizeReportSize {
+        let size = SizeReportSize {
             rows,
             columns: cols,
             cell_width: cell_px_w.max(1),
             cell_height: cell_px_h.max(1),
-        }));
-        register_size_report(&mut terminal, Rc::clone(&reported_size));
-        register_device_attributes(&mut terminal);
-        {
-            let actions = Rc::clone(&pending_actions);
-            let _ = terminal.on_clipboard_write(move |_, write| {
-                let contents = write.contents().collect::<Vec<_>>();
-                let text = match contents.iter().find(|content| {
-                    content.mime == b"text/plain" || content.mime.starts_with(b"text/plain;")
-                }) {
-                    Some(content) => String::from_utf8(content.data.to_vec()).ok(),
-                    None if contents.is_empty() => Some(String::new()),
-                    None => None,
-                };
-                drop(contents);
-                if write.location() == ClipboardLocation::Standard {
-                    if let Some(text) = text {
-                        actions
-                            .borrow_mut()
-                            .push(KomaTermAction::ClipboardWrite(text));
-                        write.reply(Ok(())).finish();
-                        return;
-                    }
-                }
-                write.reply(Err(ClipboardWriteError::Unsupported)).finish();
-            });
-        }
-        // A read callback also enables Kitty paste events. Leave it unset until
-        // clipboard reads have a policy so user-initiated paste still sends text.
+        };
+        SessionEffects::register(&mut terminal, size, move |data| {
+            let _ = reply_writer.write(data);
+        })
+        .map_err(|e| format!("register terminal effects: {e}"))?;
 
         Ok(Self {
             terminal,
@@ -377,8 +255,6 @@ impl GhosttySession {
             rx,
             pty,
             on_wake,
-            pending_actions,
-            reported_size,
             focused: None,
             cols,
             rows,
@@ -389,17 +265,15 @@ impl GhosttySession {
         })
     }
 
-    pub fn drain(&mut self) -> DrainResult {
+    pub fn drain(&mut self) -> Result<DrainResult, String> {
         let deadline = Instant::now() + DRAIN_BUDGET;
         let mut changed = false;
         let mut backlog = false;
         loop {
             match self.rx.try_recv() {
                 Ok(bytes) => {
-                    {
-                        let mut actions = self.pending_actions.borrow_mut();
-                        self.osc99.feed(&bytes, &mut actions);
-                    }
+                    let effects = SessionEffects::get_mut(&mut self.terminal)?;
+                    self.osc99.feed(&bytes, &mut effects.actions);
                     self.terminal.vt_write(&bytes);
                     changed = true;
                     if Instant::now() >= deadline {
@@ -410,10 +284,10 @@ impl GhosttySession {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if !self.exited && self.pty.child_exited() {
-                        self.exited = true;
-                        self.pending_actions
-                            .borrow_mut()
+                        SessionEffects::get_mut(&mut self.terminal)?
+                            .actions
                             .push(KomaTermAction::Exited);
+                        self.exited = true;
                         changed = true;
                     }
                     break;
@@ -425,14 +299,21 @@ impl GhosttySession {
                 wake();
             }
         }
-        DrainResult { changed, backlog }
+        Ok(DrainResult { changed, backlog })
     }
 
-    pub fn take_actions(&self) -> Vec<KomaTermAction> {
-        std::mem::take(&mut *self.pending_actions.borrow_mut())
+    pub fn take_actions(&mut self) -> Result<Vec<KomaTermAction>, String> {
+        let effects = SessionEffects::get_mut(&mut self.terminal)?;
+        Ok(std::mem::take(&mut effects.actions))
     }
 
-    pub fn resize(&mut self, cols: u16, rows: u16, cell_px_w: u32, cell_px_h: u32) {
+    pub fn resize(
+        &mut self,
+        cols: u16,
+        rows: u16,
+        cell_px_w: u32,
+        cell_px_h: u32,
+    ) -> Result<(), String> {
         let cols = cols.max(2);
         let rows = rows.max(2);
         let cell_px_w = cell_px_w.max(1);
@@ -442,8 +323,9 @@ impl GhosttySession {
             && cell_px_w == self.cell_px_w
             && cell_px_h == self.cell_px_h
         {
-            return;
+            return Ok(());
         }
+        let effects = SessionEffects::get_mut(&mut self.terminal)?;
         self.cols = cols;
         self.rows = rows;
         self.cell_px_w = cell_px_w;
@@ -454,7 +336,7 @@ impl GhosttySession {
             cell_width: cell_px_w,
             cell_height: cell_px_h,
         };
-        self.reported_size.set(size);
+        effects.size = size;
         let _ = self.terminal.resize(cols, rows, cell_px_w, cell_px_h);
         let _ = self.pty.resize(cols, rows);
         if self.terminal.mode(Mode::IN_BAND_RESIZE).unwrap_or(false) {
@@ -463,6 +345,7 @@ impl GhosttySession {
                 self.write(&buf[..len]);
             }
         }
+        Ok(())
     }
 
     pub fn report_focus(&mut self, focused: bool) {
@@ -776,29 +659,7 @@ impl GhosttySession {
     }
 }
 
-fn register_size_report(terminal: &mut Terminal<'_, '_>, size: Rc<Cell<SizeReportSize>>) {
-    let _ = terminal.on_size(move |_| Some(size.get()));
-}
-
-fn register_device_attributes(terminal: &mut Terminal<'_, '_>) {
-    const FEATURES: [DeviceAttributeFeature; 2] = [
-        DeviceAttributeFeature::ANSI_COLOR,
-        DeviceAttributeFeature::CLIPBOARD,
-    ];
-    let _ = terminal.on_device_attributes(|_| {
-        Some(DeviceAttributes {
-            primary: PrimaryDeviceAttributes::new(ConformanceLevel::VT220, &FEATURES),
-            secondary: SecondaryDeviceAttributes {
-                device_type: DeviceType::VT220,
-                firmware_version: 10,
-                rom_cartridge: 0,
-            },
-            tertiary: TertiaryDeviceAttributes::default(),
-        })
-    });
-}
-
-pub fn apply_colors_to_terminal(terminal: &mut Terminal<'_, '_>, colors: &TerminalColors) {
+pub fn apply_colors_to_terminal(terminal: &mut Terminal<'_>, colors: &TerminalColors) {
     let default_fg = colors.foreground.unwrap_or(Rgb::new(0xa9, 0xb1, 0xd6));
     let default_bg = colors.background.unwrap_or(Rgb::new(0x1a, 0x1b, 0x26));
     let _ = terminal.set_default_fg_color(Some(default_fg.to_vt()));
@@ -813,31 +674,6 @@ pub fn apply_colors_to_terminal(terminal: &mut Terminal<'_, '_>, colors: &Termin
         }
         let _ = terminal.set_default_color_palette(Some(palette));
     }
-}
-
-fn decode_osc7_pwd(raw: &str) -> String {
-    let path = if let Some(rest) = raw.strip_prefix("file://") {
-        rest.find('/').map(|i| &rest[i..]).unwrap_or(rest)
-    } else {
-        raw
-    };
-    let bytes = path.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
-                if let Ok(b) = u8::from_str_radix(hex, 16) {
-                    out.push(b);
-                    i += 3;
-                    continue;
-                }
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -901,68 +737,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn device_attributes_advertises_osc52_clipboard() {
-        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
-        let mut terminal = Terminal::new(80, 24).unwrap();
-        {
-            let replies = Rc::clone(&replies);
-            terminal
-                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
-                .unwrap();
-        }
-        register_device_attributes(&mut terminal);
-        terminal.vt_write(b"\x1b[c");
-        assert_eq!(replies.borrow().as_slice(), b"\x1b[?62;22;52c");
-    }
-
-    #[test]
-    fn size_report_answers_csi_14_and_16_t() {
-        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
-        let mut terminal = Terminal::new(80, 24).unwrap();
-        {
-            let replies = Rc::clone(&replies);
-            terminal
-                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
-                .unwrap();
-        }
-        let size = Rc::new(Cell::new(SizeReportSize {
-            rows: 24,
-            columns: 80,
-            cell_width: 16,
-            cell_height: 32,
-        }));
-        register_size_report(&mut terminal, Rc::clone(&size));
-
-        terminal.vt_write(b"\x1b[16t");
-        assert_eq!(replies.borrow().as_slice(), b"\x1b[6;32;16t");
-
-        replies.borrow_mut().clear();
-        size.set(SizeReportSize {
-            rows: 30,
-            columns: 100,
-            cell_width: 18,
-            cell_height: 36,
-        });
-        terminal.vt_write(b"\x1b[14t");
-        assert_eq!(replies.borrow().as_slice(), b"\x1b[4;1080;1800t");
-    }
-
-    #[test]
-    fn osc52_read_is_prohibited_and_emits_no_reply() {
-        let replies = Rc::new(RefCell::new(Vec::<u8>::new()));
-        let mut terminal = Terminal::new(80, 24).unwrap();
-        {
-            let replies = Rc::clone(&replies);
-            terminal
-                .on_pty_write(move |_, data| replies.borrow_mut().extend_from_slice(data))
-                .unwrap();
-        }
-        // Explicitly leave on_clipboard_read unset (same as GhosttySession::spawn).
-        terminal.vt_write(b"\x1b]52;c;?\x07");
-        assert!(replies.borrow().is_empty());
-    }
-
     #[cfg(unix)]
     #[test]
     fn session_emits_title_pwd_bell_notification_and_exited_without_ui() {
@@ -992,8 +766,8 @@ mod tests {
         let mut actions = Vec::new();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while std::time::Instant::now() < deadline {
-            let _ = session.drain();
-            actions.extend(session.take_actions());
+            session.drain().unwrap();
+            actions.extend(session.take_actions().unwrap());
             if actions.iter().any(|a| matches!(a, KomaTermAction::Exited)) {
                 break;
             }

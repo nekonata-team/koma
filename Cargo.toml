@@ -63,7 +63,8 @@ rest_pat_in_fully_bound_structs = "deny"
 fn_params_excessive_bools = "deny"
 
 [workspace.dependencies]
-libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "4466c0f4", features = [
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "67595247", features = [
+  "vendored",
   "kitty-graphics",
   "png",
 ] }

@@ -133,10 +133,10 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Unknown terminal session: {koma_id}"))?;
+        entry.session.resize(cols, rows, cell_px_w, cell_px_h)?;
         let dpi = entry.bounds.dpi_scale.max(1.0);
         entry.cell_w = f64::from(cell_px_w.max(1)) / dpi;
         entry.cell_h = f64::from(cell_px_h.max(1)) / dpi;
-        entry.session.resize(cols, rows, cell_px_w, cell_px_h);
         entry.needs_full_present = true;
         Ok(())
     }
@@ -149,8 +149,8 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Unknown terminal session: {koma_id}"))?;
-        let drain = entry.session.drain();
-        let actions = entry.session.take_actions();
+        let drain = entry.session.drain()?;
+        let actions = entry.session.take_actions()?;
         for action in &actions {
             match action {
                 KomaTermAction::PwdChanged(cwd) => {
@@ -418,7 +418,7 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
-        entry.needs_full_present |= entry.session.drain().changed;
+        entry.needs_full_present |= entry.session.drain()?.changed;
         let fetch_lines = lines.map(|n| n.saturating_add(80));
         let (mut rows, _, _) = entry
             .session
@@ -477,7 +477,7 @@ impl TerminalRegistry {
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
-        entry.needs_full_present |= entry.session.drain().changed;
+        entry.needs_full_present |= entry.session.drain()?.changed;
         let snap = entry.session.render_snapshot(
             entry.bounds.dpi_scale.max(1.0),
             entry.overlay.focused,
@@ -593,7 +593,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn snapshot_reads_leave_one_frame_for_the_renderer() {
+    fn snapshot_reads_preserve_pending_actions_and_one_frame_for_the_renderer() {
         let (tx, rx) = std::sync::mpsc::channel();
         let (mut reg, id, _) = spawn_test_terminal(
             "stty -echo; printf r; while read line; do printf x; done",
@@ -607,15 +607,21 @@ mod tests {
 
         for png in [false, true] {
             // Bypass write_input, which itself requests a frame.
-            reg.sessions[&id].session.pty.write(b"\n").unwrap();
+            let session = &mut reg.sessions.get_mut(&id).unwrap().session;
+            session.pty.write(b"\n").unwrap();
             wait_output();
+            session.terminal.vt_write(b"\x07");
             if png {
                 reg.capture_rgba(&id).unwrap();
             } else {
                 assert!(reg.snapshot_text(&id, None).unwrap().contains('x'));
             }
-            assert!(reg.drain_frame(&id).unwrap().1.is_some());
-            assert!(reg.drain_frame(&id).unwrap().1.is_none());
+            let (actions, frame) = reg.drain_frame(&id).unwrap();
+            assert!(frame.is_some());
+            assert!(matches!(actions.as_slice(), [KomaTermAction::Bell]));
+            let (actions, frame) = reg.drain_frame(&id).unwrap();
+            assert!(frame.is_none());
+            assert!(actions.is_empty());
         }
     }
 
