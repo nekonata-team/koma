@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 libghostty-vt.workspace = true
-portable-pty = "0.9"
+lipan-pty = "0.2.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

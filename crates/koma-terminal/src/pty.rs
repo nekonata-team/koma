@@ -6,23 +6,15 @@ use std::rc::Rc;
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use lipan_pty::{Child, Command, Master, PtySize};
+#[cfg(target_os = "macos")]
+use std::os::fd::AsRawFd;
 
 pub type WakeCallback = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Pty {
-    master: Box<dyn MasterPty + Send>,
-    child: RefCell<Box<dyn Child + Send + Sync>>,
-    writer: RefCell<Box<dyn Write + Send>>,
-}
-
-fn size(cols: u16, rows: u16) -> PtySize {
-    PtySize {
-        cols,
-        rows,
-        pixel_width: 0,
-        pixel_height: 0,
-    }
+    master: RefCell<Master>,
+    child: RefCell<Child>,
 }
 
 /// Returns the command-execution flag for a Windows shell executable.
@@ -41,12 +33,21 @@ pub fn windows_command_flag(shell: &str) -> &'static str {
     }
 }
 
+#[cfg(any(windows, test))]
+fn windows_shell<'a>(
+    shell: Option<&'a str>,
+    command: Option<&'a str>,
+) -> (&'a str, Option<[&'a str; 2]>) {
+    let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
+    (shell, command.map(|cmd| [windows_command_flag(shell), cmd]))
+}
+
 fn shell_command(
     shell: Option<&str>,
     command: Option<&str>,
     env: &[(String, String)],
     cwd: Option<&Path>,
-) -> io::Result<CommandBuilder> {
+) -> io::Result<Command> {
     #[cfg(unix)]
     let mut cmd = {
         let shell = shell
@@ -58,7 +59,7 @@ fn shell_command(
             })
             .or_else(|| std::env::var("SHELL").ok())
             .unwrap_or_else(|| "/bin/zsh".into());
-        let mut cmd = CommandBuilder::new(shell);
+        let mut cmd = Command::new(shell);
         cmd.arg("-l");
         if let Some(command) = command {
             cmd.args(["-c", command]);
@@ -67,14 +68,13 @@ fn shell_command(
     };
     #[cfg(windows)]
     let mut cmd = {
-        let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
-        let mut cmd = CommandBuilder::new(shell);
-        if let Some(command) = command {
-            cmd.args([windows_command_flag(shell), command]);
+        let (shell, args) = windows_shell(shell, command);
+        let mut cmd = Command::new(shell);
+        if let Some(args) = args {
+            cmd.args(args);
         }
         cmd
     };
-    // portable-pty silently substitutes HOME when the directory is missing.
     let dir = match cwd {
         Some(dir) => dir.to_owned(),
         None => std::env::current_dir()?,
@@ -85,7 +85,7 @@ fn shell_command(
             format!("Invalid terminal cwd: {}", dir.display()),
         ));
     }
-    cmd.cwd(dir);
+    cmd.current_dir(dir);
     cmd.env_remove("NO_COLOR");
     cmd.env_remove("KOMA_PROFILE_ID");
     cmd.env_remove("KOMA_KOMA_ID");
@@ -111,17 +111,12 @@ impl Pty {
         on_wake: Option<WakeCallback>,
     ) -> io::Result<Rc<Self>> {
         let cmd = shell_command(shell, command, env, cwd)?;
-        let pair = native_pty_system()
-            .openpty(size(cols, rows))
-            .map_err(io::Error::other)?;
-        let mut reader = pair.master.try_clone_reader().map_err(io::Error::other)?;
-        let writer = pair.master.take_writer().map_err(io::Error::other)?;
-        let child = pair.slave.spawn_command(cmd).map_err(io::Error::other)?;
-        drop(pair.slave);
+        let (master, slave) = lipan_pty::open(PtySize::new(cols, rows))?;
+        let mut reader = master.try_clone()?;
+        let child = slave.spawn(cmd)?;
         let pty = Self {
-            master: pair.master,
+            master: RefCell::new(master),
             child: RefCell::new(child),
-            writer: RefCell::new(writer),
         };
         std::thread::Builder::new()
             .name("koma-pty-read".into())
@@ -157,13 +152,11 @@ impl Pty {
     }
 
     pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
-        self.writer.borrow_mut().write_all(bytes)
+        self.master.borrow_mut().write_all(bytes)
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
-        self.master
-            .resize(size(cols, rows))
-            .map_err(io::Error::other)
+        self.master.borrow().resize(PtySize::new(cols, rows))
     }
 
     #[cfg(unix)]
@@ -190,10 +183,7 @@ impl Pty {
         };
         #[cfg(target_os = "macos")]
         let result = {
-            let fd = self
-                .master
-                .as_raw_fd()
-                .ok_or_else(|| io::Error::other("Missing PTY descriptor"))?;
+            let fd = self.master.borrow().as_raw_fd();
             // Darwin's TIOCSIG is _IO('t', 95). tcgetpgrp on a master may fail on macOS.
             const TIOCSIG: libc::c_ulong = 0x2000_745f;
             // SAFETY: the master owns fd for this call. TIOCSIG takes a signal number by value.
@@ -203,7 +193,8 @@ impl Pty {
         let result = {
             let group = self
                 .master
-                .process_group_leader()
+                .borrow()
+                .foreground_process_group_id()?
                 .filter(|g| *g > 0)
                 .ok_or_else(|| {
                     io::Error::new(
@@ -229,25 +220,11 @@ impl Pty {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Pty {
     fn drop(&mut self) {
-        let child = self.child.get_mut();
-        if !matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
-        #[cfg(unix)]
-        if let Some(pid) = child
-            .process_id()
-            .and_then(|id| i32::try_from(id).ok())
-            .filter(|id| *id > 0)
-        {
-            // SAFETY: portable-pty starts a new session. The unreaped child still owns its PID.
-            unsafe {
-                libc::killpg(pid, libc::SIGKILL);
-            }
-        }
-        let _ = child.kill();
-        let _ = child.wait();
+        // Child reaps the shell on drop; also stop its process group.
+        let _ = self.child.get_mut().kill_group();
     }
 }
 
@@ -279,19 +256,20 @@ mod tests {
         assert_eq!(windows_command_flag("bash"), "-c");
     }
 
-    #[cfg(windows)]
     #[test]
-    fn windows_shell_command_uses_shell_specific_flag() -> io::Result<()> {
-        let nu = shell_command(Some("nu"), Some("echo ok"), &[], None)?;
-        assert_eq!(nu.get_argv(), &["nu", "-c", "echo ok"]);
-        let pwsh = shell_command(Some("pwsh.exe"), Some("Write-Output ok"), &[], None)?;
+    fn windows_shell_command_uses_shell_specific_flag() {
         assert_eq!(
-            pwsh.get_argv(),
-            &["pwsh.exe", "-Command", "Write-Output ok"]
+            windows_shell(Some("nu"), Some("echo ok")),
+            ("nu", Some(["-c", "echo ok"]))
         );
-        let default = shell_command(None, Some("echo ok"), &[], None)?;
-        assert_eq!(default.get_argv(), &["cmd.exe", "/c", "echo ok"]);
-        Ok(())
+        assert_eq!(
+            windows_shell(Some("pwsh.exe"), Some("Write-Output ok")),
+            ("pwsh.exe", Some(["-Command", "Write-Output ok"]))
+        );
+        assert_eq!(
+            windows_shell(None, Some("echo ok")),
+            ("cmd.exe", Some(["/c", "echo ok"]))
+        );
     }
 
     #[cfg(unix)]
@@ -302,8 +280,12 @@ mod tests {
             ("TERM".into(), "vt100".into()),
         ];
         let cmd = shell_command(Some("/bin/zsh"), Some("printf ok"), &env, None)?;
-        assert_eq!(cmd.get_argv(), &["/bin/zsh", "-l", "-c", "printf ok"]);
-        assert_eq!(cmd.get_env("TERM"), Some(std::ffi::OsStr::new("vt100")));
+        assert_eq!(cmd.get_program(), "/bin/zsh");
+        assert!(cmd.get_args().eq(["-l", "-c", "printf ok"]));
+        assert_eq!(
+            cmd.get_envs().find(|(k, _)| *k == "TERM").unwrap().1,
+            Some(std::ffi::OsStr::new("vt100"))
+        );
         Ok(())
     }
 
@@ -311,8 +293,9 @@ mod tests {
     #[test]
     fn shell_command_clears_inherited_koma_profile_and_koma_id() -> io::Result<()> {
         let cmd = shell_command(Some("/bin/sh"), Some("true"), &[], None)?;
-        assert_eq!(cmd.get_env("KOMA_PROFILE_ID"), None);
-        assert_eq!(cmd.get_env("KOMA_KOMA_ID"), None);
+        for key in ["KOMA_PROFILE_ID", "KOMA_KOMA_ID"] {
+            assert!(cmd.get_envs().any(|(k, v)| k == key && v.is_none()));
+        }
         Ok(())
     }
 
