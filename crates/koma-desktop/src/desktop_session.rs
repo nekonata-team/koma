@@ -353,7 +353,6 @@ impl DesktopSession {
                 };
                 WorkspaceCommand::CreateKoma {
                     input,
-                    recent: None,
                     caller: koma_id,
                     options: focus.map(|focus| InsertKomaOptions {
                         focus: if focus {

@@ -33,7 +33,7 @@ fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
     let config = Config::parse(
         r#"
         [aliases]
-        zmx-new = ":run koma terminal new --focus --run 'zmx attach dev'"
+        zmx-new = ":terminal ~ zmx attach {profile_id}-{sheet_id}-{koma_id}"
 
         [keybindings.global]
         "mod+shift+o" = "none"

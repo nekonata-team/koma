@@ -80,10 +80,20 @@ resize-all = ":run koma resize --all --width {}"
 Palette に `:repo` と入力すると `~/projects` で端末を開きます。
 `:gh owner/repo` では `{}` が `owner/repo` に置き換わります。
 `:run <コマンド>` を指定すると、Koma を開かずに `terminal.shell`（Windows ではシェルに応じたフラグ: `cmd.exe` は `/c`、`pwsh` / `powershell` は `-Command`、Nu などのその他は `-c`）でコマンドを非同期実行し、結果を Toast で表示します。
-実行時の環境変数には `KOMA_SOCKET`、`KOMA_PROFILE`、`KOMA_KOMA_ID`、`KOMA_SHEET_ID` が設定されます。
+実行時の環境変数には `KOMA_SOCKET`、`KOMA_PROFILE_ID`、`KOMA_KOMA_ID`、`KOMA_SHEET_ID` が設定されます。
 `{}` を含むエイリアスには引数が必要です。
 `{}` を省いたエイリアスは引数を取らず、展開先には別のエイリアスも指定できます。
 設定は再読み込み後の入力から反映されます。
+
+Palette の `:terminal [path] <コマンド>`（`:term` も同様）では、コマンド内の次の値を新規作成時に一度だけ展開します。
+
+- `{profile_id}`: Profile ID（Private では Session ID）
+- `{sheet_id}`: 作成先の Sheet ID
+- `{koma_id}`: 新しく作る Koma の ID
+- `{socket}`: IPC ソケットのパス
+
+入力履歴から実行すると新しい ID で展開します。端末を開き直すときは展開済みのコマンドを使うため、同じセッションに再接続できます。
+値はシェル用に引用しないため、空白を含むパスなどはコマンド側で引用してください。
 
 ## Sheet プリセット
 
@@ -132,7 +142,7 @@ session_list_command = "zmx list --short"
 
 ```toml
 [aliases]
-zmx-new = ':run koma terminal new --focus --run "zmx attach $KOMA_SHEET_ID-$$"'
+zmx-new = ":terminal ~ zmx attach {profile_id}-{sheet_id}-{koma_id}"
 
 [keybindings.global]
 "mod+alt+left" = "focus_prev_koma"

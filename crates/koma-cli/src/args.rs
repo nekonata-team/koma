@@ -83,7 +83,9 @@ impl CliEnv {
     pub(super) fn from_process() -> Self {
         Self {
             caller_koma_id: std::env::var("KOMA_KOMA_ID").ok().filter(|s| !s.is_empty()),
-            profile_id: std::env::var("KOMA_PROFILE").ok().filter(|s| !s.is_empty()),
+            profile_id: std::env::var("KOMA_PROFILE_ID")
+                .ok()
+                .filter(|s| !s.is_empty()),
         }
     }
 

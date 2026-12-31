@@ -82,7 +82,7 @@ fn discovers_live_workspaces_and_routes_selected_and_broadcast_commands() {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_koma"));
         cmd.env("KOMA_STATE_DIR", &root.0)
             .env("KOMA_SOCKET", &expected[0].socket)
-            .env("KOMA_PROFILE", "work")
+            .env("KOMA_PROFILE_ID", "work")
             .env("KOMA_KOMA_ID", "koma-1");
         cmd
     };

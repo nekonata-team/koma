@@ -175,7 +175,7 @@ const restoreProfile = (komaBin: string, tempRoot: string) => {
     KOMA_STATE_DIR: tempRoot,
     KOMA_CONFIG: join(tempRoot, "config.toml"),
     KOMA_SOCKET: join(tempRoot, "koma.sock"),
-    KOMA_PROFILE: undefined,
+    KOMA_PROFILE_ID: undefined,
     KOMA_KOMA_ID: undefined,
     KOMA_PRIVATE: undefined,
     KOMA_HEADLESS: "1",
@@ -380,12 +380,12 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         KOMA_CONFIG: configPath,
         KOMA_SOCKET: undefined,
         KOMA_PRIVATE: undefined,
-        KOMA_PROFILE: undefined,
+        KOMA_PROFILE_ID: undefined,
         ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
       };
       delete baseEnv.KOMA_SOCKET;
       delete baseEnv.KOMA_PRIVATE;
-      delete baseEnv.KOMA_PROFILE;
+      delete baseEnv.KOMA_PROFILE_ID;
       baseEnv.KOMA_HEADLESS = "1";
 
       alphaProc = spawn(electronBin, [APP_ROOT, "--profile", "alpha"], {
@@ -404,19 +404,19 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       const alphaSock = readFileSync(alphaEndpointFile, "utf8").trim();
       const betaSock = readFileSync(betaEndpointFile, "utf8").trim();
 
-      const alphaEnv = { ...baseEnv, KOMA_SOCKET: alphaSock, KOMA_PROFILE: "alpha" };
-      const betaEnv = { ...baseEnv, KOMA_SOCKET: betaSock, KOMA_PROFILE: "beta" };
+      const alphaEnv = { ...baseEnv, KOMA_SOCKET: alphaSock, KOMA_PROFILE_ID: "alpha" };
+      const betaEnv = { ...baseEnv, KOMA_SOCKET: betaSock, KOMA_PROFILE_ID: "beta" };
 
       await waitForCliOutput(komaBin, ["--json", "health"], alphaEnv, (s) => s.includes("true"));
       await waitForCliOutput(komaBin, ["--json", "health"], betaEnv, (s) => s.includes("true"));
 
-      // Cross-Profile misdelivery rejection (KOMA_PROFILE=alpha sent to beta's socket).
+      // Cross-Profile misdelivery rejection (KOMA_PROFILE_ID=alpha sent to beta's socket).
       await assert.rejects(
         () =>
           runCli(komaBin, ["--json", "health"], {
             ...baseEnv,
             KOMA_SOCKET: betaSock,
-            KOMA_PROFILE: "alpha",
+            KOMA_PROFILE_ID: "alpha",
           }),
         (err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);

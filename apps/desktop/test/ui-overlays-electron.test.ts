@@ -35,7 +35,7 @@ void describe("Palette, Drawer, Notifications, Status, and IME Electron integrat
               KOMA_STATE_DIR: dir,
               KOMA_CONFIG: join(dir, "config.toml"),
               KOMA_SOCKET: undefined,
-              KOMA_PROFILE: undefined,
+              KOMA_PROFILE_ID: undefined,
               KOMA_PRIVATE: undefined,
               KOMA_HEADLESS: "1",
             },

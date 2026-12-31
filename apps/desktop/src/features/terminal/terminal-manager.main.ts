@@ -155,7 +155,7 @@ export class TerminalManager {
 
     const env: TerminalEnvVar[] = [
       { key: "KOMA_KOMA_ID", value: req.komaId },
-      ...(req.profileId ? [{ key: "KOMA_PROFILE", value: req.profileId }] : []),
+      ...(req.profileId ? [{ key: "KOMA_PROFILE_ID", value: req.profileId }] : []),
       ...(req.socketPath ? [{ key: "KOMA_SOCKET", value: req.socketPath }] : []),
       ...(req.extraEnv ?? []),
     ];

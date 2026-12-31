@@ -187,9 +187,14 @@ pub enum WorkspaceCommand {
     PlaceDrawerItem(Option<KomaId>),
     DiscardDrawerItem(Option<KomaId>),
     RestoreDrawerItem,
+    OpenPaletteInput {
+        input: KomaInput,
+        raw: String,
+        profile_id: String,
+        socket: String,
+    },
     CreateKoma {
         input: KomaInput,
-        recent: Option<String>,
         caller: Option<KomaId>,
         options: Option<InsertKomaOptions>,
     },
@@ -291,6 +296,38 @@ fn save_sheet_preset(
         ..WorkspaceOutcome::edited()
     };
     Ok((preset.name, outcome))
+}
+
+fn expand_terminal_command(
+    command: &str,
+    profile_id: &str,
+    sheet: &SheetId,
+    id: &KomaId,
+    socket: &str,
+) -> String {
+    // Leave shell ${...} expressions intact and never re-expand inserted values.
+    let mut expanded = String::with_capacity(command.len());
+    let mut start = 0;
+    for (pos, _) in command.match_indices('{') {
+        if command[..pos].ends_with('$') {
+            continue;
+        }
+        for (key, value) in [
+            ("{profile_id}", profile_id),
+            ("{sheet_id}", sheet.as_str()),
+            ("{koma_id}", id.as_str()),
+            ("{socket}", socket),
+        ] {
+            if command[pos..].starts_with(key) {
+                expanded.push_str(&command[start..pos]);
+                expanded.push_str(value);
+                start = pos + key.len();
+                break;
+            }
+        }
+    }
+    expanded.push_str(&command[start..]);
+    expanded
 }
 
 fn finish_created_koma(
@@ -419,9 +456,32 @@ pub(crate) fn execute_workspace_command(
                 ..WorkspaceOutcome::edited()
             })
         }
+        WorkspaceCommand::OpenPaletteInput {
+            mut input,
+            raw,
+            profile_id,
+            socket,
+        } => {
+            let (koma, focused_active) = state.insert_koma_after_with(None, |sheet, id| {
+                if let KomaInput::Terminal {
+                    command: Some(command),
+                    ..
+                } = &mut input
+                {
+                    *command = expand_terminal_command(command, &profile_id, sheet, id, &socket);
+                }
+                prepare_koma_input(input)
+            });
+            Ok(finish_created_koma(
+                profile,
+                mode,
+                koma,
+                focused_active,
+                Some(&raw),
+            ))
+        }
         WorkspaceCommand::CreateKoma {
             input,
-            recent,
             caller,
             options,
         } => {
@@ -435,7 +495,7 @@ pub(crate) fn execute_workspace_command(
                 mode,
                 koma,
                 focused_active,
-                recent.as_deref(),
+                None,
             ))
         }
         WorkspaceCommand::AddSheet => {
@@ -942,6 +1002,18 @@ mod tests {
     }
 
     #[test]
+    fn terminal_placeholders_preserve_shell_variables_and_do_not_expand_values_again() {
+        let command = expand_terminal_command(
+            "echo {socket} ${koma_id} {unknown} {koma_id}",
+            "default",
+            &SheetId::from("sheet-1"),
+            &KomaId::from("koma-2"),
+            "/tmp/{sheet_id}",
+        );
+        assert_eq!(command, "echo /tmp/{sheet_id} ${koma_id} {unknown} koma-2");
+    }
+
+    #[test]
     fn overview_summary_carries_cwd_status_and_unread_count() {
         use koma_core::model::{
             ProgramStatusKind, ProgramStatusRecord, ProgramStatusState, ProgramStatusUpdate,
@@ -954,14 +1026,14 @@ mod tests {
             &mut state,
             &mut mode,
             &config,
-            WorkspaceCommand::CreateKoma {
+            WorkspaceCommand::OpenPaletteInput {
                 input: KomaInput::Terminal {
                     cwd: Some("/tmp/proj".into()),
                     command: None,
                 },
-                recent: Some("/tmp/proj".into()),
-                caller: None,
-                options: None,
+                raw: "/tmp/proj".into(),
+                profile_id: "default".into(),
+                socket: String::new(),
             },
         )
         .unwrap();
@@ -1018,14 +1090,14 @@ mod tests {
             &mut state,
             &mut mode,
             &config,
-            WorkspaceCommand::CreateKoma {
+            WorkspaceCommand::OpenPaletteInput {
                 input: KomaInput::Terminal {
                     cwd: Some("/tmp/proj".into()),
                     command: None,
                 },
-                recent: Some("/tmp/proj".into()),
-                caller: None,
-                options: None,
+                raw: "/tmp/proj".into(),
+                profile_id: "default".into(),
+                socket: String::new(),
             },
         )
         .unwrap();
@@ -1045,7 +1117,6 @@ mod tests {
                     url: "https://example.com".into(),
                     label: "example.com".into(),
                 },
-                recent: None,
                 caller: None,
                 options: None,
             },
@@ -1360,7 +1431,6 @@ mod tests {
                     cwd: Some("/tmp/added".into()),
                     command: None,
                 },
-                recent: None,
                 caller: None,
                 options: None,
             },

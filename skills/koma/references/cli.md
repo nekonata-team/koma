@@ -7,7 +7,7 @@ Sheet・Preset・Drawer・Notification・Koma 配置・別 Workspace 接続の�
 - **Profile / Workspace**: 認証・サイトデータの分離単位。1 Profile = 1 Workspace。
 - **Sheet**: Koma を横一列に並べる作業面。
 - **Drawer**: Sheet に置かれていない Web 資料・Terminal セッションの退避先。
-- **Ambient Targeting**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE`・`KOMA_SOCKET` が自動設定され、対象指定を省略できる。
+- **Ambient Targeting**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE_ID`・`KOMA_SOCKET` が自動設定され、対象指定を省略できる。
 
 ## Koma の発見・配置・サイズ調整
 

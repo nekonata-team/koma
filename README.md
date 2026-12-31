@@ -127,7 +127,7 @@ gap = 8
 [aliases]
 repo = ":terminal ~/projects"
 zmx = ":terminal ~ zmx attach {}"
-zmx-new = ':run koma terminal new --focus --run "zmx attach $KOMA_SHEET_ID-$$"'
+zmx-new = ":terminal ~ zmx attach {profile_id}-{sheet_id}-{koma_id}"
 copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy" # シート内の全 URL をコピー（macOS）
 resize-all = ":run koma resize --all --width {}"                              # シート内の全 Koma を一括リサイズ
 

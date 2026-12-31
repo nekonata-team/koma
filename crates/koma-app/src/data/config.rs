@@ -779,7 +779,7 @@ b = ":a"
 "z" = ":zmx work"
 
 [aliases]
-zmx-new = ":run koma terminal new --focus --run 'zmx attach dev'"
+zmx-new = ":terminal ~ zmx attach {profile_id}-{sheet_id}-{koma_id}"
 zmx = ":terminal ~ zmx attach {}"
 "#,
         )

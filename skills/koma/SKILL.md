@@ -14,7 +14,7 @@ description: >
 - **構造**: `Profile` ごとに `Workspace` があり、複数の `Sheet`（`Web` / `Terminal Koma` が横一列に並ぶ作業面）と退避用の `Drawer` を持つ。
 - **配置**: `new` 系はオプション無指定で**実行元 Koma の右隣**に開く。「横に表示」と言われた場合も無指定でよい。別位置を指定されたときだけ `--left-of` / `--right-of` / `--end-of` を使う。
 - **フォーカス**: `koma focus` と `--focus` は、**ユーザーが明示的にフォーカス移動を求めたときだけ**使う。
-- **ターゲティングと JSON**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE`・`KOMA_SOCKET` が注入され、実行元 Koma・Profile が自動対象になる。別 Koma を操作するときだけ `koma list --json` で ID を取得し、`--koma <ID>` を付ける。スクリプトや確認時は `--json` を付けてトップレベルを読む。
+- **ターゲティングと JSON**: Terminal Koma 内では `KOMA_KOMA_ID`・`KOMA_PROFILE_ID`・`KOMA_SOCKET` が注入され、実行元 Koma・Profile が自動対象になる。別 Koma を操作するときだけ `koma list --json` で ID を取得し、`--koma <ID>` を付ける。スクリプトや確認時は `--json` を付けてトップレベルを読む。
 
 ## Terminal Koma
 
