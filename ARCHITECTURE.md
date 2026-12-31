@@ -12,13 +12,13 @@ flowchart TD
     Desktop --> App["koma-app (lib)<br/>アプリケーション層・data・runtime"]
     App --> Core["koma-core (lib)<br/>Workspace の状態と操作"]
     App --> IPC["koma-ipc (lib)<br/>通信形式とクライアント通信"]
-    App --> Term["koma-terminal (lib)<br/>libghostty-vt + portable-pty"]
+    App --> Term["koma-terminal (lib)<br/>libghostty-vt + lipan-pty"]
     CLI["koma-cli (bin: koma)<br/>CLI / MCP"] --> IPC
 ```
 
 - [koma-core](crates/koma-core/) は外部クレートに依存しない。Sheet の一覧と選択位置は Core の操作か検証付きの復元を通じて設定する。
 - [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は `serde` / `serde_json` を使い、GUI・N-API に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
-- [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `portable-pty`）と描画スナップショット出力を担う。
+- [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `lipan-pty`）と描画スナップショット出力を担う。
 - [koma-app](crates/koma-app/) は GUI・CLI・MCP が共有するライブラリ層。状態操作・永続化・設定（[`data`](crates/koma-app/src/data/)）、IPC サーバー・ファイルロック（[`runtime`](crates/koma-app/src/runtime/)）、ヘッダ整形（[`koma_header.rs`](crates/koma-app/src/koma_header.rs)）を持つ。
 - [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。[N-API の関数](crates/koma-desktop/src/napi/) は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
 
