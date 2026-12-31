@@ -52,7 +52,12 @@ jobs:
       # Ghostty vt-1.0.2 can fetch aro from Codeberg instead of its mirror and crash
       # on download failure. Remove after ghostty-org/ghostty@d5f983e2e is included.
       - name: Prefetch aro from the Ghostty mirror
-        run: zig fetch https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz
+        shell: bash
+        run: |
+          # Without --save, Zig 0.17.1 nests the cached archive one directory too deep.
+          cd "$(mktemp -d)"
+          touch build.zig
+          zig fetch --save=aro https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz
       - name: CI
         if: matrix.os != 'ubuntu-latest'
         run: just ci
