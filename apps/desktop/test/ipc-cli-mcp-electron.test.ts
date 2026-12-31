@@ -267,10 +267,11 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
           .split(/\r?\n/)
           .some((line) => line.trim() === text),
       );
+    // The first prompt can arrive after the command echo. Keep the result on its own line.
     const runCmd =
       process.platform === "win32"
         ? `echo once>> "${marker}" && echo CREATED`
-        : `echo once >> '${marker}' && echo CREATED`;
+        : `echo once >> '${marker}' && printf '\\nCREATED\\n'`;
     const pwdCmd = process.platform === "win32" ? "cd" : "pwd";
     let app = start();
     try {

@@ -548,6 +548,16 @@ async function run(): Promise<void> {
     const termId = KomaId(rawTermId);
     assert.ok(terminalManager.getSnapshot(termId)?.visible, "terminal should start visible");
 
+    // A shell-local variable distinguishes a continuous session from a replacement PTY.
+    const windows = process.platform === "win32";
+    assert.ok(
+      terminalBridge.terminalRunCommand(
+        termId,
+        windows ? "set DRAWER_TEST=stowed" : "DRAWER_TEST=stowed",
+      ),
+      "terminal must accept input before stowing",
+    );
+
     const pressKey = (key: string) =>
       ui.executeJavaScript(`window.dispatchEvent(new KeyboardEvent("keydown", {
         key: ${JSON.stringify(key)}, bubbles: true
@@ -571,26 +581,54 @@ async function run(): Promise<void> {
       "syncWebViewsAndTerminals must hide terminal overlay without closing PTY",
     );
 
-    // Emit OSC 0 title (+ OSC 9 notification on POSIX) from the stowed PTY while it is in Drawer.
-    terminalManager.writeInput(
-      termId,
-      process.platform === "win32"
-        ? "title stowed-pty-alive\r\n"
-        : "printf '\\033]0;stowed-pty-alive\\007\\033]9;stowed-note\\007'\n",
+    assert.ok(
+      terminalBridge.terminalRunCommand(
+        termId,
+        windows ? "echo %DRAWER_TEST%-alive" : "echo $DRAWER_TEST-alive",
+      ),
+      "stowed terminal must accept input",
     );
     await waitUntil(
+      () => terminalBridge.terminalSnapshotText(termId).includes("stowed-alive"),
+      3000,
       () =>
-        ptyTitles.get(termId) === "stowed-pty-alive" &&
-        (process.platform === "win32" ||
+        `output from the original stowed shell (exited=${terminalManager?.getSnapshot(termId)?.exited})`,
+    );
+
+    step = "pty-drawer-title";
+    ptyTitles.delete(termId);
+    assert.ok(
+      terminalBridge.terminalRunCommand(
+        termId,
+        windows
+          ? "title stowed-pty-alive"
+          : "printf '\\033]0;stowed-pty-alive\\007\\033]9;stowed-note\\007'",
+      ),
+      "stowed terminal must accept the title command",
+    );
+    await waitUntil(
+      () => ptyTitles.get(termId) === "stowed-pty-alive",
+      3000,
+      () => {
+        const title = ptyTitles.get(termId);
+        return `stowed PTY title (event=${title !== undefined}, contains marker=${title?.includes("stowed-pty-alive")})`;
+      },
+    );
+    if (!windows) {
+      step = "pty-drawer-notification";
+      await waitUntil(
+        () =>
           ptyNotifications.some(
             (n) =>
               n.komaId === termId &&
               (n.title.includes("stowed-note") || n.body.includes("stowed-note")),
-          )),
-      3000,
-      "OSC output & notification from stowed PTY",
-    );
+          ),
+        3000,
+        "OSC 9 notification from stowed PTY",
+      );
+    }
 
+    step = "pty-drawer-restore";
     await pressKey("Tab");
     await waitForUi('!!document.querySelector("#drawer-overlay.is-open .is-selected")');
     await pressKey("x");
