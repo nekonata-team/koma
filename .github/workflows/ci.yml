@@ -49,6 +49,15 @@ jobs:
         with:
           path: ${{ env.TTSC_CACHE_DIR }}/plugins
           key: typia-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/pnpm-lock.yaml') }}
+      - name: Trace Zig build runner crashes (PR 17)
+        if: github.event.pull_request.number == 17 && runner.os != 'macOS'
+        shell: bash
+        run: |
+          tracer="$RUNNER_TEMP/trace_zig"
+          if [[ "$RUNNER_OS" == Windows ]]; then tracer+=.exe; fi
+          rustc --edition=2021 .github/trace_zig.rs -o "$tracer"
+          "$tracer" --prepare
+          echo "ZIG=$tracer" >> "$GITHUB_ENV"
       - name: CI
         if: matrix.os != 'ubuntu-latest'
         run: just ci
