@@ -607,12 +607,13 @@ async function run(): Promise<void> {
       "stowed terminal must accept the title command",
     );
     await waitUntil(
-      () => ptyTitles.get(termId) === "stowed-pty-alive",
-      3000,
       () => {
         const title = ptyTitles.get(termId);
-        return `stowed PTY title (event=${title !== undefined}, contains marker=${title?.includes("stowed-pty-alive")})`;
+        // ConPTY can decorate the title set by cmd; the POSIX command emits the exact OSC payload.
+        return windows ? !!title?.includes("stowed-pty-alive") : title === "stowed-pty-alive";
       },
+      3000,
+      () => `stowed PTY title (event=${ptyTitles.has(termId)})`,
     );
     if (!windows) {
       step = "pty-drawer-notification";
@@ -908,16 +909,19 @@ async function run(): Promise<void> {
     verifyIntact(second);
 
     step = "discard-destroyed-web-dialog-only";
-    const detached = createIsolatedWebView(started.webPartition).webContents;
-    dialogs.attachPrompt(detached);
-    await detached.loadURL("about:blank");
-    const detachedConfirm = detached.executeJavaScript('confirm("Detached page")').catch(() => {});
+    // No parent owns this view. Keep it alive until we explicitly close its WebContents.
+    const detached = createIsolatedWebView(started.webPartition);
+    dialogs.attachPrompt(detached.webContents);
+    await detached.webContents.loadURL("about:blank");
+    const detachedConfirm = detached.webContents
+      .executeJavaScript('confirm("Detached page")')
+      .catch(() => {});
     await waitForDialog("Detached page", "OK");
     const permission = dialogs.requestDialog(
       { kind: "permission", origin: "https://example.test", message: "Site permission" },
       [second.page],
     );
-    detached.close();
+    detached.webContents.close();
     await waitForDialog("Site permission", "Deny");
     await sendDialogKey("Escape");
     assert.equal(await permission, false);
