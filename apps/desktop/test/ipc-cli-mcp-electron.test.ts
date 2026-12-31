@@ -1,4 +1,5 @@
 import { waitUntil } from "./wait-until.js";
+import { createTestShell } from "./test-shell.js";
 import { isObjectRecord } from "../src/shared/record.js";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -179,7 +180,7 @@ const restoreProfile = (komaBin: string, tempRoot: string) => {
     KOMA_KOMA_ID: undefined,
     KOMA_PRIVATE: undefined,
     KOMA_HEADLESS: "1",
-    ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
+    SHELL: createTestShell(tempRoot),
   };
   writeFileSync(env.KOMA_CONFIG, "");
   const start = () => spawn(electronBin, [APP_ROOT], { env, stdio: "pipe" });
@@ -270,7 +271,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
     const runCmd =
       process.platform === "win32"
         ? `echo once>> "${marker}" && echo CREATED`
-        : `echo once >> '${marker}' && echo CREATED`;
+        : `echo once >> '${marker}' && printf '\\nCREATED\\n'`;
     const pwdCmd = process.platform === "win32" ? "cd" : "pwd";
     let app = start();
     try {
@@ -381,7 +382,7 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         KOMA_SOCKET: undefined,
         KOMA_PRIVATE: undefined,
         KOMA_PROFILE_ID: undefined,
-        ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
+        SHELL: createTestShell(tempRoot),
       };
       delete baseEnv.KOMA_SOCKET;
       delete baseEnv.KOMA_PRIVATE;

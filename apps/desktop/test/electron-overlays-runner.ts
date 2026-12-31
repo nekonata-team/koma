@@ -1,4 +1,5 @@
 import { waitUntil } from "./wait-until.js";
+import { createTestShell } from "./test-shell.js";
 import assert from "node:assert/strict";
 import { app, ipcMain, session, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -86,6 +87,7 @@ async function run(): Promise<void> {
       },
     });
 
+    const shell = createTestShell(tempRoot);
     const ptyTitles = new Map<string, string>();
     const ptyNotifications: Array<{ komaId: string; title: string; body: string }> = [];
 
@@ -178,7 +180,7 @@ async function run(): Promise<void> {
               cellPxW: 8,
               cellPxH: 16,
               bounds: defaultBounds,
-              shell: process.platform === "win32" ? "cmd.exe" : "/bin/sh",
+              shell,
             });
           }
         }
@@ -676,14 +678,11 @@ async function run(): Promise<void> {
       const ci = rows.find((r) => r.textContent.includes("CI — Passed"));
       ci.click();
     })()`);
-    await waitUntil(
-      async () =>
-        (await stack.active.strip.webContents.executeJavaScript(
-          'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
-        )) === k1Id,
-      3000,
-      "notification focused k1",
-    );
+    const focusedCard = (): Promise<unknown> =>
+      stack.active.strip.webContents.executeJavaScript(
+        'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
+      );
+    await waitUntil(async () => (await focusedCard()) === k1Id, 3000, "notification focused k1");
 
     ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "status");
     await waitForUi(`!!document.querySelector('#status-overlay.is-open .status-dot[data-state="working"]') &&
@@ -697,6 +696,12 @@ async function run(): Promise<void> {
       await window.komaDesktop.executeCommand({ op: "close-koma", komaId: ${JSON.stringify(k1Id)} });
       await window.komaDesktop.executeCommand({ op: "focus-koma", komaId: ${JSON.stringify(k2Id)} });
     })()`);
+    // The strip renders independently of the notifications overlay.
+    await waitUntil(
+      async () => (await focusedCard()) === k2Id,
+      3000,
+      "strip focused k2 after close",
+    );
     ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "notifications");
     await waitUntil(
       async () =>
@@ -723,11 +728,10 @@ async function run(): Promise<void> {
       3000,
       "closed koma error toast",
     );
-    const focusedAfterClosedClick: unknown = await stack.active.strip.webContents.executeJavaScript(
-      'document.querySelector(".koma-card.is-focused")?.dataset.komaId',
-    );
+    const afterClick = native.getDesktopWorkspace(sid);
+    assert.equal(afterClick.sheets[afterClick.activeSheetIndex]?.focusedKomaId, k2Id);
     assert.equal(
-      focusedAfterClosedClick,
+      await focusedCard(),
       k2Id,
       "clicking notification of closed koma must not misdirect focus away from k2",
     );

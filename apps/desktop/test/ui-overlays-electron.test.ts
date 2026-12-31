@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createTestShell } from "./test-shell.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,6 +39,7 @@ void describe("Palette, Drawer, Notifications, Status, and IME Electron integrat
               KOMA_PROFILE_ID: undefined,
               KOMA_PRIVATE: undefined,
               KOMA_HEADLESS: "1",
+              SHELL: createTestShell(dir),
             },
             encoding: "utf8",
             timeout: 25_000,
