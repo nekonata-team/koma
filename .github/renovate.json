@@ -24,15 +24,35 @@
       "groupName": "github-actions"
     },
     {
-      "description": "Group mise tool updates",
+      "description": "Group mise minor and patch updates",
       "matchManagers": ["mise"],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "mise tools"
+    },
+    {
+      "description": "Group npm minor and patch updates except Electron",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["!electron"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm non-major dependencies"
+    },
+    {
+      "description": "Keep Cargo version ranges and pin resolved versions in Cargo.lock",
+      "matchManagers": ["cargo"],
+      "rangeStrategy": "update-lockfile"
     },
     {
       "description": "Group Cargo minor and patch updates",
       "matchManagers": ["cargo"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "cargo non-major dependencies"
+    },
+    {
+      "description": "Upgrade napi and its derive macros together",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["napi", "napi-derive"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "napi"
     }
   ]
 }
