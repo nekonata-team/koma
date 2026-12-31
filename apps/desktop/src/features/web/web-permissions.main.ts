@@ -76,9 +76,10 @@ export interface WebPermissionManagerOptions {
 
 const SITE_PERMISSIONS_FILE = "site_permissions.json";
 
+const AUTO_GRANT_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
+
 const TEMPORARY_PROMPT_PERMISSIONS = new Set([
   "clipboard-read",
-  "clipboard-sanitized-write",
   "fullscreen",
   "pointerLock",
   "notifications",
@@ -291,8 +292,14 @@ export class WebPermissionManager {
     details?: { mediaTypes?: string[] },
   ): boolean {
     const origin = normalizeOrigin(originOrUrl);
+    if (!origin) {
+      return false;
+    }
+    if (AUTO_GRANT_PERMISSIONS.has(permission)) {
+      return true;
+    }
     const kinds = resolvePermissionKinds(permission, details);
-    if (!origin || kinds.includes("other")) {
+    if (kinds.includes("other")) {
       return false;
     }
     // Electron's check handler is boolean-only and cannot return "prompt".
@@ -308,12 +315,16 @@ export class WebPermissionManager {
     source?: Electron.WebContents,
   ): Promise<boolean> {
     const origin = normalizeOrigin(originOrUrl);
+    if (!origin) return false;
+    if (AUTO_GRANT_PERMISSIONS.has(permission)) {
+      return true;
+    }
     const kinds = resolvePermissionKinds(permission, details);
     const stored = this.getStoredPermission(origin, permission, details);
     if (stored !== null) {
       return stored;
     }
-    if (!origin || !this.onPrompt) return false;
+    if (!this.onPrompt) return false;
     if (kinds.includes("other")) {
       // Prompt once for known device features without persisting; deny unknown permissions.
       if (!TEMPORARY_PROMPT_PERMISSIONS.has(permission)) return false;

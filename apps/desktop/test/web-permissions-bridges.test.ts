@@ -188,6 +188,35 @@ void describe("WebPermissionManager (Profile / Private isolation)", () => {
     assert.equal(reloadedLocalNetworkA.getStoredPermission(origin, "local-network"), null);
   });
 
+  void it("auto-grants clipboard-sanitized-write without prompting while still requiring a valid origin", async () => {
+    let prompts = 0;
+    const manager = new WebPermissionManager({
+      isPrivate: true,
+      onPrompt: () => {
+        prompts++;
+        return false;
+      },
+    });
+    const origin = "https://docs.example.test";
+    assert.equal(manager.checkPermission(origin, "clipboard-sanitized-write"), true);
+    assert.equal(await manager.requestPermission(origin, "clipboard-sanitized-write"), true);
+    assert.equal(prompts, 0);
+    assert.equal(manager.getStoredPermission(origin, "clipboard-sanitized-write"), null);
+
+    // Invalid or opaque origins are still denied.
+    assert.equal(manager.checkPermission("null", "clipboard-sanitized-write"), false);
+    assert.equal(
+      await manager.requestPermission("about:blank", "clipboard-sanitized-write"),
+      false,
+    );
+    assert.equal(prompts, 0);
+
+    // Clipboard read still prompts and is never auto-granted.
+    assert.equal(manager.checkPermission(origin, "clipboard-read"), false);
+    assert.equal(await manager.requestPermission(origin, "clipboard-read"), false);
+    assert.equal(prompts, 1);
+  });
+
   void it("leaves a permission undecided when its requester disappears", async () => {
     let resolvePrompt!: (answer: boolean | null) => void;
     const confirmation = new Promise<boolean | null>((resolve) => {
