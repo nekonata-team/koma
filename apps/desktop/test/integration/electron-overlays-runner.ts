@@ -1,22 +1,22 @@
-import { waitUntil } from "./wait-until.js";
+import { waitUntil } from "../helpers/wait-until.js";
 import assert from "node:assert/strict";
 import { app, ipcMain, session, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attachToastStack } from "../src/features/overlays/toast-stack.main.js";
-import { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
-import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
+import { attachToastStack } from "../../src/features/overlays/toast-stack.main.js";
+import { SheetStack } from "../../src/features/sheet/sheet-stack.main.js";
+import { createDesktopIpcHandler } from "../../src/platform/ipc-handler.js";
 import {
   DesktopLifecycleCoordinator,
   ViewLifecycleManager,
   syncWebViewsAndTerminals,
-} from "../src/features/workspace/lifecycle.main.js";
-import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
-import { TerminalManager } from "../src/features/terminal/terminal-manager.main.js";
-import { attachWebDialogs } from "../src/features/web/dialogs.main.js";
-import { WebBridgeManager } from "../src/features/web/web-bridges.main.js";
-import { WebPermissionManager } from "../src/features/web/web-permissions.main.js";
-import { isObjectRecord } from "../src/shared/record.js";
+} from "../../src/features/workspace/lifecycle.main.js";
+import { loadNativeBridge, loadTerminalBridge } from "../../src/platform/native.js";
+import { TerminalManager } from "../../src/features/terminal/terminal-manager.main.js";
+import { attachWebDialogs } from "../../src/features/web/dialogs.main.js";
+import { WebBridgeManager } from "../../src/features/web/web-bridges.main.js";
+import { WebPermissionManager } from "../../src/features/web/web-permissions.main.js";
+import { isObjectRecord } from "../../src/shared/record.js";
 import {
   createIsolatedWebView,
   createMainWindow,
@@ -24,7 +24,7 @@ import {
   stripUiUrl,
   wrapWebContentsView,
   sheetContainer,
-} from "../src/platform/window.js";
+} from "../../src/platform/window.js";
 import {
   DESKTOP_IPC_CHANNEL,
   INSTALL_KOMA_SKILL_COMMAND,
@@ -34,7 +34,7 @@ import {
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type SurfaceBounds,
-} from "../src/shared/contract.js";
+} from "../../src/shared/contract.js";
 
 const tempRoot = process.env.KOMA_TEST_ROOT;
 assert.ok(tempRoot);

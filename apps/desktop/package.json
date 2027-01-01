@@ -13,7 +13,7 @@
     "build:ts": "tsc && vp run build:validators && vp run build:preload && vp run build:renderer && node scripts/copy-assets.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && vp run build:ts && vp run build:native",
-    "test": "node -e \"require('electron')\" && node --test dist/test/*.test.js",
+    "test": "node -e \"require('electron')\" && node --test \"dist/src/**/*.test.js\" \"dist/test/**/*.test.js\"",
     "start": "electron .",
     "smoke": "electron . --smoke"
   },

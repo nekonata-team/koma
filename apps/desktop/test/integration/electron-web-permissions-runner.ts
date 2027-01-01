@@ -1,5 +1,5 @@
-import { waitUntil } from "./wait-until.js";
-import { isObjectRecord } from "../src/shared/record.js";
+import { waitUntil } from "../helpers/wait-until.js";
+import { isObjectRecord } from "../../src/shared/record.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { app, BrowserWindow, WebContentsView, ipcMain, session } from "electron";
@@ -8,19 +8,19 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getNativeBridge } from "../src/platform/native.js";
-import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
+import { getNativeBridge } from "../../src/platform/native.js";
+import { WebKomaManager } from "../../src/features/web/web-koma-manager.main.js";
 import {
   type KomaApiEvent,
   WebBridgeManager,
   type WebNotification,
-} from "../src/features/web/web-bridges.main.js";
+} from "../../src/features/web/web-bridges.main.js";
 import {
   type DownloadUpdateEvent,
   WebPermissionManager,
-} from "../src/features/web/web-permissions.main.js";
-import { createIsolatedWebView } from "../src/platform/window.js";
-import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+} from "../../src/features/web/web-permissions.main.js";
+import { createIsolatedWebView } from "../../src/platform/window.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/shared/contract.js";
 
 const komaA = KomaId("koma-a");
 const komaB = KomaId("koma-b");

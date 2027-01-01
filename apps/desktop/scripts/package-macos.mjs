@@ -73,6 +73,7 @@ async function main() {
         "Koma needs access to devices and services on your local network.",
     },
     ignore: [
+      /\.test\.js$/,
       /^\/(?!package\.json$|dist(?:\/|$))/,
       /^\/dist\/(?!src(?:\/|$)|renderer(?:\/|$)|assets(?:\/|$)|koma\.node$)/,
     ],

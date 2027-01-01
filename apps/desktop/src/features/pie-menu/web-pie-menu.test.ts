@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
-import { KomaId, type PieMenuOpenPayload } from "../src/shared/contract.js";
-import type { ViewBounds } from "../src/features/workspace/lifecycle.main.js";
+import { KomaId, type PieMenuOpenPayload } from "../../shared/contract.js";
+import type { ViewBounds } from "../workspace/lifecycle.main.js";
 import {
   WebKomaManager,
   type WebContentsLike,
   type WebContextMenuParamsLike,
   type WebViewInstanceLike,
-} from "../src/features/web/web-koma-manager.main.js";
+} from "../web/web-koma-manager.main.js";
 import {
   WebPieMenuController,
   buildWebPieMenuNodes,
   type PieMenuOverlayHost,
-} from "../src/features/pie-menu/web-pie-menu.main.js";
+} from "./web-pie-menu.main.js";
 import {
   PIE_EDGE_MARGIN,
   PIE_HUB_RADIUS,
@@ -23,7 +23,7 @@ import {
   computeMaxPieRadius,
   hitTestPieMenu,
   resolvePieDigit,
-} from "../src/features/pie-menu/geometry.shared.js";
+} from "./geometry.shared.js";
 
 class FakeWebContents extends EventEmitter implements WebContentsLike {
   url = "about:blank";

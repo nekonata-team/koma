@@ -7,8 +7,9 @@
 | **Unit** | 各クレートの `#[test]` | 個別関数・パーサ・境界値 | `just test::unit` |
 | **Property** | `koma-core/tests/workspace_proptest.rs` | 任意操作列に対する状態機械の不変条件 | `just test::core` |
 | **CLI 統合** | `koma-cli/tests/` | IPC・Workspace 解決・MCP 境界 | `just test::all` |
-| **Desktop 境界・Smoke** | `apps/desktop/test/`、`apps/desktop/src/app/main.ts --smoke` | N-API 契約・IPC・Sandbox 隔離・Chromium と非表示ビューの結合 | `just test::desktop` / `just test::smoke` |
-| **Desktop 前面入力** | `apps/desktop/test/electron-web-permissions-runner.ts` | フォーカスされたページで、信頼済みのキーから Vimium が動くこと | `just test::desktop-gui`（前面ウィンドウを使う） |
+| **Desktop 機能・境界** | `apps/desktop/src/**/*.test.ts` | 機能ごとの動作・N-API 契約・IPC 検証 | `just test::desktop` / `just test::feature <name>` |
+| **Desktop 統合・Smoke** | `apps/desktop/test/integration/`、`apps/desktop/test/smoke/` | CLI・MCP 連携・Sandbox 隔離・Chromium と非表示ビューの結合 | `just test::desktop` / `just test::smoke` |
+| **Desktop 前面入力** | `apps/desktop/test/integration/electron-web-permissions-runner.ts` | フォーカスされたページで、信頼済みのキーから Vimium が動くこと | `just test::desktop-gui`（前面ウィンドウを使う） |
 
 ## 変更後の検証
 
@@ -19,7 +20,12 @@
 - Electron、N-API、または Electron と CLI の連携を変更したら `just test::desktop` も実行する。
 - 実ウィンドウでの端末描画、WebView の分離、Overview の操作に影響する変更では `just test::smoke` を追加する。前面入力の検証には `just test::desktop-gui` を使う。
 
-端末の TypeScript テストだけを実行するなら、`apps/desktop/` で `vp run build:ts` の後に `node --test dist/test/terminal.test.js` を実行する。このテストは `koma.node` を読み込まない。
+機能を絞るなら、`just test::feature terminal` のように `src/features/` 直下のディレクトリ名を渡す。
+Web など一部の機能は Node.js から `koma.node` を呼ぶため、このレシピは N-API もビルドする。
+端末のテストだけなら、`apps/desktop/` で `vp run build:ts` の後に `node --test dist/src/features/terminal` でも実行できる。
+
+`just test::desktop` は `src/` と `test/` の `*.test.ts` をビルドして再帰的に実行する。
+新しいテストは[配置方針](../ARCHITECTURE.md#desktop-テストの配置)に従い、実行対象を個別に列挙しない。
 
 `just ci` は全体の静的検査、Rust 全テスト、Desktop テストを実行する。macOS と Linux では POSIX シェルを使う Smoke も実行する。前面入力のテストは手動で実行する。
 

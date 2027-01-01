@@ -1162,7 +1162,7 @@ async function bootstrap(): Promise<void> {
   }, 8);
 
   if (parsed.smoke) {
-    const { runSmokeViewIsolationCheck } = await import("../../test/smoke-verify.js");
+    const { runSmokeViewIsolationCheck } = await import("../../test/smoke/smoke-verify.js");
     await runSmokeViewIsolationCheck(webRegistry);
   }
 
@@ -1291,7 +1291,7 @@ async function bootstrap(): Promise<void> {
 
   if (parsed.smoke) {
     if (!smokeTempDir) throw new Error("Missing smoke directory");
-    const { runSmokeEndToEnd } = await import("../../test/smoke-verify.js");
+    const { runSmokeEndToEnd } = await import("../../test/smoke/smoke-verify.js");
     await runSmokeEndToEnd({
       tempDir: smokeTempDir,
       win,

@@ -1,7 +1,7 @@
-import { assertNativeContract } from "../src/platform/native.js";
+import { assertNativeContract } from "./native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createDesktopIpcHandler } from "../src/platform/ipc-handler.js";
+import { createDesktopIpcHandler } from "./ipc-handler.js";
 import {
   KomaId,
   PROTOCOL_VERSION,
@@ -10,7 +10,8 @@ import {
   toNativeCommandRequest,
   type DesktopCommandRequest,
   type NativeDesktopBridge,
-} from "../src/shared/contract.js";
+} from "../shared/contract.js";
+import { stubConfig } from "../../test/helpers/desktop-bridge.js";
 
 function buildMoveCommand(
   komaId: KomaId,
@@ -20,32 +21,8 @@ function buildMoveCommand(
   return { op: "move-koma", komaId, targetSheetId, targetIndex };
 }
 
-function stubConfig() {
-  return {
-    defaultGap: 16,
-    defaultRadius: 8,
-    centerFocused: "never" as const,
-    webZoom: 1,
-    webSearchEngine: "duckduckgo" as const,
-    themeAppearance: "dark" as const,
-    vimiumEnabled: true,
-    vimiumIgnoredHosts: [] as string[],
-    vimiumHintCharacters: "",
-    cacheThumbnails: true,
-    workspaceShortcuts: [],
-    komaShortcuts: [],
-    overviewShortcuts: [],
-    widthShortcuts: [],
-    terminalCopyOnSelect: false,
-    terminalFontFamily: [] as string[],
-    terminalFontFamilyBold: [] as string[],
-    terminalFontSize: 13,
-    terminalCellHeightScale: 1,
-    terminalCellHeightPixels: 0,
-    terminalLigatures: true,
-    actionLabels: {},
-    shortcutHelp: [] as string[],
-  };
+function darkConfig() {
+  return { ...stubConfig(), themeAppearance: "dark" as const };
 }
 
 function createSpyBridge() {
@@ -87,7 +64,7 @@ function createSpyBridge() {
         socketPath: "/tmp/default/koma.sock",
         warnings: [],
         restoredTerminals: [],
-        config: stubConfig(),
+        config: darkConfig(),
       };
     },
     pollDesktopEvents() {
@@ -108,7 +85,7 @@ function createSpyBridge() {
     },
     reloadDesktopConfig() {
       calls += 1;
-      return stubConfig();
+      return darkConfig();
     },
     getDesktopWorkspace() {
       calls += 1;
@@ -119,7 +96,7 @@ function createSpyBridge() {
         drawer: [],
         notifications: [],
         statuses: [],
-        config: stubConfig(),
+        config: darkConfig(),
       };
     },
     openDesktopWorkspace: () => Promise.resolve(),
@@ -138,7 +115,7 @@ function createSpyBridge() {
           drawer: [],
           notifications: [],
           statuses: [],
-          config: stubConfig(),
+          config: darkConfig(),
         },
       };
     },

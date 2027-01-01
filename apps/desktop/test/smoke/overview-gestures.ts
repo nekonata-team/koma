@@ -1,4 +1,4 @@
-import { DESKTOP_IPC_CHANNEL } from "../src/shared/contract.js";
+import { DESKTOP_IPC_CHANNEL } from "../../src/shared/contract.js";
 
 export async function verifyOverviewGestures(ui: Electron.WebContents) {
   ui.send(`${DESKTOP_IPC_CHANNEL}:workspace-shortcut`, "toggle-overview");

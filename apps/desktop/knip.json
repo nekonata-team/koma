@@ -6,10 +6,12 @@
     "src/app/overlay.tsx",
     "src/app/pie-menu.tsx",
     "scripts/*.mjs",
-    "test/*.ts",
+    "src/**/*.test.ts",
+    "test/**/*.test.ts",
+    "test/integration/*-runner.ts",
     "vite.config.mjs"
   ],
-  "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/*.ts"],
+  "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/**/*.ts"],
   "ignore": ["src/platform/generated/**"],
   "ignoreBinaries": ["vp"]
 }

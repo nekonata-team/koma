@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, webContents } from "electron";
-import { waitUntil } from "./wait-until.js";
+import { waitUntil } from "../helpers/wait-until.js";
 
 const find = (suffix: string) =>
   webContents.getAllWebContents().find((wc) => wc.getURL().endsWith(suffix));
@@ -12,7 +12,7 @@ const button = (label: string) =>
 async function run(): Promise<void> {
   const dir = process.env.KOMA_STATE_DIR;
   assert.ok(dir);
-  await import("../src/app/main.js");
+  await import("../../src/app/main.js");
   await waitUntil(
     async () =>
       (await find("/overlay.html")?.executeJavaScript("document.body.dataset.ready")) === "true",

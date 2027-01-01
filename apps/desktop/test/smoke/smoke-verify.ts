@@ -1,24 +1,24 @@
-import { loadNativeBridge, loadTerminalBridge } from "../src/platform/native.js";
-import { resolveWebUrl } from "../src/features/workspace/host-actions.main.js";
+import { loadNativeBridge, loadTerminalBridge } from "../../src/platform/native.js";
+import { resolveWebUrl } from "../../src/features/workspace/host-actions.main.js";
 import { verifyWebDialogs } from "./web-dialogs-smoke.js";
-import { waitUntil } from "./wait-until.js";
-import { isObjectRecord } from "../src/shared/record.js";
+import { waitUntil } from "../helpers/wait-until.js";
+import { isObjectRecord } from "../../src/shared/record.js";
 import { verifyOverviewGestures } from "./overview-gestures.js";
 import { clipboard, dialog, Menu, nativeImage, type BrowserWindow } from "electron";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { mock } from "node:test";
-import type { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
-import type { TerminalManager } from "../src/features/terminal/terminal-manager.main.js";
-import type { WebKomaRegistry } from "../src/features/web/web-koma-registry.main.js";
-import type { WorkspaceReconciler } from "../src/features/workspace/reconciler.main.js";
+import type { SheetStack } from "../../src/features/sheet/sheet-stack.main.js";
+import type { TerminalManager } from "../../src/features/terminal/terminal-manager.main.js";
+import type { WebKomaRegistry } from "../../src/features/web/web-koma-registry.main.js";
+import type { WorkspaceReconciler } from "../../src/features/workspace/reconciler.main.js";
 import {
   DESKTOP_IPC_CHANNEL,
   KomaId,
   type DesktopCommandRequest,
   type DesktopCommandResult,
-} from "../src/shared/contract.js";
+} from "../../src/shared/contract.js";
 
 export interface SmokeContext {
   tempDir: string;

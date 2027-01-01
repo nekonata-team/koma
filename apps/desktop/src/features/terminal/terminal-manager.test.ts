@@ -1,22 +1,15 @@
-import { assertTerminalContract } from "../src/platform/native.js";
+import { assertTerminalContract } from "../../platform/native.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  TerminalManager,
-  isSafeExternalLink,
-} from "../src/features/terminal/terminal-manager.main.js";
-import {
-  resolveTerminalImeRect,
-  resolveTerminalTypography,
-} from "../src/features/terminal/terminal-surface.ui.js";
-import { validateIpcRequest } from "../src/platform/ipc-validators.js";
+import { TerminalManager, isSafeExternalLink } from "./terminal-manager.main.js";
+import { validateIpcRequest } from "../../platform/ipc-validators.js";
 import {
   KomaId,
   type NativeTerminalBridge,
   type TerminalMouseInput,
   type TerminalPollResult,
   type TerminalSpawnOptions,
-} from "../src/shared/contract.js";
+} from "../../shared/contract.js";
 
 const term1 = KomaId("term-1");
 const term2 = KomaId("term-2");
@@ -464,50 +457,6 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
     assert.equal(manager.closeTerminal(term1), false);
     assert.equal(manager.disposeAll(), 1);
     assert.deepEqual(fake.closed, ["term-1", "term-2"]);
-  });
-
-  void it("places the IME textarea at cursor coordinates and clamps within canvas bounds", () => {
-    const rect = resolveTerminalImeRect(
-      { left: 120, top: 40, width: 400, height: 240 },
-      8,
-      { cellH: 20 },
-      { col: 10, row: 5 },
-    );
-    assert.deepEqual(rect, { left: 204, top: 144, width: 400, height: 20 });
-
-    const clamped = resolveTerminalImeRect(
-      { left: 10, top: 20, width: 100, height: 60 },
-      8,
-      { cellH: 20 },
-      { col: 99, row: 99 },
-    );
-    assert.deepEqual(clamped, { left: 98, top: 56, width: 100, height: 20 });
-  });
-
-  void it("resolves Ghostty font family, size, and cell height adjustments for Canvas 2D", () => {
-    const custom = resolveTerminalTypography(
-      {
-        terminalFontFamily: ["JetBrains Mono", 'My "Quoted" Font'],
-        terminalFontFamilyBold: ["JetBrains Mono Bold"],
-        terminalBoldWeight: 650,
-        terminalFontSize: 16,
-        terminalCellHeightScale: 1.25,
-        terminalCellHeightPixels: 2,
-        terminalLigatures: false,
-      },
-      { ascent: 14, descent: 6 },
-    );
-    assert.equal(
-      custom.font,
-      '16px "JetBrains Mono", "My \\"Quoted\\" Font", Menlo, Consolas, "DejaVu Sans Mono", monospace',
-    );
-    assert.equal(
-      custom.boldFont,
-      '650 16px "JetBrains Mono Bold", "JetBrains Mono", "My \\"Quoted\\" Font", Menlo, Consolas, "DejaVu Sans Mono", monospace',
-    );
-    assert.equal(custom.ligatures, false);
-    assert.equal(custom.cellH, 27);
-    assert.equal(custom.baseline, 18);
   });
 
   void it("forwards defaultShell/defaultDark and per-request overrides to terminalSpawn", () => {

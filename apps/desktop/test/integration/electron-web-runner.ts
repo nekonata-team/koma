@@ -1,14 +1,14 @@
 import {
   saveSessionCookies,
   restoreSessionCookies,
-} from "../src/features/web/session-cookies.main.js";
-import { waitUntil } from "./wait-until.js";
+} from "../../src/features/web/session-cookies.main.js";
+import { waitUntil } from "../helpers/wait-until.js";
 import assert from "node:assert/strict";
 import { app, BrowserWindow, WebContentsView, session, safeStorage } from "electron";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
-import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
+import { WebKomaManager } from "../../src/features/web/web-koma-manager.main.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/shared/contract.js";
 
 const web1 = KomaId("web-1");
 const zoomA = KomaId("zoom-a");

@@ -1,5 +1,5 @@
-import { waitUntil } from "./wait-until.js";
-import { isObjectRecord } from "../src/shared/record.js";
+import { waitUntil } from "../helpers/wait-until.js";
+import { isObjectRecord } from "../../src/shared/record.js";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
@@ -22,7 +22,7 @@ const execFileAsync = promisify(execFile);
 const electronBin: unknown = require("electron");
 assert.ok(typeof electronBin === "string", "Electron must export an executable path");
 
-const APP_ROOT = resolve(__dirname, "..", "..");
+const APP_ROOT = resolve(__dirname, "..", "..", "..");
 const REPO_ROOT = resolve(APP_ROOT, "..", "..");
 
 function parseJsonObject(text: string): Record<string, unknown> {

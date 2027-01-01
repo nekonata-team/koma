@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { setDefaultBrowser, showDefaultBrowser } from "../src/features/web/default-browser.main.js";
+import { setDefaultBrowser, showDefaultBrowser } from "./default-browser.main.js";
 
 function browserApp() {
   const handled = new Set<string>();

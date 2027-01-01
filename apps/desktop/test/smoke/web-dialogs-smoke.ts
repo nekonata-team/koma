@@ -4,9 +4,9 @@ import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { SHORT_TOAST_DURATION_MS } from "../src/features/overlays/toast-timing.shared.js";
-import { DESKTOP_IPC_CHANNEL } from "../src/shared/contract.js";
-import { waitUntil } from "./wait-until.js";
+import { SHORT_TOAST_DURATION_MS } from "../../src/features/overlays/toast-timing.shared.js";
+import { DESKTOP_IPC_CHANNEL } from "../../src/shared/contract.js";
+import { waitUntil } from "../helpers/wait-until.js";
 
 async function verifyNavigation(wc: WebContents, ui: WebContents, base: string) {
   let leave = false;

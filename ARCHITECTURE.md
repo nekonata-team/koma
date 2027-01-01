@@ -69,6 +69,16 @@ Koma を閉じたときは、その Koma の Status を消すが、通知は残�
 - **機能モジュール（`apps/desktop/src/features`）**: `workspace`（コマンド 3 分離・`WorkspaceReconciler`・`host-actions`・ショートカット・入力ルータ）、`sheet`（`SheetStack`・`SheetStrip`・`SheetOverlay`・共通レイアウト計算）、`web`（`WebKomaRegistry` による単一所有・ナビゲーション・Bridge・権限）、`terminal`（`TerminalManager`・Canvas 2D 描画）、`overview`（撮影調整・カメラ/アニメーション）、`palette`・`pie-menu`・`overlays`（Preact UI）、`profile`（Profile 起動・CLI/MCP ランタイム）。
 - **状態同期**: UI と CLI の操作は同じ `Session` に反映する。`WorkspaceReconciler` は `DesktopSession` が返すスナップショットからビュー配置とフォーカスを同期する。
 
+### Desktop テストの配置
+
+機能の振る舞いを検証する `*.test.ts` は、その責務を持つ実装の隣に置く。
+たとえば Web と Terminal の Pie Menu は、どちらも `features/pie-menu/` で検証する。
+複数の機能で共有する IPC の検証は `platform/` に置く。
+
+実際に Electron や CLI を起動してプロセス間の連携を検証するテストは `test/integration/` に置く。
+起動時の `--smoke` で実行する検証は `test/smoke/`、複数のテストで使う補助コードは `test/helpers/` に置く。
+配布時は `dist/test/` と `dist/src/` 内の `*.test.js` を除外する。
+
 ### Sheet の描画
 
 [SheetStack](apps/desktop/src/features/sheet/sheet-stack.main.ts) は表示中と移動元の2つの描画領域を再利用する。各領域はヘッダと端末を描くローカルの `WebContentsView` と、外部 Web を表示する各 `WebContentsView` を同じ親 `View` にまとめる。縦横の移動では Main が親の座標を変える。

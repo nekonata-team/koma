@@ -24,12 +24,23 @@ _desktop-build:
 desktop: _desktop-build
     vp run test
 
+# 指定した Feature のテストだけを実行する（例: just test::feature terminal）
+[positional-arguments]
+[script]
+[working-directory("../apps/desktop")]
+feature name: _desktop-build
+    def main [name: string] {
+        let tests = glob $"dist/src/features/($name)/**/*.test.js"
+        if ($tests | is-empty) { error make { msg: $"No tests for feature: ($name)" } }
+        node --test ...$tests
+    }
+
 # Electron の前面ウィンドウで入力とフォーカスを検証する
 [working-directory("../apps/desktop")]
 desktop-gui:
     just desktop::install
     vp run build:ts
-    node dist/test/web-permissions-electron.test.js --foreground-vimium
+    node dist/test/integration/web-permissions.test.js --foreground-vimium
 
 # Electron デスクトップのスモークテストを実行する
 [working-directory("../apps/desktop")]
