@@ -903,7 +903,6 @@ dependencies = [
 name = "koma-desktop"
 version = "0.14.0"
 dependencies = [
- "base64",
  "koma-app",
  "koma-core",
  "koma-ipc",

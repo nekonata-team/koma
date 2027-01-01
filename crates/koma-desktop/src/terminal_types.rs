@@ -141,6 +141,8 @@ pub struct TerminalPollResult {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalFrame {
+    pub cols: u16,
+    pub rows: u16,
     pub background: String,
     pub backgrounds: Vec<TerminalBackground>,
     pub glyphs: Vec<TerminalGlyph>,

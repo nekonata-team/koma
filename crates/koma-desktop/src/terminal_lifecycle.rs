@@ -296,10 +296,9 @@ pub fn signal_foreground(koma_id: &str, signal: &str) -> Result<bool, String> {
     with_runtime(|registry| registry.signal_foreground(&id, signal))
 }
 
-pub fn screenshot_png_base64(koma_id: &str) -> Result<String, String> {
+pub fn capture_frame(koma_id: &str) -> Result<TerminalFrame, String> {
     let id = KomaId::from(koma_id.to_owned());
-    let (w, h, rgba) = with_runtime(|registry| registry.capture_rgba(&id))?;
-    crate::png::encode_png_rgba_base64(w, h, &rgba)
+    with_runtime(|registry| registry.capture_frame(&id))
 }
 
 pub fn resolve_terminal_restore_command(

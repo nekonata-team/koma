@@ -74,6 +74,8 @@ impl TerminalFrame {
         let mut image_placements = frame.image_placements;
         sort_image_placements(&mut image_placements);
         Self {
+            cols: frame.cols,
+            rows: frame.rows,
             zoom_factor,
             kitty_report_all: frame.kitty_report_all,
             background: css(frame.default_bg),

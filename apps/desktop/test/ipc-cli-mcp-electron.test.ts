@@ -482,12 +482,41 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       const shotBytes = readFileSync(shotPath);
       assert.equal(shotBytes[0], 0x89);
       assert.equal(shotBytes.subarray(1, 4).toString("ascii"), "PNG");
+      const visibleWidth = shotBytes.readUInt32BE(16);
+      const visibleHeight = shotBytes.readUInt32BE(20);
+      assert.ok(visibleWidth > 320 && visibleHeight > 192, "expected real canvas resolution");
 
       // Sheet, Drawer, Notification, Status, Settings reload.
-      const sheetNew = await runCli(komaBin, ["--json", "sheet", "new", "Aux"], alphaEnv);
+      const sheetNew = await runCli(
+        komaBin,
+        ["--json", "sheet", "new", "Aux", "--focus"],
+        alphaEnv,
+      );
       const sheetId = readStringField(sheetNew.stdout, "sheet_id");
       const sheetList = await runCli(komaBin, ["--json", "sheet", "list"], alphaEnv);
       assert.ok(sheetList.stdout.includes("Aux"));
+
+      // Hidden Sheet terminal screenshot uses the same offscreen canvas renderer without switching Sheets.
+      const hiddenShotPath = join(tempRoot, "term-shot-hidden.png");
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "screenshot", "--koma", termId, hiddenShotPath],
+        alphaEnv,
+      );
+      const hiddenShotBytes = readFileSync(hiddenShotPath);
+      assert.equal(hiddenShotBytes[0], 0x89);
+      assert.equal(hiddenShotBytes.subarray(1, 4).toString("ascii"), "PNG");
+      assert.equal(hiddenShotBytes.readUInt32BE(16), visibleWidth);
+      assert.equal(hiddenShotBytes.readUInt32BE(20), visibleHeight);
+      const sheetListAfterShot = await runCli(komaBin, ["--json", "sheet", "list"], alphaEnv);
+      const { sheets: sheetsAfterShot } = parseJsonObject(sheetListAfterShot.stdout);
+      assert.ok(Array.isArray(sheetsAfterShot));
+      const activeAfterShot: unknown = sheetsAfterShot.find(
+        (entry: unknown) => isObjectRecord(entry) && entry.is_active === true,
+      );
+      assert.ok(isObjectRecord(activeAfterShot));
+      assert.equal(activeAfterShot.id, sheetId);
+
       await runCli(komaBin, ["--json", "sheet", "close", "--sheet", sheetId, "--force"], alphaEnv);
 
       // Beta must not see alpha's terminal.
@@ -732,6 +761,34 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
         mcpSessionId,
       );
       assert.ok(JSON.stringify(mcpReadRes.json).includes("Main Heading"));
+
+      const mcpTermShotRes = await mcpPost(
+        mcpEndpoint,
+        {
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tools/call",
+          params: {
+            name: "screenshot_terminal",
+            arguments: { koma_id: termId },
+          },
+        },
+        mcpSessionId,
+      );
+      const mcpShotResult = mcpTermShotRes.json.result;
+      assert.ok(isObjectRecord(mcpShotResult) && Array.isArray(mcpShotResult.content));
+      const mcpImageItem: unknown = mcpShotResult.content.find(
+        (item: unknown) => isObjectRecord(item) && item.type === "image",
+      );
+      assert.ok(isObjectRecord(mcpImageItem) && typeof mcpImageItem.data === "string");
+      assert.equal(mcpImageItem.mimeType, "image/png");
+      const mcpPng = Buffer.from(mcpImageItem.data, "base64");
+      assert.equal(mcpPng[0], 0x89);
+      assert.equal(mcpPng.subarray(1, 4).toString("ascii"), "PNG");
+      assert.ok(
+        mcpPng.readUInt32BE(16) > 320 && mcpPng.readUInt32BE(20) > 192,
+        "expected real canvas resolution from MCP screenshot_terminal",
+      );
 
       // Shutdown fail-fast: start slow wait on beta, then terminate beta.
       const betaSlowStartedAt = Date.now();

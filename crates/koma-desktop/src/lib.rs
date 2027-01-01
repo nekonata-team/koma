@@ -6,7 +6,6 @@ pub mod desktop_types;
 mod napi;
 mod palette;
 pub mod platform;
-mod png;
 pub mod profile_lifecycle;
 pub mod terminal;
 mod terminal_frame;

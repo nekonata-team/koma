@@ -11,6 +11,7 @@ use koma_terminal::{
 };
 
 use crate::platform::{OverlayState, SurfaceBounds};
+use crate::terminal_types::TerminalFrame;
 
 const MIN_ZOOM: f64 = 0.5;
 const MAX_ZOOM: f64 = 2.0;
@@ -472,69 +473,19 @@ impl TerminalRegistry {
         Ok(true)
     }
 
-    pub fn capture_rgba(&mut self, koma_id: &KomaId) -> Result<(u32, u32, Vec<u8>), String> {
+    pub fn capture_frame(&mut self, koma_id: &KomaId) -> Result<TerminalFrame, String> {
         let entry = self
             .sessions
             .get_mut(koma_id)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
         entry.needs_full_present |= entry.session.drain()?.changed;
+        let empty_known = HashSet::new();
         let snap = entry.session.render_snapshot(
             entry.bounds.dpi_scale.max(1.0),
             entry.overlay.focused,
-            &entry.known_images,
+            &empty_known,
         )?;
-        let cell_w = (entry.cell_w.round() as u32).max(4);
-        let cell_h = (entry.cell_h.round() as u32).max(8);
-        let width = (u32::from(snap.cols).max(1)) * cell_w;
-        let height = (u32::from(snap.rows).max(1)) * cell_h;
-        let mut rgba = vec![0u8; (width * height * 4) as usize];
-        for px in rgba.chunks_exact_mut(4) {
-            px[0] = snap.default_bg.r;
-            px[1] = snap.default_bg.g;
-            px[2] = snap.default_bg.b;
-            px[3] = snap.default_bg.a;
-        }
-        let mut fill_rect = |x0: u32, y0: u32, w: u32, h: u32, c: koma_terminal::Rgba| {
-            let x1 = (x0 + w).min(width);
-            let y1 = (y0 + h).min(height);
-            for y in y0.min(height)..y1 {
-                for x in x0.min(width)..x1 {
-                    let idx = ((y * width + x) * 4) as usize;
-                    rgba[idx] = c.r;
-                    rgba[idx + 1] = c.g;
-                    rgba[idx + 2] = c.b;
-                    rgba[idx + 3] = c.a;
-                }
-            }
-        };
-        for run in &snap.bg_runs {
-            let y0 = (run.row as u32) * cell_h;
-            let x0 = (run.start_col as u32) * cell_w;
-            let w = ((run.end_col.saturating_sub(run.start_col)) as u32) * cell_w;
-            fill_rect(x0, y0, w, cell_h, run.color);
-        }
-        for glyph in &snap.glyphs {
-            if glyph.text.trim().is_empty() {
-                continue;
-            }
-            let x0 = (glyph.col as u32) * cell_w + 1;
-            let y0 = (glyph.row as u32) * cell_h + 2;
-            let w = (u32::from(glyph.columns.max(1)) * cell_w).saturating_sub(2);
-            let h = cell_h.saturating_sub(4);
-            fill_rect(x0, y0, w, h, glyph.fg);
-        }
-        if let Some(cursor) = snap.cursor {
-            if cursor.visible {
-                fill_rect(
-                    u32::from(cursor.col) * cell_w,
-                    u32::from(cursor.row) * cell_h,
-                    cell_w,
-                    cell_h,
-                    cursor.color,
-                );
-            }
-        }
-        Ok((width, height, rgba))
+        Ok(TerminalFrame::from_snapshot(snap, entry.zoom_factor))
     }
 
     pub fn close(&mut self, koma_id: &KomaId) -> bool {
@@ -612,7 +563,9 @@ mod tests {
             wait_output();
             session.terminal.vt_write(b"\x07");
             if png {
-                reg.capture_rgba(&id).unwrap();
+                let captured = reg.capture_frame(&id).unwrap();
+                assert_eq!((captured.cols, captured.rows), (40, 10));
+                assert!(captured.glyphs.iter().any(|g| g.text == "x"));
             } else {
                 assert!(reg.snapshot_text(&id, None).unwrap().contains('x'));
             }
@@ -837,5 +790,63 @@ mod tests {
         }
         assert!(reg.is_exited(&term_b).unwrap());
         assert!(reg.close(&term_b));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn capture_frame_reads_hidden_terminal_with_images_without_consuming_cache() {
+        let (mut reg, id, bounds) = spawn_test_terminal("cat", None);
+        // Transmit and place a 1x1 red RGBA Kitty image plus visible text.
+        reg.sessions
+            .get_mut(&id)
+            .unwrap()
+            .session
+            .terminal
+            .vt_write(b"\x1b_Ga=T,f=32,s=1,v=1,c=2,r=1,q=2;/wAA/w==\x1b\\HELLO");
+
+        let (_, initial) = reg.drain_frame(&id).unwrap();
+        let initial = initial.expect("initial visible frame");
+        assert_eq!(initial.images.len(), 1);
+        let cached_keys = reg.sessions.get(&id).unwrap().known_images.clone();
+        assert_eq!(cached_keys.len(), 1);
+
+        // Hide the terminal (simulating another Sheet).
+        reg.update_overlay(
+            &id,
+            bounds,
+            OverlayState {
+                visible: false,
+                focused: false,
+                z_order: 0,
+            },
+        )
+        .unwrap();
+        assert!(reg.drain_frame(&id).unwrap().1.is_none());
+
+        // Non-destructive capture while hidden returns complete glyphs and full image payloads.
+        let captured = reg.capture_frame(&id).unwrap();
+        assert_eq!((captured.cols, captured.rows), (40, 10));
+        let text: String = captured.glyphs.iter().map(|g| g.text.as_str()).collect();
+        assert!(text.contains("HELLO"), "unexpected glyphs: {text}");
+        assert_eq!(captured.images.len(), 1);
+        assert_eq!(captured.images[0].rgba, vec![255, 0, 0, 255]);
+        assert_eq!(reg.sessions.get(&id).unwrap().known_images, cached_keys);
+
+        // Subsequent PTY output captured while hidden keeps needs_full_present for later display.
+        let session = &mut reg.sessions.get_mut(&id).unwrap().session;
+        session.terminal.vt_write(b" WORLD");
+        reg.sessions.get_mut(&id).unwrap().needs_full_present = true;
+        let captured_again = reg.capture_frame(&id).unwrap();
+        let text_again: String = captured_again
+            .glyphs
+            .iter()
+            .map(|g| g.text.as_str())
+            .collect();
+        assert!(
+            text_again.contains("WORLD"),
+            "unexpected glyphs: {text_again}"
+        );
+        assert!(reg.sessions.get(&id).unwrap().needs_full_present);
+        assert_eq!(reg.sessions.get(&id).unwrap().known_images, cached_keys);
     }
 }

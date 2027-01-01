@@ -26,19 +26,21 @@ function quoteCssFamily(name: string): string {
   return `"${name.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
+export type TerminalTypographyConfig = Partial<
+  Pick<
+    DesktopConfigSnapshot,
+    | "terminalFontFamily"
+    | "terminalFontFamilyBold"
+    | "terminalBoldWeight"
+    | "terminalFontSize"
+    | "terminalCellHeightScale"
+    | "terminalCellHeightPixels"
+    | "terminalLigatures"
+  >
+>;
+
 export function resolveTerminalTypography(
-  config?: Partial<
-    Pick<
-      DesktopConfigSnapshot,
-      | "terminalFontFamily"
-      | "terminalFontFamilyBold"
-      | "terminalBoldWeight"
-      | "terminalFontSize"
-      | "terminalCellHeightScale"
-      | "terminalCellHeightPixels"
-      | "terminalLigatures"
-    >
-  >,
+  config?: TerminalTypographyConfig,
   metrics?: { ascent?: number; descent?: number },
 ): TerminalTypography {
   const rawSize = config?.terminalFontSize;
@@ -142,39 +144,11 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
   requestAnimationFrame(() => {
     compositorReady = true;
   });
-  let typographyConfig:
-    | Pick<
-        DesktopConfigSnapshot,
-        | "terminalFontFamily"
-        | "terminalFontFamilyBold"
-        | "terminalBoldWeight"
-        | "terminalFontSize"
-        | "terminalCellHeightScale"
-        | "terminalCellHeightPixels"
-        | "terminalLigatures"
-      >
-    | undefined;
+  let typographyConfig: TerminalTypographyConfig | undefined;
   let lastTypographySignature = resolveTerminalTypography().signature;
 
-  const measureSurface = (ctx: CanvasRenderingContext2D, zoomFactor = 1.0) => {
-    const scaledConfig =
-      zoomFactor === 1.0
-        ? typographyConfig
-        : {
-            ...typographyConfig,
-            terminalFontSize:
-              (typographyConfig?.terminalFontSize ?? DEFAULT_FONT_SIZE) * zoomFactor,
-          };
-    const base = resolveTerminalTypography(scaledConfig);
-    ctx.font = base.font;
-    const measured = ctx.measureText("M");
-    const typography = resolveTerminalTypography(scaledConfig, {
-      ascent: measured.fontBoundingBoxAscent,
-      descent: measured.fontBoundingBoxDescent,
-    });
-    const cellW = Math.max(1, Math.ceil(measured.width));
-    return { cellW, typography };
-  };
+  const measureSurface = (ctx: CanvasRenderingContext2D, zoomFactor = 1.0) =>
+    measureTerminalTypography(ctx, typographyConfig, zoomFactor);
   const input = document.createElement("textarea");
   input.className = "terminal-ime";
   input.setAttribute("aria-label", "Terminal input");
@@ -431,6 +405,16 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     applyFrame(id, s, frame);
   });
 
+  bridge.onTerminalScreenshotRequest((requestId, frame) => {
+    void renderTerminalFrameToPng(frame, typographyConfig, window.devicePixelRatio || 1)
+      .then((png) => bridge.resolveTerminalScreenshot(requestId, { png }))
+      .catch((err: unknown) =>
+        bridge.resolveTerminalScreenshot(requestId, {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+  });
+
   return {
     configure(config: DesktopConfigSnapshot) {
       const next = resolveTerminalTypography(config);
@@ -646,21 +630,51 @@ function syncSurfaceImages(cache: Map<string, HTMLCanvasElement>, frame: Termina
   }
 }
 
+function measureTerminalTypography(
+  ctx: CanvasRenderingContext2D,
+  typographyConfig?: TerminalTypographyConfig,
+  zoomFactor = 1.0,
+) {
+  const effectiveZoom =
+    typeof zoomFactor === "number" && Number.isFinite(zoomFactor) && zoomFactor > 0
+      ? zoomFactor
+      : 1.0;
+  const scaledConfig =
+    effectiveZoom === 1.0
+      ? typographyConfig
+      : {
+          ...typographyConfig,
+          terminalFontSize:
+            (typographyConfig?.terminalFontSize ?? DEFAULT_FONT_SIZE) * effectiveZoom,
+        };
+  const base = resolveTerminalTypography(scaledConfig);
+  ctx.font = base.font;
+  const measured = ctx.measureText("M");
+  const typography = resolveTerminalTypography(scaledConfig, {
+    ascent: measured.fontBoundingBoxAscent,
+    descent: measured.fontBoundingBoxDescent,
+  });
+  const cellW = Math.max(1, Math.ceil(measured.width));
+  return { cellW, typography };
+}
+
 function drawImageLayer(
-  s: Surface,
+  ctx: CanvasRenderingContext2D,
+  frame: TerminalFrame,
+  images: ReadonlyMap<string, HTMLCanvasElement>,
   layer: "below-bg" | "below-text" | "above-text",
   x: (col: number) => number,
   y: (row: number) => number,
 ) {
-  const placements = s.frame?.imagePlacements;
-  if (!placements?.length) return;
+  const placements = frame.imagePlacements;
+  if (!placements.length) return;
   for (const pl of placements) {
     if (pl.layer !== layer || pl.width <= 0 || pl.height <= 0 || pl.uvW <= 0 || pl.uvH <= 0) {
       continue;
     }
-    const img = s.images.get(pl.key);
+    const img = images.get(pl.key);
     if (!img) continue;
-    s.ctx.drawImage(
+    ctx.drawImage(
       img,
       pl.uvX * img.width,
       pl.uvY * img.height,
@@ -721,21 +735,32 @@ function drawUnderline(
   }
 }
 
-function draw(s: Surface, preedit: string) {
-  const { canvas, ctx, cellW, typography } = s;
+interface TerminalFrameLayout {
+  width: number;
+  height: number;
+  cellW: number;
+  typography: TerminalTypography;
+}
+
+function drawTerminalFrame(
+  ctx: CanvasRenderingContext2D,
+  frame: TerminalFrame,
+  layout: TerminalFrameLayout,
+  images: ReadonlyMap<string, HTMLCanvasElement>,
+  preedit = "",
+) {
+  const { width, height, cellW, typography } = layout;
   const { font, boldFont, cellH, baseline } = typography;
-  const frame = s.frame;
-  if (!frame) return;
   const x = (col: number) => inset + col * cellW;
   const y = (row: number) => inset + row * cellH;
   ctx.fillStyle = frame.background;
-  ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-  drawImageLayer(s, "below-bg", x, y);
+  ctx.fillRect(0, 0, width, height);
+  drawImageLayer(ctx, frame, images, "below-bg", x, y);
   for (const run of frame.backgrounds) {
     ctx.fillStyle = run.color;
     ctx.fillRect(x(run.startCol), y(run.row), (run.endCol - run.startCol) * cellW, cellH);
   }
-  drawImageLayer(s, "below-text", x, y);
+  drawImageLayer(ctx, frame, images, "below-text", x, y);
   const c = frame.cursor;
   const block = c?.visible && c.shape === "block" ? c : undefined;
   if (block) {
@@ -763,7 +788,7 @@ function draw(s: Surface, preedit: string) {
     if (d.strikethrough) ctx.fillRect(dx, dy + Math.round(cellH * 0.5), dw, 1);
     if (d.overline) ctx.fillRect(dx, dy, dw, 1);
   }
-  drawImageLayer(s, "above-text", x, y);
+  drawImageLayer(ctx, frame, images, "above-text", x, y);
   if (!c) return;
   const cursorWidth = c.columns * cellW;
   const cx = x(c.col);
@@ -780,11 +805,57 @@ function draw(s: Surface, preedit: string) {
   if (preedit) {
     ctx.font = font;
     const w = ctx.measureText(preedit).width;
-    const px = Math.max(inset, Math.min(cx, canvas.clientWidth - inset - w));
+    const px = Math.max(inset, Math.min(cx, width - inset - w));
     ctx.fillStyle = frame.background;
     ctx.fillRect(px, cy, w, cellH);
     ctx.fillStyle = c.color;
     ctx.fillText(preedit, px, cy + baseline);
     ctx.fillRect(px, cy + cellH - 1, w, 1);
   }
+}
+
+async function renderTerminalFrameToPng(
+  frame: TerminalFrame,
+  typographyConfig?: TerminalTypographyConfig,
+  dpr = 1,
+): Promise<Uint8Array> {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) {
+    throw new Error("Offscreen terminal canvas unavailable");
+  }
+  const { cellW, typography } = measureTerminalTypography(ctx, typographyConfig, frame.zoomFactor);
+  const width = inset * 2 + Math.max(1, frame.cols) * cellW;
+  const height = inset * 2 + Math.max(1, frame.rows) * typography.cellH;
+  const scale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const images = new Map<string, HTMLCanvasElement>();
+  syncSurfaceImages(images, frame);
+  drawTerminalFrame(ctx, frame, { width, height, cellW, typography }, images, "");
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((out) => {
+      if (out) resolve(out);
+      else reject(new Error("Failed to encode terminal screenshot PNG"));
+    }, "image/png");
+  });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function draw(s: Surface, preedit: string) {
+  const frame = s.frame;
+  if (!frame) return;
+  drawTerminalFrame(
+    s.ctx,
+    frame,
+    {
+      width: s.canvas.clientWidth,
+      height: s.canvas.clientHeight,
+      cellW: s.cellW,
+      typography: s.typography,
+    },
+    s.images,
+    preedit,
+  );
 }

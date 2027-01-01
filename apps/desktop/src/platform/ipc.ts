@@ -166,6 +166,7 @@ interface DesktopEventMap {
   strip: [snapshot: StripSnapshot, width: number, mode: string];
   "overview-scroll": [x: number];
   "terminal-frame": [komaId: KomaId, frame: TerminalFrame];
+  "terminal-screenshot-request": [requestId: number, frame: TerminalFrame];
 }
 
 interface DesktopSendMap {
@@ -223,6 +224,8 @@ export interface KomaDesktopApi {
   onOverviewScroll: VoidEventListenerFn<"overview-scroll">;
   terminalSurface: InvokeFn<"terminal-surface">;
   onTerminalFrame: EventListenerFn<"terminal-frame">;
+  onTerminalScreenshotRequest: EventListenerFn<"terminal-screenshot-request">;
+  resolveTerminalScreenshot(requestId: number, result: { png?: Uint8Array; error?: string }): void;
   paletteCandidates(query: string, profiles?: boolean): Promise<DesktopPaletteCandidate[]>;
   openPrivateWorkspace: InvokeFn<"open-private-workspace">;
   openProfile(raw: string, create: boolean): Promise<string | undefined>;

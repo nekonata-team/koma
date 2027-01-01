@@ -236,67 +236,15 @@ export class DesktopIpcRuntime {
           if (!dest) {
             throw new Error("Screenshot path missing");
           }
-          const capture = this.deps.captureTerminalPng;
-          if (capture) {
-            void capture(req.komaId)
-              .then((png) => {
-                const buf =
-                  png ??
-                  (termNative?.terminalScreenshotPng
-                    ? Buffer.from(termNative.terminalScreenshotPng(req.komaId), "base64")
-                    : null);
-                if (!buf) {
-                  throw new Error("Terminal screenshot unavailable");
-                }
-                mkdirSync(dirname(dest), { recursive: true });
-                writeFileSync(dest, buf);
-                return this.reply({ requestId: req.requestId, ok: true, value: dest });
-              })
-              .catch((err: unknown) => {
-                this.reply({
-                  requestId: req.requestId,
-                  ok: false,
-                  error: err instanceof Error ? err.message : String(err),
-                });
-              });
-            return;
-          }
-          if (!termNative?.terminalScreenshotPng) {
-            throw new Error("Terminal screenshot unavailable");
-          }
-          const base64 = termNative.terminalScreenshotPng(req.komaId);
-          mkdirSync(dirname(dest), { recursive: true });
-          writeFileSync(dest, Buffer.from(base64, "base64"));
-          this.reply({ requestId: req.requestId, ok: true, value: dest });
+          this.captureTerminalScreenshot(req, (png) => {
+            mkdirSync(dirname(dest), { recursive: true });
+            writeFileSync(dest, png);
+            return dest;
+          });
           return;
         }
         case "screenshot-png": {
-          const capture = this.deps.captureTerminalPng;
-          if (capture) {
-            void capture(req.komaId)
-              .then((png) => {
-                const base64 = png
-                  ? png.toString("base64")
-                  : termNative?.terminalScreenshotPng?.(req.komaId);
-                if (!base64) {
-                  throw new Error("Terminal screenshot unavailable");
-                }
-                return this.reply({ requestId: req.requestId, ok: true, value: base64 });
-              })
-              .catch((err: unknown) => {
-                this.reply({
-                  requestId: req.requestId,
-                  ok: false,
-                  error: err instanceof Error ? err.message : String(err),
-                });
-              });
-            return;
-          }
-          if (!termNative?.terminalScreenshotPng) {
-            throw new Error("Terminal screenshot unavailable");
-          }
-          const base64 = termNative.terminalScreenshotPng(req.komaId);
-          this.reply({ requestId: req.requestId, ok: true, value: base64 });
+          this.captureTerminalScreenshot(req, (png) => png.toString("base64"));
           return;
         }
         default:
@@ -309,6 +257,30 @@ export class DesktopIpcRuntime {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  private captureTerminalScreenshot(
+    req: DesktopTerminalIpcRequest,
+    onPng: (png: Buffer) => string,
+  ): void {
+    const capture = this.deps.captureTerminalPng;
+    if (!capture) {
+      throw new Error("Terminal screenshot unavailable");
+    }
+    void capture(req.komaId)
+      .then((png) => {
+        if (!png) {
+          throw new Error("Terminal screenshot unavailable");
+        }
+        return this.reply({ requestId: req.requestId, ok: true, value: onPng(png) });
+      })
+      .catch((err: unknown) => {
+        this.reply({
+          requestId: req.requestId,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
   }
 
   private getWebView(komaId: KomaId): WebContentsView {

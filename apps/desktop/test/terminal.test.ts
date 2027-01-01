@@ -118,7 +118,18 @@ function createFakeTerminalBridge() {
     terminalRunCommand: () => true,
     terminalPressChord: () => true,
     terminalSignalForeground: () => true,
-    terminalScreenshotPng: () => "",
+    terminalCaptureFrame: () => ({
+      cols: 80,
+      rows: 24,
+      background: "#1a1b26ff",
+      backgrounds: [],
+      glyphs: [],
+      decorations: [],
+      images: [],
+      imagePlacements: [],
+      zoomFactor: 1,
+      kittyReportAll: false,
+    }),
     terminalResolveRestoreCommand(command, sessionPrefixes) {
       if (!command) return null;
       for (const prefix of sessionPrefixes) {
@@ -180,6 +191,8 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
         terminalPoll: () => ({
           ...bridge.terminalPoll("id"),
           frame: {
+            cols: 80,
+            rows: 24,
             background: "#000000",
             backgrounds: [],
             glyphs: [],

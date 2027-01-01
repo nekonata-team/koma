@@ -160,9 +160,10 @@ pub fn terminal_signal_foreground(koma_id: String, signal: String) -> Result<boo
     terminal_lifecycle::signal_foreground(&koma_id, &signal).map_err(Error::from_reason)
 }
 
-#[napi]
-pub fn terminal_screenshot_png(koma_id: String) -> Result<String> {
-    terminal_lifecycle::screenshot_png_base64(&koma_id).map_err(Error::from_reason)
+#[napi(ts_return_type = "TerminalFrame")]
+pub fn terminal_capture_frame(env: Env, koma_id: String) -> Result<JsUnknown> {
+    let frame = terminal_lifecycle::capture_frame(&koma_id).map_err(Error::from_reason)?;
+    env.to_js_value(&frame)
 }
 
 #[napi]

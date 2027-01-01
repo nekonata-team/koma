@@ -87,6 +87,15 @@ const api: KomaDesktopApi = {
     ipcRenderer.on(event, wrapped);
     return () => ipcRenderer.removeListener(event, wrapped);
   },
+  onTerminalScreenshotRequest: (listener) => {
+    const event = `${CHANNEL}:terminal-screenshot-request`;
+    const wrapped = (_event: unknown, requestId: number, frame: TerminalFrame) =>
+      listener(requestId, frame);
+    ipcRenderer.on(event, wrapped);
+    return () => ipcRenderer.removeListener(event, wrapped);
+  },
+  resolveTerminalScreenshot: (requestId, result) =>
+    ipcRenderer.send(`${CHANNEL}:terminal-screenshot-response`, requestId, result),
   setOverlay: (state) => ipcRenderer.invoke(CHANNEL, "set-overlay", state),
   onStrip: (listener) => {
     ipcRenderer.on(CHANNEL + ":strip", (_, ...args: Parameters<typeof listener>) =>

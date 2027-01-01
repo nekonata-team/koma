@@ -83,6 +83,7 @@ import {
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type DesktopConfigSnapshot,
+  type TerminalFrame,
 } from "../shared/contract.js";
 
 let native: ReturnType<typeof loadNativeBridge>;
@@ -235,6 +236,39 @@ async function bootstrap(): Promise<void> {
     number,
     (sel: { sourceId: string; audio: boolean } | null) => void
   >();
+  let nextTerminalScreenshotRequestId = 1;
+  const pendingTerminalScreenshots = new Map<
+    number,
+    (result: { png?: Buffer; error?: Error }) => void
+  >();
+  function renderTerminalFrameInStrip(frame: TerminalFrame): Promise<Buffer> {
+    const stripWc = stack.active.strip.webContents;
+    if (!workspaceIsActive() || stripWc.isDestroyed()) {
+      return Promise.reject(new Error("Terminal renderer unavailable"));
+    }
+    const requestId = nextTerminalScreenshotRequestId++;
+    return new Promise<Buffer>((resolve, reject) => {
+      const failGone = () => finish({ error: new Error("Terminal renderer unavailable") });
+      const timer = setTimeout(() => {
+        finish({ error: new Error("Terminal screenshot timed out") });
+      }, 10_000);
+      function finish(result: { png?: Buffer; error?: Error }) {
+        if (!pendingTerminalScreenshots.delete(requestId)) return;
+        clearTimeout(timer);
+        stripWc.removeListener("destroyed", failGone);
+        stripWc.removeListener("render-process-gone", failGone);
+        if (result.png) {
+          resolve(result.png);
+        } else {
+          reject(result.error ?? new Error("Terminal screenshot unavailable"));
+        }
+      }
+      pendingTerminalScreenshots.set(requestId, finish);
+      stripWc.once("destroyed", failGone);
+      stripWc.once("render-process-gone", failGone);
+      stripWc.send(`${DESKTOP_IPC_CHANNEL}:terminal-screenshot-request`, requestId, frame);
+    });
+  }
   function requestSourcePrompt<T>(
     kind: "auth" | "display-media",
     pending: Map<number, (result: T | null) => void>,
@@ -264,6 +298,9 @@ async function bootstrap(): Promise<void> {
   const clearPendingPrompts = () => {
     for (const finish of pendingAuthPrompts.values()) finish(null);
     for (const finish of pendingMediaPrompts.values()) finish(null);
+    for (const finish of pendingTerminalScreenshots.values()) {
+      finish({ error: new Error("Desktop window closed") });
+    }
   };
   win.on("closed", clearPendingPrompts);
 
@@ -315,6 +352,30 @@ async function bootstrap(): Promise<void> {
   );
   const stripSender = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) =>
     isTrustedIpcSender(event, stack.active.strip.webContents, expectedStripUrl);
+  const anyStripSender = (event: IpcMainInvokeEvent | Electron.IpcMainEvent) =>
+    stack.layers.some((layer) =>
+      isTrustedIpcSender(event, layer.strip.webContents, expectedStripUrl),
+    );
+  ipcMain.on(
+    `${DESKTOP_IPC_CHANNEL}:terminal-screenshot-response`,
+    (event, requestId: unknown, result: unknown) => {
+      if (!anyStripSender(event)) return;
+      if (typeof requestId !== "number") return;
+      const finish = pendingTerminalScreenshots.get(requestId);
+      if (!finish) return;
+      if (result && typeof result === "object") {
+        if ("png" in result && result.png instanceof Uint8Array && result.png.byteLength > 0) {
+          finish({ png: Buffer.from(result.png) });
+          return;
+        }
+        if ("error" in result && typeof result.error === "string" && result.error.length > 0) {
+          finish({ error: new Error(result.error) });
+          return;
+        }
+      }
+      finish({ error: new Error("Terminal screenshot unavailable") });
+    },
+  );
 
   let webRegistry!: WebKomaRegistry;
   let ipcRuntime!: DesktopIpcRuntime;
@@ -997,8 +1058,8 @@ async function bootstrap(): Promise<void> {
     getDefaultBounds,
     syncWorkspace: () => reconciler.sync(),
     captureTerminalPng: async (komaId) => {
-      const image = await captureView(komaId, "terminal");
-      return image ? image.toPNG() : null;
+      const frame = terminalNative.terminalCaptureFrame(komaId);
+      return await renderTerminalFrameInStrip(frame);
     },
     remoteDebuggingPort: () => {
       const raw = app.commandLine.getSwitchValue("remote-debugging-port");

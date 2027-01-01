@@ -475,6 +475,8 @@ export type TerminalImageLayer = "below-bg" | "below-text" | "above-text";
 export type TerminalUnderline = "none" | "single" | "double" | "curly" | "dotted" | "dashed";
 
 export type TerminalFrame = {
+  cols: number;
+  rows: number;
   background: string;
   backgrounds: TerminalBackground[];
   glyphs: TerminalGlyph[];
@@ -573,6 +575,7 @@ export interface NativeDesktopBridge {
 export interface NativeTerminalBridge {
   terminalAdjustZoom(komaId: string, step: number, defaultZoom: number): number;
   terminalBeginSelection(komaId: string, col: number, row: number, taps: number): boolean;
+  terminalCaptureFrame(komaId: string): TerminalFrame;
   terminalClearScreen(komaId: string): boolean;
   terminalClearSelection(komaId: string): boolean;
   terminalClose(komaId: string): boolean;
@@ -596,7 +599,6 @@ export interface NativeTerminalBridge {
     sessionPrefixes: string[],
   ): string | null;
   terminalRunCommand(komaId: string, command: string): boolean;
-  terminalScreenshotPng(komaId: string): string;
   terminalScroll(komaId: string, delta: number, x?: number | null, y?: number | null): void;
   terminalScrollToBottom(komaId: string): void;
   terminalSelectAll(komaId: string): boolean;
@@ -768,6 +770,11 @@ export function bindNativeTerminalBridge(candidate: unknown): NativeTerminalBrid
       createIs<NativeArgs<Parameters<NativeTerminalBridge["terminalBeginSelection"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeTerminalBridge["terminalBeginSelection"]>>>>(),
     ),
+    terminalCaptureFrame: method(
+      "terminalCaptureFrame",
+      createIs<NativeArgs<Parameters<NativeTerminalBridge["terminalCaptureFrame"]>>>(),
+      createIs<NativeValue<Awaited<ReturnType<NativeTerminalBridge["terminalCaptureFrame"]>>>>(),
+    ),
     terminalClearScreen: method(
       "terminalClearScreen",
       createIs<NativeArgs<Parameters<NativeTerminalBridge["terminalClearScreen"]>>>(),
@@ -839,11 +846,6 @@ export function bindNativeTerminalBridge(candidate: unknown): NativeTerminalBrid
       "terminalRunCommand",
       createIs<NativeArgs<Parameters<NativeTerminalBridge["terminalRunCommand"]>>>(),
       createIs<NativeValue<Awaited<ReturnType<NativeTerminalBridge["terminalRunCommand"]>>>>(),
-    ),
-    terminalScreenshotPng: method(
-      "terminalScreenshotPng",
-      createIs<NativeArgs<Parameters<NativeTerminalBridge["terminalScreenshotPng"]>>>(),
-      createIs<NativeValue<Awaited<ReturnType<NativeTerminalBridge["terminalScreenshotPng"]>>>>(),
     ),
     terminalScroll: method(
       "terminalScroll",
