@@ -110,12 +110,14 @@ export class ViewLifecycleManager {
         entry.view.setVisible(false);
       }
       this.views.set(komaId, entry);
-    } catch (err) {
+    } catch (err: unknown) {
       // Recover cleanly without leaking half-created views on placement/attach failure.
       try {
         this.releaseView(entry);
-      } catch {
-        // Ignore secondary cleanup error during rollback.
+      } catch (cleanupErr: unknown) {
+        throw new AggregateError([err, cleanupErr], "View creation and rollback failed", {
+          cause: cleanupErr,
+        });
       }
       throw err;
     }
@@ -314,11 +316,7 @@ export class DesktopLifecycleCoordinator {
       this.onFocusWindow();
     }
     if (batch.configReloaded) {
-      try {
-        this.applyConfig(this.native.getDesktopWorkspace(this.sessionId).config);
-      } catch {
-        // Ignore if shutting down.
-      }
+      this.applyConfig(this.native.getDesktopWorkspace(this.sessionId).config);
     }
     if (batch.terminalLaunches && batch.terminalLaunches.length > 0) {
       this.onTerminalLaunches?.(batch.terminalLaunches);

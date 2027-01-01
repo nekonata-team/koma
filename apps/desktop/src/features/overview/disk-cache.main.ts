@@ -1,9 +1,13 @@
-import { readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isValidKomaId, type KomaId } from "../../shared/ids.js";
 
 const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
+
+function rethrowNonFsError(err: unknown): void {
+  if (!(err instanceof Error && "code" in err)) throw err;
+}
 
 export interface OverviewDiskCacheStore {
   load(validKomaIds: ReadonlySet<KomaId>): Map<KomaId, string>;
@@ -45,9 +49,9 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
         const fullPath = join(dir, entry);
         if (entry.endsWith(".tmp")) {
           try {
-            unlinkSync(fullPath);
-          } catch {
-            // Ignore leftover temp cleanup failures.
+            rmSync(fullPath, { force: true });
+          } catch (err: unknown) {
+            rethrowNonFsError(err);
           }
           continue;
         }
@@ -55,9 +59,9 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
         const komaId = entry.slice(0, -".jpg".length);
         if (!isValidKomaId(komaId) || !validKomaIds.has(komaId)) {
           try {
-            unlinkSync(fullPath);
-          } catch {
-            // Ignore orphan file cleanup failures.
+            rmSync(fullPath, { force: true });
+          } catch (err: unknown) {
+            rethrowNonFsError(err);
           }
           continue;
         }
@@ -66,8 +70,8 @@ export function createOverviewDiskCache(dir: string): OverviewDiskCacheStore {
           if (data.length > 0) {
             restored.set(komaId, `${JPEG_DATA_URL_PREFIX}${data.toString("base64")}`);
           }
-        } catch {
-          // Ignore unreadable or corrupted cache files.
+        } catch (err: unknown) {
+          rethrowNonFsError(err);
         }
       }
 

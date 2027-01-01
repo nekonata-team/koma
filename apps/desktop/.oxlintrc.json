@@ -1,6 +1,7 @@
 {
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
   "rules": {
+    "eslint/no-empty": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-unsafe-assignment": "error",
     "typescript/no-unsafe-call": "error",

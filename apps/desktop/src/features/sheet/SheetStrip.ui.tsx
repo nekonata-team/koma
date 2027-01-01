@@ -93,8 +93,9 @@ export function SheetStrip({
   const capturePointer = (pointerId: number) => {
     try {
       viewportRef.current?.setPointerCapture(pointerId);
-    } catch {
-      // Synthetic pointer events in tests may not have an active pointerId.
+    } catch (err: unknown) {
+      if (err instanceof DOMException) return;
+      throw err;
     }
   };
 
@@ -103,8 +104,9 @@ export function SheetStrip({
       if (viewportRef.current?.hasPointerCapture(pointerId)) {
         viewportRef.current.releasePointerCapture(pointerId);
       }
-    } catch {
-      // Ignore if pointer already released.
+    } catch (err: unknown) {
+      if (err instanceof DOMException) return;
+      throw err;
     }
   };
 

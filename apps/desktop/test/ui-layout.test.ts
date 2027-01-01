@@ -332,6 +332,15 @@ void describe("UI layout and strip calculation", () => {
       "Koma [work / Docs] — CONTENT INPUT",
     ]);
   });
+
+  void it("surfaces unexpected errors inside reconciler.sync instead of swallowing them", () => {
+    const broken = makeReconcilerFixture({
+      onUpdate: () => {
+        throw new TypeError("unexpected render bug");
+      },
+    });
+    assert.throws(() => broken.sync(), { name: "TypeError", message: "unexpected render bug" });
+  });
 });
 
 void it("keeps partially visible native surfaces in Sheet coordinates", () => {

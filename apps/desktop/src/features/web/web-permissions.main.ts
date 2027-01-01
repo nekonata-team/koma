@@ -201,8 +201,12 @@ export class WebPermissionManager {
         }
         this.records.set(origin, permissions);
       }
-    } catch {
-      // Ignore malformed permission store and start fresh.
+    } catch (err: unknown) {
+      if (err instanceof SyntaxError || (err instanceof Error && "code" in err)) {
+        this.records.clear();
+        return;
+      }
+      throw err;
     }
   }
 
@@ -419,7 +423,8 @@ export class WebPermissionManager {
             });
           }
         } catch {
-          // A failed prompt denies capture.
+          callback({});
+          return;
         }
         callback(selection ?? {});
       },

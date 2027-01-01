@@ -116,13 +116,9 @@ export function isEffectiveVimiumEnabled(
   if (!config.enabled) {
     return false;
   }
-  try {
-    const host = new URL(url).hostname;
-    if (host && config.ignoredHosts.some((p) => hostMatchesIgnoredPattern(host, p))) {
-      return false;
-    }
-  } catch {
-    // Non-URL / about:blank falls back to config.enabled.
+  const host = URL.parse(url)?.hostname;
+  if (host && config.ignoredHosts.some((p) => hostMatchesIgnoredPattern(host, p))) {
+    return false;
   }
   return true;
 }

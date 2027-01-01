@@ -350,13 +350,9 @@ function faviconLabelForDetail(kind: string, detail: string, label: string): str
   if (kind === "terminal") {
     return ">_";
   }
-  try {
-    const parsed = new URL(detail);
-    if (parsed.hostname) {
-      return parsed.hostname.slice(0, 2).toUpperCase();
-    }
-  } catch {
-    // Fallback to label initial when detail is not a full URL.
+  const host = URL.parse(detail)?.hostname;
+  if (host) {
+    return host.slice(0, 2).toUpperCase();
   }
   const source = (label || detail || "W").trim();
   return source.slice(0, 2).toUpperCase();

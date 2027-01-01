@@ -84,16 +84,24 @@ export class WorkspaceReconciler<Group = View> {
     return this.focusedWebIdState;
   }
 
-  focusWorkspaceKoma(komaId: KomaId): void {
+  private tryGetWorkspace(): DesktopWorkspaceSnapshot | undefined {
     try {
-      const snapshot = this.deps.native.getDesktopWorkspace(this.deps.sessionId);
-      const sheet = snapshot.sheets[snapshot.activeSheetIndex];
-      if (snapshot.mode === "overview" || !sheet?.komas.some((koma) => koma.id === komaId)) return;
-      if (snapshot.mode === "content-input" && sheet.focusedKomaId === komaId) return;
-      this.deps.executeCommand({ op: "focus-koma", komaId, reveal: false });
-    } catch {
-      // The Web Koma may have closed before its focus event was processed.
+      return this.deps.native.getDesktopWorkspace(this.deps.sessionId);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message.startsWith("Unknown desktop session:")) {
+        return undefined;
+      }
+      throw err;
     }
+  }
+
+  focusWorkspaceKoma(komaId: KomaId): void {
+    const snapshot = this.tryGetWorkspace();
+    if (!snapshot) return;
+    const sheet = snapshot.sheets[snapshot.activeSheetIndex];
+    if (snapshot.mode === "overview" || !sheet?.komas.some((koma) => koma.id === komaId)) return;
+    if (snapshot.mode === "content-input" && sheet.focusedKomaId === komaId) return;
+    this.deps.executeCommand({ op: "focus-koma", komaId, reveal: false });
   }
 
   private openWeb(koma: DesktopKomaSnapshot, url: string): void {
@@ -117,119 +125,116 @@ export class WorkspaceReconciler<Group = View> {
   }
 
   sync(snapshot?: DesktopWorkspaceSnapshot, render = true, revealFocused = true): void {
-    try {
-      const { win, profileLabel, sessionId, native, stack, webRegistry, terminals, overview } =
-        this.deps;
-      const ui = stack.overlay.webContents;
-      const snap = snapshot ?? native.getDesktopWorkspace(sessionId);
-      const activeSheet = snap.sheets[snap.activeSheetIndex];
-      const title = formatWindowTitle(profileLabel, snap.mode, activeSheet?.label);
-      if (title !== this.lastTitle && !win.isDestroyed()) {
-        this.lastTitle = title;
-        win.setTitle(title);
-      }
-      const bounds = this.deps.getDefaultBounds();
+    const { win, profileLabel, stack, webRegistry, terminals, overview } = this.deps;
+    if (win.isDestroyed()) return;
+    const snap = snapshot ?? this.tryGetWorkspace();
+    if (!snap) return;
+    const ui = stack.overlay.webContents;
+    const activeSheet = snap.sheets[snap.activeSheetIndex];
+    const title = formatWindowTitle(profileLabel, snap.mode, activeSheet?.label);
+    if (title !== this.lastTitle) {
+      this.lastTitle = title;
+      win.setTitle(title);
+    }
+    const bounds = this.deps.getDefaultBounds();
 
-      const validKomaIds = new Set<KomaId>();
-      const deferred = new Map<string, DesktopKomaSnapshot>();
-      for (const sheet of snap.sheets) {
-        for (const koma of sheet.komas) {
-          validKomaIds.add(koma.id);
-          if (koma.kind !== "web" || webRegistry.getRawView(koma.id)) continue;
-          if (
-            sheet !== snap.sheets[snap.activeSheetIndex] &&
-            (!this.deferredWeb || this.deferredWeb.has(koma.id))
-          ) {
-            deferred.set(koma.id, koma);
-          } else {
-            this.openWeb(koma, koma.detail || "about:blank");
-          }
-        }
-      }
-      for (const koma of snap.drawer) {
+    const validKomaIds = new Set<KomaId>();
+    const deferred = new Map<string, DesktopKomaSnapshot>();
+    for (const sheet of snap.sheets) {
+      for (const koma of sheet.komas) {
         validKomaIds.add(koma.id);
-      }
-      this.deferredWeb = deferred;
-      overview.prune(validKomaIds);
-
-      if (render) {
-        const old = stack.active;
+        if (koma.kind !== "web" || webRegistry.getRawView(koma.id)) continue;
         if (
-          snap.mode !== "overview" &&
-          old.id !== undefined &&
-          activeSheet !== undefined &&
-          old.id !== activeSheet.id
+          sheet !== snap.sheets[snap.activeSheetIndex] &&
+          (!this.deferredWeb || this.deferredWeb.has(koma.id))
         ) {
-          overview.captureBackground(
-            [...old.contentBoundsByKomaId.keys()].filter((id) => validKomaIds.has(id)),
-          );
-        }
-        const webHeaders: StripSnapshot["webHeaders"] = {};
-        for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {
-          if (koma.kind !== "web") continue;
-          const state = webRegistry.webManager.getState(koma.id);
-          const failure = state?.lastError;
-          webHeaders[koma.id] = {
-            loading: state?.loading ?? false,
-            ...(failure && {
-              failure: {
-                url: failure.validatedURL,
-                reason: failure.errorDescription || `Network error ${String(failure.errorCode)}`,
-                canGoBack: state.canGoBack,
-              },
-            }),
-            vimiumOff: !webRegistry.bridges.isVimiumEnabled(koma.id, koma.detail),
-          };
-        }
-        stack.update(snap, bounds, webHeaders, revealFocused);
-        if (old !== stack.active) {
-          webRegistry.reparentToActiveLayer(
-            old.group,
-            stack.active.group,
-            stack.active.contentBoundsByKomaId.keys(),
-          );
+          deferred.set(koma.id, koma);
+        } else {
+          this.openWeb(koma, koma.detail || "about:blank");
         }
       }
+    }
+    for (const koma of snap.drawer) {
+      validKomaIds.add(koma.id);
+    }
+    this.deferredWeb = deferred;
+    overview.prune(validKomaIds);
 
-      const windowFocused = !win.isVisible() || win.isFocused();
-      // The trusted strip renders the error in place of the failed WebContents.
-      let frames = stack.contentBoundsByKomaId();
-      if (webRegistry.failedWebUrls.size) {
-        frames = new Map(frames);
-        for (const id of webRegistry.failedWebUrls.keys()) frames.delete(id);
+    if (render) {
+      const old = stack.active;
+      if (
+        snap.mode !== "overview" &&
+        old.id !== undefined &&
+        activeSheet !== undefined &&
+        old.id !== activeSheet.id
+      ) {
+        overview.captureBackground(
+          [...old.contentBoundsByKomaId.keys()].filter((id) => validKomaIds.has(id)),
+        );
       }
-      syncWebViewsAndTerminals(
-        snap,
-        webRegistry.views,
-        terminals,
-        bounds,
-        frames,
-        stack.previousId,
-        windowFocused,
-        this.deps.getTerminalMetrics?.(),
-      );
-
-      const selected = snap.sheets[snap.activeSheetIndex]?.focusedKomaId;
-      const next =
-        snap.mode === "content-input" &&
-        !overview.isNativeHidden() &&
-        selected &&
-        webRegistry.views.getSnapshot(selected)?.visibility === "visible"
-          ? selected
-          : undefined;
-      this.focusedWebIdState = stack.modal ? undefined : next;
-
-      const target =
-        stack.modal || snap.mode !== "content-input" || !selected
-          ? ui
-          : ((next ? webRegistry.getRawView(next)?.webContents : stack.active.strip.webContents) ??
-            ui);
-      if (target !== this.focusTarget || (!target.isFocused() && win.isFocused())) {
-        this.focusTarget = target;
-        target.focus();
+      const webHeaders: StripSnapshot["webHeaders"] = {};
+      for (const koma of snap.sheets[snap.activeSheetIndex]?.komas ?? []) {
+        if (koma.kind !== "web") continue;
+        const state = webRegistry.webManager.getState(koma.id);
+        const failure = state?.lastError;
+        webHeaders[koma.id] = {
+          loading: state?.loading ?? false,
+          ...(failure && {
+            failure: {
+              url: failure.validatedURL,
+              reason: failure.errorDescription || `Network error ${String(failure.errorCode)}`,
+              canGoBack: state.canGoBack,
+            },
+          }),
+          vimiumOff: !webRegistry.bridges.isVimiumEnabled(koma.id, koma.detail),
+        };
       }
-    } catch {
-      // Ignore if session is shutting down.
+      stack.update(snap, bounds, webHeaders, revealFocused);
+      if (old !== stack.active) {
+        webRegistry.reparentToActiveLayer(
+          old.group,
+          stack.active.group,
+          stack.active.contentBoundsByKomaId.keys(),
+        );
+      }
+    }
+
+    const windowFocused = !win.isVisible() || win.isFocused();
+    // The trusted strip renders the error in place of the failed WebContents.
+    let frames = stack.contentBoundsByKomaId();
+    if (webRegistry.failedWebUrls.size) {
+      frames = new Map(frames);
+      for (const id of webRegistry.failedWebUrls.keys()) frames.delete(id);
+    }
+    syncWebViewsAndTerminals(
+      snap,
+      webRegistry.views,
+      terminals,
+      bounds,
+      frames,
+      stack.previousId,
+      windowFocused,
+      this.deps.getTerminalMetrics?.(),
+    );
+
+    const selected = snap.sheets[snap.activeSheetIndex]?.focusedKomaId;
+    const next =
+      snap.mode === "content-input" &&
+      !overview.isNativeHidden() &&
+      selected &&
+      webRegistry.views.getSnapshot(selected)?.visibility === "visible"
+        ? selected
+        : undefined;
+    this.focusedWebIdState = stack.modal ? undefined : next;
+
+    const target =
+      stack.modal || snap.mode !== "content-input" || !selected
+        ? ui
+        : ((next ? webRegistry.getRawView(next)?.webContents : stack.active.strip.webContents) ??
+          ui);
+    if (target !== this.focusTarget || (!target.isFocused() && win.isFocused())) {
+      this.focusTarget = target;
+      target.focus();
     }
   }
 

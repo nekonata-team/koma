@@ -156,8 +156,9 @@ export class DesktopIpcRuntime {
     if (this.disposed) return;
     try {
       this.deps.native.resolveDesktopIpcRequest(this.deps.sessionId, reply);
-    } catch {
-      // Session may already be shut down.
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message.startsWith("Unknown desktop session:")) return;
+      throw err;
     }
   }
 
@@ -616,27 +617,23 @@ export class DesktopIpcRuntime {
         const r = (${expr});
         return { result: r, nextRef: window.__komaNextRef || ${nextRef} };
       })()`;
-      try {
-        // The next frame starts with the reference counter returned by this frame.
-        // oxlint-disable-next-line no-await-in-loop
-        const out: unknown = await frame.executeJavaScript(frameExpr, true);
-        if (
-          !isObjectRecord(out) ||
-          typeof out.nextRef !== "number" ||
-          !Number.isSafeInteger(out.nextRef)
-        ) {
-          continue;
+      // The next frame starts with the reference counter returned by this frame.
+      // oxlint-disable-next-line no-await-in-loop
+      const out: unknown = await frame.executeJavaScript(frameExpr, true).catch(() => null);
+      if (
+        !isObjectRecord(out) ||
+        typeof out.nextRef !== "number" ||
+        !Number.isSafeInteger(out.nextRef)
+      ) {
+        continue;
+      }
+      const result = parseWebScriptResult(out.result);
+      if (result.ok && result.snapshot && result.snapshot.trim().length > 0) {
+        for (const match of result.snapshot.matchAll(/@e\d+/g)) {
+          frameMap.set(match[0], frame.routingId);
         }
-        const result = parseWebScriptResult(out.result);
-        if (result.ok && result.snapshot && result.snapshot.trim().length > 0) {
-          for (const match of result.snapshot.matchAll(/@e\d+/g)) {
-            frameMap.set(match[0], frame.routingId);
-          }
-          lines.push(`[iframe] ${frame.url}\n${result.snapshot}`);
-          nextRef = Math.max(nextRef, out.nextRef);
-        }
-      } catch {
-        // Ignore detached or restricted subframes.
+        lines.push(`[iframe] ${frame.url}\n${result.snapshot}`);
+        nextRef = Math.max(nextRef, out.nextRef);
       }
     }
 
@@ -672,18 +669,13 @@ export class DesktopIpcRuntime {
       if (safeOrigin(frame.url) === mainOrigin) {
         continue;
       }
-      try {
-        // Read one frame at a time to bound concurrent renderer work.
-        // oxlint-disable-next-line no-await-in-loop
-        const subText: unknown = await frame.executeJavaScript(
-          "document.body ? document.body.innerText : ''",
-          true,
-        );
-        if (typeof subText === "string" && subText.trim().length > 0) {
-          parts.push(subText.trim());
-        }
-      } catch {
-        // Ignore restricted subframes.
+      // Read one frame at a time to bound concurrent renderer work.
+      // oxlint-disable-next-line no-await-in-loop
+      const subText: unknown = await frame
+        .executeJavaScript("document.body ? document.body.innerText : ''", true)
+        .catch(() => null);
+      if (typeof subText === "string" && subText.trim().length > 0) {
+        parts.push(subText.trim());
       }
     }
     return {
@@ -722,15 +714,13 @@ export class DesktopIpcRuntime {
       if (safeOrigin(frame.url) === mainOrigin) {
         continue;
       }
-      try {
-        // Stop at the first frame where the action succeeds.
-        // oxlint-disable-next-line no-await-in-loop
-        const subResult = parseWebScriptResult(await frame.executeJavaScript(expr, true));
-        if (subResult.ok) {
-          return subResult;
-        }
-      } catch {
-        // Ignore detached or restricted subframes.
+      // Stop at the first frame where the action succeeds.
+      // oxlint-disable-next-line no-await-in-loop
+      const rawSub: unknown = await frame.executeJavaScript(expr, true).catch(() => null);
+      if (rawSub === null) continue;
+      const subResult = parseWebScriptResult(rawSub);
+      if (subResult.ok) {
+        return subResult;
       }
     }
     return mainResult;
@@ -758,9 +748,5 @@ function parseWebScriptResult(value: unknown): WebScriptResult {
 }
 
 function safeOrigin(rawUrl: string): string {
-  try {
-    return new URL(rawUrl).origin;
-  } catch {
-    return "";
-  }
+  return URL.parse(rawUrl)?.origin ?? "";
 }

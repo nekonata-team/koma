@@ -231,6 +231,15 @@ async function bootstrap(): Promise<void> {
   const stack = new SheetStack(win, () => reconciler.sync(undefined, false));
   const ui = stack.overlay.webContents;
   const workspaceIsActive = () => !shuttingDown && !win.isDestroyed() && !ui.isDestroyed();
+  const runIfKomaExists = (fn: () => void): void => {
+    if (!workspaceIsActive()) return;
+    try {
+      fn();
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message.startsWith("Koma not found:")) return;
+      throw err;
+    }
+  };
   const { showToast: sendToast, onDownloadUpdate } = attachToastStack(win, ui, expectedUiUrl);
   let nextPromptRequestId = 1;
   const pendingAuthPrompts = new Map<
@@ -480,54 +489,32 @@ async function bootstrap(): Promise<void> {
     defaultZoom: 1.0,
     events: {
       onTitleChanged: (komaId, title) => {
-        try {
-          executeWorkspaceCommand({
-            op: "update-terminal-title",
-            komaId,
-            label: title,
-          });
-        } catch {
-          // Ignore if already closed or shutting down.
-        }
+        if (!workspaceIsActive()) return;
+        executeWorkspaceCommand({ op: "update-terminal-title", komaId, label: title });
       },
       onPwdChanged: (komaId, cwd) => {
-        try {
-          executeWorkspaceCommand({
-            op: "update-terminal-cwd",
-            komaId,
-            target: cwd,
-          });
-        } catch {
-          // Ignore if already closed or shutting down.
-        }
+        if (!workspaceIsActive()) return;
+        executeWorkspaceCommand({ op: "update-terminal-cwd", komaId, target: cwd });
       },
       onExited: (komaId) => {
-        try {
+        runIfKomaExists(() => {
           executeWorkspaceCommand({ op: "close-koma", komaId });
-        } catch {
-          // Ignore if already closed or shutting down.
-        }
+        });
       },
       onBell: (komaId) => {
-        try {
-          executeWorkspaceCommand({
-            op: "push-notification",
-            komaId,
-            label: "Terminal Bell",
-            target: "Attention requested",
-          });
-          sendToast("Terminal Bell — Attention requested");
-        } catch {
-          // Ignore if session is shutting down.
-        }
+        if (!workspaceIsActive()) return;
+        executeWorkspaceCommand({
+          op: "push-notification",
+          komaId,
+          label: "Terminal Bell",
+          target: "Attention requested",
+        });
+        sendToast("Terminal Bell — Attention requested");
       },
       onPromptStarted: (komaId) => {
-        try {
-          if (workspace().statuses.some((s) => s.komaId === komaId)) {
-            executeWorkspaceCommand({ op: "clear-active-status", komaId });
-          }
-        } catch {
-          // Ignore if session is shutting down.
+        if (!workspaceIsActive()) return;
+        if (workspace().statuses.some((s) => s.komaId === komaId)) {
+          executeWorkspaceCommand({ op: "clear-active-status", komaId });
         }
       },
       onContextMenu: (event) => {
@@ -535,48 +522,39 @@ async function bootstrap(): Promise<void> {
         activeTerminalPieMenu?.handleContextMenu(event, stack.active.group.getBounds());
       },
       onPromptSubmitted: (komaId) => {
-        try {
-          if (
-            workspace().statuses.some(
-              (s) => s.komaId === komaId && (s.state === "done" || s.state === "error"),
-            )
-          ) {
-            executeWorkspaceCommand({ op: "clear-completed-status", komaId });
-          }
-        } catch {
-          // Ignore if session is shutting down.
+        if (!workspaceIsActive()) return;
+        if (
+          workspace().statuses.some(
+            (s) => s.komaId === komaId && (s.state === "done" || s.state === "error"),
+          )
+        ) {
+          executeWorkspaceCommand({ op: "clear-completed-status", komaId });
         }
       },
       onNotification: (komaId, title, body) => {
-        try {
-          executeWorkspaceCommand({
-            op: "push-notification",
-            komaId,
-            label: title,
-            target: body,
-          });
-          const summary = title && body ? `${title} — ${body}` : title || body;
-          if (summary) sendToast(summary);
-        } catch {
-          // Ignore if session is shutting down.
-        }
+        if (!workspaceIsActive()) return;
+        executeWorkspaceCommand({
+          op: "push-notification",
+          komaId,
+          label: title,
+          target: body,
+        });
+        const summary = title && body ? `${title} — ${body}` : title || body;
+        if (summary) sendToast(summary);
       },
       onProgramStatus: (komaId, status) => {
-        try {
-          executeWorkspaceCommand({
-            op: "apply-program-status",
-            komaId,
-            statusId: status.id,
-            statusState: status.state,
-            statusKind: status.kind,
-            statusProgress: status.progress,
-            statusApp: status.app,
-            statusTitle: status.title,
-            statusMessage: status.message,
-          });
-        } catch {
-          // Ignore if session is shutting down.
-        }
+        if (!workspaceIsActive()) return;
+        executeWorkspaceCommand({
+          op: "apply-program-status",
+          komaId,
+          statusId: status.id,
+          statusState: status.state,
+          statusKind: status.kind,
+          statusProgress: status.progress,
+          statusApp: status.app,
+          statusTitle: status.title,
+          statusMessage: status.message,
+        });
       },
     },
   });
@@ -663,12 +641,9 @@ async function bootstrap(): Promise<void> {
     },
     onLoadErrorChanged: () => reconciler.scheduleChange(false),
     onUrlCommitted: (komaId, url) => {
-      try {
-        if (native.updateDesktopWebUrl(session.sessionId, komaId, url)) {
-          reconciler.scheduleChange();
-        }
-      } catch {
-        // Ignore if session is shutting down or KomaId is not in Rust state yet.
+      if (!workspaceIsActive()) return;
+      if (native.updateDesktopWebUrl(session.sessionId, komaId, url)) {
+        reconciler.scheduleChange();
       }
     },
     onSnapshotInvalidated: (komaId, reason) => overview.invalidate(komaId, reason),
@@ -676,31 +651,19 @@ async function bootstrap(): Promise<void> {
       activeTerminalPieMenu?.cancel(undefined, "blur");
       activePieMenu?.handleContextMenu(event, stack.active.group.getBounds());
     },
-    onFocusKoma: (komaId) => {
-      try {
-        reconciler.focusWorkspaceKoma(komaId);
-      } catch {
-        // Ignore invalid target komaId.
-      }
-    },
+    onFocusKoma: (komaId) => reconciler.focusWorkspaceKoma(komaId),
     onNotification: (komaId, title, body) => {
-      try {
-        const { snapshot } = executeWorkspaceCommand({
-          op: "push-notification",
-          komaId,
-          label: title,
-          target: body,
-        });
-        const note = snapshot.notifications.at(-1);
-        if (note && win.isFocused() && performance.now() - lastWebToast >= 4000) {
-          lastWebToast = performance.now();
-          sendToast(
-            [note.sourceContext, note.title, note.body].filter(Boolean).join(" — "),
-            note.id,
-          );
-        }
-      } catch {
-        // Ignore if session is shutting down.
+      if (!workspaceIsActive()) return;
+      const { snapshot } = executeWorkspaceCommand({
+        op: "push-notification",
+        komaId,
+        label: title,
+        target: body,
+      });
+      const note = snapshot.notifications.at(-1);
+      if (note && win.isFocused() && performance.now() - lastWebToast >= 4000) {
+        lastWebToast = performance.now();
+        sendToast([note.sourceContext, note.title, note.body].filter(Boolean).join(" — "), note.id);
       }
     },
     onViewClosed: (komaId) => {
@@ -766,15 +729,11 @@ async function bootstrap(): Promise<void> {
             if (created.createdKomaId) {
               executeWorkspaceCommand({ op: "stow-focused-to-drawer" });
               if (prevFocusedId && prevFocusedId !== created.createdKomaId) {
-                try {
-                  executeWorkspaceCommand({
-                    op: "focus-koma",
-                    komaId: prevFocusedId,
-                    reveal: false,
-                  });
-                } catch {
-                  // Previous Koma may have been removed concurrently.
-                }
+                executeWorkspaceCommand({
+                  op: "focus-koma",
+                  komaId: prevFocusedId,
+                  reveal: false,
+                });
               }
             }
           }
@@ -1244,30 +1203,23 @@ async function bootstrap(): Promise<void> {
       webRegistry.openDevToolsInKoma(komaId, { x, y });
     },
     focusKoma: (komaId) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
-      } catch {
-        // Ignore if KomaId is not in Rust state.
-      }
+      });
     },
     closeKoma: (komaId) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "close-koma", komaId });
-      } catch {
-        // Ignore if KomaId is not in Rust state.
-      }
+      });
     },
     openWebKoma: (url, label) => {
-      try {
-        executeWorkspaceCommand({
-          op: "create-koma",
-          kind: "web",
-          target: url,
-          ...(label ? { label } : {}),
-        });
-      } catch {
-        // Ignore if session is shutting down.
-      }
+      if (!workspaceIsActive()) return;
+      executeWorkspaceCommand({
+        op: "create-koma",
+        kind: "web",
+        target: url,
+        ...(label ? { label } : {}),
+      });
     },
     getWindowBounds: () => {
       const [width, height] = win.getContentSize();
@@ -1278,24 +1230,16 @@ async function bootstrap(): Promise<void> {
     writeClipboard: (text) => clipboard.writeText(text),
     readClipboard: () => clipboard.readText(),
     pasteTerminal: (komaId, text) => {
-      try {
-        terminals.pasteText(komaId, text);
-      } catch {
-        // Ignore if terminal was closed.
-      }
+      if (terminals.getSnapshot(komaId)) terminals.pasteText(komaId, text);
     },
     clearTerminal: (komaId) => {
-      try {
-        terminals.clearScreen(komaId);
-      } catch {
-        // Ignore if terminal was closed.
-      }
+      if (terminals.getSnapshot(komaId)) terminals.clearScreen(komaId);
     },
     openExternalUrl: (url) => {
       void shell.openExternal(url).catch(() => {});
     },
     searchSelection: (komaId, text) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
         const trimmed = text.trim();
         if (trimmed.length === 0) return;
@@ -1308,34 +1252,26 @@ async function bootstrap(): Promise<void> {
           label,
           focus: true,
         });
-      } catch {
-        // Ignore if session is shutting down.
-      }
+      });
     },
     focusKoma: (komaId) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
-      } catch {
-        // Ignore if KomaId is not in Rust state.
-      }
+      });
     },
     focusTerminalSurface: () => {
       stack.active.strip.webContents.focus();
     },
     closeKoma: (komaId) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "close-koma", komaId });
-      } catch {
-        // Ignore if KomaId is not in Rust state.
-      }
+      });
     },
     duplicateKoma: (komaId) => {
-      try {
+      runIfKomaExists(() => {
         executeWorkspaceCommand({ op: "focus-koma", komaId, reveal: false });
         executeWorkspaceCommand({ op: "duplicate-focused-koma" });
-      } catch {
-        // Ignore if session is shutting down.
-      }
+      });
     },
     getWindowBounds: () => {
       const [width, height] = win.getContentSize();
