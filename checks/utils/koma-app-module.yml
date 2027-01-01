@@ -1,0 +1,9 @@
+id: koma-app-module
+language: Rust
+rule:
+  kind: scoped_identifier
+  has:
+    field: path
+    any:
+      - kind: crate
+      - regex: '^koma_app$'

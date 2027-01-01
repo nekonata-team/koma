@@ -1,5 +1,6 @@
 id: electron-insecure-web-preferences
 language: TypeScript
+files: ["**/apps/desktop/src/**/*.ts"]
 severity: error
 message: Keep Electron webPreferences secure (sandbox/contextIsolation/webSecurity enabled, nodeIntegration disabled).
 rule:
@@ -22,6 +23,7 @@ rule:
 ---
 id: electron-expose-raw-ipc-renderer
 language: TypeScript
+files: ["**/apps/desktop/src/**/*.ts"]
 severity: error
 message: Do not expose raw ipcRenderer through contextBridge.exposeInMainWorld.
 rule:
@@ -40,6 +42,7 @@ rule:
 ---
 id: electron-no-eval
 language: TypeScript
+files: ["**/apps/desktop/src/**/*.ts"]
 severity: error
 message: Do not use eval or new Function in Electron desktop code.
 rule:

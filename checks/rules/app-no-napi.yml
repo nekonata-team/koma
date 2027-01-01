@@ -1,5 +1,9 @@
 id: app-no-napi
 language: Rust
+files:
+  - "**/crates/koma-app/**/*.rs"
+  - "**/crates/koma-terminal/**/*.rs"
+  - "**/crates/koma-core/**/*.rs"
 severity: error
 message: Keep napi bindings inside crates/koma-desktop.
 rule:

@@ -44,14 +44,7 @@ deny:
 # アーキテクチャ境界とテスト規約を検査する
 architecture:
     ast-grep test -c checks/sgconfig.yml --skip-snapshot-tests
-    ast-grep scan --rule checks/rules/lower-layer-boundary.yml crates/koma-app/src/data crates/koma-app/src/runtime
-    ast-grep scan --rule checks/rules/data-no-gui.yml crates/koma-app/src/data
-    ast-grep scan --rule checks/rules/data-no-runtime.yml crates/koma-app/src/data
-    ast-grep scan --rule checks/rules/runtime-no-data.yml crates/koma-app/src/runtime
-    ast-grep scan --rule checks/rules/input-layer-boundary.yml crates/koma-app/src/input crates/koma-app/src/input.rs
-    ast-grep scan --rule checks/rules/app-no-napi.yml crates/koma-app crates/koma-terminal crates/koma-core
-    ast-grep scan --rule checks/rules/desktop-snapshot-no-64bit-int.yml crates/koma-desktop/src/desktop_types.rs
-    ast-grep scan -c checks/sgconfig.yml apps/desktop/src
+    ast-grep scan -c checks/sgconfig.yml crates apps/desktop/src
 
 # 全件の静的検査に成功してからテストを実行する
 ci: && test::all

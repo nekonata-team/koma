@@ -1,5 +1,7 @@
 id: desktop-snapshot-no-64bit-int
 language: Rust
+files:
+  - "**/crates/koma-desktop/src/desktop_types.rs"
 severity: error
 message: Use f64 instead of 64/128-bit integers in Desktop*Snapshot structs (N-API serializes them as BigInt, failing typia number validation).
 rule:

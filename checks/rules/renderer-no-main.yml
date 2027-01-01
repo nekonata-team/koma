@@ -1,10 +1,10 @@
 id: renderer-no-main-ts
 language: TypeScript
 files:
-  - "**/*.ui.ts"
-  - "**/*.shared.ts"
-  - "**/shared/**/*.ts"
-  - "**/platform/ipc.ts"
+  - "**/apps/desktop/src/**/*.ui.ts"
+  - "**/apps/desktop/src/**/*.shared.ts"
+  - "**/apps/desktop/src/**/shared/**/*.ts"
+  - "**/apps/desktop/src/**/platform/ipc.ts"
 severity: error
 message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
 rule:
@@ -14,10 +14,10 @@ rule:
 id: renderer-no-main-tsx
 language: Tsx
 files:
-  - "**/*.ui.tsx"
-  - "**/app/strip.tsx"
-  - "**/app/overlay.tsx"
-  - "**/app/pie-menu.tsx"
+  - "**/apps/desktop/src/**/*.ui.tsx"
+  - "**/apps/desktop/src/**/app/strip.tsx"
+  - "**/apps/desktop/src/**/app/overlay.tsx"
+  - "**/apps/desktop/src/**/app/pie-menu.tsx"
 severity: error
 message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
 rule:

@@ -1,10 +1,10 @@
 id: renderer-no-node-ts
 language: TypeScript
 files:
-  - "**/*.ui.ts"
-  - "**/*.shared.ts"
-  - "**/shared/**/*.ts"
-  - "**/platform/ipc.ts"
+  - "**/apps/desktop/src/**/*.ui.ts"
+  - "**/apps/desktop/src/**/*.shared.ts"
+  - "**/apps/desktop/src/**/shared/**/*.ts"
+  - "**/apps/desktop/src/**/platform/ipc.ts"
 severity: error
 message: Do not import or require electron or Node built-in modules from renderer code.
 rule:
@@ -14,10 +14,10 @@ rule:
 id: renderer-no-node-tsx
 language: Tsx
 files:
-  - "**/*.ui.tsx"
-  - "**/app/strip.tsx"
-  - "**/app/overlay.tsx"
-  - "**/app/pie-menu.tsx"
+  - "**/apps/desktop/src/**/*.ui.tsx"
+  - "**/apps/desktop/src/**/app/strip.tsx"
+  - "**/apps/desktop/src/**/app/overlay.tsx"
+  - "**/apps/desktop/src/**/app/pie-menu.tsx"
 severity: error
 message: Do not import or require electron or Node built-in modules from renderer code.
 rule:
