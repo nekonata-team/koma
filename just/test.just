@@ -29,7 +29,7 @@ desktop: _desktop-build
 desktop-gui:
     just desktop::install
     vp run build:ts
-    vp exec electron dist/test/electron-web-permissions-runner.js --foreground-vimium
+    node dist/test/web-permissions-electron.test.js --foreground-vimium
 
 # Electron デスクトップのスモークテストを実行する
 [working-directory("../apps/desktop")]

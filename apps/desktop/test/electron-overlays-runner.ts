@@ -1,8 +1,7 @@
 import { waitUntil } from "./wait-until.js";
 import assert from "node:assert/strict";
 import { app, ipcMain, session, type IpcMainInvokeEvent, type WebContents } from "electron";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attachToastStack } from "../src/features/overlays/toast-stack.main.js";
 import { SheetStack } from "../src/features/sheet/sheet-stack.main.js";
@@ -37,7 +36,8 @@ import {
   type SurfaceBounds,
 } from "../src/shared/contract.js";
 
-const tempRoot = mkdtempSync(join(tmpdir(), "koma-overlays-e2e-"));
+const tempRoot = process.env.KOMA_TEST_ROOT;
+assert.ok(tempRoot);
 const tempUserData = join(tempRoot, "electron-user-data");
 const cfgPath = join(tempRoot, "config.toml");
 writeFileSync(cfgPath, '[aliases]\ngh = "https://github.com"\n', "utf8");
@@ -49,7 +49,6 @@ async function run(): Promise<void> {
   let coordinator: DesktopLifecycleCoordinator | null = null;
   let terminalManager: TerminalManager | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let cleanupError: unknown;
 
   try {
     const native = loadNativeBridge();
@@ -1051,22 +1050,7 @@ async function run(): Promise<void> {
     }
     terminalManager?.disposeAll();
     coordinator?.shutdown();
-    try {
-      rmSync(tempRoot, { recursive: true, force: true });
-    } catch (err) {
-      if (
-        process.platform !== "win32" ||
-        !(err instanceof Error) ||
-        !("code" in err) ||
-        err.code !== "EPERM"
-      ) {
-        cleanupError = err;
-      }
-    }
     app.quit();
-  }
-  if (cleanupError !== undefined) {
-    throw cleanupError;
   }
 }
 

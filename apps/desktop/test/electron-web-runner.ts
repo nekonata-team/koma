@@ -6,10 +6,7 @@ import { waitUntil } from "./wait-until.js";
 import assert from "node:assert/strict";
 import { app, BrowserWindow, WebContentsView, session, safeStorage } from "electron";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { WebKomaManager } from "../src/features/web/web-koma-manager.main.js";
 import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
 
@@ -18,8 +15,9 @@ const zoomA = KomaId("zoom-a");
 const zoomB = KomaId("zoom-b");
 const oopif1 = KomaId("oopif-1");
 
-const tempUserData = mkdtempSync(join(tmpdir(), "koma-web-e2e-"));
-app.setPath("userData", tempUserData);
+const tempRoot = process.env.KOMA_TEST_ROOT;
+assert.ok(tempRoot);
+app.setPath("userData", tempRoot);
 app.dock?.hide();
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -436,7 +434,6 @@ async function run(): Promise<void> {
     oopifServer.close();
     parentServer.close();
     badTlsServer.close();
-    rmSync(tempUserData, { recursive: true, force: true });
   } catch (err) {
     throw new Error(`Failed at step=${step}: ${err instanceof Error ? err.message : String(err)}`, {
       cause: err,
@@ -461,6 +458,5 @@ void app
   .then(() => app.exit(0))
   .catch((err: unknown) => {
     console.error(err);
-    rmSync(tempUserData, { recursive: true, force: true });
     app.exit(1);
   });
