@@ -80,6 +80,7 @@ const api: KomaDesktopApi = {
     ipcRenderer.invoke(`${CHANNEL}:display-media-response`, requestId, selection),
   terminalSurface: (komaId, action) =>
     ipcRenderer.invoke(CHANNEL, "terminal-surface", komaId, action),
+  reportTerminalMetrics: (metrics) => ipcRenderer.send(CHANNEL + ":terminal-metrics", metrics),
   onTerminalFrame: (listener) => {
     const event = `${CHANNEL}:terminal-frame`;
     const wrapped = (_event: unknown, komaId: KomaId, frame: TerminalFrame) =>

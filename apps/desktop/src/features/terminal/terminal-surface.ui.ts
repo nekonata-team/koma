@@ -1,4 +1,5 @@
 import { isValidKomaId, type KomaId } from "../../shared/ids.js";
+import { computeTerminalGrid, TERMINAL_INSET } from "../sheet/layout.shared.js";
 import type {
   DesktopConfigSnapshot,
   KeyModifiers,
@@ -10,7 +11,7 @@ import type {
 
 const DEFAULT_FONT_SIZE = 13;
 const DEFAULT_FAMILY = 'Menlo, Consolas, "DejaVu Sans Mono", monospace';
-const inset = 4;
+const inset = TERMINAL_INSET;
 
 export interface TerminalTypography {
   font: string;
@@ -149,6 +150,20 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
 
   const measureSurface = (ctx: CanvasRenderingContext2D, zoomFactor = 1.0) =>
     measureTerminalTypography(ctx, typographyConfig, zoomFactor);
+
+  const metricsCanvas = document.createElement("canvas");
+  const metricsCtx = metricsCanvas.getContext("2d");
+  let lastReportedMetrics = "";
+  const reportMetrics = () => {
+    if (!metricsCtx) return;
+    const { cellW, typography } = measureSurface(metricsCtx, 1.0);
+    const dpr = window.devicePixelRatio || 1;
+    const key = `${String(cellW)}|${String(typography.cellH)}|${String(dpr)}`;
+    if (key === lastReportedMetrics) return;
+    lastReportedMetrics = key;
+    bridge.reportTerminalMetrics({ cellW, cellH: typography.cellH, dpr });
+  };
+  reportMetrics();
   const input = document.createElement("textarea");
   input.className = "terminal-ime";
   input.setAttribute("aria-label", "Terminal input");
@@ -340,12 +355,14 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
       draw(s, id === focused ? preedit : "");
       if (id === focused) positionIme(s);
     }
+    const grid = computeTerminalGrid(width, height, {
+      cellW: s.cellW,
+      cellH: s.typography.cellH,
+      dpr,
+    });
     void send(id, {
       kind: "resize",
-      cols: Math.min(512, Math.max(1, Math.floor((width - inset * 2) / s.cellW))),
-      rows: Math.min(256, Math.max(1, Math.floor((height - inset * 2) / s.typography.cellH))),
-      cellPxW: Math.round(s.cellW * dpr),
-      cellPxH: Math.round(s.typography.cellH * dpr),
+      ...grid,
     });
   };
   const observer = new ResizeObserver((entries) => {
@@ -364,6 +381,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
     query.addEventListener(
       "change",
       () => {
+        reportMetrics();
         for (const [id, surface] of surfaces) resize(id, surface);
         watchResolution();
       },
@@ -421,6 +439,7 @@ export function createTerminalSurfaces(bridge: KomaDesktopApi) {
       if (next.signature === lastTypographySignature) return;
       typographyConfig = config;
       lastTypographySignature = next.signature;
+      reportMetrics();
       for (const [id, surface] of surfaces) {
         const measured = measureSurface(surface.ctx, surface.zoomFactor);
         surface.cellW = measured.cellW;

@@ -28,6 +28,13 @@ const termRc = KomaId("term-rc");
 
 function createFakeTerminalBridge() {
   const spawned: TerminalSpawnOptions[] = [];
+  const resizes: Array<{
+    komaId: string;
+    cols: number;
+    rows: number;
+    cellPxW: number;
+    cellPxH: number;
+  }> = [];
   const closed: string[] = [];
   const keyCalls: Array<{ komaId: string; code: string; action: string }> = [];
   const writes: Array<{ komaId: string; text: string }> = [];
@@ -44,7 +51,9 @@ function createFakeTerminalBridge() {
       zooms.set(options.komaId, 1.0);
     },
     terminalUpdateOverlay() {},
-    terminalResize() {},
+    terminalResize(komaId, cols, rows, cellPxW, cellPxH) {
+      resizes.push({ komaId, cols, rows, cellPxW, cellPxH });
+    },
     terminalSendKey(komaId, code, _mods, action) {
       keyCalls.push({ komaId, code, action });
       return true;
@@ -148,6 +157,7 @@ function createFakeTerminalBridge() {
   return {
     bridge,
     spawned,
+    resizes,
     closed,
     keyCalls,
     writes,
@@ -603,5 +613,40 @@ void describe("TerminalManager and NativeTerminalBridge contract", () => {
         linkUrl: "https://example.com",
       },
     ]);
+  });
+
+  void it("deduplicates terminalResize calls and syncs hidden layout bounds only at zoom 1.0", () => {
+    const fake = createFakeTerminalBridge();
+    const manager = new TerminalManager({
+      native: fake.bridge,
+      clipboard: { readText: () => Promise.resolve(""), writeText: () => {} },
+      openExternal: () => {},
+    });
+    const bounds = { x: 0, y: 0, width: 640, height: 384, dpiScale: 2 };
+    manager.spawnTerminal({
+      komaId: termA,
+      cols: 80,
+      rows: 24,
+      cellPxW: 8,
+      cellPxH: 16,
+      bounds,
+    });
+
+    // Same grid as spawn is skipped.
+    manager.resize(termA, 80, 24, 8, 16);
+    assert.equal(fake.resizes.length, 0);
+
+    // Syncing layout bounds resizes once, then deduplicates identical calls.
+    const metrics = { cellW: 8, cellH: 16, dpr: 2 };
+    manager.syncLayoutBounds(termA, { x: 0, y: 0, width: 808, height: 488, dpiScale: 2 }, metrics);
+    manager.syncLayoutBounds(termA, { x: 0, y: 0, width: 808, height: 488, dpiScale: 2 }, metrics);
+    assert.deepEqual(fake.resizes, [
+      { komaId: "term-a", cols: 100, rows: 30, cellPxW: 16, cellPxH: 32 },
+    ]);
+
+    // Zoomed terminals keep their Renderer-measured grid instead of being overwritten by 1.0 metrics.
+    manager.adjustZoom(termA, 2);
+    manager.syncLayoutBounds(termA, { x: 0, y: 0, width: 408, height: 248, dpiScale: 2 }, metrics);
+    assert.equal(fake.resizes.length, 1);
   });
 });

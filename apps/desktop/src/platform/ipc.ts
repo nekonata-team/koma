@@ -1,4 +1,5 @@
 import type { KomaId } from "../shared/ids.js";
+import type { TerminalCellMetrics } from "../features/sheet/layout.shared.js";
 import type {
   DesktopCommandResult,
   DesktopInfo,
@@ -174,6 +175,7 @@ interface DesktopSendMap {
   scroll: [delta: number];
   "web-menu": [komaId: KomaId];
   "resize-preview": [komaId: KomaId, width: number | null];
+  "terminal-metrics": [metrics: TerminalCellMetrics];
 }
 
 type InvokeFn<K extends keyof DesktopInvokeMap> = (
@@ -223,6 +225,7 @@ export interface KomaDesktopApi {
   previewResize: SendFn<"resize-preview">;
   onOverviewScroll: VoidEventListenerFn<"overview-scroll">;
   terminalSurface: InvokeFn<"terminal-surface">;
+  reportTerminalMetrics: SendFn<"terminal-metrics">;
   onTerminalFrame: EventListenerFn<"terminal-frame">;
   onTerminalScreenshotRequest: EventListenerFn<"terminal-screenshot-request">;
   resolveTerminalScreenshot(requestId: number, result: { png?: Uint8Array; error?: string }): void;

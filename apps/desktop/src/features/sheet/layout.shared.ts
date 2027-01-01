@@ -3,6 +3,7 @@ import {
   type SurfaceBounds,
   type CenterFocusedMode,
   type DesktopKomaSnapshot,
+  type DesktopWorkspaceSnapshot,
   type KomaId,
 } from "../../shared/contract.js";
 
@@ -13,6 +14,45 @@ export const DRAG_THRESHOLD_PX = 5;
 export const HEADER_HEIGHT = 22;
 export const KOMA_BORDER_WIDTH = 2;
 export const RESIZE_GUTTER = 7;
+export const TERMINAL_INSET = 4;
+
+export interface TerminalCellMetrics {
+  cellW: number;
+  cellH: number;
+  dpr: number;
+}
+
+export interface TerminalGridSize {
+  cols: number;
+  rows: number;
+  cellPxW: number;
+  cellPxH: number;
+}
+
+export function computeTerminalGrid(
+  width: number,
+  height: number,
+  metrics: TerminalCellMetrics,
+): TerminalGridSize {
+  const dpr = Number.isFinite(metrics.dpr) && metrics.dpr > 0 ? metrics.dpr : 1;
+  const cellW = Math.max(1, metrics.cellW);
+  const cellH = Math.max(1, metrics.cellH);
+  return {
+    cols: Math.min(512, Math.max(1, Math.floor((width - TERMINAL_INSET * 2) / cellW))),
+    rows: Math.min(256, Math.max(1, Math.floor((height - TERMINAL_INSET * 2) / cellH))),
+    cellPxW: Math.max(1, Math.round(cellW * dpr)),
+    cellPxH: Math.max(1, Math.round(cellH * dpr)),
+  };
+}
+
+function contentVerticalRange(gap: number, bounds: SurfaceBounds): { y: number; height: number } {
+  const y = gap + KOMA_BORDER_WIDTH + HEADER_HEIGHT;
+  return { y, height: bounds.height - y - gap - KOMA_BORDER_WIDTH };
+}
+
+function itemContentWidth(itemWidth: number): number {
+  return itemWidth - 2 * KOMA_BORDER_WIDTH - RESIZE_GUTTER;
+}
 
 // The native parent clips horizontally. Keep each child and its PTY grid at full width.
 export function computeVisibleContentBounds(
@@ -22,14 +62,38 @@ export function computeVisibleContentBounds(
   bounds: SurfaceBounds,
 ) {
   const result = new Map<KomaId, SurfaceBounds>();
-  const y = gap + KOMA_BORDER_WIDTH + HEADER_HEIGHT;
-  const height = bounds.height - y - gap - KOMA_BORDER_WIDTH;
+  const { y, height } = contentVerticalRange(gap, bounds);
   for (const item of layout.items) {
     const x = item.x + KOMA_BORDER_WIDTH;
-    const width = item.width - 2 * KOMA_BORDER_WIDTH - RESIZE_GUTTER;
+    const width = itemContentWidth(item.width);
     if (x >= scroll + bounds.width) break;
     if (x + width > scroll && height > 0)
       result.set(item.id, { x, y, width, height, dpiScale: bounds.dpiScale });
+  }
+  return result;
+}
+
+export function computeWorkspaceContentBounds(
+  snapshot: Pick<DesktopWorkspaceSnapshot, "sheets" | "config">,
+  bounds: SurfaceBounds,
+): Map<KomaId, SurfaceBounds> {
+  const result = new Map<KomaId, SurfaceBounds>();
+  const gap = snapshot.config.defaultGap;
+  const { y, height } = contentVerticalRange(gap, bounds);
+  if (height <= 0) return result;
+  for (const sheet of snapshot.sheets) {
+    const layout = computeStripLayout(sheet.komas, bounds.width, gap);
+    for (const item of layout.items) {
+      const width = itemContentWidth(item.width);
+      if (width <= 0) continue;
+      result.set(item.id, {
+        x: item.x + KOMA_BORDER_WIDTH,
+        y,
+        width,
+        height,
+        dpiScale: bounds.dpiScale,
+      });
+    }
   }
   return result;
 }

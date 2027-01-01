@@ -1,5 +1,10 @@
 import { isAbsolute } from "node:path";
 import { isValidKomaId } from "../../shared/ids.js";
+import {
+  computeTerminalGrid,
+  type TerminalCellMetrics,
+  type TerminalGridSize,
+} from "../sheet/layout.shared.js";
 import type {
   KeyActionKind,
   KeyModifiers,
@@ -71,6 +76,7 @@ interface ManagedTerminalEntry {
   selecting?: boolean;
   lastCellWidthPx?: number;
   lastCellHeightPx?: number;
+  lastGrid?: TerminalGridSize;
   shell?: string | undefined;
   komaId: KomaId;
   cwd: string | undefined;
@@ -185,6 +191,12 @@ export class TerminalManager {
       zoomFactor: 1.0,
       focused: false,
       visible: true,
+      lastGrid: {
+        cols: req.cols,
+        rows: req.rows,
+        cellPxW: req.cellPxW,
+        cellPxH: req.cellPxH,
+      },
     };
     this.entries.set(req.komaId, entry);
     return { ...entry };
@@ -199,8 +211,26 @@ export class TerminalManager {
   }
 
   resize(komaId: KomaId, cols: number, rows: number, cellPxW: number, cellPxH: number): void {
-    this.requireEntry(komaId);
+    const entry = this.requireEntry(komaId);
+    const prev = entry.lastGrid;
+    if (
+      prev &&
+      prev.cols === cols &&
+      prev.rows === rows &&
+      prev.cellPxW === cellPxW &&
+      prev.cellPxH === cellPxH
+    ) {
+      return;
+    }
     this.native.terminalResize(komaId, cols, rows, cellPxW, cellPxH);
+    entry.lastGrid = { cols, rows, cellPxW, cellPxH };
+  }
+
+  syncLayoutBounds(komaId: KomaId, bounds: SurfaceBounds, metrics: TerminalCellMetrics): void {
+    const entry = this.entries.get(komaId);
+    if (!entry || entry.zoomFactor !== 1.0) return;
+    const grid = computeTerminalGrid(bounds.width, bounds.height, metrics);
+    this.resize(komaId, grid.cols, grid.rows, grid.cellPxW, grid.cellPxH);
   }
 
   sendKey(komaId: KomaId, code: string, mods: KeyModifiers, action: KeyActionKind): boolean {

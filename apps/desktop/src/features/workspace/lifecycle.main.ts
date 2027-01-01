@@ -1,4 +1,5 @@
 import { isValidKomaId, type KomaId, type SheetId } from "../../shared/ids.js";
+import { computeWorkspaceContentBounds, type TerminalCellMetrics } from "../sheet/layout.shared.js";
 import type {
   DesktopCommandRequest,
   DesktopCommandResult,
@@ -397,6 +398,7 @@ export async function executeSheetClose(
 export interface TerminalSyncTarget {
   listKomaIds(): KomaId[];
   updateOverlay(komaId: KomaId, bounds: SurfaceBounds, overlay: OverlayState): void;
+  syncLayoutBounds?(komaId: KomaId, bounds: SurfaceBounds, metrics: TerminalCellMetrics): void;
   closeTerminal(komaId: KomaId): boolean;
 }
 
@@ -408,6 +410,7 @@ export function syncWebViewsAndTerminals(
   komaFrames?: ReadonlyMap<KomaId, SurfaceBounds>,
   outgoingSheetId?: SheetId,
   windowFocused = true,
+  terminalMetrics?: TerminalCellMetrics,
 ): void {
   const activeSheet = snapshot.sheets[snapshot.activeSheetIndex];
   const outgoing = outgoingSheetId
@@ -456,6 +459,7 @@ export function syncWebViewsAndTerminals(
   if (!terminals) {
     return;
   }
+  const allContentBounds = computeWorkspaceContentBounds(snapshot, defaultBounds);
   for (const komaId of terminals.listKomaIds()) {
     if (stowedKomaIds.has(komaId)) {
       terminals.updateOverlay(komaId, defaultBounds, {
@@ -465,6 +469,7 @@ export function syncWebViewsAndTerminals(
       });
     } else if (onSheetKomaIds.has(komaId)) {
       const frame = komaFrames?.get(komaId);
+      const layoutBounds = allContentBounds.get(komaId);
       const visible =
         snapshot.mode !== "overview" &&
         (!komaFrames || Boolean(frame)) &&
@@ -474,11 +479,14 @@ export function syncWebViewsAndTerminals(
         );
       const focused =
         windowFocused && visible && komaId === focusedKomaId && snapshot.mode === "content-input";
-      terminals.updateOverlay(komaId, frame ?? defaultBounds, {
+      terminals.updateOverlay(komaId, frame ?? layoutBounds ?? defaultBounds, {
         visible,
         focused,
         zOrder: focused ? 1 : 0,
       });
+      if (!visible && terminalMetrics && layoutBounds) {
+        terminals.syncLayoutBounds?.(komaId, layoutBounds, terminalMetrics);
+      }
     } else {
       terminals.closeTerminal(komaId);
     }

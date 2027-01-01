@@ -519,6 +519,49 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
 
       await runCli(komaBin, ["--json", "sheet", "close", "--sheet", sheetId, "--force"], alphaEnv);
 
+      // Terminals created on an unvisited hidden Sheet adopt their requested layout width before ever opening it.
+      const unvisitedSheetNew = await runCli(
+        komaBin,
+        ["--json", "sheet", "new", "HiddenSized"],
+        alphaEnv,
+      );
+      const unvisitedSheetId = readStringField(unvisitedSheetNew.stdout, "sheet_id");
+      const narrowNew = await runCli(
+        komaBin,
+        ["--json", "terminal", "new", workDir, "--end-of", unvisitedSheetId, "--width", "400"],
+        alphaEnv,
+      );
+      const narrowId = readStringField(narrowNew.stdout, "koma_id");
+      const wideNew = await runCli(
+        komaBin,
+        ["--json", "terminal", "new", workDir, "--end-of", unvisitedSheetId, "--width", "1000"],
+        alphaEnv,
+      );
+      const wideId = readStringField(wideNew.stdout, "koma_id");
+      const narrowShotPath = join(tempRoot, "term-narrow-hidden.png");
+      const wideShotPath = join(tempRoot, "term-wide-hidden.png");
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "screenshot", "--koma", narrowId, narrowShotPath],
+        alphaEnv,
+      );
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "screenshot", "--koma", wideId, wideShotPath],
+        alphaEnv,
+      );
+      const narrowPng = readFileSync(narrowShotPath);
+      const widePng = readFileSync(wideShotPath);
+      assert.ok(
+        widePng.readUInt32BE(16) > narrowPng.readUInt32BE(16) * 2,
+        `expected wide hidden terminal (${String(widePng.readUInt32BE(16))}) > 2x narrow (${String(narrowPng.readUInt32BE(16))})`,
+      );
+      await runCli(
+        komaBin,
+        ["--json", "sheet", "close", "--sheet", unvisitedSheetId, "--force"],
+        alphaEnv,
+      );
+
       // Beta must not see alpha's terminal.
       const betaKomas = await runCli(komaBin, ["--json", "list"], betaEnv);
       assert.ok(!betaKomas.stdout.includes(termId));

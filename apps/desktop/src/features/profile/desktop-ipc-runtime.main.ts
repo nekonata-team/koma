@@ -15,6 +15,7 @@ import type {
 } from "../../shared/contract.js";
 import type { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
 import type { TerminalManager } from "../terminal/terminal-manager.main.js";
+import type { TerminalGridSize } from "../sheet/layout.shared.js";
 import { isSupportedNavigationScheme, type WebKomaManager } from "../web/web-koma-manager.main.js";
 import type { WebBridgeManager } from "../web/web-bridges.main.js";
 
@@ -37,6 +38,7 @@ export interface DesktopIpcRuntimeDeps {
   webBridges?: WebBridgeManager | null | undefined;
   terminals?: TerminalManager | null | undefined;
   getDefaultBounds: () => SurfaceBounds;
+  getInitialTerminalGrid?: ((komaId: KomaId) => TerminalGridSize | undefined) | undefined;
   syncWorkspace: () => void;
   captureTerminalPng?: ((komaId: KomaId) => Promise<Buffer | null>) | undefined;
   remoteDebuggingPort?: () => number | null;
@@ -77,12 +79,15 @@ export class DesktopIpcRuntime {
       cliDir && !currentPath.split(delimiter).includes(cliDir)
         ? [{ key: "PATH", value: currentPath ? `${cliDir}${delimiter}${currentPath}` : cliDir }]
         : undefined;
-    terminals.spawnTerminal({
-      komaId,
+    const grid = this.deps.getInitialTerminalGrid?.(komaId) ?? {
       cols: 80,
       rows: 24,
       cellPxW: 8,
       cellPxH: 16,
+    };
+    terminals.spawnTerminal({
+      komaId,
+      ...grid,
       bounds: this.deps.getDefaultBounds(),
       cwd,
       command,

@@ -32,7 +32,12 @@ import {
   type ProfileSessionOutcome,
 } from "../features/profile/profile.main.js";
 import { SheetStack } from "../features/sheet/sheet-stack.main.js";
-import { usableWidth } from "../features/sheet/layout.shared.js";
+import {
+  computeTerminalGrid,
+  computeWorkspaceContentBounds,
+  usableWidth,
+  type TerminalCellMetrics,
+} from "../features/sheet/layout.shared.js";
 import { TerminalManager } from "../features/terminal/terminal-manager.main.js";
 import { restoreSessionCookies, saveSessionCookies } from "../features/web/session-cookies.main.js";
 import { attachToastStack } from "../features/overlays/toast-stack.main.js";
@@ -356,6 +361,43 @@ async function bootstrap(): Promise<void> {
     stack.layers.some((layer) =>
       isTrustedIpcSender(event, layer.strip.webContents, expectedStripUrl),
     );
+  let terminalMetrics: TerminalCellMetrics | undefined;
+  ipcMain.on(`${DESKTOP_IPC_CHANNEL}:terminal-metrics`, (event, raw: unknown) => {
+    if (!anyStripSender(event)) return;
+    if (!raw || typeof raw !== "object") return;
+    const cellW = "cellW" in raw && typeof raw.cellW === "number" ? raw.cellW : NaN;
+    const cellH = "cellH" in raw && typeof raw.cellH === "number" ? raw.cellH : NaN;
+    const dpr = "dpr" in raw && typeof raw.dpr === "number" ? raw.dpr : NaN;
+    if (
+      !Number.isFinite(cellW) ||
+      cellW <= 0 ||
+      !Number.isFinite(cellH) ||
+      cellH <= 0 ||
+      !Number.isFinite(dpr) ||
+      dpr <= 0
+    ) {
+      return;
+    }
+    if (
+      terminalMetrics &&
+      terminalMetrics.cellW === cellW &&
+      terminalMetrics.cellH === cellH &&
+      terminalMetrics.dpr === dpr
+    ) {
+      return;
+    }
+    terminalMetrics = { cellW, cellH, dpr };
+    if (!workspaceIsActive()) return;
+    const allContentBounds = computeWorkspaceContentBounds(workspace(), getDefaultBounds());
+    for (const komaId of terminals.listKomaIds()) {
+      const term = terminals.getSnapshot(komaId);
+      if (!term || term.visible) continue;
+      const layoutBounds = allContentBounds.get(komaId);
+      if (layoutBounds) {
+        terminals.syncLayoutBounds(komaId, layoutBounds, terminalMetrics);
+      }
+    }
+  });
   ipcMain.on(
     `${DESKTOP_IPC_CHANNEL}:terminal-screenshot-response`,
     (event, requestId: unknown, result: unknown) => {
@@ -799,6 +841,7 @@ async function bootstrap(): Promise<void> {
     terminals,
     overview,
     getDefaultBounds,
+    getTerminalMetrics: () => terminalMetrics,
     executeCommand: (req) => {
       executeWorkspaceCommand(req);
     },
@@ -1056,6 +1099,19 @@ async function bootstrap(): Promise<void> {
     terminals,
     openDevToolsKoma: (komaId) => webRegistry.openDevToolsInKoma(komaId),
     getDefaultBounds,
+    getInitialTerminalGrid: (komaId) => {
+      if (!terminalMetrics) return undefined;
+      try {
+        const contentBounds = computeWorkspaceContentBounds(workspace(), getDefaultBounds()).get(
+          komaId,
+        );
+        return contentBounds
+          ? computeTerminalGrid(contentBounds.width, contentBounds.height, terminalMetrics)
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     syncWorkspace: () => reconciler.sync(),
     captureTerminalPng: async (komaId) => {
       const frame = terminalNative.terminalCaptureFrame(komaId);
