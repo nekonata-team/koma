@@ -47,17 +47,12 @@ desktop-gui:
 smoke: _desktop-build
     vp run smoke
 
-# CI 用のテストスイートを実行する
-[unix]
-ci: all desktop smoke
-
-# Smoke は POSIX シェルを使うため Windows では実行しない
-[windows]
-ci: all desktop
+# 全 OS 共通の自動テストを実行する
+all: rust desktop smoke
 
 # 統合テストを含む全 Rust テストを実行する
 [no-cd]
-all:
+rust:
     cargo nextest run --workspace --locked
 
 # 任意の引数で nextest を実行する

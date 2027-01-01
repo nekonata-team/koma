@@ -56,5 +56,5 @@ architecture:
     ast-grep scan --rule checks/rules/electron-security.yml apps/desktop/src
 
 # 全件の静的検査に成功してからテストを実行する
-ci: && test::ci
+ci: && test::all
     hk check --all --no-fail-fast -q

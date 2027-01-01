@@ -1162,7 +1162,7 @@ async function bootstrap(): Promise<void> {
   }, 8);
 
   if (parsed.smoke) {
-    const { runSmokeViewIsolationCheck } = await import("../../test/smoke/smoke-verify.js");
+    const { runSmokeViewIsolationCheck } = await import("../../test/smoke/web-isolation.js");
     await runSmokeViewIsolationCheck(webRegistry);
   }
 

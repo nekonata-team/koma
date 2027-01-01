@@ -148,7 +148,7 @@ hooks {
           ".config/nextest.toml",
           "just/test.just",
         )
-        check = "just test::all"
+        check = "just test::rust"
       }
       ["desktop-test"] = new Step {
         depends = List("desktop-install")

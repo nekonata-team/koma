@@ -9,6 +9,7 @@
     "src/**/*.test.ts",
     "test/**/*.test.ts",
     "test/integration/*-runner.ts",
+    "test/smoke/pty-fixture.ts",
     "vite.config.mjs"
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "test/**/*.ts"],
