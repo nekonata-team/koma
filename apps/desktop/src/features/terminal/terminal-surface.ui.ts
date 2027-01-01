@@ -7,7 +7,7 @@ import type {
   TerminalFrame,
   TerminalMouseInput,
   TerminalSurfaceAction,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 const DEFAULT_FONT_SIZE = 13;
 const DEFAULT_FAMILY = 'Menlo, Consolas, "DejaVu Sans Mono", monospace';

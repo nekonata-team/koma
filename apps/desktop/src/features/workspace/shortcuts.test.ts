@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { buildApplicationMenuTemplate, matchWorkspaceShortcut } from "./shortcuts.main.js";
 import { createInputRouterState, keyEventToChord, routeKeyInput } from "./input-router.shared.js";
-import type { ModeShortcutBinding, WorkspaceShortcutBinding } from "../../shared/contract.js";
+import type { ModeShortcutBinding, WorkspaceShortcutBinding } from "../../platform/contract.js";
 
 const testActionLabels: Partial<Record<string, string>> = {
   "toggle-overview": "Toggle Overview",

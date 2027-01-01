@@ -1,4 +1,4 @@
-import type { KomaId, PieMenuCancelReason, PieMenuNode } from "../../shared/contract.js";
+import type { KomaId, PieMenuCancelReason, PieMenuNode } from "../../platform/contract.js";
 import type { PieMenuOverlayHost } from "./web-pie-menu.main.js";
 import type { TerminalContextMenuEvent } from "../terminal/terminal-manager.main.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";

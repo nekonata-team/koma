@@ -7,7 +7,7 @@ import type {
   ToastStackUI,
   WebPromptUI,
 } from "../../platform/ipc.js";
-import type { DesktopConfirmCloseSheet } from "../../shared/contract.js";
+import type { DesktopConfirmCloseSheet } from "../../platform/contract.js";
 
 export function hasActiveDialog(): boolean {
   return document.querySelector('.koma-confirm-backdrop[aria-modal="true"]') !== null;

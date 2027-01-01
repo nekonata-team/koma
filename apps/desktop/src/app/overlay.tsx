@@ -44,7 +44,7 @@ import type {
   DesktopWorkspaceSnapshot,
   KomaDesktopApi,
   KomaId,
-} from "../shared/contract.js";
+} from "../platform/contract.js";
 
 declare global {
   interface Window {

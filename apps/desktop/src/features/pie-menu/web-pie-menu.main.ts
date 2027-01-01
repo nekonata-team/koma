@@ -6,7 +6,7 @@ import {
   type PieMenuCancelReason,
   type PieMenuNode,
   type PieMenuOpenPayload,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
 import {
   canFollowPageLink,

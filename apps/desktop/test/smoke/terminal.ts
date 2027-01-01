@@ -2,7 +2,7 @@ import { loadTerminalBridge } from "../../src/platform/native.js";
 import { clipboard } from "electron";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
-import { KomaId } from "../../src/shared/contract.js";
+import { KomaId } from "../../src/platform/contract.js";
 import { waitFor, type SmokeContext } from "./context.js";
 
 export async function verifyTerminalOutput(): Promise<void> {

@@ -1,5 +1,5 @@
 import { createAssertEquals, type tags } from "typia";
-import type { DesktopCommand } from "../features/workspace/commands.shared.js";
+import type { DesktopCommand } from "./commands.shared.js";
 import { isValidKomaId, parseKomaId, type KomaId } from "../shared/ids.js";
 import { isObjectRecord } from "../shared/record.js";
 import type { KeyModifiers } from "./generated/native.js";

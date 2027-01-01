@@ -63,11 +63,18 @@ Koma を閉じたときは、その Koma の Status を消すが、通知は残�
 
 `apps/desktop/src` は Feature-First 構成を採用している。
 
-- **エントリ（`apps/desktop/src/app`）**: 各プロセスの薄い起動点（`main.ts`・`strip.tsx`・`overlay.tsx`・`pie-menu.tsx`）。Vite+（`vp build` / `vp pack`）で Preload と 3 つの Renderer（`strip.html`・`overlay.html`・`pie-menu.html`）を個別にバンドルする。
-- **横断基盤（`apps/desktop/src/platform`）**: `crates/koma-desktop` から自動生成する N-API 型（`generated/native.ts`）、型付き IPC マップと信頼送信元検証（`ipc.ts`・`ipc-handler.ts`）、N-API ローダ（`native.ts`）、パス解決（`paths.ts`）、ウィンドウ生成（`window.ts`）。
+- **アプリケーション統合（`apps/desktop/src/app`）**: [main.ts](apps/desktop/src/app/main.ts) は起動・機能の接続・終了を担う。機能をまたぐ処理は [コマンド実行](apps/desktop/src/app/execute-command.main.ts) や [IPC の接続](apps/desktop/src/app/desktop-ipc.main.ts) に分ける。Renderer の起動点は `strip.tsx`・`overlay.tsx`・`pie-menu.tsx`。Vite+（`vp build` / `vp pack`）で Preload と 3 つの Renderer（`strip.html`・`overlay.html`・`pie-menu.html`）を個別にバンドルする。
+- **横断基盤（`apps/desktop/src/platform`）**: `crates/koma-desktop` から自動生成する N-API 型（`generated/native.ts`）、コマンド契約（`commands.shared.ts`）、型付き IPC マップと信頼送信元検証（`ipc.ts`・`ipc-handler.ts`）、N-API ローダ（`native.ts`）、パス解決（`paths.ts`）、ウィンドウ生成（`window.ts`）。
 - **Preload（`apps/desktop/src/preload`）**: ローカル UI だけに型付き IPC API を公開する。外部 Web コンテンツ用 `WebContentsView` では `sandbox` / `contextIsolation` を有効にし、特権 IPC を公開しない。
-- **機能モジュール（`apps/desktop/src/features`）**: `workspace`（コマンド 3 分離・`WorkspaceReconciler`・`host-actions`・ショートカット・入力ルータ）、`sheet`（`SheetStack`・`SheetStrip`・`SheetOverlay`・共通レイアウト計算）、`web`（`WebKomaRegistry` による単一所有・ナビゲーション・Bridge・権限）、`terminal`（`TerminalManager`・Canvas 2D 描画）、`overview`（撮影調整・カメラ/アニメーション）、`palette`・`pie-menu`・`overlays`（Preact UI）、`profile`（Profile 起動・CLI/MCP ランタイム）。
+- **機能モジュール（`apps/desktop/src/features`）**: `workspace`（`WorkspaceReconciler`・`host-actions`・ショートカット・入力ルータ）、`sheet`（`SheetStack`・`SheetStrip`・`SheetOverlay`・共通レイアウト計算）、`web`（`WebKomaRegistry` による単一所有・ナビゲーション・Bridge・権限）、`terminal`（`TerminalManager`・Canvas 2D 描画）、`overview`（撮影調整・カメラ/アニメーション）、`palette`・`pie-menu`・`overlays`（Preact UI）、`profile`（Profile 起動・CLI/MCP ランタイム）。
 - **状態同期**: UI と CLI の操作は同じ `Session` に反映する。`WorkspaceReconciler` は `DesktopSession` が返すスナップショットからビュー配置とフォーカスを同期する。
+
+### Desktop のコードを追加するとき
+
+- 依存方向は `app → features → platform → shared` とする。途中の層は飛ばせる。`shared/` は ID や値の検証など、Electron や個別の機能を知らなくてよい定義に限る。
+- 機能固有の状態は生成から後始末まで同じ Feature に置く。たとえば認証と画面共有の要求、応答元の検証、ウィンドウ終了時のキャンセルは [Web](apps/desktop/src/features/web/source-prompts.main.ts) が持つ。
+- Feature 同士は直接参照できる。上位層の処理が必要な場合は、その処理だけをコールバックで受け取り、`app/` で接続する（[ADR 0017](docs/adr/0017-desktop-dependency-boundaries.md)）。
+- `just architecture` は [ast-grep](checks/rules/desktop-boundary.yml) で各層から上位層への相対パスを検査する。型の import、再エクスポート、文字列リテラルの動的 import と require も対象にする。モジュール解決や循環依存の検出は行わない。
 
 ### Desktop テストの配置
 

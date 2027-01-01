@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { hasActiveDialog } from "./Dialogs.ui.js";
-import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../platform/contract.js";
 import { keyEventToChord } from "../workspace/input-router.shared.js";
 
 interface OverlayShellProps {

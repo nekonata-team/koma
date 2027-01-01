@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { toNativeCommandRequest } from "../shared/contract.js";
+import { toNativeCommandRequest } from "./contract.js";
 import { parseDesktopCommand, validateIpcRequest } from "./ipc-validators.js";
 
 void describe("Desktop command and overview IPC validation", () => {

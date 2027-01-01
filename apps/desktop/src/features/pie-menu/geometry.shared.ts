@@ -1,4 +1,4 @@
-import type { PieMenuNode } from "../../shared/contract.js";
+import type { PieMenuNode } from "../../platform/contract.js";
 
 export const PIE_HUB_RADIUS = 30;
 export const PIE_RING0_OUTER = 96;

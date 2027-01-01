@@ -14,7 +14,7 @@ import {
   usableWidth,
   computeVisibleContentBounds,
 } from "./layout.shared.js";
-import { KomaId, MAX_KOMA_WIDTH } from "../../shared/contract.js";
+import { KomaId, MAX_KOMA_WIDTH } from "../../platform/contract.js";
 import { makeKoma } from "../../../test/helpers/sheet.js";
 
 void describe("UI layout and strip calculation", () => {

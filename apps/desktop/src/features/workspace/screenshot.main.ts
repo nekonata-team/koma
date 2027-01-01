@@ -1,7 +1,7 @@
 import { clipboard, ClipboardItem, dialog, type BrowserWindow, type NativeImage } from "electron";
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import type { DesktopWorkspaceSnapshot, KomaId } from "../../shared/contract.js";
+import type { DesktopWorkspaceSnapshot, KomaId } from "../../platform/contract.js";
 
 export async function screenshotFocusedKoma(
   win: BrowserWindow,

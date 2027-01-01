@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "prea
 import { SheetStrip } from "../features/sheet/SheetStrip.ui.js";
 import { createTerminalSurfaces } from "../features/terminal/terminal-surface.ui.js";
 import type { KomaDesktopApi, StripSnapshot } from "../platform/ipc.js";
-import type { DesktopCommandRequest, DesktopConfigSnapshot, KomaId } from "../shared/contract.js";
+import type { DesktopCommandRequest, DesktopConfigSnapshot, KomaId } from "../platform/contract.js";
 
 function applyTheme(config: Pick<DesktopConfigSnapshot, "themeAppearance" | "themeAccent">): void {
   const dark =

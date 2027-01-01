@@ -1,10 +1,7 @@
 import { isAbsolute } from "node:path";
 import { isValidKomaId } from "../../shared/ids.js";
-import {
-  computeTerminalGrid,
-  type TerminalCellMetrics,
-  type TerminalGridSize,
-} from "../sheet/layout.shared.js";
+import type { TerminalCellMetrics } from "../../platform/ipc.js";
+import { computeTerminalGrid, type TerminalGridSize } from "../sheet/layout.shared.js";
 import type {
   KeyActionKind,
   KeyModifiers,
@@ -17,7 +14,7 @@ import type {
   TerminalPollResult,
   TerminalSurfaceAction,
   TerminalProgramStatus,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 export interface ClipboardAdapter {
   readText(): Promise<string>;

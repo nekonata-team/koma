@@ -10,7 +10,7 @@ import {
   toNativeCommandRequest,
   type DesktopCommandRequest,
   type NativeDesktopBridge,
-} from "../shared/contract.js";
+} from "./contract.js";
 import { stubConfig } from "../../test/helpers/desktop-bridge.js";
 
 function buildMoveCommand(

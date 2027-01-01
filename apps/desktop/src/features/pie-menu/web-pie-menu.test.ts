@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
-import { KomaId, type PieMenuOpenPayload } from "../../shared/contract.js";
+import { KomaId, type PieMenuOpenPayload } from "../../platform/contract.js";
 import type { ViewBounds } from "../workspace/lifecycle.main.js";
 import {
   WebKomaManager,

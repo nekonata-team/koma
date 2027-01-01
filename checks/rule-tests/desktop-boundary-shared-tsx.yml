@@ -1,0 +1,9 @@
+id: desktop-boundary-shared-tsx
+valid:
+  - 'import type { T } from "../../shared/record.js";'
+  - 'const url = "../app/main.js";'
+invalid:
+  - 'import type { T } from "../../app/main.js";'
+  - 'export * from "../platform/api.js";'
+  - 'const m = await import("../features/api.js");'
+  - 'const m = require("../../app/main.js");'

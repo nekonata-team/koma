@@ -1,5 +1,6 @@
 import { isValidKomaId, type KomaId, type SheetId } from "../../shared/ids.js";
-import { computeWorkspaceContentBounds, type TerminalCellMetrics } from "../sheet/layout.shared.js";
+import type { TerminalCellMetrics } from "../../platform/ipc.js";
+import { computeWorkspaceContentBounds } from "../sheet/layout.shared.js";
 import type {
   DesktopCommandRequest,
   DesktopCommandResult,
@@ -11,7 +12,7 @@ import type {
   NativeDesktopBridge,
   OverlayState,
   SurfaceBounds,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 export interface ViewBounds {
   x: number;

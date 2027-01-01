@@ -7,7 +7,7 @@ import {
   type ViewContainerLike,
   type WebViewHandleLike,
 } from "./lifecycle.main.js";
-import { KomaId, SheetId } from "../../shared/contract.js";
+import { KomaId, SheetId } from "../../platform/contract.js";
 import { createFakeNativeBridge, stubConfig } from "../../../test/helpers/desktop-bridge.js";
 
 void describe("Workspace lifecycle and Sheet close", () => {

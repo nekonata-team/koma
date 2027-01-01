@@ -1,0 +1,9 @@
+id: desktop-boundary-platform-ts
+valid:
+  - 'import type { T } from "../../shared/ids.js";'
+  - 'const url = "../app/main.js";'
+invalid:
+  - 'import type { T } from "../../app/main.js";'
+  - 'export * from "../features/api.js";'
+  - 'const m = await import("../features/api.js");'
+  - 'const m = require("../../app/main.js");'

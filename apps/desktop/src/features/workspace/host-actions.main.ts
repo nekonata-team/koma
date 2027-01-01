@@ -7,15 +7,14 @@ import {
   type DesktopCommandResult,
   type NativeDesktopBridge,
   type NativeTerminalBridge,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import type { WorkspaceShortcutMatch } from "./shortcuts.main.js";
 import type { OverviewCaptureCoordinator } from "../overview/capture-coordinator.main.js";
-import type { WebPieMenuController } from "../pie-menu/web-pie-menu.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
 import type { TerminalManager } from "../terminal/terminal-manager.main.js";
 import { setDefaultBrowser, showDefaultBrowser } from "../web/default-browser.main.js";
 import type { WebKomaRegistry } from "../web/web-koma-registry.main.js";
-import type { HostAction } from "./commands.shared.js";
+import type { HostAction } from "../../platform/commands.shared.js";
 import type { WorkspaceReconciler } from "./reconciler.main.js";
 
 export interface HostActionContext {
@@ -152,7 +151,7 @@ export interface WorkspaceShortcutContext {
   webRegistry: WebKomaRegistry;
   terminals: TerminalManager;
   reconciler: WorkspaceReconciler;
-  getPieMenu: () => WebPieMenuController | null;
+  cancelWebMenu: () => void;
   executeCommand: (req: DesktopCommandRequest) => void;
 }
 
@@ -167,7 +166,7 @@ export function dispatchWorkspaceShortcut(
 
   if (typeof action !== "string") {
     if (ctx.stack.modal || inOverview) return;
-    ctx.getPieMenu()?.cancel();
+    ctx.cancelWebMenu();
     ctx.executeCommand({ op: "palette-open", target: action.input });
     return;
   }
@@ -184,7 +183,7 @@ export function dispatchWorkspaceShortcut(
   ) {
     return;
   }
-  ctx.getPieMenu()?.cancel();
+  ctx.cancelWebMenu();
 
   if (inOverview) {
     switch (action) {

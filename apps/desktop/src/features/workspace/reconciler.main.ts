@@ -7,9 +7,9 @@ import {
   type KomaId,
   type NativeDesktopBridge,
   type SurfaceBounds,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import type { StripSnapshot } from "../../platform/ipc.js";
-import type { TerminalCellMetrics } from "../sheet/layout.shared.js";
+import type { TerminalCellMetrics } from "../../platform/ipc.js";
 import type { OverviewCaptureCoordinator } from "../overview/capture-coordinator.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
 

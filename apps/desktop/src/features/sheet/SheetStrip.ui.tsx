@@ -4,7 +4,7 @@ import type {
   DesktopCommandRequest,
   DesktopWorkspaceSnapshot,
   KomaId,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import {
   KOMA_BORDER_WIDTH,
   DRAG_THRESHOLD_PX,

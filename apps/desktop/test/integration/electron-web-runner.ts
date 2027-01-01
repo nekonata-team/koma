@@ -8,7 +8,7 @@ import { app, BrowserWindow, WebContentsView, session, safeStorage } from "elect
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { WebKomaManager } from "../../src/features/web/web-koma-manager.main.js";
-import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/shared/contract.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/platform/contract.js";
 
 const web1 = KomaId("web-1");
 const zoomA = KomaId("zoom-a");

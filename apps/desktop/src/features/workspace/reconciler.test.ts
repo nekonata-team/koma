@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { KomaId, SheetId } from "../../shared/contract.js";
+import { KomaId, SheetId } from "../../platform/contract.js";
 import { ViewLifecycleManager } from "./lifecycle.main.js";
 import { WorkspaceReconciler, formatProfileLabel, formatWindowTitle } from "./reconciler.main.js";
 import { makeKoma } from "../../../test/helpers/sheet.js";

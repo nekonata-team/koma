@@ -1,5 +1,5 @@
 import type { WebContentsView } from "electron";
-import { DESKTOP_IPC_CHANNEL, type KomaId } from "../../src/shared/contract.js";
+import { DESKTOP_IPC_CHANNEL, type KomaId } from "../../src/platform/contract.js";
 import { waitFor, type SmokeContext } from "./context.js";
 import { verifyTerminal, verifyTerminalOutput, painted } from "./terminal.js";
 import { verifyWeb } from "./web.js";

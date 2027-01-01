@@ -2,7 +2,7 @@ import {
   PROTOCOL_VERSION,
   type DesktopStartOptions,
   type NativeDesktopBridge,
-} from "../../src/shared/contract.js";
+} from "../../src/platform/contract.js";
 
 export function stubConfig(gap = 16) {
   return {

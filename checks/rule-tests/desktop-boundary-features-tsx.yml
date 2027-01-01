@@ -1,0 +1,9 @@
+id: desktop-boundary-features-tsx
+valid:
+  - 'import type { T } from "../../features/web/web-koma-registry.main.js";'
+  - 'const url = "../app/main.js";'
+invalid:
+  - 'import type { T } from "../../app/main.js";'
+  - 'export * from "../app/api.js";'
+  - 'const m = await import("../app/api.js");'
+  - 'const m = require("../../app/main.js");'

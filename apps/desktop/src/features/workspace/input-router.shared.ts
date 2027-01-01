@@ -3,7 +3,7 @@ import type {
   DesktopInputMode,
   DesktopWorkspaceShortcut,
 } from "../../platform/generated/native.js";
-import type { DesktopCommand, OverlayKind, UiAction } from "./commands.shared.js";
+import type { DesktopCommand, OverlayKind, UiAction } from "../../platform/commands.shared.js";
 
 export type { OverlayKind };
 

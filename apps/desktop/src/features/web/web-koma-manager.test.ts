@@ -15,7 +15,7 @@ import {
   type WindowOpenDetailsLike,
   type WindowOpenResultLike,
 } from "./web-koma-manager.main.js";
-import { KomaId } from "../../shared/contract.js";
+import { KomaId } from "../../platform/contract.js";
 
 const web1 = KomaId("web-1");
 const webA = KomaId("web-a");

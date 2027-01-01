@@ -19,7 +19,7 @@ import {
   SheetId,
   type DesktopKomaSnapshot,
   type DesktopSheetSnapshot,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 const k1 = KomaId("k1");
 const k2 = KomaId("k2");

@@ -4,7 +4,7 @@ import type {
   OverviewPrepareResult,
   OverviewRevisions,
   OverviewVisibilityResult,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import type { OverviewDiskCacheStore } from "./disk-cache.main.js";
 
 const OVERVIEW_CAPTURE_COOLDOWN_MS = 30_000;

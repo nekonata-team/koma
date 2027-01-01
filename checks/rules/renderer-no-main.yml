@@ -8,27 +8,8 @@ files:
 severity: error
 message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
 rule:
-  kind: string_fragment
+  matches: module-path-ts
   regex: '(\.main(\.js|\.ts)?$|/platform/(native|window|paths|ipc-handler)(\.js|\.ts)?$|/app/main(\.js|\.ts)?$)'
-  inside:
-    kind: string
-    any:
-      - inside:
-          kind: import_statement
-      - inside:
-          kind: export_statement
-      - inside:
-          kind: arguments
-          inside:
-            kind: call_expression
-            any:
-              - has:
-                  field: function
-                  kind: import
-              - has:
-                  field: function
-                  kind: identifier
-                  regex: '^require$'
 ---
 id: renderer-no-main-tsx
 language: Tsx
@@ -40,24 +21,5 @@ files:
 severity: error
 message: Do not import Main-only modules (*.main.* or platform/{native,window,paths,ipc-handler}) from renderer code.
 rule:
-  kind: string_fragment
+  matches: module-path-tsx
   regex: '(\.main(\.js|\.ts)?$|/platform/(native|window|paths|ipc-handler)(\.js|\.ts)?$|/app/main(\.js|\.ts)?$)'
-  inside:
-    kind: string
-    any:
-      - inside:
-          kind: import_statement
-      - inside:
-          kind: export_statement
-      - inside:
-          kind: arguments
-          inside:
-            kind: call_expression
-            any:
-              - has:
-                  field: function
-                  kind: import
-              - has:
-                  field: function
-                  kind: identifier
-                  regex: '^require$'

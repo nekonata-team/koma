@@ -2,7 +2,7 @@ import type {
   DesktopStartOptions,
   DesktopStartResult,
   NativeDesktopBridge,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 export interface ParsedStartupArgs {
   profile?: string | undefined;

@@ -22,9 +22,8 @@ import {
   createMainWindow,
   overlayUiUrl,
   stripUiUrl,
-  wrapWebContentsView,
-  sheetContainer,
 } from "../../src/platform/window.js";
+import { wrapWebContentsView, sheetContainer } from "../../src/features/web/sheet-views.main.js";
 import {
   DESKTOP_IPC_CHANNEL,
   INSTALL_KOMA_SKILL_COMMAND,
@@ -34,7 +33,7 @@ import {
   type DesktopCommandRequest,
   type DesktopCommandResult,
   type SurfaceBounds,
-} from "../../src/shared/contract.js";
+} from "../../src/platform/contract.js";
 
 const tempRoot = process.env.KOMA_TEST_ROOT;
 assert.ok(tempRoot);

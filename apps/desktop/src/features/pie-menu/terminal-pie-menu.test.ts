@@ -6,7 +6,7 @@ import {
   type TerminalPieMenuActions,
 } from "./terminal-pie-menu.main.js";
 import type { PieMenuOverlayHost } from "./web-pie-menu.main.js";
-import { KomaId, type PieMenuOpenPayload } from "../../shared/contract.js";
+import { KomaId, type PieMenuOpenPayload } from "../../platform/contract.js";
 
 void describe("terminal pie menu", () => {
   void it("builds nodes dynamically from selection and link context", () => {

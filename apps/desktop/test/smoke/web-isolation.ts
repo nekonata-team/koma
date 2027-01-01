@@ -4,7 +4,7 @@ import { resolveWebUrl } from "../../src/features/workspace/host-actions.main.js
 import { isObjectRecord } from "../../src/shared/record.js";
 import assert from "node:assert/strict";
 import type { WebKomaRegistry } from "../../src/features/web/web-koma-registry.main.js";
-import { KomaId } from "../../src/shared/contract.js";
+import { KomaId } from "../../src/platform/contract.js";
 
 export async function runSmokeViewIsolationCheck(webRegistry: WebKomaRegistry): Promise<void> {
   const native = loadNativeBridge();

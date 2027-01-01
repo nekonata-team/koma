@@ -12,7 +12,7 @@ import type {
   NativeDesktopBridge,
   NativeTerminalBridge,
   SurfaceBounds,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import type { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
 import type { TerminalManager } from "../terminal/terminal-manager.main.js";
 import type { TerminalGridSize } from "../sheet/layout.shared.js";

@@ -9,7 +9,7 @@ import {
   type TerminalMouseInput,
   type TerminalPollResult,
   type TerminalSpawnOptions,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 const term1 = KomaId("term-1");
 const term2 = KomaId("term-2");

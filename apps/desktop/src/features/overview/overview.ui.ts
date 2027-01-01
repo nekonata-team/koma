@@ -7,7 +7,7 @@ import {
   type OverviewPrepareResult,
   type OverviewRevisions,
   type OverviewVisibilityResult,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import {
   DRAG_THRESHOLD_PX,
   computeDropIndex,

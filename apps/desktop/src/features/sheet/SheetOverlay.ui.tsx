@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../shared/contract.js";
+import type { DesktopCommandRequest, DesktopWorkspaceSnapshot } from "../../platform/contract.js";
 import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
 
 type CommandDispatcher = (req: DesktopCommandRequest) => Promise<void>;

@@ -16,7 +16,7 @@ import {
   type OverlayStateUI,
   type SheetId,
   type SurfaceBounds,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 function localView() {
   const view = new WebContentsView({

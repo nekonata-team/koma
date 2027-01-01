@@ -9,7 +9,7 @@ import {
   type PieMenuCancelReason,
   type PieMenuOpenPayload,
 } from "../platform/ipc.js";
-import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
+import type { DesktopCommand, OverlayShortcut } from "../platform/commands.shared.js";
 import type { TerminalFrame } from "../platform/generated/native.js";
 import { isValidKomaId, type KomaId } from "../shared/ids.js";
 

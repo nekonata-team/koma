@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
-import type { DesktopWorkspaceShortcut, WorkspaceShortcut } from "../../shared/contract.js";
+import type { DesktopWorkspaceShortcut, WorkspaceShortcut } from "../../platform/contract.js";
 import { buildChord, normalizeCodeName } from "./input-router.shared.js";
 
 const alwaysVisibleActions = new Set<WorkspaceShortcut>([

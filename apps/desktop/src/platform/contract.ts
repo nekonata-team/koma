@@ -1,5 +1,3 @@
-// Compatibility barrel while migrating modules to Feature-First paths.
-// All native types are auto-generated in platform/generated/native.ts.
 export type {
   DesktopAction,
   DesktopCommandResult,
@@ -27,9 +25,9 @@ export type {
   TerminalSpawnOptions,
   NativeDesktopBridge,
   NativeTerminalBridge,
-} from "../platform/generated/native.js";
+} from "./generated/native.js";
 
-export { KomaId, SheetId } from "./ids.js";
+export { KomaId, SheetId } from "../shared/ids.js";
 
 export type CenterFocusedMode = "never" | "on-overflow" | "always";
 
@@ -41,7 +39,7 @@ export {
   type ModeShortcutBinding,
   type WorkspaceShortcut,
   type WorkspaceShortcutBinding,
-} from "../features/workspace/commands.shared.js";
+} from "./commands.shared.js";
 
 export {
   DESKTOP_IPC_CHANNEL,
@@ -64,4 +62,4 @@ export {
   type PieMenuNode,
   type PieMenuOpenPayload,
   type TerminalSurfaceAction,
-} from "../platform/ipc.js";
+} from "./ipc.js";

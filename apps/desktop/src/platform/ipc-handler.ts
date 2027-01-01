@@ -10,9 +10,9 @@ import {
   type NativeDesktopBridge,
   type OverlayStateUI,
   type TerminalSurfaceAction,
-} from "../shared/contract.js";
+} from "./contract.js";
 import { validateIpcRequest } from "./ipc-validators.js";
-import type { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
+import type { OverviewRevisions, OverviewPrepareResult, OverviewVisibilityResult } from "./ipc.js";
 
 export interface DesktopIpcContext {
   mainWebContents: MainWebContentsLike;
@@ -21,7 +21,16 @@ export interface DesktopIpcContext {
   native: NativeDesktopBridge;
   sessionId?: string | undefined;
   failedWebUrls?: ReadonlyMap<string, string>;
-  overview?: OverviewCaptureCoordinator | undefined;
+  overview?:
+    | {
+        prepareOverview(
+          ids: readonly KomaId[],
+          transitionSeq: number,
+          revisions?: OverviewRevisions,
+        ): Promise<OverviewPrepareResult>;
+        setNativeHidden(hidden: boolean, transitionSeq: number): OverviewVisibilityResult;
+      }
+    | undefined;
   onTerminalSurface?: (
     komaId: KomaId,
     action: TerminalSurfaceAction,

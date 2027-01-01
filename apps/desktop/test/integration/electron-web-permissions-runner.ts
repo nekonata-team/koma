@@ -20,7 +20,7 @@ import {
   WebPermissionManager,
 } from "../../src/features/web/web-permissions.main.js";
 import { createIsolatedWebView } from "../../src/platform/window.js";
-import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/shared/contract.js";
+import { KomaId, WEB_CONTENT_PREFERENCES } from "../../src/platform/contract.js";
 
 const komaA = KomaId("koma-a");
 const komaB = KomaId("koma-b");

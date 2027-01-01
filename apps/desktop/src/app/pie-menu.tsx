@@ -5,7 +5,7 @@ import type {
   KomaPieMenuApi,
   PieMenuCancelReason,
   PieMenuOpenPayload,
-} from "../shared/contract.js";
+} from "../platform/contract.js";
 
 declare global {
   interface Window {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { mock } from "node:test";
-import { DESKTOP_IPC_CHANNEL, type KomaId } from "../../src/shared/contract.js";
+import { DESKTOP_IPC_CHANNEL, type KomaId } from "../../src/platform/contract.js";
 import { waitFor, type SmokeContext } from "./context.js";
 
 export async function verifyScreenshots(ctx: SmokeContext, webId: KomaId, terminalId: KomaId) {

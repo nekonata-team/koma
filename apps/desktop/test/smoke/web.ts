@@ -3,7 +3,7 @@ import { waitUntil } from "../helpers/wait-until.js";
 import { dialog, Menu } from "electron";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
-import { KomaId } from "../../src/shared/contract.js";
+import { KomaId } from "../../src/platform/contract.js";
 import { waitFor, type SmokeContext } from "./context.js";
 
 export async function verifyWeb(ctx: SmokeContext) {

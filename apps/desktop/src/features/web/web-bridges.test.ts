@@ -10,7 +10,7 @@ import {
   routeWebNavEvent,
   type WebNavUiActionKind,
 } from "./web-bridges.main.js";
-import { KomaId } from "../../shared/contract.js";
+import { KomaId } from "../../platform/contract.js";
 
 const komaA = KomaId("koma-a");
 const komaB = KomaId("koma-b");

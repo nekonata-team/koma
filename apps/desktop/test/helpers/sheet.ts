@@ -1,4 +1,4 @@
-import { KomaId, type DesktopKomaSnapshot } from "../../src/shared/contract.js";
+import { KomaId, type DesktopKomaSnapshot } from "../../src/platform/contract.js";
 
 export function makeKoma(
   id: string,

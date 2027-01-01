@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { ViewLifecycleManager, type WebViewHandleLike } from "../workspace/lifecycle.main.js";
 import { OverviewCaptureCoordinator } from "./capture-coordinator.main.js";
 import { createOverviewDiskCache } from "./disk-cache.main.js";
-import { KomaId, type OverviewRevisions } from "../../shared/contract.js";
+import { KomaId, type OverviewRevisions } from "../../platform/contract.js";
 
 const k1 = KomaId("k1");
 const k2 = KomaId("k2");

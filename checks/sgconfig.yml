@@ -1,3 +1,5 @@
+utilDirs:
+  - utils
 ruleDirs:
   - rules
 testConfigs:

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { WebPermissionManager } from "./web-permissions.main.js";
-import { KomaId } from "../../shared/contract.js";
+import { KomaId } from "../../platform/contract.js";
 
 const tempDirs: string[] = [];
 

@@ -1,5 +1,5 @@
 import { clipboard, Menu } from "electron";
-import type { KomaId } from "../../shared/contract.js";
+import type { KomaId } from "../../platform/contract.js";
 import { menuAccelerator, type ShortcutBindingLike } from "../workspace/shortcuts.main.js";
 import type { WebKomaRegistry } from "./web-koma-registry.main.js";
 

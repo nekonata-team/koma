@@ -1,7 +1,7 @@
 import { isObjectRecord } from "../../shared/record.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { KomaId } from "../../shared/contract.js";
+import type { KomaId } from "../../platform/contract.js";
 
 export const sitePermissionDetails = {
   camera: { key: "camera", label: "Camera" },

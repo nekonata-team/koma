@@ -1,5 +1,4 @@
 import type { KomaId } from "../shared/ids.js";
-import type { TerminalCellMetrics } from "../features/sheet/layout.shared.js";
 import type {
   DesktopCommandResult,
   DesktopInfo,
@@ -11,7 +10,13 @@ import type {
   ValidateIdResult,
   PingResult,
 } from "./generated/native.js";
-import type { DesktopCommand, OverlayShortcut } from "../features/workspace/commands.shared.js";
+import type { DesktopCommand, OverlayShortcut } from "./commands.shared.js";
+
+export interface TerminalCellMetrics {
+  cellW: number;
+  cellH: number;
+  dpr: number;
+}
 
 export interface OverlaySnapshot extends DesktopWorkspaceSnapshot {
   failedWebUrls?: Record<string, string>;

@@ -1,3 +1,4 @@
+import type { TerminalCellMetrics } from "../../platform/ipc.js";
 import {
   MAX_KOMA_WIDTH,
   type SurfaceBounds,
@@ -5,7 +6,7 @@ import {
   type DesktopKomaSnapshot,
   type DesktopWorkspaceSnapshot,
   type KomaId,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 
 const DEFAULT_KOMA_WIDTH = 640;
 export const MIN_KOMA_WIDTH = 320;
@@ -15,12 +16,6 @@ export const HEADER_HEIGHT = 22;
 export const KOMA_BORDER_WIDTH = 2;
 export const RESIZE_GUTTER = 7;
 export const TERMINAL_INSET = 4;
-
-export interface TerminalCellMetrics {
-  cellW: number;
-  cellH: number;
-  dpr: number;
-}
 
 export interface TerminalGridSize {
   cols: number;

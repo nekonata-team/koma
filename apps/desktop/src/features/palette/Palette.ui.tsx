@@ -6,7 +6,7 @@ import {
   type DesktopPaletteCandidate,
   type KomaDesktopApi,
   type SheetId,
-} from "../../shared/contract.js";
+} from "../../platform/contract.js";
 import { hasActiveDialog } from "../overlays/Dialogs.ui.js";
 import { resolveDesktopAction, type OverlayKind } from "../workspace/input-router.shared.js";
 

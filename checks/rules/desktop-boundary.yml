@@ -1,0 +1,53 @@
+id: desktop-boundary-features-ts
+language: TypeScript
+files: ["**/src/features/**/*.ts"]
+severity: error
+message: "features must not depend on app. Wire features in app/."
+rule:
+  matches: module-path-ts
+  regex: '^(\.\.?/)+(app)/'
+---
+id: desktop-boundary-platform-ts
+language: TypeScript
+files: ["**/src/platform/**/*.ts"]
+severity: error
+message: "platform must not depend on app, features. Wire features in app/."
+rule:
+  matches: module-path-ts
+  regex: '^(\.\.?/)+(app|features)/'
+---
+id: desktop-boundary-shared-ts
+language: TypeScript
+files: ["**/src/shared/**/*.ts"]
+severity: error
+message: "shared must not depend on app, features, platform. Wire features in app/."
+rule:
+  matches: module-path-ts
+  regex: '^(\.\.?/)+(app|features|platform)/'
+---
+id: desktop-boundary-features-tsx
+language: Tsx
+files: ["**/src/features/**/*.tsx"]
+severity: error
+message: "features must not depend on app. Wire features in app/."
+rule:
+  matches: module-path-tsx
+  regex: '^(\.\.?/)+(app)/'
+---
+id: desktop-boundary-platform-tsx
+language: Tsx
+files: ["**/src/platform/**/*.tsx"]
+severity: error
+message: "platform must not depend on app, features. Wire features in app/."
+rule:
+  matches: module-path-tsx
+  regex: '^(\.\.?/)+(app|features)/'
+---
+id: desktop-boundary-shared-tsx
+language: Tsx
+files: ["**/src/shared/**/*.tsx"]
+severity: error
+message: "shared must not depend on app, features, platform. Wire features in app/."
+rule:
+  matches: module-path-tsx
+  regex: '^(\.\.?/)+(app|features|platform)/'

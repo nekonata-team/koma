@@ -1,9 +1,9 @@
-import type { KomaId, SheetId } from "../../shared/ids.js";
+import type { KomaId, SheetId } from "../shared/ids.js";
 import type {
   DesktopAction,
   DesktopCommand as NativeWorkspaceCommand,
   DesktopWorkspaceShortcut,
-} from "../../platform/generated/native.js";
+} from "./generated/native.js";
 
 /**
  * Commands executed by Rust (`koma-app` via `executeDesktopCommand`),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import type { PieMenuCancelReason, PieMenuOpenPayload } from "../../shared/contract.js";
+import type { PieMenuCancelReason, PieMenuOpenPayload } from "../../platform/contract.js";
 import {
   MAX_PIE_DEPTH,
   PIE_HUB_RADIUS,

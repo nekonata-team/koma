@@ -18,12 +18,9 @@ import {
   type DesktopCommandRequest,
   type DesktopConfigSnapshot,
   type KomaId,
-} from "../../shared/contract.js";
-import {
-  createIsolatedWebView,
-  sheetContainer,
-  wrapWebContentsView,
-} from "../../platform/window.js";
+} from "../../platform/contract.js";
+import { createIsolatedWebView } from "../../platform/window.js";
+import { sheetContainer, wrapWebContentsView } from "./sheet-views.main.js";
 import type { SheetStack } from "../sheet/sheet-stack.main.js";
 import { ViewLifecycleManager } from "../workspace/lifecycle.main.js";
 import {

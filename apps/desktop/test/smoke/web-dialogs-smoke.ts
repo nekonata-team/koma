@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { SHORT_TOAST_DURATION_MS } from "../../src/features/overlays/toast-timing.shared.js";
-import { DESKTOP_IPC_CHANNEL } from "../../src/shared/contract.js";
+import { DESKTOP_IPC_CHANNEL } from "../../src/platform/contract.js";
 import { waitUntil } from "../helpers/wait-until.js";
 
 async function verifyNavigation(wc: WebContents, ui: WebContents, base: string) {
