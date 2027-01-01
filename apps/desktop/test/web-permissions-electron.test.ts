@@ -1,18 +1,12 @@
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import { describe, it } from "node:test";
+import { runElectronTest } from "./run-electron-test.js";
 
-const electronBin: unknown = require("electron");
-assert.ok(typeof electronBin === "string", "Electron must export an executable path");
-
-void describe("WebKoma permissions, notifications, and API Electron integration", () => {
-  void it("verifies permissions, Profile/Private isolation, notifications, auth, transfer, and bridge injection without a visible window", () => {
-    const runnerPath = join(__dirname, "electron-web-permissions-runner.js");
-    execFileSync(electronBin, [runnerPath], {
-      stdio: "pipe",
-      timeout: 45_000,
+if (process.argv.includes("--foreground-vimium")) {
+  runElectronTest("web-permissions", 45_000, "--foreground-vimium");
+} else {
+  void describe("WebKoma permissions, notifications, and API Electron integration", () => {
+    void it("verifies permissions, Profile/Private isolation, notifications, auth, transfer, and bridge injection without a visible window", () => {
+      runElectronTest("web-permissions", 45_000);
     });
-    assert.ok(true);
   });
-});
+}

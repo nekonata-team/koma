@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { app, BrowserWindow, WebContentsView, ipcMain, session } from "electron";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getNativeBridge } from "../src/platform/native.js";
@@ -26,10 +25,6 @@ import { KomaId, WEB_CONTENT_PREFERENCES } from "../src/shared/contract.js";
 const komaA = KomaId("koma-a");
 const komaB = KomaId("koma-b");
 const komaPriv = KomaId("koma-priv");
-
-const tempRoot = mkdtempSync(join(tmpdir(), "koma-web-perm-"));
-app.setPath("userData", join(tempRoot, "userData"));
-app.dock?.hide();
 
 // This tests trusted key delivery, not just whether the bridge was installed.
 async function checkVimiumKeys(
@@ -110,6 +105,11 @@ async function checkVimiumKeys(
 async function run(): Promise<void> {
   let step = "init";
   try {
+    const tempRoot = process.env.KOMA_TEST_ROOT;
+    assert.ok(tempRoot);
+    app.setPath("userData", join(tempRoot, "userData"));
+    app.dock?.hide();
+
     const stateDirA = join(tempRoot, "state-a");
     const stateDirB = join(tempRoot, "state-b");
     const privateStateDir = join(tempRoot, "state-private");
@@ -582,12 +582,6 @@ window.addEventListener("beforeunload", (e) => {
   } catch (err) {
     console.error(`Web permissions Electron runner failed at step [${step}]:`, err);
     app.exit(1);
-  } finally {
-    try {
-      rmSync(tempRoot, { recursive: true, force: true });
-    } catch {
-      // Ignore transient Chromium userData file locks on exit.
-    }
   }
 }
 
