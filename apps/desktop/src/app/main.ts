@@ -71,6 +71,7 @@ import {
   resolveDesktopAssetPath,
   stripUiUrl,
 } from "../platform/paths.js";
+import { monitorProcesses } from "./process-monitor.main.js";
 import { createMainWindow } from "../platform/window.js";
 import { isValidKomaId } from "../shared/ids.js";
 import {
@@ -207,6 +208,7 @@ async function bootstrap(): Promise<void> {
     if (!icon.isEmpty()) app.dock?.setIcon(icon);
   }
   const browsing = electronSession.fromPartition(session.webPartition);
+  if (!app.isPackaged && !isHeadless) monitorProcesses(browsing);
   if (!session.isPrivate && !parsed.smoke) {
     await restoreSessionCookies(browsing).catch(() =>
       console.warn("Could not restore session cookies"),
