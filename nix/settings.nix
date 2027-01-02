@@ -17,6 +17,7 @@ let
 in
 {
   layout = section {
+    default_width = optional (types.addCheck types.number (n: n > 0)) "Initial width for new komas (0 < n <= 1 for a fraction of available width, or > 1 for logical pixels).";
     width_presets = optional (types.nonEmptyListOf
       (types.addCheck types.number (n: n > 0 && n <= 1))) "Width presets as fractions of the available width.";
     width_step = optional (types.addCheck types.number (n: n > 0)) "Resize increment in logical pixels.";

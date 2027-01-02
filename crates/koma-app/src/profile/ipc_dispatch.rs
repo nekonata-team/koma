@@ -20,8 +20,8 @@ use crate::workspace::{
 };
 use koma_core::input::{parse_open_koma_input_with_engine, resolve_web_url_with_engine, KomaInput};
 use koma_core::model::{
-    InsertKomaOptions, KomaContent, KomaId, KomaInsertFocus, NotificationId, ProfileId,
-    ProgramStatusState, VimiumOverride,
+    FixedWidth, InsertKomaOptions, KomaContent, KomaId, KomaInsertFocus, KomaWidth, NotificationId,
+    ProfileId, ProgramStatusState, VimiumOverride,
 };
 use koma_ipc::protocol::{
     DrawerCommand, DrawerItemContent, DrawerItemSummary, DrawerKeepArgs, IpcCommand, IpcPayload,
@@ -415,10 +415,11 @@ impl Session {
                 )? {
                     KomaInput::Terminal { cwd, .. } => {
                         let label = title.unwrap_or_else(|| derive_cwd_label(cwd.as_deref()));
-                        let item = self
-                            .state
-                            .workspace
-                            .keep_koma_in_drawer(label, KomaContent::terminal(cwd, None));
+                        let item = self.state.workspace.keep_koma_in_drawer_with_width(
+                            label,
+                            KomaContent::terminal(cwd, None),
+                            self.config.default_width,
+                        );
                         batch.workspace_edited();
                         IpcPayload::KomaId {
                             koma_id: item.id.into_string(),
@@ -426,13 +427,14 @@ impl Session {
                     }
                     KomaInput::Web { url, label } => {
                         validate_koma_api_url(koma_api, &url)?;
-                        let item = self.state.workspace.keep_koma_in_drawer(
+                        let item = self.state.workspace.keep_koma_in_drawer_with_width(
                             title.unwrap_or(label),
                             KomaContent::Web {
                                 url: url.clone(),
                                 koma_api_enabled: koma_api,
                                 vimium_override: VimiumOverride::Inherit,
                             },
+                            self.config.default_width,
                         );
                         batch.workspace_edited();
                         IpcPayload::WebKoma(WebKomaData {
@@ -699,6 +701,13 @@ impl Session {
                     let _ = reply.send(IpcResponse::err(format!("Invalid terminal cwd: {dir}")));
                     return;
                 }
+                let width = match width.map(FixedWidth::new).transpose() {
+                    Ok(w) => w.map(KomaWidth::Fixed),
+                    Err(err) => {
+                        let _ = reply.send(IpcResponse::err(err));
+                        return;
+                    }
+                };
                 let opts = InsertKomaOptions {
                     placement: placement.map(core_placement),
                     width,
@@ -947,6 +956,10 @@ impl Session {
                         self.config.search_engine,
                     )?;
                     validate_koma_api_url(koma_api, &url)?;
+                    let width = width
+                        .map(FixedWidth::new)
+                        .transpose()?
+                        .map(KomaWidth::Fixed);
                     let opts = InsertKomaOptions {
                         placement: placement.map(core_placement),
                         width,

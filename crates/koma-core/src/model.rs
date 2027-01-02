@@ -231,6 +231,8 @@ impl KomaSizing {
 }
 
 impl KomaWidth {
+    pub const DEFAULT: Self = Self::Fixed(FixedWidth(DEFAULT_KOMA_WIDTH));
+
     /// Niri-style proportion: `n` equal komas plus gaps exactly fill `usable`.
     pub fn effective_width(self, usable: f64, gap: f64) -> f64 {
         match self {
@@ -409,7 +411,7 @@ pub enum KomaInsertFocus {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InsertKomaOptions {
     pub placement: Option<KomaPlacement>,
-    pub width: Option<f64>,
+    pub width: Option<KomaWidth>,
     pub focus: KomaInsertFocus,
 }
 
@@ -822,14 +824,14 @@ impl WorkspaceState {
         sheet_idx: usize,
         insert_idx: usize,
         should_focus: bool,
-        width: FixedWidth,
+        width: KomaWidth,
     ) -> (Koma, bool) {
         let id = self.allocate_koma_id();
         let sheet = &mut self.sheets[sheet_idx];
         let was_empty = sheet.komas.is_empty();
         let (label, spec) = build(&sheet.id, &id);
         let mut koma = Koma::new(id.clone(), label, spec);
-        koma.sizing = KomaSizing::Normal(KomaWidth::Fixed(width));
+        koma.sizing = KomaSizing::Normal(width);
         sheet.komas.insert(insert_idx, koma.clone());
         if should_focus || was_empty {
             sheet.focused_koma_id = Some(id);
@@ -856,14 +858,17 @@ impl WorkspaceState {
         caller: Option<&KomaId>,
         build: impl FnOnce(&SheetId, &KomaId) -> (String, KomaContent),
     ) -> (Koma, bool) {
+        self.insert_koma_after_with_width(caller, KomaWidth::DEFAULT, build)
+    }
+
+    pub fn insert_koma_after_with_width(
+        &mut self,
+        caller: Option<&KomaId>,
+        width: KomaWidth,
+        build: impl FnOnce(&SheetId, &KomaId) -> (String, KomaContent),
+    ) -> (Koma, bool) {
         let (sheet_idx, insert_idx, should_focus) = self.resolve_default_insert_target(caller);
-        self.insert_koma_resolved(
-            build,
-            sheet_idx,
-            insert_idx,
-            should_focus,
-            FixedWidth(DEFAULT_KOMA_WIDTH),
-        )
+        self.insert_koma_resolved(build, sheet_idx, insert_idx, should_focus, width)
     }
 
     pub fn insert_koma_with_options(
@@ -884,7 +889,7 @@ impl WorkspaceState {
             KomaInsertFocus::Focus => true,
             KomaInsertFocus::Preserve => false,
         };
-        let width = FixedWidth::new(opts.width.unwrap_or(DEFAULT_KOMA_WIDTH))?;
+        let width = opts.width.unwrap_or(KomaWidth::DEFAULT);
         Ok(self.insert_koma_resolved(
             |_, _| (label, spec),
             sheet_idx,
@@ -920,13 +925,16 @@ impl WorkspaceState {
     ) -> Option<Koma> {
         let (sheet_idx, idx) = self.koma_position(koma_id)?;
         let koma = self.sheets[sheet_idx].komas[idx].clone();
+        let width = koma.sizing.display_width();
         match koma.content {
             KomaContent::Web { url, .. } => {
                 let url = live_url.unwrap_or(url);
                 let label = crate::input::derive_url_label(&url);
                 Some(
-                    self.insert_koma_after(label, KomaContent::web(url), Some(koma_id))
-                        .0,
+                    self.insert_koma_after_with_width(Some(koma_id), width, |_, _| {
+                        (label, KomaContent::web(url))
+                    })
+                    .0,
                 )
             }
             KomaContent::Terminal { cwd, command } => {
@@ -945,11 +953,9 @@ impl WorkspaceState {
                     koma.label
                 };
                 Some(
-                    self.insert_koma_after(
-                        label,
-                        KomaContent::terminal(cwd, command),
-                        Some(koma_id),
-                    )
+                    self.insert_koma_after_with_width(Some(koma_id), width, |_, _| {
+                        (label, KomaContent::terminal(cwd, command))
+                    })
                     .0,
                 )
             }
@@ -1729,6 +1735,28 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_koma_preserves_display_width() {
+        let mut state = WorkspaceState::new();
+        let half = KomaWidth::Proportional(WidthRatio::new(0.5).unwrap());
+        let (web, _) = state.insert_koma_after_with_width(None, half, |_, _| {
+            ("Example".into(), KomaContent::web("https://example.com"))
+        });
+        let dup_web = state.duplicate_koma(&web.id, &[], &[], None).unwrap();
+        assert_eq!(dup_web.sizing, KomaSizing::Normal(half));
+
+        let (term, _) = state.insert_koma_after_with_width(
+            None,
+            KomaWidth::Fixed(FixedWidth::new(880.0).unwrap()),
+            |_, _| ("Shell".into(), KomaContent::terminal(None, None)),
+        );
+        let dup_term = state.duplicate_koma(&term.id, &[], &[], None).unwrap();
+        assert_eq!(
+            dup_term.sizing,
+            KomaSizing::Normal(KomaWidth::Fixed(FixedWidth::new(880.0).unwrap()))
+        );
+    }
+
+    #[test]
     fn insert_koma_after_places_next_to_caller_without_stealing_focus_when_inactive() {
         let mut state = WorkspaceState::new();
         let caller =
@@ -1824,7 +1852,7 @@ mod tests {
                 None,
                 InsertKomaOptions {
                     placement: Some(KomaPlacement::EndOf(sheet2_id.clone())),
-                    width: Some(880.0),
+                    width: Some(KomaWidth::Fixed(FixedWidth::new(880.0).unwrap())),
                     focus: KomaInsertFocus::Preserve,
                 },
             )

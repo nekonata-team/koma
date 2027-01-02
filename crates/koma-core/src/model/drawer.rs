@@ -1,4 +1,4 @@
-use super::{Koma, KomaContent, KomaId, WorkspaceState};
+use super::{Koma, KomaContent, KomaId, KomaSizing, KomaWidth, WorkspaceState};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawerState {
@@ -68,8 +68,18 @@ impl WorkspaceState {
     }
 
     pub fn keep_koma_in_drawer(&mut self, label: String, spec: KomaContent) -> Koma {
+        self.keep_koma_in_drawer_with_width(label, spec, KomaWidth::DEFAULT)
+    }
+
+    pub fn keep_koma_in_drawer_with_width(
+        &mut self,
+        label: String,
+        spec: KomaContent,
+        width: KomaWidth,
+    ) -> Koma {
         let id = self.allocate_koma_id();
-        let item = Koma::new(id, label, spec);
+        let mut item = Koma::new(id, label, spec);
+        item.sizing = KomaSizing::Normal(width);
         self.drawer.push(item.clone());
         item
     }

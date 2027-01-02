@@ -449,16 +449,18 @@ pub(crate) fn execute_workspace_command(
             profile_id,
             socket,
         } => {
-            let (koma, focused_active) = state.insert_koma_after_with(None, |sheet, id| {
-                if let KomaInput::Terminal {
-                    command: Some(command),
-                    ..
-                } = &mut input
-                {
-                    *command = expand_terminal_command(command, &profile_id, sheet, id, &socket);
-                }
-                KomaContent::from_input(input)
-            });
+            let (koma, focused_active) =
+                state.insert_koma_after_with_width(None, config.default_width, |sheet, id| {
+                    if let KomaInput::Terminal {
+                        command: Some(command),
+                        ..
+                    } = &mut input
+                    {
+                        *command =
+                            expand_terminal_command(command, &profile_id, sheet, id, &socket);
+                    }
+                    KomaContent::from_input(input)
+                });
             Ok(finish_created_koma(
                 profile,
                 mode,
@@ -473,10 +475,12 @@ pub(crate) fn execute_workspace_command(
             options,
         } => {
             let (label, spec) = KomaContent::from_input(input);
-            let (koma, focused_active) = match options {
-                Some(opts) => state.insert_koma_with_options(label, spec, caller.as_ref(), opts)?,
-                None => state.insert_koma_after(label, spec, caller.as_ref()),
-            };
+            let mut opts = options.unwrap_or_default();
+            if opts.width.is_none() {
+                opts.width = Some(config.default_width);
+            }
+            let (koma, focused_active) =
+                state.insert_koma_with_options(label, spec, caller.as_ref(), opts)?;
             Ok(finish_created_koma(
                 profile,
                 mode,
@@ -499,7 +503,13 @@ pub(crate) fn execute_workspace_command(
                     .find(|p| p.name.eq_ignore_ascii_case(&name))
                     .map(|p| (p.name.to_owned(), p.komas.to_vec()))
                     .ok_or_else(|| format!("Unknown sheet preset: {name}"))?;
-            state.apply_sheet_preset(&preset_name, &komas, home_dir.as_deref(), true)?;
+            state.apply_sheet_preset_with_width(
+                &preset_name,
+                &komas,
+                home_dir.as_deref(),
+                true,
+                config.default_width,
+            )?;
             let created_komas = state.current_sheet().komas().to_vec();
             *mode = InputMode::ContentInput;
             Ok(WorkspaceOutcome {
@@ -1468,5 +1478,96 @@ mod tests {
         // Verify source data remained completely unchanged
         assert_eq!(std::fs::read_to_string(&source_file).unwrap(), v012_json);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn config_default_width_applies_to_created_komas_unless_overridden() {
+        use koma_core::model::{FixedWidth, WidthRatio};
+
+        let mut profile = ProfileState::default();
+        let mut mode = InputMode::ContentInput;
+        let half = KomaWidth::Proportional(WidthRatio::new(0.5).unwrap());
+        let mut config = Config {
+            default_width: half,
+            ..Config::default()
+        };
+        config
+            .sheet_presets
+            .push(crate::data::config::SheetPresetConfig {
+                name: "Dev".into(),
+                komas: vec![":terminal".into(), "https://example.com".into()],
+            });
+
+        let palette = execute_workspace_command(
+            &mut profile,
+            &mut mode,
+            &config,
+            WorkspaceCommand::OpenPaletteInput {
+                input: KomaInput::Terminal {
+                    cwd: None,
+                    command: None,
+                },
+                raw: ":terminal".into(),
+                profile_id: "default".into(),
+                socket: "/tmp/koma.sock".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(palette.created_komas[0].sizing, KomaSizing::Normal(half));
+
+        let created = execute_workspace_command(
+            &mut profile,
+            &mut mode,
+            &config,
+            WorkspaceCommand::CreateKoma {
+                input: KomaInput::Terminal {
+                    cwd: None,
+                    command: None,
+                },
+                caller: None,
+                options: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(created.created_komas[0].sizing, KomaSizing::Normal(half));
+
+        let explicit = KomaWidth::Fixed(FixedWidth::new(900.0).unwrap());
+        let overridden = execute_workspace_command(
+            &mut profile,
+            &mut mode,
+            &config,
+            WorkspaceCommand::CreateKoma {
+                input: KomaInput::Web {
+                    url: "https://example.com".into(),
+                    label: "example.com".into(),
+                },
+                caller: None,
+                options: Some(InsertKomaOptions {
+                    width: Some(explicit),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            overridden.created_komas[0].sizing,
+            KomaSizing::Normal(explicit)
+        );
+
+        let preset = execute_workspace_command(
+            &mut profile,
+            &mut mode,
+            &config,
+            WorkspaceCommand::ApplySheetPreset {
+                name: "Dev".into(),
+                home_dir: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(preset.created_komas.len(), 2);
+        assert!(preset
+            .created_komas
+            .iter()
+            .all(|koma| koma.sizing == KomaSizing::Normal(half)));
     }
 }

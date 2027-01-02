@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use koma_core::input::SearchEngine;
-use koma_core::model::{WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
+use koma_core::model::{FixedWidth, KomaWidth, WidthRatio, DEFAULT_WIDTH_PRESETS, KOMA_WIDTH_STEP};
 
 use crate::input::{parse_action, parse_key_stroke, KeybindingAction, Keybindings};
 
@@ -124,6 +124,8 @@ pub const DEFAULT_VIMIUM_HINT_CHARACTERS: &str = "sadfjklewcmpgh";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    /// Initial width applied to newly created komas unless explicitly overridden.
+    pub default_width: KomaWidth,
     /// Fractions of the strip's usable width cycled by the width-preset key.
     pub width_presets: Vec<WidthRatio>,
     /// Pixels added or removed by the narrow/widen keys.
@@ -149,6 +151,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            default_width: KomaWidth::DEFAULT,
             width_presets: DEFAULT_WIDTH_PRESETS.to_vec(),
             width_step: KOMA_WIDTH_STEP,
             koma_gap: 10.0,
@@ -222,6 +225,15 @@ impl Config {
                     let layout = value.as_table().ok_or("[layout] must be a table")?;
                     for (key, val) in layout {
                         match key.as_str() {
+                            "default_width" => {
+                                let value = parse_number(val)
+                                    .filter(|w| w.is_finite() && *w > 0.0)
+                                    .ok_or("layout.default_width must be a positive number")?;
+                                config.default_width = match WidthRatio::new(value) {
+                                    Some(ratio) => KomaWidth::Proportional(ratio),
+                                    None => KomaWidth::Fixed(FixedWidth::new(value)?),
+                                };
+                            }
                             "width_presets" => {
                                 let list = val
                                     .as_array()
@@ -599,9 +611,13 @@ mod tests {
     fn parses_layout_and_falls_back_to_defaults() {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         let config = Config::parse(
-            "[layout]\nwidth_presets = [0.5, 1]\nwidth_step = 40\ngap = 16\nradius = 8\ncenter_focused = \"on-overflow\"",
+            "[layout]\ndefault_width = 0.5\nwidth_presets = [0.5, 1]\nwidth_step = 40\ngap = 16\nradius = 8\ncenter_focused = \"on-overflow\"",
         )
         .unwrap();
+        assert_eq!(
+            config.default_width,
+            KomaWidth::Proportional(WidthRatio::new(0.5).unwrap())
+        );
         assert_eq!(
             config.width_presets,
             [WidthRatio::new(0.5).unwrap(), WidthRatio::FULL]
@@ -610,11 +626,34 @@ mod tests {
         assert_eq!(config.koma_gap, 16.0);
         assert_eq!(config.koma_radius, 8.0);
         assert_eq!(config.center_focused, CenterFocused::OnOverflow);
+        assert_eq!(
+            Config::parse("[layout]\ndefault_width = 1")
+                .unwrap()
+                .default_width,
+            KomaWidth::Proportional(WidthRatio::FULL)
+        );
+        assert_eq!(
+            Config::parse("[layout]\ndefault_width = 900")
+                .unwrap()
+                .default_width,
+            KomaWidth::Fixed(FixedWidth::new(900.0).unwrap())
+        );
+        assert_eq!(
+            Config::parse("[layout]\ndefault_width = 100")
+                .unwrap()
+                .default_width,
+            KomaWidth::Fixed(FixedWidth::new(320.0).unwrap())
+        );
         assert!(Config::parse("[layout]\ncenter_focused = \"maybe\"").is_err());
     }
 
     #[test]
     fn rejects_invalid_values() {
+        assert!(Config::parse("[layout]\ndefault_width = 0").is_err());
+        assert!(Config::parse("[layout]\ndefault_width = -1").is_err());
+        assert!(Config::parse("[layout]\ndefault_width = nan").is_err());
+        assert!(Config::parse("[layout]\ndefault_width = inf").is_err());
+        assert!(Config::parse("[layout]\ndefault_width = \"50%\"").is_err());
         assert!(Config::parse("[layout]\nwidth_presets = []").is_err());
         assert!(Config::parse("[layout]\nwidth_presets = [1.5]").is_err());
         assert!(Config::parse("[layout]\nwidth_step = -1").is_err());

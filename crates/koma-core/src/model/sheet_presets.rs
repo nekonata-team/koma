@@ -1,4 +1,4 @@
-use super::{Koma, KomaContent, PersonalSheetPreset, ProfileState, WorkspaceState};
+use super::{Koma, KomaContent, KomaWidth, PersonalSheetPreset, ProfileState, WorkspaceState};
 
 impl ProfileState {
     pub fn save_current_sheet_as_preset(
@@ -65,6 +65,17 @@ impl WorkspaceState {
         home_dir: Option<&str>,
         new_sheet: bool,
     ) -> Result<(usize, Vec<Koma>), String> {
+        self.apply_sheet_preset_with_width(name, inputs, home_dir, new_sheet, KomaWidth::DEFAULT)
+    }
+
+    pub fn apply_sheet_preset_with_width(
+        &mut self,
+        name: &str,
+        inputs: &[String],
+        home_dir: Option<&str>,
+        new_sheet: bool,
+        default_width: KomaWidth,
+    ) -> Result<(usize, Vec<Koma>), String> {
         let name = name.trim();
         if name.is_empty() {
             return Err("Preset name cannot be empty".into());
@@ -90,7 +101,7 @@ impl WorkspaceState {
         };
         for item in parsed {
             let (label, content) = KomaContent::from_input(item);
-            self.insert_koma_after_focused(label, content);
+            self.insert_koma_after_with_width(None, default_width, |_, _| (label, content));
         }
         Ok((idx, removed))
     }
