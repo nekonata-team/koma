@@ -275,9 +275,9 @@ pub fn reload_settings(dark: bool) -> Result<(), String> {
     })
 }
 
-pub fn snapshot_text(koma_id: &str, lines: Option<usize>) -> Result<String, String> {
+pub fn snapshot_text(koma_id: &str, lines: Option<usize>, unwrap: bool) -> Result<String, String> {
     let id = KomaId::from(koma_id.to_owned());
-    with_runtime(|registry| registry.snapshot_text(&id, lines))
+    with_runtime(|registry| registry.snapshot_text(&id, lines, unwrap))
 }
 
 pub fn run_command(koma_id: &str, command: &str) -> Result<bool, String> {

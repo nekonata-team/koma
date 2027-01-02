@@ -466,6 +466,7 @@ impl Session {
                         cwd: launch.cwd,
                         text: launch.command,
                         lines: None,
+                        unwrap: false,
                         path: None,
                     });
                     return Ok(());
@@ -745,6 +746,7 @@ impl Session {
                             cwd: expanded_cwd,
                             text: run,
                             lines: None,
+                            unwrap: false,
                             path: None,
                         });
                     }
@@ -753,7 +755,11 @@ impl Session {
                     }
                 }
             }
-            TerminalCommand::Text(TerminalTextArgs { koma_id, lines }) => {
+            TerminalCommand::Text(TerminalTextArgs {
+                koma_id,
+                lines,
+                unwrap,
+            }) => {
                 let resolved = self
                     .state
                     .workspace
@@ -777,6 +783,7 @@ impl Session {
                             cwd: None,
                             text: None,
                             lines: lines.and_then(|n| u32::try_from(n).ok()),
+                            unwrap,
                             path: None,
                         });
                     }
@@ -819,6 +826,7 @@ impl Session {
                             cwd: None,
                             text: None,
                             lines: None,
+                            unwrap: false,
                             path: Some(dest),
                         });
                     }
@@ -851,6 +859,7 @@ impl Session {
                             cwd: None,
                             text: None,
                             lines: None,
+                            unwrap: false,
                             path: None,
                         });
                     }
@@ -905,6 +914,7 @@ impl Session {
                     cwd: None,
                     text: Some(args.text),
                     lines: None,
+                    unwrap: false,
                     path: None,
                 });
             }

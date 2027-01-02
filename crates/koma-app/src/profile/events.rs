@@ -17,6 +17,7 @@ pub struct TerminalIpcRequest {
     pub cwd: Option<String>,
     pub text: Option<String>,
     pub lines: Option<u32>,
+    pub unwrap: bool,
     pub path: Option<String>,
 }
 

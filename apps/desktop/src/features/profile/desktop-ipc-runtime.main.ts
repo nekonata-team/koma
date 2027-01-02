@@ -189,7 +189,11 @@ export class DesktopIpcRuntime {
           if (!termNative?.terminalSnapshotText) {
             throw new Error("Terminal snapshot unavailable");
           }
-          const text = termNative.terminalSnapshotText(req.komaId, req.lines ?? undefined);
+          const text = termNative.terminalSnapshotText(
+            req.komaId,
+            req.lines ?? undefined,
+            req.unwrap,
+          );
           this.reply({ requestId: req.requestId, ok: true, value: text });
           return;
         }

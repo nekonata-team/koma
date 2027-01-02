@@ -126,6 +126,8 @@ pub struct StatusListArgs {
 pub struct TerminalTextArgs {
     pub koma_id: Option<String>,
     pub lines: Option<usize>,
+    #[serde(default)]
+    pub unwrap: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -710,6 +712,7 @@ mod tests {
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: Some("t-1".into()),
                 lines: Some(50),
+                unwrap: true,
             })),
             IpcCommand::Terminal(TerminalCommand::Screenshot(
                 TerminalScreenshotArgs::default(),

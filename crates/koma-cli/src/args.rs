@@ -502,6 +502,9 @@ enum Terminal {
         /// Limit the number of lines returned.
         #[arg(long)]
         lines: Option<NonZeroUsize>,
+        /// Join soft-wrapped lines into logical lines.
+        #[arg(long)]
+        unwrap: bool,
     },
     /// Save a PNG screenshot of a Terminal Koma.
     Screenshot {
@@ -905,12 +908,15 @@ impl Args {
                 width: placement.width,
                 focus: placement.focus,
             })),
-            Command::Terminal(Terminal::Text { target, lines }) => {
-                IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
-                    koma_id: target.koma,
-                    lines: lines.map(NonZeroUsize::get),
-                }))
-            }
+            Command::Terminal(Terminal::Text {
+                target,
+                lines,
+                unwrap,
+            }) => IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
+                koma_id: target.koma,
+                lines: lines.map(NonZeroUsize::get),
+                unwrap,
+            })),
             Command::Terminal(Terminal::Screenshot { target, path }) => {
                 let path = path
                     .map(|p| {
@@ -1449,12 +1455,13 @@ mod tests {
 
     #[test]
     fn validates_lines_and_conflicting_flags() {
-        let req = parse_ipc(&["terminal", "text", "--lines", "20"]);
+        let req = parse_ipc(&["terminal", "text", "--lines", "20", "--unwrap"]);
         assert_eq!(
             req.command,
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: None,
                 lines: Some(20),
+                unwrap: true,
             }))
         );
         assert!(parse(&["terminal", "text", "--lines", "0"]).is_err());

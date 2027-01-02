@@ -67,6 +67,7 @@ async fn http_lists_and_calls_tools_over_ipc_for_both_versions() {
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: Some("koma-1".into()),
                 lines: Some(50),
+                unwrap: false,
             })),
             IpcPayload::Text {
                 koma_id: "koma-1".into(),
@@ -490,6 +491,17 @@ async fn tool_schemas_and_annotations_are_published() {
             tool["name"]
         );
     }
+    let read_terminal = find("read_terminal");
+    assert_eq!(
+        read_terminal["inputSchema"]["properties"]["unwrap"]["type"],
+        json!(["boolean", "null"])
+    );
+    assert!(!read_terminal["inputSchema"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|field| field == "unwrap"));
+
     let run_web_script = find("run_web_script");
     let timeout_schema = &run_web_script["inputSchema"]["properties"]["timeout_seconds"];
     assert_eq!(timeout_schema["minimum"], json!(1));
@@ -726,6 +738,39 @@ async fn create_terminal_rejects_relative_cwd() {
             .contains("absolute path"),
         "unexpected error: {response}"
     );
+}
+
+#[tokio::test]
+async fn read_terminal_forwards_unwrap_flag() {
+    let mock = MockIpc::start(
+        "read-terminal-unwrap",
+        [(
+            IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
+                koma_id: Some("koma-1".into()),
+                lines: Some(20),
+                unwrap: true,
+            })),
+            IpcPayload::Text {
+                koma_id: "koma-1".into(),
+                text: "joined-logical-line".into(),
+            },
+        )],
+    );
+    let app = mock.router(false);
+    let response = result(
+        &app,
+        post(
+            "tools/call",
+            Some("read_terminal"),
+            json!({"koma_id": "koma-1", "lines": 20, "unwrap": true}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        text_json(&response),
+        json!({"koma_id": "koma-1", "text": "joined-logical-line"})
+    );
+    mock.finish();
 }
 
 #[cfg(unix)]

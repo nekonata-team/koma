@@ -140,6 +140,8 @@ struct TerminalArgs {
     koma_id: NonBlankString,
     /// Number of trailing lines to read. Omit to read the visible screen.
     lines: Option<NonZeroUsize>,
+    /// Join soft-wrapped lines into logical lines. Defaults to false.
+    unwrap: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -413,6 +415,7 @@ impl KomaMcp {
             IpcCommand::Terminal(TerminalCommand::Text(TerminalTextArgs {
                 koma_id: Some(args.koma_id.into_inner()),
                 lines: args.lines.map(NonZeroUsize::get),
+                unwrap: args.unwrap.unwrap_or(false),
             })),
             |payload| match payload {
                 IpcPayload::Text { koma_id, text } => Ok(TerminalTextOutput { koma_id, text }),

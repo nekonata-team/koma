@@ -140,8 +140,12 @@ pub fn terminal_poll(env: Env, koma_id: String, include_frame: Option<bool>) -> 
 }
 
 #[napi]
-pub fn terminal_snapshot_text(koma_id: String, lines: Option<u32>) -> Result<String> {
-    terminal_lifecycle::snapshot_text(&koma_id, lines.map(|n| n as usize))
+pub fn terminal_snapshot_text(
+    koma_id: String,
+    lines: Option<u32>,
+    unwrap: Option<bool>,
+) -> Result<String> {
+    terminal_lifecycle::snapshot_text(&koma_id, lines.map(|n| n as usize), unwrap.unwrap_or(false))
         .map_err(Error::from_reason)
 }
 

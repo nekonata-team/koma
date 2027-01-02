@@ -529,6 +529,8 @@ pub struct DesktopTerminalIpcRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub lines: Option<u32>,
+    #[serde(default)]
+    pub unwrap: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub path: Option<String>,

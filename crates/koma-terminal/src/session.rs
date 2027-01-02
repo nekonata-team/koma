@@ -643,9 +643,14 @@ impl GhosttySession {
             .map_err(|e| format!("Failed to signal terminal: {e}"))
     }
 
-    pub fn ai_screen_rows(&self, limit: Option<usize>) -> Option<(Vec<String>, usize, usize)> {
+    pub fn ai_screen_rows(
+        &self,
+        limit: Option<usize>,
+        unwrap: bool,
+    ) -> Option<(Vec<String>, usize, usize)> {
         let mut fmt = Formatter::new(&self.terminal).ok()?;
         fmt.set_format(FmtFormat::Plain).ok()?;
+        fmt.set_unwrap(unwrap).ok()?;
         let bytes = fmt.format_alloc(None).ok()?;
         let text = String::from_utf8_lossy(&bytes);
         let all: Vec<String> = text.lines().map(str::to_owned).collect();
@@ -786,5 +791,55 @@ mod tests {
             .iter()
             .any(|a| matches!(a, KomaTermAction::Notification { title, .. } if title == "Done")));
         assert!(actions.iter().any(|a| matches!(a, KomaTermAction::Exited)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ai_screen_rows_joins_soft_wrapped_lines_when_unwrap_is_enabled() {
+        let mut session = GhosttySession::spawn(
+            SessionGrid {
+                cols: 10,
+                rows: 6,
+                cell_px_w: 8,
+                cell_px_h: 16,
+            },
+            None,
+            Some("/bin/sh"),
+            Some("printf 'abcdefghijklmnopqrstuvwxyz0123\\r\\nDONE\\r\\n'"),
+            &[],
+            &TerminalColors::default(),
+            None,
+        )
+        .unwrap();
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            session.drain().unwrap();
+            let actions = session.take_actions().unwrap();
+            if actions.iter().any(|a| matches!(a, KomaTermAction::Exited)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
+        let (wrapped, _, _) = session.ai_screen_rows(None, false).unwrap();
+        assert!(
+            !wrapped
+                .iter()
+                .any(|row| row == "abcdefghijklmnopqrstuvwxyz0123"),
+            "expected soft-wrapped rows without unwrap: {wrapped:?}"
+        );
+        assert!(wrapped.iter().any(|row| row == "abcdefghij"), "{wrapped:?}");
+        assert!(wrapped.iter().any(|row| row == "klmnopqrst"), "{wrapped:?}");
+        assert!(wrapped.iter().any(|row| row == "uvwxyz0123"), "{wrapped:?}");
+
+        let (unwrapped, _, _) = session.ai_screen_rows(None, true).unwrap();
+        assert!(
+            unwrapped
+                .iter()
+                .any(|row| row == "abcdefghijklmnopqrstuvwxyz0123"),
+            "expected joined logical line with unwrap=true: {unwrapped:?}"
+        );
+        assert!(unwrapped.iter().any(|row| row == "DONE"), "{unwrapped:?}");
     }
 }

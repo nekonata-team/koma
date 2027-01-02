@@ -450,6 +450,7 @@ impl From<TerminalIpcRequest> for DesktopTerminalIpcRequest {
             cwd: value.cwd,
             text: value.text,
             lines: value.lines,
+            unwrap: value.unwrap,
             path: value.path,
         }
     }

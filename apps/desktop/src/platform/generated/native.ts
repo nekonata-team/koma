@@ -261,6 +261,7 @@ export type DesktopTerminalIpcRequest = {
   cwd?: string | undefined;
   text?: string | undefined;
   lines?: number | undefined;
+  unwrap: boolean;
   path?: string | undefined;
 };
 
@@ -610,7 +611,7 @@ export interface NativeTerminalBridge {
   ): boolean;
   terminalSendMouse(komaId: string, input: TerminalMouseInput): boolean;
   terminalSignalForeground(komaId: string, signal: string): boolean;
-  terminalSnapshotText(komaId: string, lines?: number | null): string;
+  terminalSnapshotText(komaId: string, lines?: number | null, unwrap?: boolean | null): string;
   terminalSpawn(options: TerminalSpawnOptions): void;
   terminalUpdateOverlay(komaId: string, bounds: SurfaceBounds, overlay: OverlayState): void;
   terminalWriteInput(komaId: string, text: string): boolean;

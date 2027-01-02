@@ -414,6 +414,7 @@ impl TerminalRegistry {
         &mut self,
         koma_id: &KomaId,
         lines: Option<usize>,
+        unwrap: bool,
     ) -> Result<String, String> {
         let entry = self
             .sessions
@@ -423,7 +424,7 @@ impl TerminalRegistry {
         let fetch_lines = lines.map(|n| n.saturating_add(80));
         let (mut rows, _, _) = entry
             .session
-            .ai_screen_rows(fetch_lines)
+            .ai_screen_rows(fetch_lines, unwrap)
             .ok_or_else(|| format!("Terminal not ready: {koma_id}"))?;
         while rows.last().is_some_and(|line| line.trim().is_empty()) {
             rows.pop();
@@ -567,7 +568,7 @@ mod tests {
                 assert_eq!((captured.cols, captured.rows), (40, 10));
                 assert!(captured.glyphs.iter().any(|g| g.text == "x"));
             } else {
-                assert!(reg.snapshot_text(&id, None).unwrap().contains('x'));
+                assert!(reg.snapshot_text(&id, None, false).unwrap().contains('x'));
             }
             let (actions, frame) = reg.drain_frame(&id).unwrap();
             assert!(frame.is_some());
