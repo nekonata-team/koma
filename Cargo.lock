@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "koma-app"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "koma-core",
  "koma-ipc",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "koma-cli"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "axum",
  "base64",
@@ -909,14 +909,14 @@ dependencies = [
 
 [[package]]
 name = "koma-core"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "koma-desktop"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "koma-app",
  "koma-core",
@@ -932,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "koma-ipc"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "koma-terminal"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "libc",
  "libghostty-vt",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "ico",
 ]
