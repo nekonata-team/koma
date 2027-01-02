@@ -63,7 +63,7 @@ jobs:
       - name: Diagnose cargo fingerprint
         shell: pwsh
         env:
-          CARGO_LOG: cargo::core::compiler::fingerprint=debug
+          CARGO_LOG: cargo::compiler::fingerprint=info
         run: |
           Write-Host "=== 1. cargo check -p koma-desktop ==="
           $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -71,10 +71,8 @@ jobs:
           Write-Host "exit=$LASTEXITCODE elapsed=$($sw.Elapsed)"
           Select-String -Path check.log -Pattern 'Compiling|Checking|Finished' | ForEach-Object { $_.Line }
 
-          Write-Host "=== after check (aws|ureq|ghostty) ==="
-          Get-ChildItem target/debug -Force -Depth 1 -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match 'aws|ureq|ghostty' } |
-            ForEach-Object { $_.FullName }
+          Write-Host "=== check.log fingerprint INFO ==="
+          Select-String -Path check.log -Pattern 'cargo::compiler::fingerprint' | Select-Object -First 80 | ForEach-Object { $_.Line }
 
           Write-Host "=== 2. cargo nextest --no-run ==="
           $sw.Restart()
@@ -82,17 +80,5 @@ jobs:
           Write-Host "exit=$LASTEXITCODE elapsed=$($sw.Elapsed)"
           Select-String -Path nextest.log -Pattern 'Compiling|Checking|Finished' | ForEach-Object { $_.Line }
 
-          Write-Host "=== after nextest (aws|ureq|ghostty) ==="
-          Get-ChildItem target/debug -Force -Depth 1 -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match 'aws|ureq|ghostty' } |
-            ForEach-Object { $_.FullName }
-
-          Write-Host "=== check.log fingerprint excerpt ==="
-          Select-String -Path check.log -Pattern 'aws-lc|ureq|libghostty' |
-            Select-String -Pattern 'fingerprint|dirty|stale|fresh|new|failed|missing|changed|mismatched' |
-            Select-Object -First 60 | ForEach-Object { $_.Line }
-
-          Write-Host "=== nextest.log fingerprint excerpt ==="
-          Select-String -Path nextest.log -Pattern 'aws-lc|ureq|libghostty' |
-            Select-String -Pattern 'fingerprint|dirty|stale|fresh|new|failed|missing|changed|mismatched' |
-            Select-Object -First 60 | ForEach-Object { $_.Line }
+          Write-Host "=== nextest.log fingerprint INFO ==="
+          Select-String -Path nextest.log -Pattern 'cargo::compiler::fingerprint' | Select-Object -First 80 | ForEach-Object { $_.Line }
