@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,9 +49,18 @@ jobs:
         with:
           path: ${{ env.TTSC_CACHE_DIR }}/plugins
           key: typia-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/pnpm-lock.yaml') }}
-      - name: CI
-        if: matrix.os != 'ubuntu-latest'
-        run: just ci
-      - name: CI (Linux with Xvfb)
-        if: matrix.os == 'ubuntu-latest'
-        run: xvfb-run -a just ci
+      - name: Inspect restored cache
+        shell: bash
+        run: |
+          ls -la target/debug/deps/libureq* target/debug/.fingerprint/ureq-* target/debug/build/libghostty-vt-sys-* target/debug/.fingerprint/libghostty-vt-sys-* 2>&1 || true
+      - name: Diagnose cargo fingerprint
+        shell: bash
+        env:
+          CARGO_LOG: cargo::core::compiler::fingerprint=info
+        run: |
+          echo "=== 1. cargo check -p koma-desktop ==="
+          time cargo check --locked -p koma-desktop
+          echo "=== 2. cargo clippy --workspace --all-targets ==="
+          time cargo clippy --workspace --locked --all-targets --no-deps -- -D warnings
+          echo "=== 3. cargo nextest --no-run ==="
+          time cargo nextest run --workspace --locked --no-run
