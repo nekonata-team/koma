@@ -29,6 +29,7 @@ fn temp_root(name: &str) -> PathBuf {
 }
 
 struct OkCommandResult {
+    #[cfg(unix)]
     created_koma_id: Option<koma_core::model::KomaId>,
     snapshot: DesktopWorkspaceSnapshot,
     toast: Option<String>,
@@ -38,12 +39,14 @@ struct OkCommandResult {
 fn exec_ok(session: &mut DesktopSession, cmd: DesktopCommand) -> OkCommandResult {
     match session.execute_workspace_command(cmd) {
         DesktopCommandResult::Ok {
+            #[cfg(unix)]
             created_koma_id,
             snapshot,
             toast,
             terminal_launches,
             ..
         } => OkCommandResult {
+            #[cfg(unix)]
             created_koma_id,
             snapshot,
             toast,
@@ -55,6 +58,7 @@ fn exec_ok(session: &mut DesktopSession, cmd: DesktopCommand) -> OkCommandResult
     }
 }
 
+#[cfg(unix)]
 fn exec_err(
     session: &mut DesktopSession,
     cmd: DesktopCommand,
