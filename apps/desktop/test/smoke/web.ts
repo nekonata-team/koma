@@ -33,12 +33,14 @@ export async function verifyWeb(ctx: SmokeContext) {
     "popup closed",
   );
   assert.equal(webRegistry.webManager.getState(popup.komaId), undefined);
-  const guarded = executeCommand({
+  const guardedResult = executeCommand({
     op: "create-koma",
     kind: "web",
     target: "about:blank",
     focus: true,
-  }).createdKomaId;
+  });
+  assert.equal(guardedResult.status, "ok");
+  const guarded = guardedResult.createdKomaId;
   assert.ok(guarded);
   await waitFor(() => first.contentBoundsByKomaId.has(guarded), "guarded Web Koma");
   const editor = webRegistry.getRawView(guarded)?.webContents;

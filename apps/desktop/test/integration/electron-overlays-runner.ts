@@ -159,25 +159,28 @@ async function run(): Promise<void> {
       executeCommand: function runCmd(req: DesktopCommandRequest): DesktopCommandResult {
         if (req.op === "install-koma-skill") {
           const result = runCmd({ op: "create-koma", kind: "terminal", focus: true });
+          if (result.status !== "ok") return result;
           const id = result.terminalLaunches[0]?.komaId;
           if (id) sentCommands.push({ id, command: INSTALL_KOMA_SKILL_COMMAND });
           return result;
         }
         if (isHostAction(req)) {
-          return { snapshot: native.getDesktopWorkspace(sid), terminalLaunches: [] };
+          return { status: "ok", snapshot: native.getDesktopWorkspace(sid), terminalLaunches: [] };
         }
         const result = native.executeDesktopCommand(sid, toNativeCommandRequest(req));
-        for (const launch of result.terminalLaunches) {
-          if (!terminalManager?.getSnapshot(launch.komaId)) {
-            terminalManager?.spawnTerminal({
-              ...launch,
-              cols: 80,
-              rows: 24,
-              cellPxW: 8,
-              cellPxH: 16,
-              bounds: defaultBounds,
-              shell: process.platform === "win32" ? "cmd.exe" : "/bin/sh",
-            });
+        if (result.status === "ok") {
+          for (const launch of result.terminalLaunches) {
+            if (!terminalManager?.getSnapshot(launch.komaId)) {
+              terminalManager?.spawnTerminal({
+                ...launch,
+                cols: 80,
+                rows: 24,
+                cellPxW: 8,
+                cellPxH: 16,
+                bounds: defaultBounds,
+                shell: process.platform === "win32" ? "cmd.exe" : "/bin/sh",
+              });
+            }
           }
         }
         stack.update(result.snapshot, defaultBounds);

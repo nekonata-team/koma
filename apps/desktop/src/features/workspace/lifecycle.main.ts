@@ -382,14 +382,16 @@ export async function executeSheetClose(
 
   const snapshot = workspace();
   const sheet = target(snapshot);
-  if (!sheet || !isActive()) return { snapshot, terminalLaunches: [] };
+  if (!sheet || !isActive()) return { status: "ok", snapshot, terminalLaunches: [] };
 
   const webIds = sheet.komas.filter((koma) => koma.kind === "web").map((koma) => koma.id);
   if (webIds.length > 0) {
     const allowed = await confirmBeforeUnload(webIds);
-    if (!isActive()) return { snapshot, terminalLaunches: [] };
+    if (!isActive()) return { status: "ok", snapshot, terminalLaunches: [] };
     const latest = workspace();
-    if (!allowed || !target(latest)) return { snapshot: latest, terminalLaunches: [] };
+    if (!allowed || !target(latest)) {
+      return { status: "ok", snapshot: latest, terminalLaunches: [] };
+    }
   }
   return execute();
 }

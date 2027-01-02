@@ -241,7 +241,8 @@ async function bootstrap(): Promise<void> {
         cancelWebMenu: () => pieMenu?.cancelWeb(),
         executeCommand: (req) => {
           const result = executeWorkspaceCommand(req);
-          if (result.toast) sendToast(result.toast);
+          if (result.status === "error") sendToast(result.error);
+          else if (result.toast) sendToast(result.toast);
         },
       },
       action,

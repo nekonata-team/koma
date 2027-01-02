@@ -78,15 +78,21 @@ export function attachDesktopIpc(
         captureView,
         req.op === "copy-focused-koma-screenshot",
       );
-      if (!workspaceIsActive()) return { snapshot, terminalLaunches: [] };
-      return { snapshot: workspace(), terminalLaunches: [], ...(toast && { toast }) };
+      if (!workspaceIsActive()) return { status: "ok", snapshot, terminalLaunches: [] };
+      return {
+        status: "ok",
+        snapshot: workspace(),
+        terminalLaunches: [],
+        ...(toast && { toast }),
+      };
     },
     onTerminalSurface: (komaId, action) => terminals.surfaceAction(komaId, action),
     activeStrip: () => stack.active.strip.webContents,
     allStrips: () => stack.layers.map((layer) => layer.strip.webContents),
     executeStripCommand: (req) => {
       const result = executeWorkspaceCommand(req);
-      if (result.toast) sendToast(result.toast);
+      if (result.status === "error") sendToast(result.error);
+      else if (result.toast) sendToast(result.toast);
       return result;
     },
     onOverlay: (state) => {
@@ -154,7 +160,8 @@ export function attachDesktopIpc(
           return;
         }
         const result = executeWorkspaceCommand({ op: action });
-        if (result.toast) sendToast(result.toast);
+        if (result.status === "error") sendToast(result.error);
+        else if (result.toast) sendToast(result.toast);
       },
       sendToast,
     );

@@ -107,6 +107,7 @@ function createSpyBridge() {
     executeDesktopCommand() {
       calls += 1;
       return {
+        status: "ok",
         terminalLaunches: [],
         snapshot: {
           mode: "content-input",
@@ -436,6 +437,20 @@ void describe("Desktop IPC trust boundary", () => {
       targetSheetId: sheetId,
       targetIndex: 1,
     });
-    assert.equal(checked.executeDesktopCommand("s", nativeReq).snapshot.activeSheetIndex, 0);
+    const okResult = checked.executeDesktopCommand("s", nativeReq);
+    assert.equal(okResult.status, "ok");
+    assert.equal(okResult.snapshot.activeSheetIndex, 0);
+
+    const errBridge = assertNativeContract({
+      ...bridge,
+      executeDesktopCommand: () => ({
+        status: "error" as const,
+        snapshot: bridge.getDesktopWorkspace("s"),
+        error: "Source koma no longer exists: koma-1",
+      }),
+    });
+    const errResult = errBridge.executeDesktopCommand("s", nativeReq);
+    assert.equal(errResult.status, "error");
+    assert.equal(errResult.error, "Source koma no longer exists: koma-1");
   });
 });

@@ -122,6 +122,10 @@ function OverlayApp() {
       try {
         const result = await window.komaDesktop.executeCommand(req);
         applySnapshot(result.snapshot);
+        if (result.status === "error") {
+          showToast(result.error);
+          return;
+        }
         if (result.toast) showToast(result.toast);
         const confirm = result.confirmCloseSheet;
         if (confirm) {

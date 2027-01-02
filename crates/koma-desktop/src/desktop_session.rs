@@ -396,38 +396,40 @@ impl DesktopSession {
         self.app.execute(command)
     }
 
-    pub fn execute_workspace_command(
-        &mut self,
-        cmd: DesktopCommand,
-    ) -> Result<DesktopCommandResult, String> {
+    pub fn execute_workspace_command(&mut self, cmd: DesktopCommand) -> DesktopCommandResult {
         let is_place_drawer = matches!(cmd, DesktopCommand::PlaceDrawerItem { .. });
-        let outcome = self.apply(cmd)?;
-        Ok(DesktopCommandResult {
-            created_koma_id: outcome.created_komas.first().map(|koma| koma.id.clone()),
-            snapshot: self.workspace_snapshot(),
-            toast: outcome.toast,
-            confirm_close_sheet: outcome.confirm_close_sheet.map(|confirm| {
-                DesktopConfirmCloseSheet {
-                    sheet_id: confirm.sheet_id,
-                    label: confirm.label,
-                    koma_count: confirm.koma_count,
-                }
-            }),
-            terminal_launches: outcome
-                .created_komas
-                .into_iter()
-                .filter_map(|koma| match koma.content {
-                    // A discarded terminal has lost its PTY. Never replay a one-shot command on undo.
-                    _ if is_place_drawer => self.app.restored_terminal(&koma).map(Into::into),
-                    KomaContent::Terminal { cwd, command } => Some(DesktopTerminalLaunch {
-                        koma_id: koma.id,
-                        cwd,
-                        command,
-                    }),
-                    KomaContent::Web { .. } => None,
-                })
-                .collect(),
-        })
+        match self.apply(cmd) {
+            Ok(outcome) => DesktopCommandResult::Ok {
+                created_koma_id: outcome.created_komas.first().map(|koma| koma.id.clone()),
+                snapshot: self.workspace_snapshot(),
+                toast: outcome.toast,
+                confirm_close_sheet: outcome.confirm_close_sheet.map(|confirm| {
+                    DesktopConfirmCloseSheet {
+                        sheet_id: confirm.sheet_id,
+                        label: confirm.label,
+                        koma_count: confirm.koma_count,
+                    }
+                }),
+                terminal_launches: outcome
+                    .created_komas
+                    .into_iter()
+                    .filter_map(|koma| match koma.content {
+                        // A discarded terminal has lost its PTY. Never replay a one-shot command on undo.
+                        _ if is_place_drawer => self.app.restored_terminal(&koma).map(Into::into),
+                        KomaContent::Terminal { cwd, command } => Some(DesktopTerminalLaunch {
+                            koma_id: koma.id,
+                            cwd,
+                            command,
+                        }),
+                        KomaContent::Web { .. } => None,
+                    })
+                    .collect(),
+            },
+            Err(error) => DesktopCommandResult::Error {
+                snapshot: self.workspace_snapshot(),
+                error,
+            },
+        }
     }
 }
 

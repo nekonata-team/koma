@@ -44,11 +44,19 @@ export function executeHostAction(
   source: "main" | "renderer",
 ): DesktopCommandResult {
   if (req.op === "show-default-browser" || req.op === "set-default-browser") {
-    if (process.platform !== "darwin") throw new Error("Default browser commands require macOS");
+    const snapshot = ctx.native.getDesktopWorkspace(ctx.sessionId);
+    if (process.platform !== "darwin") {
+      return {
+        status: "error",
+        snapshot,
+        error: "Default browser commands require macOS",
+      };
+    }
     const toast =
       req.op === "show-default-browser" ? showDefaultBrowser(app) : setDefaultBrowser(app);
     return {
-      snapshot: ctx.native.getDesktopWorkspace(ctx.sessionId),
+      status: "ok",
+      snapshot,
       terminalLaunches: [],
       toast,
     };
@@ -57,9 +65,14 @@ export function executeHostAction(
   if (req.op === "install-koma-skill") {
     // Send once to the interactive shell so Workspace restore never repeats the install.
     const result = ctx.executeCommand({ op: "create-koma", kind: "terminal", focus: true }, source);
+    if (result.status !== "ok") return result;
     const id = result.terminalLaunches[0]?.komaId;
     if (!id || !ctx.terminalNative.terminalRunCommand(id, INSTALL_KOMA_SKILL_COMMAND)) {
-      return { ...result, toast: "Could not start the Koma skill installer" };
+      return {
+        status: "error",
+        snapshot: result.snapshot,
+        error: "Could not start the Koma skill installer",
+      };
     }
     return result;
   }
@@ -118,7 +131,16 @@ export function executeHostAction(
     case "navigate-focused-web": {
       const target = req.target.trim();
       if (focusedKoma?.kind === "web" && target) {
-        const url = resolveWebUrl(target, ctx.native, snapshot.config.webSearchEngine);
+        let url: string;
+        try {
+          url = resolveWebUrl(target, ctx.native, snapshot.config.webSearchEngine);
+        } catch (err: unknown) {
+          return {
+            status: "error",
+            snapshot,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
         void ctx.webRegistry.webManager.navigate(focusedKoma.id, url).catch(() => {});
       }
       break;
@@ -139,7 +161,7 @@ export function executeHostAction(
 
   if (source === "renderer") ctx.reconciler.sync(snapshot);
   else ctx.reconciler.scheduleChange();
-  return { snapshot, terminalLaunches: [], ...(toast ? { toast } : {}) };
+  return { status: "ok", snapshot, terminalLaunches: [], ...(toast ? { toast } : {}) };
 }
 
 export interface WorkspaceShortcutContext {

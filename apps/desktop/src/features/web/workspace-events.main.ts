@@ -27,7 +27,9 @@ export function webWorkspaceEvents(
         komaId: openerKomaId,
         focus: foreground,
       });
-      if (!result.createdKomaId) throw new Error("Missing child Koma ID");
+      if (result.status !== "ok" || !result.createdKomaId) {
+        throw new Error(result.status === "error" ? result.error : "Missing child Koma ID");
+      }
       return result.createdKomaId;
     },
     onCreateDevToolsKoma: (targetKomaId, label) => {
@@ -39,7 +41,9 @@ export function webWorkspaceEvents(
         komaId: targetKomaId,
         focus: true,
       });
-      if (!result.createdKomaId) throw new Error("Missing DevTools Koma ID");
+      if (result.status !== "ok" || !result.createdKomaId) {
+        throw new Error(result.status === "error" ? result.error : "Missing DevTools Koma ID");
+      }
       return result.createdKomaId;
     },
     onNotification: (komaId, title, body) => {
@@ -60,7 +64,8 @@ export function webWorkspaceEvents(
     onExecuteCommand: (req) => {
       if (!workspaceIsActive()) return;
       try {
-        executeWorkspaceCommand(req);
+        const result = executeWorkspaceCommand(req);
+        if (result.status === "error") sendToast(result.error);
       } catch (err: unknown) {
         sendToast(err instanceof Error ? err.message : String(err));
       }
@@ -112,7 +117,7 @@ export function webWorkspaceEvents(
               komaId: event.komaId,
               focus: true,
             });
-            if (created.createdKomaId) {
+            if (created.status === "ok" && created.createdKomaId) {
               executeWorkspaceCommand({ op: "stow-focused-to-drawer" });
               if (prevFocusedId && prevFocusedId !== created.createdKomaId) {
                 executeWorkspaceCommand({

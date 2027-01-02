@@ -472,23 +472,33 @@ pub struct DesktopTerminalLaunch {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopCommandResult {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        with = "opt_koma_id_serde"
-    )]
-    #[ts(optional, type = "KomaId")]
-    pub created_koma_id: Option<KomaId>,
-    pub snapshot: DesktopWorkspaceSnapshot,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub toast: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub confirm_close_sheet: Option<DesktopConfirmCloseSheet>,
-    pub terminal_launches: Vec<DesktopTerminalLaunch>,
+#[serde(
+    tag = "status",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum DesktopCommandResult {
+    Ok {
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "opt_koma_id_serde"
+        )]
+        #[ts(optional, type = "KomaId")]
+        created_koma_id: Option<KomaId>,
+        snapshot: DesktopWorkspaceSnapshot,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        toast: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        confirm_close_sheet: Option<DesktopConfirmCloseSheet>,
+        terminal_launches: Vec<DesktopTerminalLaunch>,
+    },
+    Error {
+        snapshot: DesktopWorkspaceSnapshot,
+        error: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

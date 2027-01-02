@@ -240,7 +240,7 @@ void describe("Workspace lifecycle and Sheet close", () => {
 
     coordinator.shutdown();
     confirm(true);
-    assert.deepEqual(await close, { snapshot, terminalLaunches: [] });
+    assert.deepEqual(await close, { status: "ok", snapshot, terminalLaunches: [] });
     assert.deepEqual(fake.shutdownCalls, [started.sessionId]);
   });
 });

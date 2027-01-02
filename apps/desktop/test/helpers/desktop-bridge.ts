@@ -143,6 +143,7 @@ export function createFakeNativeBridge() {
     },
     executeDesktopCommand() {
       return {
+        status: "ok",
         terminalLaunches: [],
         snapshot: {
           mode: "content-input",

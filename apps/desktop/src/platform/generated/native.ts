@@ -232,13 +232,16 @@ export type DesktopTerminalLaunch = {
   command?: string | undefined;
 };
 
-export type DesktopCommandResult = {
-  createdKomaId?: KomaId | undefined;
-  snapshot: DesktopWorkspaceSnapshot;
-  toast?: string | undefined;
-  confirmCloseSheet?: DesktopConfirmCloseSheet | undefined;
-  terminalLaunches: DesktopTerminalLaunch[];
-};
+export type DesktopCommandResult =
+  | {
+      status: "ok";
+      createdKomaId?: KomaId | undefined;
+      snapshot: DesktopWorkspaceSnapshot;
+      toast?: string | undefined;
+      confirmCloseSheet?: DesktopConfirmCloseSheet | undefined;
+      terminalLaunches: DesktopTerminalLaunch[];
+    }
+  | { status: "error"; snapshot: DesktopWorkspaceSnapshot; error: string };
 
 export type DesktopStartResult = {
   status: DesktopStartStatus;

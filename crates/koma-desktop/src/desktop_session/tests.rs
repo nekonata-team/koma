@@ -28,6 +28,43 @@ fn temp_root(name: &str) -> PathBuf {
     dir
 }
 
+struct OkCommandResult {
+    created_koma_id: Option<koma_core::model::KomaId>,
+    snapshot: DesktopWorkspaceSnapshot,
+    toast: Option<String>,
+    terminal_launches: Vec<DesktopTerminalLaunch>,
+}
+
+fn exec_ok(session: &mut DesktopSession, cmd: DesktopCommand) -> OkCommandResult {
+    match session.execute_workspace_command(cmd) {
+        DesktopCommandResult::Ok {
+            created_koma_id,
+            snapshot,
+            toast,
+            terminal_launches,
+            ..
+        } => OkCommandResult {
+            created_koma_id,
+            snapshot,
+            toast,
+            terminal_launches,
+        },
+        DesktopCommandResult::Error { error, .. } => {
+            panic!("expected ok command, got error: {error}")
+        }
+    }
+}
+
+fn exec_err(
+    session: &mut DesktopSession,
+    cmd: DesktopCommand,
+) -> (DesktopWorkspaceSnapshot, String) {
+    match session.execute_workspace_command(cmd) {
+        DesktopCommandResult::Error { snapshot, error } => (snapshot, error),
+        DesktopCommandResult::Ok { .. } => panic!("expected error command, got ok"),
+    }
+}
+
 #[test]
 fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
     let config = Config::parse(
@@ -251,11 +288,12 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
         DesktopPaletteCandidate::OpenInput { payload, .. } if payload == "https://github.com"
     )));
 
-    let res_web = session
-        .execute_workspace_command(DesktopCommand::PaletteOpen {
+    let res_web = exec_ok(
+        &mut session,
+        DesktopCommand::PaletteOpen {
             target: ":gh".into(),
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(res_web.snapshot.mode, DesktopInputMode::ContentInput);
     let k_web = res_web.snapshot.sheets[0].komas[0].id.clone();
     assert_eq!(
@@ -263,11 +301,12 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
         "https://github.com"
     );
 
-    let res_search = session
-        .execute_workspace_command(DesktopCommand::PaletteOpen {
+    let res_search = exec_ok(
+        &mut session,
+        DesktopCommand::PaletteOpen {
             target: "rust lang".into(),
-        })
-        .unwrap();
+        },
+    );
     let k_search = res_search.snapshot.sheets[0]
         .focused_koma_id
         .clone()
@@ -275,23 +314,26 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
     assert_ne!(k_search, k_web);
 
     // Closing the middle Koma in Koma Mode should select its right neighbor.
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma {
             koma_id: k_web.clone(),
-        })
-        .unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+        },
+    );
+    exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Web),
             target: Some("about:blank".into()),
             label: Some("Middle".into()),
             koma_id: None,
             focus: Some(true),
-        })
-        .unwrap();
-    let closed = session
-        .execute_workspace_command(DesktopCommand::CloseFocusedKoma { prefer_left: None })
-        .unwrap();
+        },
+    );
+    let closed = exec_ok(
+        &mut session,
+        DesktopCommand::CloseFocusedKoma { prefer_left: None },
+    );
     assert_eq!(
         closed.snapshot.sheets[0].focused_koma_id.as_ref(),
         Some(&k_search)
@@ -303,49 +345,44 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
         "[layout]\ngap = 24\n[aliases]\ngh = \"https://github.com\"\n",
     )
     .unwrap();
-    let res_reload = session
-        .execute_workspace_command(DesktopCommand::ReloadConfig)
-        .unwrap();
+    let res_reload = exec_ok(&mut session, DesktopCommand::ReloadConfig);
     assert_eq!(res_reload.snapshot.config.default_gap, 24.0);
     assert_eq!(res_reload.toast.as_deref(), Some("Config reloaded"));
 
     // Mode toggle: ContentInput -> KomaMode -> ContentInput.
-    let res_mode = session
-        .execute_workspace_command(DesktopCommand::ToggleInputMode)
-        .unwrap();
+    let res_mode = exec_ok(&mut session, DesktopCommand::ToggleInputMode);
     assert_eq!(res_mode.snapshot.mode, DesktopInputMode::KomaMode);
-    let res_mode2 = session
-        .execute_workspace_command(DesktopCommand::SetInputMode {
+    let res_mode2 = exec_ok(
+        &mut session,
+        DesktopCommand::SetInputMode {
             mode: DesktopInputMode::ContentInput,
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(res_mode2.snapshot.mode, DesktopInputMode::ContentInput);
 
     // 2. Drawer stow, discard, restore, and place.
-    let res_stow = session
-        .execute_workspace_command(DesktopCommand::StowFocusedToDrawer)
-        .unwrap();
+    let res_stow = exec_ok(&mut session, DesktopCommand::StowFocusedToDrawer);
     assert_eq!(res_stow.snapshot.drawer.len(), 1);
     assert_eq!(res_stow.snapshot.drawer[0].id, k_search);
 
-    let res_discard = session
-        .execute_workspace_command(DesktopCommand::DiscardDrawerItem {
+    let res_discard = exec_ok(
+        &mut session,
+        DesktopCommand::DiscardDrawerItem {
             koma_id: Some(k_search.clone()),
-        })
-        .unwrap();
+        },
+    );
     assert!(res_discard.snapshot.drawer.is_empty());
 
-    let res_restore = session
-        .execute_workspace_command(DesktopCommand::RestoreDrawerItem)
-        .unwrap();
+    let res_restore = exec_ok(&mut session, DesktopCommand::RestoreDrawerItem);
     assert_eq!(res_restore.snapshot.drawer.len(), 1);
     assert_eq!(res_restore.snapshot.drawer[0].id, k_search);
 
-    let res_place = session
-        .execute_workspace_command(DesktopCommand::PlaceDrawerItem {
+    let res_place = exec_ok(
+        &mut session,
+        DesktopCommand::PlaceDrawerItem {
             koma_id: Some(k_search.clone()),
-        })
-        .unwrap();
+        },
+    );
     assert!(res_place.snapshot.drawer.is_empty());
     assert_eq!(
         res_place.snapshot.sheets[0].focused_koma_id.as_ref(),
@@ -353,38 +390,42 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
     );
 
     // 3. Notifications: unread/read, focus source, and closed-Koma non-misdirection.
-    let res_notif = session
-        .execute_workspace_command(DesktopCommand::PushNotification {
+    let res_notif = exec_ok(
+        &mut session,
+        DesktopCommand::PushNotification {
             koma_id: Some(k_web.clone()),
             label: Some("Build".into()),
             target: Some("Ready".into()),
-        })
-        .unwrap();
+        },
+    );
     assert!(res_notif.snapshot.notifications[0].unread);
     let nid = res_notif.snapshot.notifications[0].id.clone();
 
-    let res_focus_n = session
-        .execute_workspace_command(DesktopCommand::FocusNotificationSource {
+    let res_focus_n = exec_ok(
+        &mut session,
+        DesktopCommand::FocusNotificationSource {
             notification_id: nid.clone(),
-        })
-        .unwrap();
+        },
+    );
     assert!(!res_focus_n.snapshot.notifications[0].unread);
     assert_eq!(
         res_focus_n.snapshot.sheets[0].focused_koma_id.as_ref(),
         Some(&k_web)
     );
 
-    let res_unread = session
-        .execute_workspace_command(DesktopCommand::MarkNotificationRead {
+    let res_unread = exec_ok(
+        &mut session,
+        DesktopCommand::MarkNotificationRead {
             notification_id: nid.clone(),
             unread: Some(true),
-        })
-        .unwrap();
+        },
+    );
     assert!(res_unread.snapshot.notifications[0].unread);
 
     // 4. Status: progress, done, focus source, and closed-Koma guard.
-    let res_status = session
-        .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+    let res_status = exec_ok(
+        &mut session,
+        DesktopCommand::ApplyProgramStatus {
             koma_id: k_web.clone(),
             status_id: Some("cargo".into()),
             status_state: DesktopProgramStatusStateInput::Working,
@@ -393,39 +434,54 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
             status_app: Some("cargo".into()),
             status_title: Some("Building".into()),
             status_message: Some("compiling".into()),
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(res_status.snapshot.statuses.len(), 1);
     assert_eq!(res_status.snapshot.statuses[0].progress, Some(60));
 
     // Focus k_search, then close k_web.
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: k_search })
-        .unwrap();
-    let res_closed = session
-        .execute_workspace_command(DesktopCommand::CloseKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma {
+            koma_id: k_search.clone(),
+        },
+    );
+    let res_closed = exec_ok(
+        &mut session,
+        DesktopCommand::CloseKoma {
             koma_id: k_web.clone(),
             prefer_left: None,
-        })
-        .unwrap();
+        },
+    );
     assert!(res_closed.snapshot.statuses.is_empty());
     assert!(!res_closed.snapshot.notifications[0].source_exists);
 
-    // Focusing notification or status for closed k_web must fail and NOT focus k_search or any new koma.
-    assert!(session
-        .execute_workspace_command(DesktopCommand::FocusNotificationSource {
+    // Focusing notification or status for closed k_web must return Error with updated snapshot
+    // (notification marked read) and NOT focus any other koma.
+    let (notif_err_snap, notif_err) = exec_err(
+        &mut session,
+        DesktopCommand::FocusNotificationSource {
             notification_id: nid,
-        })
-        .is_err());
-    assert!(session
-        .execute_workspace_command(DesktopCommand::FocusStatusSource {
+        },
+    );
+    assert!(notif_err.contains("Source koma no longer exists"));
+    assert!(!notif_err_snap.notifications[0].unread);
+    assert_eq!(
+        notif_err_snap.sheets[0].focused_koma_id.as_ref(),
+        Some(&k_search)
+    );
+    let (_, status_err) = exec_err(
+        &mut session,
+        DesktopCommand::FocusStatusSource {
             koma_id: k_web.clone(),
-        })
-        .is_err());
+        },
+    );
+    assert!(status_err.contains("Status source koma no longer exists"));
 
     // Late status update for closed k_web is ignored.
-    let res_late = session
-        .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+    let res_late = exec_ok(
+        &mut session,
+        DesktopCommand::ApplyProgramStatus {
             koma_id: k_web,
             status_id: Some("cargo".into()),
             status_state: DesktopProgramStatusStateInput::Done,
@@ -434,8 +490,8 @@ fn desktop_session_palette_drawer_notifications_and_status_lifecycle() {
             status_app: None,
             status_title: None,
             status_message: None,
-        })
-        .unwrap();
+        },
+    );
     assert!(res_late.snapshot.statuses.is_empty());
 
     assert!(session.shutdown());
@@ -599,19 +655,21 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
         original.metadata().unwrap().ino()
     );
 
-    let result = session
-        .execute_workspace_command(DesktopCommand::PushNotification {
+    let result = exec_ok(
+        &mut session,
+        DesktopCommand::PushNotification {
             koma_id: None,
             label: Some("Build".into()),
             target: Some("Ready".into()),
-        })
-        .unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::MarkNotificationRead {
+        },
+    );
+    exec_ok(
+        &mut session,
+        DesktopCommand::MarkNotificationRead {
             notification_id: result.snapshot.notifications[0].id.clone(),
             unread: Some(false),
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(
         fs::metadata(&path).unwrap().ino(),
         original.metadata().unwrap().ino()
@@ -652,8 +710,9 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
     };
 
     // Desktop and IPC must identify the same source, even across different DTOs.
-    let snapshot = session
-        .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+    let snapshot = exec_ok(
+        &mut session,
+        DesktopCommand::ApplyProgramStatus {
             koma_id: koma_id.clone().into(),
             status_id: Some("build".into()),
             status_state: DesktopProgramStatusStateInput::Working,
@@ -662,9 +721,9 @@ fn desktop_session_ipc_dispatches_all_families_and_fails_fast_on_shutdown() {
             status_app: None,
             status_title: None,
             status_message: None,
-        })
-        .unwrap()
-        .snapshot;
+        },
+    )
+    .snapshot;
     let IpcPayload::StatusList { statuses } = round_trip(
         &mut session,
         IpcRequest::new(IpcCommand::Status(StatusCommand::List(
@@ -766,61 +825,67 @@ fn close_koma_defaults_to_right_and_supports_focus_left() {
     .unwrap() else {
         panic!("expected started session");
     };
-    let a = session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+    let a = exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Web),
             target: None,
             label: None,
             koma_id: None,
             focus: None,
-        })
-        .unwrap();
+        },
+    );
     let a_id = a.created_koma_id.unwrap();
     assert_eq!(a.snapshot.sheets[0].komas[0].detail, "about:blank");
-    let b_id = session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+    let b_id = exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Terminal),
             target: None,
             label: None,
             koma_id: None,
             focus: None,
-        })
-        .unwrap()
-        .created_koma_id
-        .unwrap();
-    let c_id = session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+        },
+    )
+    .created_koma_id
+    .unwrap();
+    let c_id = exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Terminal),
             target: None,
             label: None,
             koma_id: None,
             focus: None,
-        })
-        .unwrap()
-        .created_koma_id
-        .unwrap();
+        },
+    )
+    .created_koma_id
+    .unwrap();
     // Focus middle koma B, then close it -> should focus right (C).
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma {
             koma_id: b_id.clone(),
-        })
-        .unwrap();
-    let after_close = session
-        .execute_workspace_command(DesktopCommand::CloseKoma {
+        },
+    );
+    let after_close = exec_ok(
+        &mut session,
+        DesktopCommand::CloseKoma {
             koma_id: b_id,
             prefer_left: None,
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(
         after_close.snapshot.sheets[0].focused_koma_id.as_ref(),
         Some(&c_id)
     );
     // Close focused right koma C with prefer_left: true -> focuses A.
-    let after_left = session
-        .execute_workspace_command(DesktopCommand::CloseFocusedKoma {
+    let after_left = exec_ok(
+        &mut session,
+        DesktopCommand::CloseFocusedKoma {
             prefer_left: Some(true),
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(
         after_left.snapshot.sheets[0].focused_koma_id.as_ref(),
         Some(&a_id)
@@ -866,14 +931,13 @@ fn duplicate_focused_koma_queries_session_list_command_async_and_keeps_plain_syn
     .unwrap() else {
         panic!("expected started session");
     };
-    session
-        .execute_workspace_command(DesktopCommand::PaletteOpen {
+    exec_ok(
+        &mut session,
+        DesktopCommand::PaletteOpen {
             target: ":terminal ~ zmx attach work".to_owned(),
-        })
-        .unwrap();
-    let dup = session
-        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
-        .unwrap();
+        },
+    );
+    let dup = exec_ok(&mut session, DesktopCommand::DuplicateFocusedKoma);
     assert!(dup.terminal_launches.is_empty());
 
     let batch = wait_for_event_batch(&mut session, |b| !b.terminal_launches.is_empty());
@@ -887,18 +951,17 @@ fn duplicate_focused_koma_queries_session_list_command_async_and_keeps_plain_syn
     );
 
     // Plain shell duplication remains synchronous with no external query.
-    session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Terminal),
             target: Some("/tmp".to_owned()),
             label: Some("plain".to_owned()),
             koma_id: None,
             focus: Some(true),
-        })
-        .unwrap();
-    let plain_dup = session
-        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
-        .unwrap();
+        },
+    );
+    let plain_dup = exec_ok(&mut session, DesktopCommand::DuplicateFocusedKoma);
     assert_eq!(plain_dup.terminal_launches.len(), 1);
     assert_eq!(plain_dup.terminal_launches[0].command, None);
 
@@ -936,28 +999,29 @@ fn duplicate_focused_koma_non_blocking_handles_ipc_focus_change_close_and_error(
         panic!("expected started session");
     };
 
-    let a = session
-        .execute_workspace_command(DesktopCommand::PaletteOpen {
+    let a = exec_ok(
+        &mut session,
+        DesktopCommand::PaletteOpen {
             target: ":terminal ~ zmx attach work".to_owned(),
-        })
-        .unwrap()
-        .created_koma_id
-        .unwrap();
-    let b = session
-        .execute_workspace_command(DesktopCommand::PaletteOpen {
+        },
+    )
+    .created_koma_id
+    .unwrap();
+    let b = exec_ok(
+        &mut session,
+        DesktopCommand::PaletteOpen {
             target: ":terminal ~ zmx attach other".to_owned(),
-        })
-        .unwrap()
-        .created_koma_id
-        .unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: a.clone() })
-        .unwrap();
+        },
+    )
+    .created_koma_id
+    .unwrap();
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma { koma_id: a.clone() },
+    );
 
     // Starts async query without blocking even though the gate file does not exist yet.
-    let started = session
-        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
-        .unwrap();
+    let started = exec_ok(&mut session, DesktopCommand::DuplicateFocusedKoma);
     assert!(started.terminal_launches.is_empty());
 
     // IPC remains responsive while the external query is waiting.
@@ -972,9 +1036,10 @@ fn duplicate_focused_koma_non_blocking_handles_ipc_focus_change_close_and_error(
     assert!(ipc_handle.join().unwrap().unwrap().into_result().is_ok());
 
     // Change focus to B while A's query is still in flight; A should be duplicated, not B.
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: b.clone() })
-        .unwrap();
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma { koma_id: b.clone() },
+    );
     fs::write(&gate, "go").unwrap();
     let batch = wait_for_event_batch(&mut session, |b| !b.terminal_launches.is_empty());
     assert_eq!(batch.terminal_launches.len(), 1);
@@ -987,19 +1052,19 @@ fn duplicate_focused_koma_non_blocking_handles_ipc_focus_change_close_and_error(
 
     // Close A while A's query is in flight: must not duplicate B or anything else.
     fs::remove_file(&gate).unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: a.clone() })
-        .unwrap();
+    exec_ok(
+        &mut session,
+        DesktopCommand::FocusKoma { koma_id: a.clone() },
+    );
     let count_before_close = session.workspace_snapshot().sheets[0].komas.len();
-    session
-        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
-        .unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::CloseKoma {
+    exec_ok(&mut session, DesktopCommand::DuplicateFocusedKoma);
+    exec_ok(
+        &mut session,
+        DesktopCommand::CloseKoma {
             koma_id: a,
             prefer_left: None,
-        })
-        .unwrap();
+        },
+    );
     fs::write(&gate, "go").unwrap();
     for _ in 0..15 {
         let batch = session.poll_events();
@@ -1019,13 +1084,9 @@ fn duplicate_focused_koma_non_blocking_handles_ipc_focus_change_close_and_error(
     )
     .unwrap();
     session.reload_config_with_host_dark(None).unwrap();
-    session
-        .execute_workspace_command(DesktopCommand::FocusKoma { koma_id: b })
-        .unwrap();
+    exec_ok(&mut session, DesktopCommand::FocusKoma { koma_id: b });
     let count_before_err = session.workspace_snapshot().sheets[0].komas.len();
-    session
-        .execute_workspace_command(DesktopCommand::DuplicateFocusedKoma)
-        .unwrap();
+    exec_ok(&mut session, DesktopCommand::DuplicateFocusedKoma);
     let err_batch = wait_for_event_batch(&mut session, |b| b.toast.is_some());
     assert!(
         err_batch
@@ -1066,25 +1127,28 @@ fn reopen_and_sheet_preset_return_terminal_launches_and_metadata_updates() {
         panic!("expected started session");
     };
 
-    let applied = session
-        .execute_workspace_command(DesktopCommand::ApplySheetPreset {
+    let applied = exec_ok(
+        &mut session,
+        DesktopCommand::ApplySheetPreset {
             name: "Dev".to_owned(),
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(applied.terminal_launches.len(), 2);
 
     let first_id = applied.terminal_launches[0].koma_id.clone();
-    let titled = session
-        .execute_workspace_command(DesktopCommand::UpdateTerminalTitle {
+    let titled = exec_ok(
+        &mut session,
+        DesktopCommand::UpdateTerminalTitle {
             koma_id: first_id.clone(),
             label: "nvim".to_owned(),
-        })
-        .unwrap();
+        },
+    );
     let active_sheet = &titled.snapshot.sheets[titled.snapshot.active_sheet_index];
     assert_eq!(active_sheet.komas[0].label, "nvim");
 
-    session
-        .execute_workspace_command(DesktopCommand::ApplyProgramStatus {
+    exec_ok(
+        &mut session,
+        DesktopCommand::ApplyProgramStatus {
             koma_id: first_id.clone(),
             status_state: DesktopProgramStatusStateInput::Working,
             status_id: Some("build".to_owned()),
@@ -1093,24 +1157,24 @@ fn reopen_and_sheet_preset_return_terminal_launches_and_metadata_updates() {
             status_app: None,
             status_title: None,
             status_message: None,
-        })
-        .unwrap();
-    let cleared = session
-        .execute_workspace_command(DesktopCommand::ClearActiveStatus {
+        },
+    );
+    let cleared = exec_ok(
+        &mut session,
+        DesktopCommand::ClearActiveStatus {
             koma_id: first_id.clone(),
-        })
-        .unwrap();
+        },
+    );
     assert!(cleared.snapshot.statuses.is_empty());
 
-    session
-        .execute_workspace_command(DesktopCommand::CloseKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::CloseKoma {
             koma_id: first_id,
             prefer_left: None,
-        })
-        .unwrap();
-    let reopened = session
-        .execute_workspace_command(DesktopCommand::ReopenClosedKoma)
-        .unwrap();
+        },
+    );
+    let reopened = exec_ok(&mut session, DesktopCommand::ReopenClosedKoma);
     assert_eq!(reopened.terminal_launches.len(), 1);
     assert!(session.shutdown());
     let _ = fs::remove_dir_all(root);
@@ -1128,21 +1192,23 @@ fn width_mode_transitions_through_desktop_session_sot() {
     .unwrap() else {
         panic!("expected started session");
     };
-    session
-        .execute_workspace_command(DesktopCommand::CreateKoma {
+    exec_ok(
+        &mut session,
+        DesktopCommand::CreateKoma {
             kind: Some(DesktopKomaKind::Terminal),
             target: None,
             label: None,
             koma_id: None,
             focus: Some(true),
-        })
-        .unwrap();
+        },
+    );
 
-    let entered = session
-        .execute_workspace_command(DesktopCommand::SetInputMode {
+    let entered = exec_ok(
+        &mut session,
+        DesktopCommand::SetInputMode {
             mode: DesktopInputMode::WidthMode,
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(entered.snapshot.mode, DesktopInputMode::WidthMode);
     assert!(entered
         .toast
@@ -1150,27 +1216,25 @@ fn width_mode_transitions_through_desktop_session_sot() {
         .is_some_and(|t| t.contains("Width Mode")));
 
     // Re-setting WidthMode (e.g. restoring after overlay Esc) does not repeat the help toast.
-    let restored = session
-        .execute_workspace_command(DesktopCommand::SetInputMode {
+    let restored = exec_ok(
+        &mut session,
+        DesktopCommand::SetInputMode {
             mode: DesktopInputMode::WidthMode,
-        })
-        .unwrap();
+        },
+    );
     assert_eq!(restored.snapshot.mode, DesktopInputMode::WidthMode);
     assert_eq!(restored.toast, None);
 
-    let applied = session
-        .execute_workspace_command(DesktopCommand::ApplyWidthPreset { index: 0 })
-        .unwrap();
+    let applied = exec_ok(&mut session, DesktopCommand::ApplyWidthPreset { index: 0 });
     assert_eq!(applied.snapshot.mode, DesktopInputMode::ContentInput);
 
-    session
-        .execute_workspace_command(DesktopCommand::SetInputMode {
+    exec_ok(
+        &mut session,
+        DesktopCommand::SetInputMode {
             mode: DesktopInputMode::WidthMode,
-        })
-        .unwrap();
-    let toggled = session
-        .execute_workspace_command(DesktopCommand::ToggleInputMode)
-        .unwrap();
+        },
+    );
+    let toggled = exec_ok(&mut session, DesktopCommand::ToggleInputMode);
     assert_eq!(toggled.snapshot.mode, DesktopInputMode::ContentInput);
 
     assert!(session.shutdown());

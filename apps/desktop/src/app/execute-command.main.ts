@@ -54,7 +54,7 @@ export function createCommandExecutor({
           ? req.komaId
           : snapshot.sheets[snapshot.activeSheetIndex]?.focusedKomaId;
       if (id && webRegistry.requestClose(id, req.preferLeft)) {
-        return { snapshot, terminalLaunches: [] };
+        return { status: "ok", snapshot, terminalLaunches: [] };
       }
     }
     const nativeReq =
@@ -65,17 +65,20 @@ export function createCommandExecutor({
           )
         : toNativeCommandRequest(req);
     const result = native.executeDesktopCommand(sessionId, nativeReq);
-    if (req.op === "reload-config") applyConfig(result.snapshot.config);
-    for (const launch of result.terminalLaunches) launchTerminal(launch);
-    const revealFocused =
-      req.op === "focus-koma"
-        ? req.reveal !== false
-        : req.op !== "set-koma-width" &&
-          req.op !== "set-input-mode" &&
-          req.op !== "update-terminal-cwd" &&
-          req.op !== "update-terminal-title" &&
-          req.op !== "clear-active-status" &&
-          req.op !== "clear-completed-status";
+    let revealFocused = false;
+    if (result.status === "ok") {
+      if (req.op === "reload-config") applyConfig(result.snapshot.config);
+      for (const launch of result.terminalLaunches) launchTerminal(launch);
+      revealFocused =
+        req.op === "focus-koma"
+          ? req.reveal !== false
+          : req.op !== "set-koma-width" &&
+            req.op !== "set-input-mode" &&
+            req.op !== "update-terminal-cwd" &&
+            req.op !== "update-terminal-title" &&
+            req.op !== "clear-active-status" &&
+            req.op !== "clear-completed-status";
+    }
     if (source === "renderer") reconciler.sync(result.snapshot, true, revealFocused);
     else reconciler.scheduleChange(revealFocused);
     return result;

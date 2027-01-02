@@ -160,7 +160,7 @@ pub fn execute_command(
     let session = guard
         .get_mut(session_id)
         .ok_or_else(|| format!("Unknown desktop session: {session_id}"))?;
-    session.execute_workspace_command(cmd)
+    Ok(session.execute_workspace_command(cmd))
 }
 
 pub fn update_web_url(session_id: &str, koma_id: &str, url: &str) -> Result<bool, String> {
@@ -280,13 +280,18 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        let opened =
-            execute_command(&started.session_id, DesktopCommand::PaletteOpen { target }).unwrap();
-        let sheet = &opened.snapshot.sheets[opened.snapshot.active_sheet_index];
+        let DesktopCommandResult::Ok {
+            snapshot,
+            terminal_launches,
+            ..
+        } = execute_command(&started.session_id, DesktopCommand::PaletteOpen { target }).unwrap()
+        else {
+            panic!("expected ok");
+        };
+        let sheet = &snapshot.sheets[snapshot.active_sheet_index];
         let id = sheet.focused_koma_id.as_ref().unwrap();
         let expected = format!("zmx attach shortcut-{}-{id}", sheet.id);
-        let launch = opened
-            .terminal_launches
+        let launch = terminal_launches
             .iter()
             .find(|launch| &launch.koma_id == id)
             .unwrap();
@@ -315,80 +320,60 @@ mod tests {
         .unwrap();
         let sid = started.session_id;
 
-        // Create two komas, resize first, reorder first after second, and save preset.
-        let r1 = execute_command(
-            &sid,
-            DesktopCommand::CreateKoma {
-                kind: Some(DesktopKomaKind::Terminal),
-                target: Some("/tmp".to_owned()),
-                label: Some("alpha".to_owned()),
-                koma_id: None,
-                focus: None,
-            },
-        )
-        .unwrap();
-        let k1 = r1.snapshot.sheets[0].komas[0].id.clone();
+        let exec_ok_snap = |cmd: DesktopCommand| match execute_command(&sid, cmd).unwrap() {
+            DesktopCommandResult::Ok { snapshot, .. } => snapshot,
+            DesktopCommandResult::Error { error, .. } => panic!("unexpected error: {error}"),
+        };
 
-        let r2 = execute_command(
-            &sid,
-            DesktopCommand::CreateKoma {
-                kind: Some(DesktopKomaKind::Web),
-                target: Some("https://example.com".to_owned()),
-                label: Some("beta".to_owned()),
-                koma_id: None,
-                focus: None,
-            },
-        )
-        .unwrap();
-        let k2 = r2.snapshot.sheets[0].komas[1].id.clone();
-        assert_eq!(r2.snapshot.sheets[0].focused_koma_id.as_ref(), Some(&k2));
+        // Create two komas, resize first, reorder first after second, and save preset.
+        let r1 = exec_ok_snap(DesktopCommand::CreateKoma {
+            kind: Some(DesktopKomaKind::Terminal),
+            target: Some("/tmp".to_owned()),
+            label: Some("alpha".to_owned()),
+            koma_id: None,
+            focus: None,
+        });
+        let k1 = r1.sheets[0].komas[0].id.clone();
+
+        let r2 = exec_ok_snap(DesktopCommand::CreateKoma {
+            kind: Some(DesktopKomaKind::Web),
+            target: Some("https://example.com".to_owned()),
+            label: Some("beta".to_owned()),
+            koma_id: None,
+            focus: None,
+        });
+        let k2 = r2.sheets[0].komas[1].id.clone();
+        assert_eq!(r2.sheets[0].focused_koma_id.as_ref(), Some(&k2));
 
         // Resize k1 and move k1 to end (index 2).
-        execute_command(
-            &sid,
-            DesktopCommand::SetKomaWidth {
-                koma_id: k1.clone(),
-                width: 720.0,
-            },
-        )
-        .unwrap();
+        exec_ok_snap(DesktopCommand::SetKomaWidth {
+            koma_id: k1.clone(),
+            width: 720.0,
+        });
 
-        let sheet_id = r2.snapshot.sheets[0].id.clone();
-        let moved = execute_command(
-            &sid,
-            DesktopCommand::MoveKoma {
-                koma_id: k1.clone(),
-                target_sheet_id: Some(sheet_id),
-                target_index: 2,
-            },
-        )
-        .unwrap();
-        assert_eq!(moved.snapshot.sheets[0].komas[0].id, k2);
-        assert_eq!(moved.snapshot.sheets[0].komas[1].id, k1);
-        assert_eq!(moved.snapshot.sheets[0].komas[1].width_value, 720.0);
+        let sheet_id = r2.sheets[0].id.clone();
+        let moved = exec_ok_snap(DesktopCommand::MoveKoma {
+            koma_id: k1.clone(),
+            target_sheet_id: Some(sheet_id),
+            target_index: 2,
+        });
+        assert_eq!(moved.sheets[0].komas[0].id, k2);
+        assert_eq!(moved.sheets[0].komas[1].id, k1);
+        assert_eq!(moved.sheets[0].komas[1].width_value, 720.0);
 
         // Save preset, add & move sheet, then restart.
-        execute_command(
-            &sid,
-            DesktopCommand::SaveSheetPreset {
-                name: "dev-layout".to_owned(),
-            },
-        )
-        .unwrap();
+        exec_ok_snap(DesktopCommand::SaveSheetPreset {
+            name: "dev-layout".to_owned(),
+        });
 
-        execute_command(
-            &sid,
-            DesktopCommand::AddNamedSheet {
-                label: "Second".to_owned(),
-                focus: Some(true),
-            },
-        )
-        .unwrap();
+        exec_ok_snap(DesktopCommand::AddNamedSheet {
+            label: "Second".to_owned(),
+            focus: Some(true),
+        });
 
-        let moved_sheet =
-            execute_command(&sid, DesktopCommand::MoveCurrentSheet { delta: -1 }).unwrap();
-        assert_eq!(moved_sheet.snapshot.active_sheet_index, 0);
-        assert_eq!(moved_sheet.snapshot.sheets[0].label, "Second");
+        let moved_sheet = exec_ok_snap(DesktopCommand::MoveCurrentSheet { delta: -1 });
+        assert_eq!(moved_sheet.active_sheet_index, 0);
+        assert_eq!(moved_sheet.sheets[0].label, "Second");
 
         assert!(shutdown_session(&sid));
 
