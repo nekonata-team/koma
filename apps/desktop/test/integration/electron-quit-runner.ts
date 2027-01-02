@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, webContents } from "electron";
+import { isObjectRecord } from "../../src/shared/record.js";
 import { waitUntil } from "../helpers/wait-until.js";
 
 const find = (suffix: string) =>
@@ -37,19 +38,46 @@ async function run(): Promise<void> {
     };
     true;
   `);
-  const state = (): Promise<unknown> =>
-    ui.executeJavaScript(`(async () => {
-    const { sheets, drawer, activeSheetIndex } = await window.komaDesktop.getWorkspace();
-    const terminal = sheets[activeSheetIndex].focusedKomaId;
-    if (sheets.length !== 2 || drawer.length !== 1 || !terminal) throw new Error("Incomplete workspace");
-    return [sheets.map(sheet => sheet.id), drawer[0].id, terminal];
-  })()`);
-  await ui.executeJavaScript(`(async () => {
+  const state = async (): Promise<[string[], string, string]> => {
+    const raw: unknown = await ui.executeJavaScript(`(async () => {
+      const { sheets, drawer, activeSheetIndex } = await window.komaDesktop.getWorkspace();
+      const activeSheet = sheets[activeSheetIndex];
+      return {
+        activeSheetIndex,
+        sheetIds: sheets.map((sheet) => sheet.id),
+        drawerIds: drawer.map((item) => item.id),
+        focusedKomaId: activeSheet ? activeSheet.focusedKomaId : null,
+      };
+    })()`);
+    assert.ok(isObjectRecord(raw), `Unexpected workspace snapshot: ${String(raw)}`);
+    const detail = JSON.stringify(raw);
+    const { sheetIds, drawerIds, focusedKomaId } = raw;
+    assert.ok(
+      Array.isArray(sheetIds) && sheetIds.every((id): id is string => typeof id === "string"),
+      `Expected sheetIds string[]: ${detail}`,
+    );
+    assert.ok(
+      Array.isArray(drawerIds) && drawerIds.every((id): id is string => typeof id === "string"),
+      `Expected drawerIds string[]: ${detail}`,
+    );
+    assert.equal(sheetIds.length, 2, `Expected 2 sheets: ${detail}`);
+    assert.equal(drawerIds.length, 1, `Expected 1 drawer item: ${detail}`);
+    const [drawerId] = drawerIds;
+    assert.ok(drawerId !== undefined, `Expected drawer item ID: ${detail}`);
+    assert.ok(
+      typeof focusedKomaId === "string" && focusedKomaId.length > 0,
+      `Expected focused terminal Koma: ${detail}`,
+    );
+    return [sheetIds, drawerId, focusedKomaId];
+  };
+  const setupResults: unknown = await ui.executeJavaScript(`(async () => {
     const api = window.komaDesktop;
-    await api.executeCommand({ op: "stow-focused-to-drawer" });
-    await api.executeCommand({ op: "add-sheet" });
-    await api.executeCommand({ op: "create-koma", kind: "terminal", focus: true });
+    const stowed = await api.executeCommand({ op: "stow-focused-to-drawer" });
+    const added = await api.executeCommand({ op: "add-sheet" });
+    const created = await api.executeCommand({ op: "create-koma", kind: "terminal", focus: true });
+    return { stowed, added, created };
   })()`);
+  assert.ok(setupResults && typeof setupResults === "object", "Expected setup command responses");
   const before = await state();
 
   const choose = async (label: string, checks: number) => {

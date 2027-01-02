@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
+import { inflateSync } from "node:zlib";
 
 const execFileAsync = promisify(execFile);
 
@@ -52,8 +53,201 @@ function resolveKomaCliBin(): string {
   return bin;
 }
 
-function waitForFile(path: string, timeoutMs = 15_000): Promise<void> {
-  return waitUntil(() => existsSync(path), timeoutMs, `file ${path}`, 50);
+const MAX_CHILD_LOG_CHARS = 16 * 1024;
+
+interface TrackedProcess {
+  child: ChildProcess;
+  label: string;
+  isExited(): boolean;
+  formatDiagnostics(): string;
+}
+
+function appendTail(current: string, chunk: string): string {
+  const combined = current + chunk;
+  return combined.length > MAX_CHILD_LOG_CHARS
+    ? combined.slice(combined.length - MAX_CHILD_LOG_CHARS)
+    : combined;
+}
+
+function spawnTracked(
+  command: string,
+  args: string[],
+  env: Record<string, string | undefined>,
+  label: string,
+): TrackedProcess {
+  const child = spawn(command, args, { env, stdio: "pipe" });
+  let stdoutTail = "";
+  let stderrTail = "";
+  let exitCode: number | null = null;
+  let exitSignal: NodeJS.Signals | null = null;
+  let exited = false;
+
+  child.stdout?.on("data", (chunk: Buffer) => {
+    stdoutTail = appendTail(stdoutTail, chunk.toString("utf8"));
+  });
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderrTail = appendTail(stderrTail, chunk.toString("utf8"));
+  });
+  child.once("exit", (code, signal) => {
+    exited = true;
+    exitCode = code;
+    exitSignal = signal;
+  });
+
+  return {
+    child,
+    label,
+    isExited: () => exited || child.exitCode !== null || child.signalCode !== null,
+    formatDiagnostics: () => {
+      const status =
+        exited || child.exitCode !== null || child.signalCode !== null
+          ? `exited(code=${String(exitCode ?? child.exitCode)}, signal=${String(exitSignal ?? child.signalCode)})`
+          : "running";
+      const parts = [`${label}[${status}]`];
+      const out = stdoutTail.trim();
+      const err = stderrTail.trim();
+      if (out.length > 0) parts.push(`stdout:\n${out}`);
+      if (err.length > 0) parts.push(`stderr:\n${err}`);
+      return parts.join("\n");
+    },
+  };
+}
+
+function formatCliError(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return String(err);
+  }
+  const parts = [err.message];
+  if (isObjectRecord(err)) {
+    if (typeof err.stdout === "string" && err.stdout.trim().length > 0) {
+      parts.push(`cli stdout: ${err.stdout.trim()}`);
+    }
+    if (typeof err.stderr === "string" && err.stderr.trim().length > 0) {
+      parts.push(`cli stderr: ${err.stderr.trim()}`);
+    }
+  }
+  return parts.join(" | ");
+}
+
+function paethPredictor(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+function decodePngPixels(png: Buffer): {
+  width: number;
+  height: number;
+  channels: number;
+  pixels: Uint8Array;
+} {
+  assert.equal(png[0], 0x89);
+  assert.equal(png.subarray(1, 4).toString("ascii"), "PNG");
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const idatChunks: Buffer[] = [];
+  while (offset + 12 <= png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.subarray(offset + 4, offset + 8).toString("ascii");
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      const bitDepth = data[8];
+      const colorType = data[9];
+      const interlace = data[12];
+      assert.equal(bitDepth, 8, `Expected 8-bit PNG, got ${String(bitDepth)}`);
+      assert.equal(interlace, 0, `Expected non-interlaced PNG, got ${String(interlace)}`);
+      assert.ok(
+        colorType === 2 || colorType === 6,
+        `Unsupported PNG colorType ${String(colorType)}`,
+      );
+      channels = colorType === 6 ? 4 : 3;
+    } else if (type === "IDAT") {
+      idatChunks.push(data);
+    } else if (type === "IEND") {
+      break;
+    }
+  }
+  assert.ok(width > 0 && height > 0 && channels > 0, "Missing PNG IHDR metadata");
+  const raw = inflateSync(Buffer.concat(idatChunks));
+  const stride = width * channels;
+  assert.equal(raw.length, height * (stride + 1), "Unexpected inflated PNG byte length");
+  const pixels = new Uint8Array(height * stride);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (stride + 1);
+    const filter = raw[rowStart];
+    const srcOffset = rowStart + 1;
+    const dstOffset = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? (pixels[dstOffset + x - channels] ?? 0) : 0;
+      const b = y > 0 ? (pixels[dstOffset - stride + x] ?? 0) : 0;
+      const c = x >= channels && y > 0 ? (pixels[dstOffset - stride + x - channels] ?? 0) : 0;
+      const value = raw[srcOffset + x] ?? 0;
+      let recon: number;
+      if (filter === 0) recon = value;
+      else if (filter === 1) recon = (value + a) & 0xff;
+      else if (filter === 2) recon = (value + b) & 0xff;
+      else if (filter === 3) recon = (value + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) recon = (value + paethPredictor(a, b, c)) & 0xff;
+      else throw new Error(`Unsupported PNG filter type: ${String(filter)}`);
+      pixels[dstOffset + x] = recon;
+    }
+  }
+  return { width, height, channels, pixels };
+}
+
+function countDifferentPixels(
+  first: ReturnType<typeof decodePngPixels>,
+  second: ReturnType<typeof decodePngPixels>,
+  maxRows?: number,
+): number {
+  assert.equal(first.width, second.width);
+  assert.equal(first.height, second.height);
+  assert.equal(first.channels, second.channels);
+  const rows = Math.min(first.height, maxRows ?? first.height);
+  const totalPixels = rows * first.width;
+  let diffs = 0;
+  for (let p = 0; p < totalPixels; p++) {
+    const base = p * first.channels;
+    for (let ch = 0; ch < first.channels; ch++) {
+      if (first.pixels[base + ch] !== second.pixels[base + ch]) {
+        diffs++;
+        break;
+      }
+    }
+  }
+  return diffs;
+}
+
+function glyphFrameCommand(glyph: string): string {
+  return process.platform === "win32"
+    ? `cls && echo ${glyph.repeat(12)}`
+    : `printf '\\033[?25l\\033[2J\\033[H${glyph.repeat(12)}\\r\\n'`;
+}
+
+function waitForFile(path: string, timeoutMs = 15_000, proc?: TrackedProcess): Promise<void> {
+  return waitUntil(
+    () => {
+      if (existsSync(path)) return true;
+      if (proc?.isExited()) {
+        throw new Error(
+          `${proc.label} exited before creating ${path}\n${proc.formatDiagnostics()}`,
+        );
+      }
+      return false;
+    },
+    timeoutMs,
+    () => (proc ? `file ${path}\n${proc.formatDiagnostics()}` : `file ${path}`),
+    50,
+  );
 }
 
 async function runCli(
@@ -74,22 +268,35 @@ async function waitForCliOutput(
   env: Record<string, string | undefined>,
   predicate: (stdout: string) => boolean,
   timeoutMs = 10_000,
+  proc?: TrackedProcess,
 ): Promise<string> {
   let lastOut = "";
   let lastErr = "";
   await waitUntil(
     async () => {
+      if (proc?.isExited()) {
+        throw new Error(
+          `${proc.label} exited while waiting for CLI [${args.join(" ")}]\n${proc.formatDiagnostics()}\nlastOut=${lastOut}\nlastErr=${lastErr}`,
+        );
+      }
       try {
         const { stdout } = await runCli(komaBin, args, env, 5_000);
         lastOut = stdout;
         return predicate(stdout);
       } catch (err) {
-        lastErr = err instanceof Error ? err.message : String(err);
+        lastErr = formatCliError(err);
+        if (proc?.isExited()) {
+          throw new Error(
+            `${proc.label} exited while waiting for CLI [${args.join(" ")}]\n${proc.formatDiagnostics()}\nlastOut=${lastOut}\nlastErr=${lastErr}`,
+            { cause: err },
+          );
+        }
         return false;
       }
     },
     timeoutMs,
-    () => `CLI output; last=${lastOut}; err=${lastErr}`,
+    () =>
+      `CLI output [${args.join(" ")}]; last=${lastOut}; err=${lastErr}${proc ? `\n${proc.formatDiagnostics()}` : ""}`,
     100,
   );
   return lastOut;
@@ -152,7 +359,8 @@ function closeServer(server: Server): Promise<void> {
   });
 }
 
-async function stopChild(child: ChildProcess | null): Promise<void> {
+async function stopChild(target: TrackedProcess | ChildProcess | null): Promise<void> {
+  const child = target && "child" in target ? target.child : target;
   if (!child || child.exitCode !== null || child.killed) {
     return;
   }
@@ -182,10 +390,14 @@ const restoreProfile = (komaBin: string, tempRoot: string) => {
     ...(process.platform === "win32" ? {} : { SHELL: "/bin/sh" }),
   };
   writeFileSync(env.KOMA_CONFIG, "");
-  const start = () => spawn(electronBin, [APP_ROOT], { env, stdio: "pipe" });
+  let latest: TrackedProcess | undefined;
+  const start = () => {
+    latest = spawnTracked(electronBin, [APP_ROOT], env, "electron-restore");
+    return latest;
+  };
   const cli = (args: string[]) => runCli(komaBin, ["--json", ...args], env);
   const ready = () =>
-    waitForCliOutput(komaBin, ["--json", "health"], env, (s) => s.includes("true"));
+    waitForCliOutput(komaBin, ["--json", "health"], env, (s) => s.includes("true"), 10_000, latest);
   return { env, start, cli, ready };
 };
 
@@ -370,8 +582,8 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
     });
     const portA = await listenServer(serverA);
 
-    let alphaProc: ChildProcess | null = null;
-    let betaProc: ChildProcess | null = null;
+    let alphaProc: TrackedProcess | null = null;
+    let betaProc: TrackedProcess | null = null;
     let mcpProc: ChildProcess | null = null;
 
     try {
@@ -389,27 +601,45 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       delete baseEnv.KOMA_PROFILE_ID;
       baseEnv.KOMA_HEADLESS = "1";
 
-      alphaProc = spawn(electronBin, [APP_ROOT, "--profile", "alpha"], {
-        env: baseEnv,
-        stdio: "pipe",
-      });
-      betaProc = spawn(electronBin, [APP_ROOT, "--profile", "beta"], {
-        env: baseEnv,
-        stdio: "pipe",
-      });
+      alphaProc = spawnTracked(
+        electronBin,
+        [APP_ROOT, "--profile", "alpha"],
+        baseEnv,
+        "electron-alpha",
+      );
+      betaProc = spawnTracked(
+        electronBin,
+        [APP_ROOT, "--profile", "beta"],
+        baseEnv,
+        "electron-beta",
+      );
 
       const alphaEndpointFile = join(tempRoot, "profiles", "alpha", "endpoint");
       const betaEndpointFile = join(tempRoot, "profiles", "beta", "endpoint");
-      await waitForFile(alphaEndpointFile);
-      await waitForFile(betaEndpointFile);
+      await waitForFile(alphaEndpointFile, 15_000, alphaProc);
+      await waitForFile(betaEndpointFile, 15_000, betaProc);
       const alphaSock = readFileSync(alphaEndpointFile, "utf8").trim();
       const betaSock = readFileSync(betaEndpointFile, "utf8").trim();
 
       const alphaEnv = { ...baseEnv, KOMA_SOCKET: alphaSock, KOMA_PROFILE_ID: "alpha" };
       const betaEnv = { ...baseEnv, KOMA_SOCKET: betaSock, KOMA_PROFILE_ID: "beta" };
 
-      await waitForCliOutput(komaBin, ["--json", "health"], alphaEnv, (s) => s.includes("true"));
-      await waitForCliOutput(komaBin, ["--json", "health"], betaEnv, (s) => s.includes("true"));
+      await waitForCliOutput(
+        komaBin,
+        ["--json", "health"],
+        alphaEnv,
+        (s) => s.includes("true"),
+        10_000,
+        alphaProc,
+      );
+      await waitForCliOutput(
+        komaBin,
+        ["--json", "health"],
+        betaEnv,
+        (s) => s.includes("true"),
+        10_000,
+        betaProc,
+      );
 
       // Cross-Profile misdelivery rejection (KOMA_PROFILE_ID=alpha sent to beta's socket).
       await assert.rejects(
@@ -508,6 +738,60 @@ void describe("Profile IPC, CLI, and MCP Electron integration", () => {
       assert.equal(hiddenShotBytes.subarray(1, 4).toString("ascii"), "PNG");
       assert.equal(hiddenShotBytes.readUInt32BE(16), visibleWidth);
       assert.equal(hiddenShotBytes.readUInt32BE(20), visibleHeight);
+
+      // Verify actual glyph pixels change when different characters occupy the same cells.
+      const glyphShotA = join(tempRoot, "term-glyph-a.png");
+      const glyphShotB = join(tempRoot, "term-glyph-b.png");
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "run", "--koma", termId, glyphFrameCommand("A")],
+        alphaEnv,
+      );
+      await waitForCliOutput(
+        komaBin,
+        ["--json", "terminal", "text", "--koma", termId, "--lines", "10"],
+        alphaEnv,
+        (out) => {
+          const textOut = readStringField(out, "text");
+          return textOut.includes("AAAAAAAAAAAA") && !textOut.includes("BBBBBBBBBBBB");
+        },
+        10_000,
+        alphaProc,
+      );
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "screenshot", "--koma", termId, glyphShotA],
+        alphaEnv,
+      );
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "run", "--koma", termId, glyphFrameCommand("B")],
+        alphaEnv,
+      );
+      await waitForCliOutput(
+        komaBin,
+        ["--json", "terminal", "text", "--koma", termId, "--lines", "10"],
+        alphaEnv,
+        (out) => {
+          const textOut = readStringField(out, "text");
+          return textOut.includes("BBBBBBBBBBBB") && !textOut.includes("AAAAAAAAAAAA");
+        },
+        10_000,
+        alphaProc,
+      );
+      await runCli(
+        komaBin,
+        ["--json", "terminal", "screenshot", "--koma", termId, glyphShotB],
+        alphaEnv,
+      );
+      const decodedA = decodePngPixels(readFileSync(glyphShotA));
+      const decodedB = decodePngPixels(readFileSync(glyphShotB));
+      const topBandRows = Math.max(1, Math.floor(decodedA.height / 4));
+      const glyphDiffs = countDifferentPixels(decodedA, decodedB, topBandRows);
+      assert.ok(
+        glyphDiffs > 0,
+        `Expected rendered glyph pixel differences between A and B frames (got ${String(glyphDiffs)})`,
+      );
       const sheetListAfterShot = await runCli(komaBin, ["--json", "sheet", "list"], alphaEnv);
       const { sheets: sheetsAfterShot } = parseJsonObject(sheetListAfterShot.stdout);
       assert.ok(Array.isArray(sheetsAfterShot));
