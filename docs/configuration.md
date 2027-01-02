@@ -73,6 +73,7 @@ accent = "#3b82f6"
 [aliases]
 repo = ":terminal ~/projects"
 gh = "https://github.com/{}"
+ns = ":run koma sheet new --focus '{}'"
 copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy"
 resize-all = ":run koma resize --all --width {}"
 ```

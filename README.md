@@ -128,6 +128,7 @@ gap = 8
 repo = ":terminal ~/projects"
 zmx = ":terminal ~ zmx attach {}"
 zmx-new = ":terminal ~ zmx attach {profile_id}-{sheet_id}-{koma_id}"
+ns = ":run koma sheet new --focus '{}'"                                      # 名前付きで新しい Sheet を作成して移動
 copy-urls = ":run koma list --json | jq -r '.komas[].url // empty' | pbcopy" # シート内の全 URL をコピー（macOS）
 resize-all = ":run koma resize --all --width {}"                              # シート内の全 Koma を一括リサイズ
 
