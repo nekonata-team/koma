@@ -11,7 +11,7 @@
       linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
       version = "0.15.1";
       darwinHash = "sha256-bB6yBlU3kbd7jWkVO79NtYWr3MOlVc4/EJ4ZDw8FOuw=";
-      linuxHash = "sha256-v/XNPo0tqlmWWmLMQcjr2LZW9o9zniXsMRyl37Rkt28=";
+      linuxHash = "sha256-WZXvMFZzNP6oyKX7cWFRPqX6RM2BHdfZ/v9xPKbFFKc=";
 
       linuxLibs = with linuxPkgs; [
         alsa-lib
