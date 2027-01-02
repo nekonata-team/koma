@@ -43,15 +43,15 @@ fn to_rgba_bytes(format: KittyImageFormat, pixels: Vec<u8>) -> Vec<u8> {
         KittyImageFormat::Rgba => pixels,
         KittyImageFormat::Rgb => {
             let mut out = Vec::with_capacity((pixels.len() / 3) * 4);
-            for chunk in pixels.chunks_exact(3) {
-                out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
+            for &[r, g, b] in pixels.as_chunks::<3>().0 {
+                out.extend_from_slice(&[r, g, b, 255]);
             }
             out
         }
         KittyImageFormat::GrayAlpha => {
             let mut out = Vec::with_capacity((pixels.len() / 2) * 4);
-            for chunk in pixels.chunks_exact(2) {
-                out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
+            for &[gray, alpha] in pixels.as_chunks::<2>().0 {
+                out.extend_from_slice(&[gray, gray, gray, alpha]);
             }
             out
         }

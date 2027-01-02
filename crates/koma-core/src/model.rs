@@ -940,9 +940,9 @@ impl WorkspaceState {
                     cmd.split_whitespace()
                         .last()
                         .map(str::to_string)
-                        .unwrap_or_else(|| koma.label.clone())
+                        .unwrap_or(koma.label)
                 } else {
-                    koma.label.clone()
+                    koma.label
                 };
                 Some(
                     self.insert_koma_after(
