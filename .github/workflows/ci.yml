@@ -50,17 +50,49 @@ jobs:
           path: ${{ env.TTSC_CACHE_DIR }}/plugins
           key: typia-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/pnpm-lock.yaml') }}
       - name: Inspect restored cache
-        shell: bash
+        shell: pwsh
         run: |
-          ls -la target/debug/deps/libureq* target/debug/.fingerprint/ureq-* target/debug/build/libghostty-vt-sys-* target/debug/.fingerprint/libghostty-vt-sys-* 2>&1 || true
+          Write-Host "=== target/ ==="
+          Get-ChildItem target -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          Write-Host "=== target/debug/ ==="
+          Get-ChildItem target/debug -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          Write-Host "=== restored matches (aws|ureq|ghostty) ==="
+          Get-ChildItem target/debug -Force -Depth 1 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'aws|ureq|ghostty' } |
+            ForEach-Object { "$($_.FullName) ($($_.LastWriteTime))" }
       - name: Diagnose cargo fingerprint
-        shell: bash
+        shell: pwsh
         env:
-          CARGO_LOG: cargo::core::compiler::fingerprint=info
+          CARGO_LOG: cargo::core::compiler::fingerprint=debug
         run: |
-          echo "=== 1. cargo check -p koma-desktop ==="
-          time cargo check --locked -p koma-desktop
-          echo "=== 2. cargo clippy --workspace --all-targets ==="
-          time cargo clippy --workspace --locked --all-targets --no-deps -- -D warnings
-          echo "=== 3. cargo nextest --no-run ==="
-          time cargo nextest run --workspace --locked --no-run
+          Write-Host "=== 1. cargo check -p koma-desktop ==="
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          cargo check --locked -p koma-desktop *> check.log
+          Write-Host "exit=$LASTEXITCODE elapsed=$($sw.Elapsed)"
+          Select-String -Path check.log -Pattern 'Compiling|Checking|Finished' | ForEach-Object { $_.Line }
+
+          Write-Host "=== after check (aws|ureq|ghostty) ==="
+          Get-ChildItem target/debug -Force -Depth 1 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'aws|ureq|ghostty' } |
+            ForEach-Object { $_.FullName }
+
+          Write-Host "=== 2. cargo nextest --no-run ==="
+          $sw.Restart()
+          cargo nextest run --workspace --locked --no-run *> nextest.log
+          Write-Host "exit=$LASTEXITCODE elapsed=$($sw.Elapsed)"
+          Select-String -Path nextest.log -Pattern 'Compiling|Checking|Finished' | ForEach-Object { $_.Line }
+
+          Write-Host "=== after nextest (aws|ureq|ghostty) ==="
+          Get-ChildItem target/debug -Force -Depth 1 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'aws|ureq|ghostty' } |
+            ForEach-Object { $_.FullName }
+
+          Write-Host "=== check.log fingerprint excerpt ==="
+          Select-String -Path check.log -Pattern 'aws-lc|ureq|libghostty' |
+            Select-String -Pattern 'fingerprint|dirty|stale|fresh|new|failed|missing|changed|mismatched' |
+            Select-Object -First 60 | ForEach-Object { $_.Line }
+
+          Write-Host "=== nextest.log fingerprint excerpt ==="
+          Select-String -Path nextest.log -Pattern 'aws-lc|ureq|libghostty' |
+            Select-String -Pattern 'fingerprint|dirty|stale|fresh|new|failed|missing|changed|mismatched' |
+            Select-Object -First 60 | ForEach-Object { $_.Line }
