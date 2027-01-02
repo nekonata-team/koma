@@ -9,7 +9,7 @@ cargo-deny = "0.22.3"
 hk = "2.19.0"
 just = "1.60.0"
 # 0.25.0 has no macOS arm64 binary.
-lychee = "0.24.2"
+lychee = "0.25.0"
 node = "26.15.1"
 "npm:knip" = "6.59.0"
 nushell = "0.118.0"
@@ -17,7 +17,7 @@ pnpm = "12.31.0"
 taplo = "0.10.0"
 viteplus = "1.12.0"
 zig = "0.17.1"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 
 [env]
 TTSC_CACHE_DIR = "{{ xdg_cache_home }}/koma/ttsc"
