@@ -25,7 +25,7 @@
     "@types/debug": "4.1.13",
     "@types/node": "26.6.12",
     "electron": "45.7.0",
-    "ttsc": "0.41.2",
+    "ttsc": "0.41.3",
     "typescript": "7.1.2",
     "typia": "15.7.0"
   },
