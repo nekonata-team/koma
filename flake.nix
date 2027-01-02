@@ -9,8 +9,8 @@
     let
       darwinPkgs = nixpkgs.legacyPackages.aarch64-darwin;
       linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
-      version = "0.14.0";
-      darwinHash = "sha256-Hks5mqOimnCaaGWruZRXQuNkbdJZeyYqSxtH3uaLXtY=";
+      version = "0.15.0";
+      darwinHash = "sha256-XccNcLv2N/lBaTlIACQUhOXJDdesqlNLSyEaGpIR6IQ=";
       linuxHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
       linuxLibs = with linuxPkgs; [
