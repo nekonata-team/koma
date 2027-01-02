@@ -1,0 +1,11 @@
+[bans]
+multiple-versions = "allow"
+deny = [
+  "napi",
+  "napi-derive",
+  "koma-app",
+  "koma-cli",
+  "koma-core",
+  "koma-desktop",
+  "koma-ipc",
+]

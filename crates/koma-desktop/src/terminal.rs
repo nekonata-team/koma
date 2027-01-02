@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use koma_app::data::ghostty_config::TerminalSettings;
+use crate::ghostty_config::TerminalSettings;
 use koma_core::model::{KomaId, TerminalLaunch};
 use koma_terminal::{
     input::parse_key_chord, GhosttySession, KeyAction, KeyCode, KeyModifiers, KomaTermAction,

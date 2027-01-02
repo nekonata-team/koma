@@ -145,8 +145,8 @@ pub fn to_json(state: &ProfileState) -> Result<String, String> {
         version: VERSION,
         profile_id: profile_id.to_string(),
         active_sheet: state.workspace.active_sheet_index(),
-        next_koma_seq: state.workspace.next_koma_seq,
-        next_sheet_seq: state.workspace.next_sheet_seq,
+        next_koma_seq: state.workspace.next_koma_seq(),
+        next_sheet_seq: state.workspace.next_sheet_seq(),
         sheets: state
             .workspace
             .sheets()
@@ -245,10 +245,14 @@ fn parse_state(text: &str) -> Result<ProfileState, ParseStateError> {
             komas: p.komas,
         })
         .collect();
-    let mut workspace = WorkspaceState::restore_layout(sheets, saved.active_sheet, drawer)
-        .map_err(ParseStateError::Corrupt)?;
-    workspace.next_koma_seq = saved.next_koma_seq;
-    workspace.next_sheet_seq = saved.next_sheet_seq;
+    let workspace = WorkspaceState::restore_layout(
+        sheets,
+        saved.active_sheet,
+        drawer,
+        saved.next_koma_seq,
+        saved.next_sheet_seq,
+    )
+    .map_err(ParseStateError::Corrupt)?;
     Ok(ProfileState {
         profile_id: Some(profile_id),
         workspace,
@@ -336,6 +340,30 @@ mod tests {
     }
 
     #[test]
+    fn restored_sequences_wrap_without_reusing_live_ids() {
+        let mut state = test_profile();
+        state
+            .workspace
+            .insert_koma_after_focused("One".into(), KomaContent::terminal(None, None));
+        let mut saved = saved_state(&state);
+        saved.next_sheet_seq = usize::MAX;
+        saved.next_koma_seq = usize::MAX;
+        let mut workspace = from_json(&serde_json::to_string(&saved).unwrap())
+            .unwrap()
+            .workspace;
+        workspace.add_sheet(true);
+        workspace.add_sheet(true);
+        let sheets = workspace.sheets();
+        assert_eq!(sheets[1].id.as_str(), format!("sheet-{}", usize::MAX));
+        assert_eq!(
+            sheets[1].komas()[0].id.as_str(),
+            format!("koma-{}", usize::MAX)
+        );
+        assert_ne!(sheets[0].id, sheets[2].id);
+        assert_ne!(sheets[0].komas()[0].id, sheets[2].komas()[0].id);
+    }
+
+    #[test]
     fn private_workspace_cannot_be_saved() {
         let dir = temp_dir("private");
         let state = ProfileState::default();
@@ -404,6 +432,8 @@ mod tests {
             )],
             0,
             vec![],
+            1,
+            2,
         )
         .unwrap();
         save(

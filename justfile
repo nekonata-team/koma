@@ -34,10 +34,10 @@ koma *args:
 deny:
     # proptest 用の dev-dependencies のみ除外し、koma-core の本番非依存は維持する
     cargo deny --locked --all-features --exclude-dev --manifest-path crates/koma-core/Cargo.toml --config checks/deny-core.toml check bans
-    cargo deny --locked --all-features --manifest-path crates/koma-cli/Cargo.toml --config checks/deny-headless.toml check bans
-    cargo deny --locked --all-features --manifest-path crates/koma-ipc/Cargo.toml --config checks/deny-headless.toml check bans
+    cargo deny --locked --all-features --manifest-path crates/koma-cli/Cargo.toml --config checks/deny-cli.toml check bans
+    cargo deny --locked --all-features --manifest-path crates/koma-ipc/Cargo.toml --config checks/deny-ipc.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-app/Cargo.toml --config checks/deny-app.toml check bans
-    cargo deny --locked --all-features --manifest-path crates/koma-terminal/Cargo.toml --config checks/deny-app.toml check bans
+    cargo deny --locked --all-features --manifest-path crates/koma-terminal/Cargo.toml --config checks/deny-terminal.toml check bans
     cargo deny --locked --all-features --manifest-path crates/koma-desktop/Cargo.toml --config checks/deny-desktop.toml check bans
     cargo deny --locked --all-features check advisories sources
 

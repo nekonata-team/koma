@@ -131,23 +131,11 @@ impl Session {
                     shell_notice: pending.shell_notice,
                 },
             ) {
-                Ok(outcome) => {
-                    self.apply_workspace_effects(&outcome);
-                    if outcome.profile_changed {
-                        batch.workspace_edited();
-                    }
-                    for koma in outcome.created_komas {
-                        if let KomaContent::Terminal { cwd, command } = koma.content {
-                            batch.terminal_launches.push(TerminalLaunch {
-                                koma_id: koma.id,
-                                cwd,
-                                command,
-                            });
-                        }
-                    }
-                    if let Some(toast) = outcome.toast {
+                Ok(mut outcome) => {
+                    if let Some(toast) = outcome.toast.take() {
                         self.push_batch_toast(batch, toast);
                     }
+                    self.apply_batch_outcome(outcome, batch);
                 }
                 Err(err) => self.push_batch_toast(batch, err),
             }
@@ -350,6 +338,25 @@ impl Session {
         }
     }
 
+    fn apply_batch_outcome(&mut self, outcome: WorkspaceOutcome, batch: &mut EventBatch) {
+        self.apply_workspace_effects(&outcome);
+        if outcome.profile_changed {
+            batch.workspace_edited();
+        }
+        if outcome.toast.is_some() {
+            batch.toast = outcome.toast;
+        }
+        for koma in outcome.created_komas {
+            if let KomaContent::Terminal { cwd, command } = koma.content {
+                batch.terminal_launches.push(TerminalLaunch {
+                    koma_id: koma.id,
+                    cwd,
+                    command,
+                });
+            }
+        }
+    }
+
     fn finish_workspace_ipc(
         &mut self,
         result: Result<(IpcPayload, WorkspaceOutcome), String>,
@@ -357,23 +364,10 @@ impl Session {
         batch: &mut EventBatch,
     ) {
         let payload = result.map(|(payload, outcome)| {
-            self.apply_workspace_effects(&outcome);
             if outcome.profile_changed {
-                batch.workspace_edited();
                 self.cancel_pending_for_missing_komas();
             }
-            if outcome.toast.is_some() {
-                batch.toast = outcome.toast;
-            }
-            for koma in outcome.created_komas {
-                if let KomaContent::Terminal { cwd, command } = koma.content {
-                    batch.terminal_launches.push(TerminalLaunch {
-                        koma_id: koma.id,
-                        cwd,
-                        command,
-                    });
-                }
-            }
+            self.apply_batch_outcome(outcome, batch);
             payload
         });
         send_ipc_result(reply, payload);
@@ -481,22 +475,21 @@ impl Session {
                 }
             }
             DrawerCommand::Discard(KomaTarget { koma_id }) => {
-                let item = self
-                    .state
-                    .workspace
-                    .discard_drawer_item(koma_id.map(KomaId::from).as_ref())?;
-                batch.workspace_edited();
-                batch.toast = Some(format!("Discarded {}", item.label));
+                let (id, outcome) = crate::workspace::discard_drawer_item(
+                    &mut self.state.workspace,
+                    koma_id.map(KomaId::from).as_ref(),
+                )?;
+                self.apply_batch_outcome(outcome, batch);
                 IpcPayload::KomaId {
-                    koma_id: item.id.into_string(),
+                    koma_id: id.into_string(),
                 }
             }
             DrawerCommand::Restore => {
-                let item = self.state.workspace.restore_discarded_drawer_item()?;
-                batch.workspace_edited();
-                batch.toast = Some(format!("Restored {} to Drawer", item.label));
+                let (id, outcome) =
+                    crate::workspace::restore_drawer_item(&mut self.state.workspace)?;
+                self.apply_batch_outcome(outcome, batch);
                 IpcPayload::KomaId {
-                    koma_id: item.id.into_string(),
+                    koma_id: id.into_string(),
                 }
             }
         };

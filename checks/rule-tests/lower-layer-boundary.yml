@@ -6,8 +6,12 @@ valid:
     use other::app::Runner;
 invalid:
   - |
-    use crate::app::DesktopApp;
+    use crate::profile::Session;
+  - |
+    use crate::{input::KeyCode, workspace::WorkspaceCommand};
+  - |
+    use super::super::profile::Session;
   - |
     fn f() {
-        crate::app::run();
+        crate::workspace::now_unix_ms();
     }

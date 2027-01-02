@@ -96,11 +96,11 @@ fn desktop_shortcuts_reflect_global_overrides_and_unbinds() {
 #[test]
 fn desktop_config_reflects_ghostty_settings() {
     let cfg = Config::parse("[scale]\nterminal = 1.5\n").unwrap();
-    let ghostty = koma_app::data::ghostty_config::TerminalSettings {
+    let ghostty = crate::ghostty_config::TerminalSettings {
         copy_on_select: true,
         font_family: vec!["JetBrains Mono".into(), "Symbols Nerd Font".into()],
         font_size: Some(14.0),
-        cell_height: Some(koma_app::data::ghostty_config::CellHeight::Percent(20)),
+        cell_height: Some(crate::ghostty_config::CellHeight::Percent(20)),
         ..Default::default()
     };
     let snapshot = DesktopConfigSnapshot::from_config_and_terminal(&cfg, &ghostty);
@@ -113,8 +113,8 @@ fn desktop_config_reflects_ghostty_settings() {
     assert!((snapshot.terminal_cell_height_scale - 1.2).abs() < 1e-6);
     assert!((snapshot.terminal_cell_height_pixels - 0.0).abs() < 1e-6);
 
-    let px_ghostty = koma_app::data::ghostty_config::TerminalSettings {
-        cell_height: Some(koma_app::data::ghostty_config::CellHeight::Pixels(3)),
+    let px_ghostty = crate::ghostty_config::TerminalSettings {
+        cell_height: Some(crate::ghostty_config::CellHeight::Pixels(3)),
         ..Default::default()
     };
     let px_snapshot = DesktopConfigSnapshot::from_config_and_terminal(&cfg, &px_ghostty);
@@ -733,7 +733,7 @@ shell = "pwsh"
 "##,
     )
     .unwrap();
-    let ghostty = koma_app::data::ghostty_config::TerminalSettings {
+    let ghostty = crate::ghostty_config::TerminalSettings {
         font_family_bold: vec!["JetBrains Mono Bold".into()],
         bold_weight: Some(700.0),
         ligatures: true,

@@ -92,6 +92,34 @@ impl<'a> TerminalLaunch<'a> {
 }
 
 impl KomaContent {
+    pub fn from_input(input: crate::input::KomaInput) -> (String, Self) {
+        use crate::input::KomaInput;
+
+        match input {
+            KomaInput::Terminal { cwd, command } => {
+                let label = match cwd.as_deref() {
+                    Some(path) if !path.trim().is_empty() => {
+                        let tail = path
+                            .trim_end_matches('/')
+                            .rsplit('/')
+                            .next()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("/");
+                        format!("Shell ({tail})")
+                    }
+                    Some(_) => "Shell".into(),
+                    None => command
+                        .as_deref()
+                        .and_then(|cmd| cmd.split_whitespace().last())
+                        .unwrap_or("Shell")
+                        .to_owned(),
+                };
+                (label, Self::terminal(cwd, command))
+            }
+            KomaInput::Web { url, label } => (label, Self::web(url)),
+        }
+    }
+
     pub fn kind_str(&self) -> &'static str {
         match self {
             Self::Terminal { .. } => "terminal",
@@ -349,8 +377,8 @@ pub struct ProfileState {
 pub struct WorkspaceState {
     active_sheet: usize,
     sheets: Vec<SheetState>,
-    pub next_koma_seq: usize,
-    pub next_sheet_seq: usize,
+    next_koma_seq: usize,
+    next_sheet_seq: usize,
     drawer: DrawerState,
     closed_komas: Vec<ClosedKoma>,
 }
@@ -401,6 +429,14 @@ impl WorkspaceState {
             drawer: DrawerState::default(),
             closed_komas: Vec::new(),
         }
+    }
+
+    pub fn next_koma_seq(&self) -> usize {
+        self.next_koma_seq
+    }
+
+    pub fn next_sheet_seq(&self) -> usize {
+        self.next_sheet_seq
     }
 
     pub fn sheets(&self) -> &[SheetState] {
@@ -1147,15 +1183,21 @@ impl WorkspaceState {
         }
     }
 
-    pub fn set_vimium_override(&mut self, id: &KomaId, value: VimiumOverride) {
-        if let Some(koma) = self.koma_by_id_mut(id) {
-            if let KomaContent::Web {
+    pub fn set_vimium_override(&mut self, id: &KomaId, value: VimiumOverride) -> bool {
+        let Some(Koma {
+            content: KomaContent::Web {
                 vimium_override, ..
-            } = &mut koma.content
-            {
-                *vimium_override = value;
-            }
+            },
+            ..
+        }) = self.koma_by_id_mut(id)
+        else {
+            return false;
+        };
+        if *vimium_override == value {
+            return false;
         }
+        *vimium_override = value;
+        true
     }
 
     fn koma_by_id_mut(&mut self, id: &KomaId) -> Option<&mut Koma> {
@@ -1227,7 +1269,8 @@ impl WorkspaceState {
     fn allocate_koma_id(&mut self) -> KomaId {
         loop {
             let candidate = KomaId::from(format!("koma-{}", self.next_koma_seq));
-            self.next_koma_seq += 1;
+            // A restored sequence may reach the limit. Reuse only unreserved IDs.
+            self.next_koma_seq = self.next_koma_seq.checked_add(1).unwrap_or(1);
             let used = self.koma_by_id(&candidate).is_some()
                 || self.drawer.reserved_ids().any(|id| id == &candidate)
                 || self
@@ -1243,7 +1286,7 @@ impl WorkspaceState {
     fn allocate_sheet_identity(&mut self) -> (SheetId, String) {
         loop {
             let seq = self.next_sheet_seq;
-            self.next_sheet_seq += 1;
+            self.next_sheet_seq = seq.checked_add(1).unwrap_or(1);
             let id = SheetId::from(format!("sheet-{seq}"));
             if self.sheets.iter().all(|d| d.id != id) {
                 return (id, format!("Sheet {seq}"));

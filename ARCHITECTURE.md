@@ -12,15 +12,23 @@ flowchart TD
     Desktop --> App["koma-app (lib)<br/>アプリケーション層・data・runtime"]
     App --> Core["koma-core (lib)<br/>Workspace の状態と操作"]
     App --> IPC["koma-ipc (lib)<br/>通信形式とクライアント通信"]
-    App --> Term["koma-terminal (lib)<br/>libghostty-vt + lipan-pty"]
+    Desktop --> Core
+    Desktop --> Term["koma-terminal (lib)<br/>libghostty-vt + lipan-pty"]
+    Desktop -. dev .-> IPC
     CLI["koma-cli (bin: koma)<br/>CLI / MCP"] --> IPC
 ```
 
-- [koma-core](crates/koma-core/) は外部クレートに依存しない。Sheet の一覧と選択位置は Core の操作か検証付きの復元を通じて設定する。
+- [koma-core](crates/koma-core/) は本番コードで外部クレートに依存しない。Sheet の一覧・選択位置・ID の採番値は Core の操作か検証付きの復元を通じて設定する。
 - [koma-cli](crates/koma-cli/) と [koma-ipc](crates/koma-ipc/) は `serde` / `serde_json` を使い、GUI・N-API に依存しない。`koma-ipc` は通信形式とクライアント通信に加え、共通の [`WebDOM.js`](crates/koma-ipc/assets/WebDOM.js) と [`workspaces`](crates/koma-ipc/src/workspaces.rs) のパス解決も持つ。
 - [koma-terminal](crates/koma-terminal/) は UI 非依存の端末セッション（`libghostty-vt` + `lipan-pty`）と描画スナップショット出力を担う。
 - [koma-app](crates/koma-app/) は GUI・CLI・MCP が共有するライブラリ層。状態操作・永続化・設定（[`data`](crates/koma-app/src/data/)）、IPC サーバー・ファイルロック（[`runtime`](crates/koma-app/src/runtime/)）、ヘッダ整形（[`koma_header.rs`](crates/koma-app/src/koma_header.rs)）を持つ。
-- [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。[N-API の関数](crates/koma-desktop/src/napi/) は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
+- [koma-desktop](crates/koma-desktop/) は Electron と `koma-app` をつなぐ Desktop アダプター。[Ghostty 設定](crates/koma-desktop/src/ghostty_config.rs)の読み込みと端末エンジンの統合も担当する。[N-API の関数](crates/koma-desktop/src/napi/) は引数と戻り値の受け渡しに絞り、型変換や Desktop 固有の処理は Electron なしでテストできる Rust モジュールに置く。
+
+### Rust の依存境界
+
+- `just deny` は `cargo-deny` で推移的依存を含めて検査する。Core・IPC・CLI は許可リスト、App・Terminal・Desktop は禁止リストを使う。Core の開発依存は対象外とする。
+- クレートを追加するときは `checks/deny-*.toml` に依存規則を定義し、[justfile](justfile) の `deny` に検査を追加する。App に PTY や VT を持ち込まない理由は [ADR 0018](docs/adr/0018-rust-dependency-boundaries.md) を参照。
+- App 内では `profile` と `workspace` がユースケースを組み立てる。`data` と `runtime` は上位の両モジュールにも互いにも依存しない。`input` はこれら4モジュールに依存しない。[ast-grep](checks/rules/app-layer-boundary.yml) は参照の構文を検査し、型や別名の解決は行わない。
 
 ## Rust と Electron の責務
 
@@ -48,7 +56,8 @@ Private では最近の入力を記録せず、作業状態も保存しない。
 Koma を閉じたときは、その Koma の Status を消すが、通知は残す。
 
 [IPC の処理](crates/koma-app/src/profile/ipc_dispatch.rs)では画面更新と保存を別々に扱う。
-同じバッチに複数の編集があれば、まとめて一度だけ保存する。
+GUI と IPC で共通の操作は `WorkspaceOutcome` で変更内容を返す。
+GUI は変更をその場で保存し、IPC は同じバッチに複数の編集があってもまとめて一度だけ保存する。
 通知や入力モードだけが変わったときも、保存せずに Desktop に画面更新を伝える。
 
 ### 操作を追加するとき

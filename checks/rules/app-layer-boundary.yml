@@ -4,16 +4,10 @@ files:
   - "**/crates/koma-app/src/data/**/*.rs"
   - "**/crates/koma-app/src/runtime/**/*.rs"
 severity: error
-message: Keep data/ and runtime/ independent of crate::app.
+message: Keep data/ and runtime/ independent of profile/ and workspace.
 rule:
-  kind: scoped_identifier
-  all:
-    - has:
-        field: path
-        kind: crate
-    - has:
-        field: name
-        regex: '^app$'
+  matches: koma-app-module
+  regex: '^(profile|workspace)$'
 ---
 id: data-no-runtime
 language: Rust
@@ -23,9 +17,7 @@ severity: error
 message: Keep data/ independent of runtime/.
 rule:
   matches: koma-app-module
-  has:
-    field: name
-    regex: '^runtime$'
+  regex: '^runtime$'
 ---
 id: runtime-no-data
 language: Rust
@@ -35,9 +27,7 @@ severity: error
 message: Keep runtime/ independent of data/.
 rule:
   matches: koma-app-module
-  has:
-    field: name
-    regex: '^data$'
+  regex: '^data$'
 ---
 id: input-layer-boundary
 language: Rust
@@ -45,9 +35,7 @@ files:
   - "**/crates/koma-app/src/input.rs"
   - "**/crates/koma-app/src/input/**/*.rs"
 severity: error
-message: Keep input/ independent of app/, data/, and runtime/.
+message: Keep input/ independent of profile/, workspace, data/, and runtime/.
 rule:
   matches: koma-app-module
-  has:
-    field: name
-    regex: '^(app|data|runtime)$'
+  regex: '^(profile|workspace|data|runtime)$'

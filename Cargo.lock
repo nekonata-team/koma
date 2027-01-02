@@ -866,7 +866,6 @@ version = "0.14.0"
 dependencies = [
  "koma-core",
  "koma-ipc",
- "koma-terminal",
  "mio",
  "serde",
  "serde_json",

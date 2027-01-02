@@ -17,38 +17,6 @@ use koma_ipc::protocol::{
 use crate::data::config::Config;
 use crate::data::sheet_presets::available_sheet_presets;
 
-pub fn derive_cwd_label(cwd: Option<&str>) -> String {
-    let Some(path) = cwd.filter(|s| !s.trim().is_empty()) else {
-        return "Shell".into();
-    };
-    let tail = path
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or("/");
-    format!("Shell ({tail})")
-}
-
-pub fn prepare_koma_input(input: KomaInput) -> (String, KomaContent) {
-    match input {
-        KomaInput::Terminal { cwd, command } => {
-            let label = if cwd.is_some() {
-                derive_cwd_label(cwd.as_deref())
-            } else if let Some(cmd) = &command {
-                cmd.split_whitespace()
-                    .last()
-                    .map(str::to_string)
-                    .unwrap_or_else(|| "Shell".into())
-            } else {
-                derive_cwd_label(None)
-            };
-            (label, KomaContent::terminal(cwd, command))
-        }
-        KomaInput::Web { url, label } => (label, KomaContent::web(url)),
-    }
-}
-
 pub fn core_placement(placement: IpcPlacement) -> KomaPlacement {
     match placement {
         IpcPlacement::EndOf(id) => KomaPlacement::EndOf(id.into()),
@@ -349,6 +317,33 @@ fn finish_created_koma(
     }
 }
 
+pub(crate) fn discard_drawer_item(
+    state: &mut WorkspaceState,
+    id: Option<&KomaId>,
+) -> Result<(KomaId, WorkspaceOutcome), String> {
+    let item = state.discard_drawer_item(id)?;
+    Ok((
+        item.id,
+        WorkspaceOutcome {
+            toast: Some(format!("Discarded {}", item.label)),
+            ..WorkspaceOutcome::edited()
+        },
+    ))
+}
+
+pub(crate) fn restore_drawer_item(
+    state: &mut WorkspaceState,
+) -> Result<(KomaId, WorkspaceOutcome), String> {
+    let item = state.restore_discarded_drawer_item()?;
+    Ok((
+        item.id,
+        WorkspaceOutcome {
+            toast: Some(format!("Restored {} to Drawer", item.label)),
+            ..WorkspaceOutcome::edited()
+        },
+    ))
+}
+
 pub(crate) fn place_drawer_item(
     state: &mut WorkspaceState,
     mode: &mut InputMode,
@@ -443,18 +438,10 @@ pub(crate) fn execute_workspace_command(
             })
         }
         WorkspaceCommand::DiscardDrawerItem(id) => {
-            let item = state.discard_drawer_item(id.as_ref())?;
-            Ok(WorkspaceOutcome {
-                toast: Some(format!("Discarded {}", item.label)),
-                ..WorkspaceOutcome::edited()
-            })
+            discard_drawer_item(state, id.as_ref()).map(|(_, outcome)| outcome)
         }
         WorkspaceCommand::RestoreDrawerItem => {
-            let item = state.restore_discarded_drawer_item()?;
-            Ok(WorkspaceOutcome {
-                toast: Some(format!("Restored {} to Drawer", item.label)),
-                ..WorkspaceOutcome::edited()
-            })
+            restore_drawer_item(state).map(|(_, outcome)| outcome)
         }
         WorkspaceCommand::OpenPaletteInput {
             mut input,
@@ -470,7 +457,7 @@ pub(crate) fn execute_workspace_command(
                 {
                     *command = expand_terminal_command(command, &profile_id, sheet, id, &socket);
                 }
-                prepare_koma_input(input)
+                KomaContent::from_input(input)
             });
             Ok(finish_created_koma(
                 profile,
@@ -485,7 +472,7 @@ pub(crate) fn execute_workspace_command(
             caller,
             options,
         } => {
-            let (label, spec) = prepare_koma_input(input);
+            let (label, spec) = KomaContent::from_input(input);
             let (koma, focused_active) = match options {
                 Some(opts) => state.insert_koma_with_options(label, spec, caller.as_ref(), opts)?,
                 None => state.insert_koma_after(label, spec, caller.as_ref()),
@@ -664,8 +651,9 @@ pub(crate) fn execute_workspace_command(
                 Some(true) => VimiumOverride::Enabled,
                 Some(false) => VimiumOverride::Disabled,
             };
-            state.set_vimium_override(&koma_id, override_value);
-            Ok(WorkspaceOutcome::edited())
+            Ok(WorkspaceOutcome::from_change(
+                state.set_vimium_override(&koma_id, override_value),
+            ))
         }
         WorkspaceCommand::RenameSheet { sheet_id, name } => {
             state.rename_sheet(&sheet_id, &name)?;
@@ -1077,6 +1065,31 @@ mod tests {
         assert_eq!(status.state, "blocked");
         assert_eq!(status.kind.as_deref(), Some("question"));
         assert_eq!(koma.unread_count, 1);
+    }
+
+    #[test]
+    fn vimium_override_only_requests_save_on_change() {
+        let mut state = ProfileState::default();
+        let web = state
+            .workspace
+            .insert_koma_after_focused("Web".into(), KomaContent::web("https://example.com"));
+        let mut mode = InputMode::ContentInput;
+        let mut set = |koma_id| {
+            execute_workspace_command(
+                &mut state,
+                &mut mode,
+                &Config::default(),
+                WorkspaceCommand::SetWebVimiumOverride {
+                    koma_id,
+                    value: Some(false),
+                },
+            )
+            .unwrap()
+            .profile_changed
+        };
+        assert!(set(web.id.clone()));
+        assert!(!set(web.id));
+        assert!(!set("missing".into()));
     }
 
     #[test]

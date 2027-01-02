@@ -2,6 +2,7 @@ pub mod contract;
 mod desktop_session;
 mod desktop_snapshot;
 pub mod desktop_types;
+pub mod ghostty_config;
 #[cfg(not(test))]
 mod napi;
 mod palette;

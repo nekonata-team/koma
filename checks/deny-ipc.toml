@@ -1,0 +1,16 @@
+[bans]
+# IPC only needs serde, serde_json and their transitive dependencies.
+allow = [
+  "koma-ipc",
+  "itoa",
+  "memchr",
+  "proc-macro2",
+  "quote",
+  "serde",
+  "serde_core",
+  "serde_derive",
+  "serde_json",
+  "syn",
+  "unicode-ident",
+  "zmij",
+]

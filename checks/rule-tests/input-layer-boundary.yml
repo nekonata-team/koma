@@ -6,7 +6,9 @@ valid:
     use koma_core::model::Sheet;
 invalid:
   - |
-    use crate::app::App;
+    use crate::workspace::WorkspaceCommand;
+  - |
+    use super::profile::Session;
   - |
     use crate::data::config;
   - |

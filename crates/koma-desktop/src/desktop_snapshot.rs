@@ -89,17 +89,17 @@ impl DesktopConfigSnapshot {
 
     pub fn from_config_with_host_dark(cfg: &Config, host_dark: bool) -> Self {
         let dark = cfg.theme.appearance.is_dark(host_dark);
-        let (terminal, _) = koma_app::data::ghostty_config::load(home_dir().map(Path::new), dark);
+        let (terminal, _) = crate::ghostty_config::load(home_dir().map(Path::new), dark);
         Self::from_config_and_terminal(cfg, &terminal)
     }
 
     pub(crate) fn from_config_and_terminal(
         cfg: &Config,
-        terminal: &koma_app::data::ghostty_config::TerminalSettings,
+        terminal: &crate::ghostty_config::TerminalSettings,
     ) -> Self {
         let (cell_height_scale, cell_height_pixels) = match terminal.cell_height {
-            Some(koma_app::data::ghostty_config::CellHeight::Pixels(px)) => (1.0, f64::from(px)),
-            Some(koma_app::data::ghostty_config::CellHeight::Percent(percent)) => {
+            Some(crate::ghostty_config::CellHeight::Pixels(px)) => (1.0, f64::from(px)),
+            Some(crate::ghostty_config::CellHeight::Percent(percent)) => {
                 ((1.0 + f64::from(percent) / 100.0).max(0.25), 0.0)
             }
             None => (1.0, 0.0),

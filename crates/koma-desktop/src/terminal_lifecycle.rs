@@ -57,7 +57,7 @@ pub fn spawn_terminal(req: TerminalSpawnOptions) -> Result<(), String> {
         .map(PathBuf::from)
         .or_else(|| home.clone().filter(|dir| dir.is_dir()));
     let (settings, warnings) =
-        koma_app::data::ghostty_config::load(home.as_deref(), req.dark.unwrap_or(true));
+        crate::ghostty_config::load(home.as_deref(), req.dark.unwrap_or(true));
     for warning in warnings {
         eprintln!("[koma:terminal] {warning}");
     }
@@ -265,8 +265,7 @@ pub fn close_terminal(koma_id: &str) -> bool {
 }
 
 pub fn reload_settings(dark: bool) -> Result<(), String> {
-    let (settings, warnings) =
-        koma_app::data::ghostty_config::load(std::env::home_dir().as_deref(), dark);
+    let (settings, warnings) = crate::ghostty_config::load(std::env::home_dir().as_deref(), dark);
     for warning in warnings {
         eprintln!("[koma:terminal] {warning}");
     }

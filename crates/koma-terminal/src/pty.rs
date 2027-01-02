@@ -22,7 +22,8 @@ pub struct Pty {
 /// - `cmd` / `cmd.exe` -> `"/c"`
 /// - `pwsh` / `powershell` -> `"-Command"`
 /// - Other shells (e.g., `nu`, `bash`, `zsh`, `sh`, `fish`) -> `"-c"`
-pub fn windows_command_flag(shell: &str) -> &'static str {
+#[cfg(any(windows, test))]
+fn windows_command_flag(shell: &str) -> &'static str {
     let base = shell.rsplit(['\\', '/']).next().unwrap_or(shell);
     let lower = base.to_ascii_lowercase();
     let name = lower.strip_suffix(".exe").unwrap_or(&lower);

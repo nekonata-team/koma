@@ -10,9 +10,15 @@ impl WorkspaceState {
         sheets: Vec<SheetState>,
         active_sheet_index: usize,
         drawer: Vec<Koma>,
+        next_koma_seq: usize,
+        next_sheet_seq: usize,
     ) -> Result<Self, String> {
         if active_sheet_index >= sheets.len() {
             return Err("State has no valid active Sheet".into());
+        }
+
+        if next_koma_seq == 0 || next_sheet_seq == 0 {
+            return Err("State ID sequences must be positive".into());
         }
 
         let mut sheet_positions = HashMap::new();
@@ -55,7 +61,9 @@ impl WorkspaceState {
             sheets,
             active_sheet: active_sheet_index,
             drawer: DrawerState::from_items(drawer),
-            ..Self::new()
+            next_koma_seq,
+            next_sheet_seq,
+            closed_komas: Vec::new(),
         })
     }
 }
@@ -68,9 +76,23 @@ mod tests {
 
     #[test]
     fn restore_layout_requires_a_valid_active_sheet() {
-        assert!(WorkspaceState::restore_layout(Vec::new(), 0, vec![]).is_err());
+        assert!(WorkspaceState::restore_layout(Vec::new(), 0, vec![], 1, 2).is_err());
         let state = WorkspaceState::new();
-        assert!(WorkspaceState::restore_layout(state.sheets, 1, vec![]).is_err());
+        assert!(WorkspaceState::restore_layout(state.sheets, 1, vec![], 1, 2).is_err());
+    }
+
+    #[test]
+    fn restore_rejects_zero_id_sequences() {
+        for (koma, sheet) in [(0, 2), (1, 0)] {
+            assert!(WorkspaceState::restore_layout(
+                WorkspaceState::new().sheets,
+                0,
+                vec![],
+                koma,
+                sheet
+            )
+            .is_err());
+        }
     }
 
     #[test]

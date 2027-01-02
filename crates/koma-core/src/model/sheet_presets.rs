@@ -89,30 +89,8 @@ impl WorkspaceState {
             self.active_sheet
         };
         for item in parsed {
-            match item {
-                crate::input::KomaInput::Terminal { cwd, command } => {
-                    let label = match cwd.as_deref().filter(|s| !s.trim().is_empty()) {
-                        Some(path) => {
-                            let tail = path
-                                .trim_end_matches('/')
-                                .rsplit('/')
-                                .next()
-                                .filter(|s| !s.is_empty())
-                                .unwrap_or("/");
-                            format!("Shell ({tail})")
-                        }
-                        None => command
-                            .as_deref()
-                            .and_then(|c| c.split_whitespace().last())
-                            .map(str::to_string)
-                            .unwrap_or_else(|| "Shell".into()),
-                    };
-                    self.insert_koma_after_focused(label, KomaContent::terminal(cwd, command));
-                }
-                crate::input::KomaInput::Web { url, label } => {
-                    self.insert_koma_after_focused(label, KomaContent::web(url));
-                }
-            }
+            let (label, content) = KomaContent::from_input(item);
+            self.insert_koma_after_focused(label, content);
         }
         Ok((idx, removed))
     }

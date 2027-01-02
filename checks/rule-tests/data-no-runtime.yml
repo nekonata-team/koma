@@ -8,6 +8,10 @@ invalid:
   - |
     use crate::runtime::ipc_server;
   - |
+    use super::super::runtime::ipc_server;
+  - |
+    use crate::{runtime::ipc_server, input::KeyCode};
+  - |
     fn f() {
         koma_app::runtime::start();
     }

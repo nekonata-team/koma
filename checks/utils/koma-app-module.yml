@@ -1,9 +1,26 @@
 id: koma-app-module
 language: Rust
 rule:
-  kind: scoped_identifier
-  has:
-    field: path
-    any:
-      - kind: crate
-      - regex: '^koma_app$'
+  kind: identifier
+  any:
+    # crate::profile, koma_app::profile or super::super::profile
+    - inside:
+        field: name
+        kind: scoped_identifier
+        has:
+          field: path
+          regex: '^(crate|koma_app|super(::super)*)$'
+    # use crate::{profile, workspace::WorkspaceCommand};
+    - all:
+        - not:
+            inside:
+              field: name
+              kind: scoped_identifier
+        - inside:
+            stopBy: end
+            kind: use_list
+            inside:
+              kind: scoped_use_list
+              has:
+                field: path
+                regex: '^(crate|koma_app|super(::super)*)$'

@@ -213,6 +213,7 @@ fn assert_width_valid(width: KomaWidth) {
 }
 
 fn assert_invariants(state: &WorkspaceState, notifications: &NotificationState) {
+    assert!(state.next_sheet_seq() > 0 && state.next_koma_seq() > 0);
     let sheets = state.sheets();
     assert!(!sheets.is_empty(), "workspace must always have >= 1 sheet");
     assert!(
@@ -276,9 +277,12 @@ proptest! {
 
     #[test]
     fn workspace_state_invariants_hold_under_arbitrary_ops(
+        start in prop_oneof![Just(1usize), Just(usize::MAX), 1usize..=20],
         ops in prop::collection::vec(op_strategy(), 1..=60),
     ) {
-        let mut state = WorkspaceState::new();
+        let mut state = WorkspaceState::restore_layout(
+            WorkspaceState::new().sheets().to_vec(), 0, vec![], start, start
+        ).unwrap();
         let mut notifications = NotificationState::default();
         assert_invariants(&state, &notifications);
         for op in &ops {

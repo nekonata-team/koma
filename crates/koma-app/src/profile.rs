@@ -964,6 +964,18 @@ impl Session {
     }
 }
 
+#[cfg(any(windows, test))]
+fn windows_command_flag(shell: &str) -> &'static str {
+    let base = shell.rsplit(['\\', '/']).next().unwrap_or(shell);
+    let lower = base.to_ascii_lowercase();
+    let name = lower.strip_suffix(".exe").unwrap_or(&lower);
+    match name {
+        "cmd" => "/c",
+        "pwsh" | "powershell" => "-Command",
+        _ => "-c",
+    }
+}
+
 fn build_shell_command(
     cmd: &str,
     shell: Option<&str>,
@@ -973,7 +985,7 @@ fn build_shell_command(
     #[cfg(windows)]
     let mut command = {
         let shell = shell.filter(|s| !s.is_empty()).unwrap_or("cmd.exe");
-        let flag = koma_terminal::pty::windows_command_flag(shell);
+        let flag = windows_command_flag(shell);
         let mut c = Command::new(shell);
         c.args([flag, cmd]);
         c
@@ -1340,6 +1352,57 @@ session_prefixes = ["zmx attach "]
 
     #[cfg(unix)]
     #[test]
+    fn drawer_edits_have_the_same_result_through_session_and_ipc() {
+        use crate::runtime::ipc_server::PendingIpc;
+        use koma_ipc::protocol::{DrawerCommand, KomaTarget};
+
+        let gui_root = tempfile::tempdir().unwrap();
+        let ipc_root = tempfile::tempdir().unwrap();
+        let mut gui = start_test_session(gui_root.path(), false);
+        let mut ipc = start_test_session(ipc_root.path(), false);
+        let item = gui
+            .state
+            .workspace
+            .keep_koma_in_drawer("Example".into(), KomaContent::web("https://example.com"));
+        ipc.state.workspace = gui.workspace().clone();
+
+        for (command, ipc_command) in [
+            (
+                AppWorkspaceCommand::DiscardDrawerItem(Some(item.id.clone())),
+                DrawerCommand::Discard(KomaTarget {
+                    koma_id: Some(item.id.to_string()),
+                }),
+            ),
+            (
+                AppWorkspaceCommand::RestoreDrawerItem,
+                DrawerCommand::Restore,
+            ),
+        ] {
+            let outcome = gui.execute(command).unwrap();
+            let (reply, responses) = std::sync::mpsc::sync_channel(1);
+            let batch = ipc.process_ipc_batch(vec![PendingIpc {
+                req: IpcRequest::new(IpcCommand::Drawer(ipc_command)),
+                reply,
+            }]);
+            assert!(
+                matches!(responses.try_recv().unwrap().into_result().unwrap(),
+                IpcPayload::KomaId { koma_id } if koma_id == item.id.as_str())
+            );
+            assert!(batch.state_changed && batch.save_requested);
+            assert_eq!(batch.toast, outcome.toast);
+            assert_eq!(ipc.workspace(), gui.workspace());
+            let saved = persistence::load(&workspaces::profile_dir(ipc_root.path(), "default"))
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                saved.workspace.drawer().items(),
+                gui.workspace().drawer().items()
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn notifications_do_not_mask_edits_in_the_same_ipc_batch() {
         use crate::runtime::ipc_server::PendingIpc;
         use koma_ipc::protocol::{NotificationCommand, NotificationSendArgs, SheetCommand};
@@ -1536,6 +1599,14 @@ session_prefixes = ["zmx attach "]
         assert_eq!(sessions, vec!["alpha", "beta"]);
         let err = query_external_sessions("echo boom >&2; exit 2", Some("/bin/sh")).unwrap_err();
         assert!(err.contains("session_list_command failed"));
+    }
+
+    #[test]
+    fn non_interactive_windows_commands_use_the_shells_command_flag() {
+        assert_eq!(windows_command_flag(r"C:\Windows\System32\CMD.EXE"), "/c");
+        assert_eq!(windows_command_flag("pwsh"), "-Command");
+        assert_eq!(windows_command_flag("powershell.exe"), "-Command");
+        assert_eq!(windows_command_flag("nu"), "-c");
     }
 
     #[cfg(windows)]

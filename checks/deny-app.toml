@@ -1,3 +1,12 @@
 [bans]
 multiple-versions = "allow"
-deny = ["napi", "napi-derive"]
+deny = [
+  "napi",
+  "napi-derive",
+  "koma-cli",
+  "koma-desktop",
+  "koma-terminal",
+  "lipan-pty",
+  "libghostty-vt",
+  "libghostty-vt-sys",
+]
