@@ -1,4 +1,4 @@
-import type { WorkspaceActions } from "../features/workspace/actions.main.js";
+import { toastCommandResult, type WorkspaceActions } from "../features/workspace/actions.main.js";
 import { ipcMain, type IpcMainInvokeEvent, type BrowserWindow } from "electron";
 import type { OverviewCaptureCoordinator } from "../features/overview/capture-coordinator.main.js";
 import type { SheetStack } from "../features/sheet/sheet-stack.main.js";
@@ -89,12 +89,7 @@ export function attachDesktopIpc(
     onTerminalSurface: (komaId, action) => terminals.surfaceAction(komaId, action),
     activeStrip: () => stack.active.strip.webContents,
     allStrips: () => stack.layers.map((layer) => layer.strip.webContents),
-    executeStripCommand: (req) => {
-      const result = executeWorkspaceCommand(req);
-      if (result.status === "error") sendToast(result.error);
-      else if (result.toast) sendToast(result.toast);
-      return result;
-    },
+    executeStripCommand: (req) => toastCommandResult({ sendToast }, executeWorkspaceCommand(req)),
     onOverlay: (state) => {
       const wasModal = stack.modal;
       stack.setOverlay(state);
@@ -159,9 +154,7 @@ export function attachDesktopIpc(
           webRegistry.webManager.reload(target.id, { ignoreCache: true });
           return;
         }
-        const result = executeWorkspaceCommand({ op: action });
-        if (result.status === "error") sendToast(result.error);
-        else if (result.toast) sendToast(result.toast);
+        toastCommandResult({ sendToast }, executeWorkspaceCommand({ op: action }));
       },
       sendToast,
     );

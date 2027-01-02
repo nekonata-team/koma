@@ -1,4 +1,4 @@
-import type { WorkspaceActions } from "../workspace/actions.main.js";
+import { toastCommandResult, type WorkspaceActions } from "../workspace/actions.main.js";
 import { type WebContents, type BrowserWindow } from "electron";
 import type { WebKomaRegistryOptions } from "./web-koma-registry.main.js";
 import type { WebNavEvent, WebNavUiActionKind } from "./web-bridges.main.js";
@@ -64,8 +64,7 @@ export function webWorkspaceEvents(
     onExecuteCommand: (req) => {
       if (!workspaceIsActive()) return;
       try {
-        const result = executeWorkspaceCommand(req);
-        if (result.status === "error") sendToast(result.error);
+        toastCommandResult({ sendToast }, executeWorkspaceCommand(req));
       } catch (err: unknown) {
         sendToast(err instanceof Error ? err.message : String(err));
       }
@@ -104,7 +103,10 @@ export function webWorkspaceEvents(
           return;
         }
         case "copy-sheet-id":
-          executeWorkspaceCommand({ op: "copy-current-sheet-id" });
+          toastCommandResult(
+            { sendToast },
+            executeWorkspaceCommand({ op: "copy-current-sheet-id" }),
+          );
           return;
         case "keep-in-drawer":
           if (event.url) {

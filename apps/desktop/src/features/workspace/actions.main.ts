@@ -13,6 +13,16 @@ export interface WorkspaceActions {
   ) => DesktopCommandResult;
   sendToast: (message: string, notificationId?: string) => void;
 }
+
+export function toastCommandResult(
+  { sendToast }: Pick<WorkspaceActions, "sendToast">,
+  result: DesktopCommandResult,
+): DesktopCommandResult {
+  if (result.status === "error") sendToast(result.error);
+  else if (result.toast) sendToast(result.toast);
+  return result;
+}
+
 export function runIfKomaExists({ workspaceIsActive }: WorkspaceActions, fn: () => void): void {
   if (!workspaceIsActive()) return;
   try {

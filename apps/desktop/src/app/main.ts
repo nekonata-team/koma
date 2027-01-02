@@ -8,7 +8,7 @@ import { attachSourcePrompts } from "../features/web/source-prompts.main.js";
 import { webWorkspaceEvents } from "../features/web/workspace-events.main.js";
 import { createWorkspaceCapture } from "../features/overview/workspace-capture.main.js";
 import { attachWorkspaceInput } from "../features/workspace/input.main.js";
-import type { WorkspaceActions } from "../features/workspace/actions.main.js";
+import { toastCommandResult, type WorkspaceActions } from "../features/workspace/actions.main.js";
 import {
   app,
   clipboard,
@@ -240,9 +240,7 @@ async function bootstrap(): Promise<void> {
         reconciler,
         cancelWebMenu: () => pieMenu?.cancelWeb(),
         executeCommand: (req) => {
-          const result = executeWorkspaceCommand(req);
-          if (result.status === "error") sendToast(result.error);
-          else if (result.toast) sendToast(result.toast);
+          toastCommandResult(actions, executeWorkspaceCommand(req));
         },
       },
       action,
