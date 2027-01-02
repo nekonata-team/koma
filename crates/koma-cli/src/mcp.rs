@@ -1,6 +1,11 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::{borrow::Cow, net::Ipv4Addr, num::NonZeroUsize};
+use std::time::Duration;
+use std::{
+    borrow::Cow,
+    net::Ipv4Addr,
+    num::{NonZeroU64, NonZeroUsize},
+};
 
 use koma_ipc::protocol::{
     IpcCommand, IpcPayload, KomaCommand, KomaPlacement, KomaTarget, KomaTextArgs, SheetCloseArgs,
@@ -62,6 +67,47 @@ impl schemars::JsonSchema for NonBlankString {
 }
 
 const DEFAULT_READ_PAGE_MAX_CHARS: usize = 10_000;
+const MAX_WEB_SCRIPT_TIMEOUT_SECONDS: u64 = 300;
+
+struct WebScriptTimeoutSeconds(NonZeroU64);
+
+impl WebScriptTimeoutSeconds {
+    fn into_duration(self) -> Duration {
+        Duration::from_secs(self.0.get())
+    }
+}
+
+impl<'de> Deserialize<'de> for WebScriptTimeoutSeconds {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = u64::deserialize(deserializer)?;
+        let Some(secs) =
+            NonZeroU64::new(value).filter(|s| s.get() <= MAX_WEB_SCRIPT_TIMEOUT_SECONDS)
+        else {
+            return Err(serde::de::Error::custom(format!(
+                "must be between 1 and {MAX_WEB_SCRIPT_TIMEOUT_SECONDS}"
+            )));
+        };
+        Ok(Self(secs))
+    }
+}
+
+impl schemars::JsonSchema for WebScriptTimeoutSeconds {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("WebScriptTimeoutSeconds")
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "integer",
+            "minimum": 1,
+            "maximum": MAX_WEB_SCRIPT_TIMEOUT_SECONDS
+        })
+    }
+}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +163,8 @@ struct WebScriptArgs {
     koma_id: NonBlankString,
     /// Node.js module source with a default function receiving { page, snapshot }.
     script: NonBlankString,
+    /// Execution timeout in seconds (1-300). Defaults to 30.
+    timeout_seconds: Option<WebScriptTimeoutSeconds>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -592,6 +640,10 @@ impl KomaMcp {
         Parameters(args): Parameters<WebScriptArgs>,
     ) -> Result<CallToolResult, ToolError> {
         let script = args.script.into_inner();
+        let timeout = args.timeout_seconds.map_or(
+            web_script::DEFAULT_TIMEOUT,
+            WebScriptTimeoutSeconds::into_duration,
+        );
         let command = self
             .request(
                 IpcCommand::Web(WebCommand::ScriptTarget(KomaTarget {
@@ -609,7 +661,7 @@ impl KomaMcp {
                 tool: "run_web_script",
                 message,
             })?;
-        let value = web_script::run_source(command, &script)
+        let value = web_script::run_source(command, &script, timeout)
             .await
             .map_err(|message| ToolError {
                 tool: "run_web_script",

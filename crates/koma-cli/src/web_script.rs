@@ -11,6 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 const MIN_PLAYWRIGHT_VERSION: (u64, u64) = (1, 60);
 const PLAYWRIGHT_CORE_SPEC: &str = "playwright-core@^1.60.0";
 const PLAYWRIGHT_CORE_ENV: &str = "KOMA_PLAYWRIGHT_CORE";
+pub(super) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn run(
     file: &Path,
@@ -62,8 +63,8 @@ pub(super) fn command(file: &Path, target: WebScriptTargetData) -> Result<Comman
 pub(super) async fn run_source(
     command: Command,
     source: &str,
+    timeout: Duration,
 ) -> Result<serde_json::Value, String> {
-    const TIMEOUT: Duration = Duration::from_secs(30);
     const MAX_OUTPUT: u64 = 1024 * 1024;
     const MAX_STDERR: usize = 64 * 1024;
     let mut child = tokio::process::Command::from(command)
@@ -87,7 +88,7 @@ pub(super) async fn run_source(
         .take()
         .ok_or_else(|| "Missing piped stderr for Node.js".to_string())?;
     let mut output = Vec::new();
-    let (status, (), stderr_bytes, sent) = tokio::time::timeout(TIMEOUT, async {
+    let (status, (), stderr_bytes, sent) = tokio::time::timeout(timeout, async {
         tokio::try_join!(
             async { child.wait().await.map_err(|error| error.to_string()) },
             async {
@@ -105,7 +106,13 @@ pub(super) async fn run_source(
         )
     })
     .await
-    .map_err(|_| "Web Koma script timed out after 30s".to_owned())??;
+    .map_err(|_| {
+        if timeout.subsec_nanos() == 0 {
+            format!("Web Koma script timed out after {}s", timeout.as_secs())
+        } else {
+            format!("Web Koma script timed out after {}ms", timeout.as_millis())
+        }
+    })??;
     if !status.success() {
         let detail = String::from_utf8_lossy(&stderr_bytes);
         let detail = detail.trim();

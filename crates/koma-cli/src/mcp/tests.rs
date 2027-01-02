@@ -423,6 +423,30 @@ async fn unsafe_tools_are_only_available_when_enabled() {
             .contains("unknown field"),
         "{unknown}"
     );
+
+    for invalid_timeout in [0, MAX_WEB_SCRIPT_TIMEOUT_SECONDS + 1] {
+        let response = result(
+            &enabled,
+            post(
+                "tools/call",
+                Some("run_web_script"),
+                json!({
+                    "koma_id": "koma-1",
+                    "script": "export default () => 1;",
+                    "timeout_seconds": invalid_timeout
+                }),
+            ),
+        )
+        .await;
+        assert_eq!(response["isError"], true, "{invalid_timeout}");
+        assert!(
+            response["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("must be between 1 and 300"),
+            "{invalid_timeout}: {response}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -466,6 +490,19 @@ async fn tool_schemas_and_annotations_are_published() {
             tool["name"]
         );
     }
+    let run_web_script = find("run_web_script");
+    let timeout_schema = &run_web_script["inputSchema"]["properties"]["timeout_seconds"];
+    assert_eq!(timeout_schema["minimum"], json!(1));
+    assert_eq!(
+        timeout_schema["maximum"],
+        json!(MAX_WEB_SCRIPT_TIMEOUT_SECONDS)
+    );
+    assert!(!run_web_script["inputSchema"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|field| field == "timeout_seconds"));
+
     let read_page = find("read_page");
     assert_eq!(
         read_page["inputSchema"]["additionalProperties"],
@@ -695,7 +732,7 @@ async fn create_terminal_rejects_relative_cwd() {
 #[tokio::test]
 async fn web_script_reads_input_and_captures_json_output() {
     let command = std::process::Command::new("cat");
-    let result = web_script::run_source(command, r#"["result", 42]"#)
+    let result = web_script::run_source(command, r#"["result", 42]"#, web_script::DEFAULT_TIMEOUT)
         .await
         .unwrap();
     assert_eq!(result, json!(["result", 42]));
@@ -706,11 +743,24 @@ async fn web_script_reads_input_and_captures_json_output() {
 async fn web_script_failure_includes_stderr() {
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "echo 'ReferenceError: boom' >&2; exit 1"]);
-    let err = web_script::run_source(command, "").await.unwrap_err();
+    let err = web_script::run_source(command, "", web_script::DEFAULT_TIMEOUT)
+        .await
+        .unwrap_err();
     assert!(
         err.contains("ReferenceError: boom"),
         "unexpected error: {err}"
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn web_script_respects_custom_timeout() {
+    let mut command = std::process::Command::new("sh");
+    command.args(["-c", "sleep 5"]);
+    let err = web_script::run_source(command, "", Duration::from_millis(50))
+        .await
+        .unwrap_err();
+    assert_eq!(err, "Web Koma script timed out after 50ms");
 }
 
 #[tokio::test]
