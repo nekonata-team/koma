@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, fs, io};
 
-use crate::{build_icns, path_str, run, Res};
+use crate::{build_icns, ico, path_str, run, Res};
 
 const DEFAULT_IDENTITY: &str = "Developer ID Application: nekonata, Inc. (F79C2UJ844)";
 const DEFAULT_NOTARY: &str = "koma-notary";
@@ -20,9 +20,9 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env() -> Res<Self> {
+    pub fn from_env(default_dist_dir: &str) -> Res<Self> {
         let target_dir = PathBuf::from(env_or("CARGO_TARGET_DIR", "target"));
-        let dist_dir = PathBuf::from(env_or("KOMA_DIST_DIR", "dist/macos"));
+        let dist_dir = PathBuf::from(env_or("KOMA_DIST_DIR", default_dist_dir));
         let identity = env_or("CODESIGN_IDENTITY", DEFAULT_IDENTITY);
         let notary = env_or("NOTARY_PROFILE", DEFAULT_NOTARY);
         Ok(Self {
@@ -131,9 +131,16 @@ fn update_cargo_version(content: &str, ver: &str) -> Res<String> {
     Ok(out)
 }
 
-fn update_flake_nix(content: &str, ver: &str, sri: &str) -> Res<String> {
-    let (mut out, mut ver_done, mut hash_done) =
-        (String::with_capacity(content.len()), false, false);
+fn update_flake_nix(
+    content: &str,
+    ver: &str,
+    darwin_sri: Option<&str>,
+    linux_sri: Option<&str>,
+) -> Res<String> {
+    let mut out = String::with_capacity(content.len());
+    let mut ver_done = false;
+    let mut darwin_done = darwin_sri.is_none();
+    let mut linux_done = linux_sri.is_none();
     for line in content.split_inclusive('\n') {
         let indent_len = line.len() - line.trim_start().len();
         let (indent, rest) = line.split_at(indent_len);
@@ -141,14 +148,27 @@ fn update_flake_nix(content: &str, ver: &str, sri: &str) -> Res<String> {
         if !ver_done && rest.starts_with("version = \"") && rest.trim_end().ends_with("\";") {
             out.push_str(&format!("{indent}version = \"{ver}\";{nl}"));
             ver_done = true;
-        } else if !hash_done && rest.starts_with("hash = \"") && rest.trim_end().ends_with("\";") {
-            out.push_str(&format!("{indent}hash = \"{sri}\";{nl}"));
-            hash_done = true;
+        } else if !darwin_done
+            && rest.starts_with("darwinHash = \"")
+            && rest.trim_end().ends_with("\";")
+        {
+            if let Some(sri) = darwin_sri {
+                out.push_str(&format!("{indent}darwinHash = \"{sri}\";{nl}"));
+                darwin_done = true;
+            }
+        } else if !linux_done
+            && rest.starts_with("linuxHash = \"")
+            && rest.trim_end().ends_with("\";")
+        {
+            if let Some(sri) = linux_sri {
+                out.push_str(&format!("{indent}linuxHash = \"{sri}\";{nl}"));
+                linux_done = true;
+            }
         } else {
             out.push_str(line);
         }
     }
-    if !ver_done || !hash_done {
+    if !ver_done || !darwin_done || !linux_done {
         return Err("Failed to update version or hash in flake.nix".into());
     }
     Ok(out)
@@ -222,12 +242,7 @@ fn require_origin_main_synced() -> Res {
     Ok(())
 }
 
-pub fn cmd_macos(cfg: &Config) -> Res {
-    let version = read_cargo_version(&fs::read_to_string("Cargo.toml")?)?;
-    build_macos(cfg, &version)
-}
-
-fn build_macos(cfg: &Config, version: &str) -> Res {
+fn resolve_dirs(cfg: &Config) -> Res<(PathBuf, PathBuf, PathBuf)> {
     let cwd = env::current_dir()?;
     let desktop_dir = cwd.join("apps/desktop");
     let target_dir = if cfg.target_dir.is_absolute() {
@@ -240,9 +255,12 @@ fn build_macos(cfg: &Config, version: &str) -> Res {
     } else {
         cwd.join(&cfg.dist_dir)
     };
+    Ok((desktop_dir, target_dir, dist_dir))
+}
 
+fn build_desktop_and_cli(desktop_dir: &Path) -> Res {
     run_in(
-        &desktop_dir,
+        desktop_dir,
         "vp",
         &["run", "build"],
         &[("KOMA_NATIVE_PROFILE", "release")],
@@ -251,6 +269,27 @@ fn build_macos(cfg: &Config, version: &str) -> Res {
         "cargo",
         &["build", "--release", "--locked", "-p", "koma-cli"],
     )?;
+    Ok(())
+}
+
+pub fn cmd_macos(cfg: &Config) -> Res {
+    let version = read_cargo_version(&fs::read_to_string("Cargo.toml")?)?;
+    build_macos(cfg, &version)
+}
+
+pub fn cmd_windows(cfg: &Config) -> Res {
+    let version = read_cargo_version(&fs::read_to_string("Cargo.toml")?)?;
+    build_windows(cfg, &version)
+}
+
+pub fn cmd_linux(cfg: &Config) -> Res {
+    let version = read_cargo_version(&fs::read_to_string("Cargo.toml")?)?;
+    build_linux(cfg, &version)
+}
+
+fn build_macos(cfg: &Config, version: &str) -> Res {
+    let (desktop_dir, target_dir, dist_dir) = resolve_dirs(cfg)?;
+    build_desktop_and_cli(&desktop_dir)?;
 
     let cli = target_dir.join("release/koma");
     let icns = target_dir.join("release/AppIcon.icns");
@@ -258,7 +297,11 @@ fn build_macos(cfg: &Config, version: &str) -> Res {
 
     fs::create_dir_all(&dist_dir)?;
     let mut pkg_args = vec![
-        "scripts/package-macos.mjs",
+        "scripts/package.mjs",
+        "--platform",
+        "darwin",
+        "--arch",
+        "arm64",
         "--name",
         APP_NAME,
         "--bundle-id",
@@ -287,6 +330,108 @@ fn build_macos(cfg: &Config, version: &str) -> Res {
     fs::rename(&packaged_app, &final_app)?;
     fs::remove_dir_all(&packaged_dir)?;
     log(&format!("Built: {}", final_app.display()))?;
+    Ok(())
+}
+
+fn build_windows(cfg: &Config, version: &str) -> Res {
+    let (desktop_dir, target_dir, dist_dir) = resolve_dirs(cfg)?;
+    build_desktop_and_cli(&desktop_dir)?;
+
+    let cli = target_dir.join("release/koma.exe");
+    let icon = target_dir.join("release/AppIcon.ico");
+    ico::build_ico(Path::new(APP_ICON), &icon)?;
+
+    fs::create_dir_all(&dist_dir)?;
+    let pkg_args = [
+        "scripts/package.mjs",
+        "--platform",
+        "win32",
+        "--arch",
+        "x64",
+        "--name",
+        APP_NAME,
+        "--app-version",
+        version,
+        "--icon",
+        path_str(&icon)?,
+        "--cli",
+        path_str(&cli)?,
+        "--out",
+        path_str(&dist_dir)?,
+    ];
+    run_in(&desktop_dir, "node", &pkg_args, &[])?;
+
+    let packaged_dir = dist_dir.join(format!("{APP_NAME}-win32-x64"));
+    let final_dir = dist_dir.join(APP_NAME);
+    if final_dir.exists() {
+        fs::remove_dir_all(&final_dir)?;
+    }
+    fs::rename(&packaged_dir, &final_dir)?;
+
+    let zip = dist_dir.join(format!("{APP_NAME}-{version}-win-x64.zip"));
+    let _ = fs::remove_file(&zip);
+    // Invoke Windows' built-in bsdtar explicitly so GNU tar from Git Bash on
+    // PATH cannot shadow it (GNU tar does not support `-a` for `.zip`).
+    let bsdtar = PathBuf::from(env_or("SystemRoot", r"C:\Windows")).join(r"System32\tar.exe");
+    run(
+        path_str(&bsdtar)?,
+        &[
+            "-a",
+            "-c",
+            "-f",
+            path_str(&zip)?,
+            "-C",
+            path_str(&dist_dir)?,
+            APP_NAME,
+        ],
+    )?;
+    log(&format!("Built: {}", zip.display()))?;
+    Ok(())
+}
+
+fn build_linux(cfg: &Config, version: &str) -> Res {
+    let (desktop_dir, target_dir, dist_dir) = resolve_dirs(cfg)?;
+    build_desktop_and_cli(&desktop_dir)?;
+
+    let cli = target_dir.join("release/koma");
+    fs::create_dir_all(&dist_dir)?;
+    let pkg_args = [
+        "scripts/package.mjs",
+        "--platform",
+        "linux",
+        "--arch",
+        "x64",
+        "--name",
+        APP_NAME,
+        "--app-version",
+        version,
+        "--cli",
+        path_str(&cli)?,
+        "--out",
+        path_str(&dist_dir)?,
+    ];
+    run_in(&desktop_dir, "node", &pkg_args, &[])?;
+
+    let packaged_dir = dist_dir.join(format!("{APP_NAME}-linux-x64"));
+    let final_dir = dist_dir.join(APP_NAME);
+    if final_dir.exists() {
+        fs::remove_dir_all(&final_dir)?;
+    }
+    fs::rename(&packaged_dir, &final_dir)?;
+
+    let archive = dist_dir.join(format!("{APP_NAME}-{version}-linux-x64.tar.gz"));
+    let _ = fs::remove_file(&archive);
+    run(
+        "tar",
+        &[
+            "-czf",
+            path_str(&archive)?,
+            "-C",
+            path_str(&dist_dir)?,
+            APP_NAME,
+        ],
+    )?;
+    log(&format!("Built: {}", archive.display()))?;
     Ok(())
 }
 
@@ -339,7 +484,7 @@ pub fn cmd_prepare(cfg: &Config, ver: &str) -> Res {
     let sri = sri_hash(&zip)?;
     fs::write(
         "flake.nix",
-        update_flake_nix(&fs::read_to_string("flake.nix")?, ver, &sri)?,
+        update_flake_nix(&fs::read_to_string("flake.nix")?, ver, Some(&sri), None)?,
     )?;
     log(&format!("Prepared: {}", zip.display()))?;
     log(&format!("SRI hash: {sri}"))?;
@@ -380,7 +525,7 @@ pub fn cmd_publish(cfg: &Config, ver: &str) -> Res {
     }
     let sri = sri_hash(&zip)?;
     let flake = fs::read_to_string("flake.nix")?;
-    if update_flake_nix(&flake, ver, &sri)? != flake {
+    if update_flake_nix(&flake, ver, Some(&sri), None)? != flake {
         return Err(format!("flake.nix version or hash does not match {ver} / {sri}").into());
     }
 
@@ -415,22 +560,42 @@ pub fn cmd_publish(cfg: &Config, ver: &str) -> Res {
         }
         log(&format!("Resuming publish of {tag} from push"))?;
     }
-    // hk の betterleaks (scan = "commits") が単一 ref しか受けないため分けて push する
+    // Create (or update on resume) the draft release before pushing the tag so
+    // the tag-triggered release workflow finds the macOS asset ready.
     run("git", &["push", "origin", "refs/heads/main"])?;
+    let draft_exists = Command::new("gh")
+        .args(["release", "view", &tag])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?
+        .success();
+    if draft_exists {
+        run(
+            "gh",
+            &["release", "upload", &tag, path_str(&zip)?, "--clobber"],
+        )?;
+    } else {
+        run(
+            "gh",
+            &[
+                "release",
+                "create",
+                &tag,
+                path_str(&zip)?,
+                "--draft",
+                "--target",
+                "main",
+                "--title",
+                &tag,
+                "--generate-notes",
+            ],
+        )?;
+    }
+    // hk の betterleaks (scan = "commits") が単一 ref しか受けないため分けて push する
     run("git", &["push", "origin", &tag_ref])?;
-    run(
-        "gh",
-        &[
-            "release",
-            "create",
-            &tag,
-            path_str(&zip)?,
-            "--title",
-            &tag,
-            "--generate-notes",
-        ],
-    )?;
-    log(&format!("Published: {tag}"))?;
+    log(&format!(
+        "Created draft release {tag} and pushed tag; CI will attach Windows/Linux assets and publish."
+    ))?;
     Ok(())
 }
 
@@ -457,11 +622,16 @@ mod tests {
     }
 
     #[test]
-    fn updates_flake_version_and_hash() -> Res {
-        let input = "  outputs = ...:\n    let\n      version = \"0.12.1\";\n      hash = \"sha256-old=\";\n    in\n";
-        let updated = update_flake_nix(input, "0.13.0", "sha256-new=")?;
+    fn updates_flake_version_and_hashes() -> Res {
+        let input = "  outputs = ...:\n    let\n      version = \"0.12.1\";\n      darwinHash = \"sha256-old-darwin=\";\n      linuxHash = \"sha256-old-linux=\";\n    in\n";
+        let updated = update_flake_nix(input, "0.13.0", Some("sha256-new-darwin="), None)?;
         assert!(updated.contains("      version = \"0.13.0\";\n"));
-        assert!(updated.contains("      hash = \"sha256-new=\";\n"));
+        assert!(updated.contains("      darwinHash = \"sha256-new-darwin=\";\n"));
+        assert!(updated.contains("      linuxHash = \"sha256-old-linux=\";\n"));
+
+        let updated2 = update_flake_nix(&updated, "0.13.0", None, Some("sha256-new-linux="))?;
+        assert!(updated2.contains("      darwinHash = \"sha256-new-darwin=\";\n"));
+        assert!(updated2.contains("      linuxHash = \"sha256-new-linux=\";\n"));
         Ok(())
     }
 

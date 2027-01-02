@@ -35,13 +35,13 @@ apps/desktop で `vp run check:types-gen` を実行すると、ファイルを�
 
 初回は `ttsc` が同梱の Go でプラグインをビルドします。mise を有効にすると、同じマシンの作業ツリー間で `TTSC_CACHE_DIR` を共有します。実際の保存先は `mise exec -- printenv TTSC_CACHE_DIR` で確認できます。
 
-## macOS のリリース
+## リリース
 
-Nix 向けの macOS リリースは `just release::ship <X.Y.Z>`（または `just release::prepare <X.Y.Z>` → `just release::publish <X.Y.Z>`）で実行します。`prepare` は `Cargo.toml` / `Cargo.lock` のバージョン更新、`just ci`、`@electron/packager` + `@electron/osx-sign` による `Koma.app` 作成と署名、`notarytool` 公証・`staple`・`ditto` による `.zip` 化、`flake.nix` の `version` / `hash` 更新を行います。
+リリースは macOS 上で `just release::ship <X.Y.Z>`（または `just release::prepare <X.Y.Z>` → `just release::publish <X.Y.Z>`）を実行します。`prepare` は `Cargo.toml` / `Cargo.lock` のバージョン更新、`just ci`、`Koma.app` のビルド・署名・公証・`.zip` 化、`flake.nix` の `version` / `darwinHash` 更新を行います。
 
-`publish` の途中で `git push`（タグ push を含む）や GitHub Releases への公開が失敗した場合は、別のコミットを積まずに作業ツリーをクリーンな状態のまま `just release::publish <X.Y.Z>` を再実行してください。ローカルタグ `v<X.Y.Z>` が `HEAD` のリリースコミットを指している場合、push から途中再開します。
+`publish` はリリースコミットを `main` へ push し、macOS `.zip` を添付した Draft Release を作成してからタグ `v<X.Y.Z>` を push します。タグ push で `.github/workflows/release.yml` が起動し、対象 SHA の CI 通過後に Windows（`.zip`）・Linux（`.tar.gz`）をビルド・添付して公開し、`flake.nix` の `linuxHash` を `main` へ更新します。`publish` の途中で失敗した場合は、作業ツリーをクリーンなまま `just release::publish <X.Y.Z>` を再実行すると途中から再開します。
 
-署名なしのローカル確認は `CODESIGN_IDENTITY=- just release::macos` で実行できます。
+ローカル確認や事前検証は `CODESIGN_IDENTITY=- just release::macos`、`just release::windows`、`just release::linux`、および GitHub Actions の `Release` ワークフロー手動実行（`workflow_dispatch`）で行えます。
 
 ## 依存ライブラリの出典
 

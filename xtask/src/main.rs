@@ -1,3 +1,4 @@
+mod ico;
 mod release;
 mod sync_check;
 
@@ -22,16 +23,24 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["icns", src, dst] => build_icns(Path::new(src), Path::new(dst)),
+        ["ico", src, dst] => ico::build_ico(Path::new(src), Path::new(dst)),
         ["sync-check"] => sync_check::run(),
-        ["macos"] => release::Config::from_env().and_then(|cfg| release::cmd_macos(&cfg)),
+        ["macos"] => release::Config::from_env("dist/macos").and_then(|cfg| release::cmd_macos(&cfg)),
+        ["windows"] => {
+            release::Config::from_env("dist/windows").and_then(|cfg| release::cmd_windows(&cfg))
+        }
+        ["linux"] => {
+            release::Config::from_env("dist/linux").and_then(|cfg| release::cmd_linux(&cfg))
+        }
         ["prepare", ver] => {
-            release::Config::from_env().and_then(|cfg| release::cmd_prepare(&cfg, ver))
+            release::Config::from_env("dist/macos").and_then(|cfg| release::cmd_prepare(&cfg, ver))
         }
         ["publish", ver] => {
-            release::Config::from_env().and_then(|cfg| release::cmd_publish(&cfg, ver))
+            release::Config::from_env("dist/macos").and_then(|cfg| release::cmd_publish(&cfg, ver))
         }
         _ => Err(
-            "Usage: xtask <icns <src> <dst>|sync-check|macos|prepare <ver>|publish <ver>>".into(),
+            "Usage: xtask <icns <src> <dst>|ico <src> <dst>|sync-check|macos|windows|linux|prepare <ver>|publish <ver>>"
+                .into(),
         ),
     };
     match res {

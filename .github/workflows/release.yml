@@ -1,0 +1,243 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  LIBGHOSTTY_VT_SYS_OPTIMIZE: ReleaseFast
+
+jobs:
+  gate:
+    name: Verify version and CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_tag: ${{ steps.version.outputs.is_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cargo_ver=$(awk '
+            /^\[workspace\.package\]/ { in_pkg = 1; next }
+            /^\[/ { in_pkg = 0 }
+            in_pkg && /^version = "/ {
+              sub(/^version = "/, "")
+              sub(/".*$/, "")
+              print
+              exit
+            }
+          ' Cargo.toml)
+          if [ -z "$cargo_ver" ]; then
+            echo "Failed to read [workspace.package].version from Cargo.toml" >&2
+            exit 1
+          fi
+          if [[ "$REF" == refs/tags/v* ]]; then
+            tag_ver="${REF_NAME#v}"
+            if [ "$tag_ver" != "$cargo_ver" ]; then
+              echo "Tag version ($tag_ver) does not match Cargo.toml ($cargo_ver)" >&2
+              exit 1
+            fi
+            echo "is_tag=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_tag=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$cargo_ver" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for CI on tagged commit
+        if: steps.version.outputs.is_tag == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            result=$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=10" \
+              --jq '.workflow_runs | sort_by(.run_number) | last | if . == null then "missing" else "\(.status):\(.conclusion // "none")" end')
+            echo "CI status for ${SHA}: ${result}"
+            case "$result" in
+              completed:success)
+                exit 0
+                ;;
+              completed:*)
+                echo "CI failed for ${SHA} (${result})" >&2
+                exit 1
+                ;;
+              *)
+                sleep 30
+                ;;
+            esac
+          done
+          echo "Timed out waiting for CI on ${SHA}" >&2
+          exit 1
+
+  package:
+    name: Package (${{ matrix.os }})
+    needs: [gate]
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libnspr4 libatk-bridge2.0-0 libcups2 libgbm1 libdrm2 \
+            libgtk-3-dev libasound2-dev libxkbcommon0 libxcomposite1 \
+            libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 pkg-config
+
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain
+
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+        env:
+          # aube does not create .bin/*.cmd under node_modules/.mise on Windows yet.
+          MISE_NPM_PACKAGE_MANAGER: ${{ matrix.os == 'windows-latest' && 'npm' || 'aube' }}
+
+      - name: Build Windows portable zip
+        if: matrix.os == 'windows-latest'
+        run: just release::windows
+
+      - name: Build Linux portable tar.gz
+        if: matrix.os == 'ubuntu-latest'
+        run: just release::linux
+
+      - name: Upload archive to draft release
+        if: needs.gate.outputs.is_tag == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          TARGET_OS: ${{ matrix.os }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_OS" = "windows-latest" ]; then
+            archive="dist/windows/Koma-${VERSION}-win-x64.zip"
+          else
+            archive="dist/linux/Koma-${VERSION}-linux-x64.tar.gz"
+          fi
+          if [ ! -f "$archive" ]; then
+            echo "Missing built archive: $archive" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" "$archive" --clobber
+
+  publish:
+    name: Publish release and update flake.nix
+    needs: [gate, package]
+    if: needs.gate.outputs.is_tag == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Verify all platform assets and publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for expected in \
+            "Koma-${VERSION}-arm64.zip" \
+            "Koma-${VERSION}-win-x64.zip" \
+            "Koma-${VERSION}-linux-x64.tar.gz"; do
+            if ! printf '%s\n' "$assets" | grep -Fxq "$expected"; then
+              echo "Missing required release asset: ${expected}" >&2
+              exit 1
+            fi
+          done
+          gh release edit "$TAG" --draft=false
+
+      - name: Update linuxHash in flake.nix on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          linux_archive="Koma-${VERSION}-linux-x64.tar.gz"
+          gh release download "$TAG" --pattern "$linux_archive" --dir /tmp
+          linux_sri="sha256-$(openssl dgst -sha256 -binary "/tmp/${linux_archive}" | openssl base64 -A)"
+          rm -f "/tmp/${linux_archive}"
+          echo "Linux SRI hash: ${linux_sri}"
+
+          node - "$linux_sri" <<'NODE'
+          const fs = require("node:fs");
+          const ver = process.env.VERSION;
+          const sri = process.argv[2];
+          const src = fs.readFileSync("flake.nix", "utf8");
+          const verMatch = src.match(/^\s*version = "([^"]*)";$/m);
+          if (!verMatch || verMatch[1] !== ver) {
+            console.error(
+              `flake.nix version (${verMatch ? verMatch[1] : "missing"}) does not match release version (${ver})`,
+            );
+            process.exit(1);
+          }
+          const next = src.replace(/^(\s*linuxHash = ")[^"]*(";)$/m, `$1${sri}$2`);
+          if (!next.includes(`linuxHash = "${sri}";`)) {
+            console.error("Failed to update linuxHash in flake.nix");
+            process.exit(1);
+          }
+          if (next !== src) {
+            fs.writeFileSync("flake.nix", next);
+          }
+          NODE
+
+          if git diff --quiet -- flake.nix; then
+            echo "flake.nix is already up to date"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flake.nix
+          git commit -m "chore: ${TAG} の Linux flake ハッシュを更新する"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" push origin HEAD:main

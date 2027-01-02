@@ -160,6 +160,9 @@ async function bootstrap(): Promise<void> {
     console.warn(`[koma:startup] ${warning}`);
   }
 
+  if (process.platform === "win32") {
+    app.setAppUserModelId("dev.nekonata.koma");
+  }
   const isHeadless = parsed.smoke || process.env.KOMA_HEADLESS === "1";
   if (!isHeadless && !app.isPackaged) {
     const icon = nativeImage.createFromPath(resolveDesktopAssetPath("icon_1024.png"));

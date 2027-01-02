@@ -1,13 +1,12 @@
-# macOS の署名・公証とローカルリリースフロー
+# マルチ OS 配布とハイブリッドリリースフロー
 
-Koma は App Store 外で macOS 向けバイナリ（`Koma.app` と同梱 `koma` CLI）を配布する。
-Electron アプリのパッケージング・署名は導入済みの `@electron/packager` とその内部の `@electron/osx-sign`（`apps/desktop/scripts/package-macos.mjs`）を使い、`just/release.just` から `xtask` に委譲して `notarytool`・`stapler`・`ditto`・`flake.nix` 更新・公開をまとめる。
-`koma` CLI は APFS（大文字・小文字非区別）での `Contents/MacOS/Koma` 本体との衝突を避けるため、`Contents/Resources/koma`（`extraResource`）に配置して `@electron/osx-sign` で本体とともに署名する。
+全 OS のパッケージングは `@electron/packager`（`apps/desktop/scripts/package.mjs`）に統一する。
+`koma` / `koma.exe` は APFS や NTFS でのメイン実行ファイルとの衝突を避けるため、全 OS 共通で `extraResource` 経由で `process.resourcesPath` に配置する。
 
-成果物は `.dmg` ではなく、`Koma.app` を公証・`staple` したあとに `ditto` で固め直す `.zip` 形式に統一する。
-`.zip` は Nix のパッケージ化、Homebrew Cask、手動ダウンロードのすべてでそのまま扱え、Developer ID 署名により更新後もカメラ・マイク等の権限（TCC）が維持される。
+配布物は自動更新なしのポータブルアーカイブ（macOS `.zip`、Windows 署名なし `.zip`、Linux `.tar.gz`）に揃える。
+データ保存先は OS 標準を維持し、Nix・Winget・Scoop による上書き更新や手動展開でも設定と Profile が消えないようにする。
+Linux の Nix 配布はソースビルドではなく GitHub Releases の `.tar.gz` を `fetchurl` と `autoPatchelfHook` で展開する方式とし、依存固定の負荷を抑える。
 
-リリース作業はローカルの 2 段階（`just release::prepare` → `just release::publish`、一括は `just release::ship`）で実行し、公証の認証には `xcrun notarytool` の `--keychain-profile` を使う。
-これにより CI 側の証明書や秘密鍵管理を持たずに済み、`.zip` のハッシュ確定とタグ付け・GitHub Releases 公開を順序よく進められる。
-
-Linux・Windows 向けの自動ビルドや CI による自動リリースが必要になった段階で、Electron Forge や GitHub Actions への移行を再検討する。
+macOS の署名・公証は CI の枠消費と証明書管理を避けるためローカル実行（`just release::ship` + `notarytool --keychain-profile`）を維持する。
+ローカルが macOS `.zip` 付きの Draft Release を作成してタグを push し、CI（`release.yml`）が対象 SHA の CI 成功を確認してから Windows / Linux を添付・公開し、`flake.nix` の `linuxHash` を `main` へ追従させる。
+CI 失敗時は Draft のまま隔離し、一時失敗は Re-run、コード起因の失敗は公開済みタグを打ち直さず次のパッチバージョンで対応する。

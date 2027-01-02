@@ -3,5 +3,8 @@ name = "xtask"
 version.workspace = true
 edition = "2021"
 
+[dependencies]
+ico = "0.6.0"
+
 [lints]
 workspace = true
