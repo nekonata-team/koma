@@ -133,10 +133,14 @@ jobs:
 
       - name: Build Windows portable zip
         if: matrix.os == 'windows-latest'
+        env:
+          GIT_CEILING_DIRECTORIES: ${{ github.workspace }}
         run: just release::windows
 
       - name: Build Linux portable tar.gz
         if: matrix.os == 'ubuntu-latest'
+        env:
+          GIT_CEILING_DIRECTORIES: ${{ github.workspace }}
         run: just release::linux
 
       - name: Upload archive to draft release

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktopRoot = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -15,7 +15,17 @@ if (profile === "release") {
   cargoArgs.push("--release");
 }
 
-execFileSync("cargo", cargoArgs, { cwd: repoRoot, stdio: "inherit" });
+// Prevent libghostty-vt's build.zig (unpacked under target/) from walking up
+// into Koma's .git and panicking on Koma release tags (e.g. v0.15.0 != v1.1.0).
+const ceilingDirs = process.env.GIT_CEILING_DIRECTORIES
+  ? `${repoRoot}${delimiter}${process.env.GIT_CEILING_DIRECTORIES}`
+  : repoRoot;
+
+execFileSync("cargo", cargoArgs, {
+  cwd: repoRoot,
+  stdio: "inherit",
+  env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDirs },
+});
 
 const libName =
   process.platform === "darwin"
