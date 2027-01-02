@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::{env, fs, io};
+use std::time::Duration;
+use std::{env, fs, io, thread};
 
 use crate::{build_icns, ico, path_str, run, Res};
 
@@ -11,6 +13,9 @@ const APP_NAME: &str = "Koma";
 const APP_BUNDLE_ID: &str = "dev.nekonata.koma";
 const APP_ICON: &str = "crates/koma-app/resources/icon_1024.png";
 const RELEASE_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "flake.nix"];
+const REQUIRED_CI_JOBS: [&str; 2] = ["check (windows-latest)", "check (ubuntu-latest)"];
+const CI_POLL_INTERVAL: Duration = Duration::from_secs(30);
+const CI_POLL_ATTEMPTS: usize = 60;
 
 pub struct Config {
     identity: String,
@@ -242,6 +247,117 @@ fn require_origin_main_synced() -> Res {
     Ok(())
 }
 
+fn push_main_if_ahead() -> Res {
+    let ahead: usize = capture("git", &["rev-list", "--count", "FETCH_HEAD..HEAD"])?
+        .trim()
+        .parse()?;
+    if ahead > 0 {
+        log(&format!(
+            "Local main is ahead of origin/main by {ahead} commit(s); pushing before prepare"
+        ))?;
+        run("git", &["push", "origin", "refs/heads/main"])?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CiGate {
+    Passed,
+    Pending(String),
+    Failed(String),
+}
+
+fn evaluate_ci_jobs(jobs_tsv: &str, required: &[&str]) -> CiGate {
+    let mut jobs = HashMap::new();
+    for line in jobs_tsv.lines() {
+        let mut parts = line.split('\t');
+        if let (Some(name), Some(status), Some(conclusion), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        {
+            jobs.insert(name, (status, conclusion));
+        }
+    }
+
+    let mut failed = Vec::new();
+    let mut pending = Vec::new();
+    for &name in required {
+        match jobs.get(name).copied() {
+            Some(("completed", "success")) => {}
+            Some(("completed", conclusion)) => failed.push(format!("{name}={conclusion}")),
+            Some((status, _)) => pending.push(format!("{name}={status}")),
+            None => pending.push(format!("{name}=missing")),
+        }
+    }
+
+    if !failed.is_empty() {
+        CiGate::Failed(failed.join(", "))
+    } else if !pending.is_empty() {
+        CiGate::Pending(pending.join(", "))
+    } else {
+        CiGate::Passed
+    }
+}
+
+fn wait_for_ci_jobs() -> Res {
+    let sha = capture("git", &["rev-parse", "HEAD"])?.trim().to_string();
+    let short_sha = sha.get(..7).unwrap_or(&sha);
+    let runs_endpoint = format!(
+        "repos/{{owner}}/{{repo}}/actions/workflows/ci.yml/runs?head_sha={sha}&per_page=10"
+    );
+
+    for attempt in 0..CI_POLL_ATTEMPTS {
+        let run_id = capture(
+            "gh",
+            &[
+                "api",
+                &runs_endpoint,
+                "--jq",
+                r#".workflow_runs | sort_by(.run_number) | last | .id // """#,
+            ],
+        )?
+        .trim()
+        .to_string();
+
+        let gate = if run_id.is_empty() {
+            CiGate::Pending("workflow run not found yet".to_string())
+        } else {
+            let jobs_endpoint =
+                format!("repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?per_page=100");
+            let jobs_tsv = capture(
+                "gh",
+                &[
+                    "api",
+                    &jobs_endpoint,
+                    "--jq",
+                    r#".jobs[] | "\(.name)\t\(.status)\t\(.conclusion // "none")""#,
+                ],
+            )?;
+            evaluate_ci_jobs(&jobs_tsv, &REQUIRED_CI_JOBS)
+        };
+
+        match gate {
+            CiGate::Passed => {
+                log(&format!(
+                    "CI passed for {short_sha} ({})",
+                    REQUIRED_CI_JOBS.join(", ")
+                ))?;
+                return Ok(());
+            }
+            CiGate::Failed(detail) => {
+                return Err(format!("CI failed for {sha}: {detail}").into());
+            }
+            CiGate::Pending(detail) => {
+                log(&format!("Waiting for CI on {short_sha}: {detail}"))?;
+                if attempt + 1 < CI_POLL_ATTEMPTS {
+                    thread::sleep(CI_POLL_INTERVAL);
+                }
+            }
+        }
+    }
+
+    Err(format!("Timed out waiting for CI on {sha}").into())
+}
+
 fn resolve_dirs(cfg: &Config) -> Res<(PathBuf, PathBuf, PathBuf)> {
     let cwd = env::current_dir()?;
     let desktop_dir = cwd.join("apps/desktop");
@@ -448,6 +564,8 @@ pub fn cmd_prepare(cfg: &Config, ver: &str) -> Res {
     if cfg.identity == "-" {
         return Err("Set Developer ID CODESIGN_IDENTITY before prepare".into());
     }
+    push_main_if_ahead()?;
+    wait_for_ci_jobs()?;
 
     fs::write(
         "Cargo.toml",
@@ -639,5 +757,50 @@ mod tests {
     fn allows_only_release_files_for_publish() {
         assert!(validate_publish_status(" M Cargo.toml\n M Cargo.lock\n M flake.nix\n").is_ok());
         assert!(validate_publish_status(" M Cargo.toml\n M README.md\n").is_err());
+    }
+
+    #[test]
+    fn evaluates_required_ci_jobs_only() {
+        let passed = concat!(
+            "check (macos-latest)\tqueued\tnone\n",
+            "check (windows-latest)\tcompleted\tsuccess\n",
+            "check (ubuntu-latest)\tcompleted\tsuccess\n",
+        );
+        assert_eq!(evaluate_ci_jobs(passed, &REQUIRED_CI_JOBS), CiGate::Passed);
+
+        let pending = concat!(
+            "check (windows-latest)\tin_progress\tnone\n",
+            "check (ubuntu-latest)\tcompleted\tsuccess\n",
+        );
+        assert_eq!(
+            evaluate_ci_jobs(pending, &REQUIRED_CI_JOBS),
+            CiGate::Pending("check (windows-latest)=in_progress".to_string())
+        );
+
+        let failed_while_other_pending = concat!(
+            "check (windows-latest)\tcompleted\tfailure\n",
+            "check (ubuntu-latest)\tin_progress\tnone\n",
+        );
+        assert_eq!(
+            evaluate_ci_jobs(failed_while_other_pending, &REQUIRED_CI_JOBS),
+            CiGate::Failed("check (windows-latest)=failure".to_string())
+        );
+
+        let macos_failed_only = concat!(
+            "check (macos-latest)\tcompleted\tcancelled\n",
+            "check (windows-latest)\tcompleted\tsuccess\n",
+            "check (ubuntu-latest)\tcompleted\tsuccess\n",
+        );
+        assert_eq!(
+            evaluate_ci_jobs(macos_failed_only, &REQUIRED_CI_JOBS),
+            CiGate::Passed
+        );
+
+        assert_eq!(
+            evaluate_ci_jobs("", &REQUIRED_CI_JOBS),
+            CiGate::Pending(
+                "check (windows-latest)=missing, check (ubuntu-latest)=missing".to_string()
+            )
+        );
     }
 }
